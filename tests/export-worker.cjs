@@ -1,0 +1,6 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
+const M=require('../dist/model.js');const output=process.env.TEST_OUTPUT_DIR||'/tmp/life-tree-worker-qa';fs.mkdirSync(output,{recursive:true});
+let done=null;const sandbox={console,TextEncoder,postMessage:message=>{if(message.error)throw Error(message.error);if(message.done)done=message;}};sandbox.self=sandbox;const context=vm.createContext(sandbox);sandbox.importScripts=(...files)=>{for(const file of files)vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist',file),'utf8'),context,{filename:file});};
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/export-worker.js'),'utf8'),context,{filename:'export-worker.js'});
+for(const mode of ['fit','selected','all']){done=null;const design=M.sample();context.onmessage({data:{design,mode,selected:design.nodes[1].id,assemblySvg:'<svg xmlns="http://www.w3.org/2000/svg"><text>Assembly QA</text></svg>'}});assert(done);assert(done.stats.every(s=>s.closed));fs.writeFileSync(path.join(output,done.name),Buffer.from(done.bytes));assert.equal(done.stats.length,mode==='all'?design.nodes.length+1:1);console.log('PASS worker '+mode+': '+done.name+' ('+done.bytes.byteLength+' bytes)');}
