@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A wind-driven sound sketch of a life tree: turns, pauses, and possibilities.">
+<title>Life Tree · Wind Study</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="#">LIFE TREE <span> / WIND STUDY</span></a><div class="header-right"><span class="model-tag">Acoustic sketch · uncalibrated</span><button id="save" class="quiet">Save design</button><button id="reset" class="quiet">Reset</button></div></header>
+<main>
+<section class="stage">
+<div class="intro"><p class="eyebrow">01 — A SCULPTURE THAT LISTENS</p><h1>A life, still<br><em>unfolding.</em></h1><p>Not every path grows upward.<br>Let the wind find its own way through.</p></div>
+<div class="stage-toolbar"><button id="sound" class="primary">▶ Start listening</button><label class="volume">Volume <input id="volume" aria-label="Volume" type="range" min="0" max="70" value="32"></label></div>
+<svg id="tree" viewBox="0 0 1000 1000" role="img" aria-label="Interactive life tree with curved, returning and obstructed pipe branches. Select a branch to edit it.">
+<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#bcbcac" opacity=".3"/></pattern><filter id="glow"><feGaussianBlur stdDeviation="6"/></filter><marker id="windHead" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5" fill="none" stroke="currentColor"/></marker></defs>
+<rect width="1000" height="1000" fill="url(#grid)"/>
+<g id="windLines" aria-hidden="true"></g>
+<g id="wholeTree">
+<g class="roots" fill="none" stroke="#637265" stroke-linecap="round"><path d="M500 738C495 824 457 846 382 879M500 772C499 842 488 871 466 908M509 763C538 818 555 844 620 875M507 800C535 879 580 891 600 918M495 814C464 853 426 856 405 902M506 821L515 931" stroke-width="9"/><path d="M454 852L429 839M458 851L452 884M557 844L593 840M556 845L560 880M484 875L458 873M532 880L549 908M405 871L378 857M605 871L636 864" stroke-width="4"/></g>
+<path d="M500 820C508 754 493 729 500 682L500 555" fill="none" stroke="#284e46" stroke-width="28" stroke-linecap="round"/>
+<path d="M493 811C501 754 487 724 493 681L493 555" fill="none" stroke="#729385" stroke-width="3" opacity=".65"/>
+<g id="branches"></g>
+</g>
+<g class="ground"><path d="M305 939H695" stroke="#9fa695"/><text x="500" y="972" text-anchor="middle">ROOTED, EVEN WHEN THE WAY IS UNCLEAR.</text></g>
+</svg>
+<div class="stage-caption"><span><i class="dot"></i> <span id="liveStatus">Wind moving · sound off</span></span><span>Click a branch to shape its voice</span></div>
+<div class="notes-bar"><span class="eyebrow">VOICES IN THE WIND</span><div id="voices"></div><span id="windNow"></span></div>
+</section>
+<aside>
+<section class="panel wind-panel"><div class="section-title"><span class="eyebrow">THE WIND</span><span id="weatherLabel">A moving breeze</span></div>
+<div class="presets"><button data-preset="still">Still</button><button data-preset="breeze" class="chosen">Breeze</button><button data-preset="gusts">Gusts</button></div>
+<label class="control" for="speed">Wind speed <output id="speedOut"></output><input id="speed" type="range" min="0" max="14" step=".1" value="5"></label>
+<label class="control" for="gust">Gust variation <output id="gustOut"></output><input id="gust" type="range" min="0" max="100" value="42"></label>
+<div class="direction-row"><div class="compass" aria-hidden="true"><span id="needle">→</span><small>FLOW</small></div><div><label class="control" for="direction">Flow direction <output id="directionOut"></output><input id="direction" type="range" min="0" max="359" value="0"></label><p class="hint">0° flows left → right. Mouth angles use the same convention.</p></div></div>
+</section>
+<section class="panel branch-panel"><div class="section-title"><span class="eyebrow">SELECTED BRANCH</span><span id="branchNumber"></span></div><div class="branch-heading"><h2 id="branchName"></h2><span class="note-badge" id="noteBadge"></span></div><p class="branch-story" id="branchStory"></p>
+<label class="control" for="length">Air-column length <output id="lengthOut"></output><input id="length" type="range" min="15" max="250" step=".1"></label>
+<label class="control" for="diameter">Internal diameter <output id="diameterOut"></output><input id="diameter" type="range" min="8" max="80"></label>
+<div class="two-col"><label>Sound opening<select id="exciter"><option value="slit">Slit / whistle edge</option><option value="bare">Bare tube / noise only</option></select></label><label>Far end<select id="ending"><option value="open">Open</option><option value="closed">Capped</option></select></label></div>
+<label class="control" for="angle">Mouth facing angle <output id="angleOut"></output><input id="angle" type="range" min="0" max="359"></label>
+<label class="control" for="obstruction">Mouth obstruction <output id="obstructionOut"></output><input id="obstruction" type="range" min="0" max="100"></label>
+<div class="branch-meter"><span id="responseLabel">Waiting for wind</span><div><i id="responseMeter"></i></div></div>
+<p class="hint">A capped far end changes resonance; it does not automatically silence a pipe. Obstruction here covers the wind-catching mouth.</p>
+</section>
+<details class="panel model"><summary>What this study can tell you <span>＋</span></summary><p>This is an audible design sketch, not a prediction of a fabricated sculpture. Tube pitch uses ideal cylindrical air-column resonances and an approximate 0.6-radius correction per open end, at 20°C. A slit mouth is treated as an ideal open acoustic end.</p><p>Wind onset, angular response, tone strength, breath noise and harmonic balance are illustrative assumptions. They need physical measurements. Tube length controls pitch; the drawing is schematic and is not a fabrication plan.</p><p>Each branch has its own isolated resonator, visually connected to a supporting trunk. This does not solve sound propagation through one interconnected hollow tree, bends, tapered leaves, shielding, or material vibration. Blockage reduces excitation only; partial-hole acoustics are not calculated.</p><p>Make one curved tube with an adjustable slit mouth, test it with a fan at measured speeds and angles, and use recordings to calibrate this study. A curved leaf without an effective sound-producing edge may remain silent.</p><p><a href="https://www.phys.unsw.edu.au/jw/flutes.v.clarinets.html" target="_blank" rel="noreferrer">UNSW · pipe resonances ↗</a><br><a href="https://www.delfinafoundation.com/whats-on/an-installation-for-horniman-gardens-by-ali-miharbi/" target="_blank" rel="noreferrer">Ali Miharbi · wind-powered slit whistles ↗</a></p></details>
+<p id="saveStatus" class="save-status" role="status">Your changes stay in this browser when saved.</p>
+</aside>
+</main>
+<script src="app.js"></script>
+</body></html>
