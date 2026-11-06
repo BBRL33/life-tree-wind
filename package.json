@@ -1,0 +1,12 @@
+{
+  "name": "life-tree-wind",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node tests/model-and-mesh.cjs && node tests/music-and-diary.cjs && node tests/arduino.cjs && node tests/export-worker.cjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "openai": "latest"
+  }
+}
