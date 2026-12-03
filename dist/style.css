@@ -6,3 +6,13 @@
 @media(max-width:520px){main{display:flex;flex-direction:column}.library{order:2;padding:22px 20px;border-right:0;border-top:1px solid var(--line)}.library-top{display:grid;grid-template-columns:1fr 1fr;gap:5px}.library-top .eyebrow{grid-column:1/-1}.library-top h1{font-size:34px}.library-top .subtle{margin:0;font-size:10px}.palette{grid-template-columns:repeat(3,1fr);gap:7px}.block-button{grid-template-columns:24px 1fr;padding:10px 7px}.block-button .plus{display:none}.block-button .icon{font-size:20px}.block-button small{font-size:7px}.block-button .label{font-size:9px}.library-bottom{display:flex;gap:7px;align-items:center}.library-bottom p{font-size:13px;margin:0 0 0 auto}.library-bottom button{font-size:9px}.canvas-panel{order:1}.inspector{order:3;columns:1;padding:25px 22px}.canvas-top{padding:20px 20px 5px}.canvas-top input{font-size:27px}.canvas-wrap{min-height:460px}#tree{min-height:430px;height:430px;max-height:430px}.canvas-legend{font-size:8px;padding:12px 17px}.canvas-bottom{padding:12px 17px}.canvas-bottom>span:first-child{display:none}.part-list{grid-template-columns:1fr 1fr}.privacy{font-size:9px}.eyebrow{font-size:8px}.subtle{font-size:12px}.field{font-size:11px}.control{font-size:11px}.meaning p{font-size:11px}.hint{font-size:10px}.wide{font-size:11px;padding:13px}.header-actions{gap:9px}nav button{flex:1}nav button span{font-size:11px}.toast{left:12px;right:12px;bottom:68px}}
 
 .download-ready{text-align:center;text-decoration:none;background:#ae6b47;border-color:#ae6b47;color:white;}
+.compose-card .check,.sensor-card .check{margin:12px 0 4px}
+.compose-card .field{margin-top:10px}
+.score{display:grid;gap:6px;margin-top:8px}
+.score-row{display:grid;gap:4px;font-size:9px}
+.score-row span{display:flex;gap:2px}
+.score-row i{flex:1 1 0;min-width:0;font-style:normal;font-size:8px;text-align:center;padding:4px 0;border-radius:3px;background:#e5eadf;color:var(--ink);overflow:hidden;transition:background .15s,color .15s}
+.score-row i.playing{background:var(--ink);color:#fff}
+.sensor-card .wide{margin-top:4px}
+.sensor-card .wide.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.sensor-card code{font-size:9px}
