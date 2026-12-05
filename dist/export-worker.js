@@ -1,5 +1,5 @@
 'use strict';
-importScripts('music.js','model.js','mesh.js');
+importScripts('music.js?v=5','model.js?v=5','mesh.js?v=5');
 const M=TreeModel,G=TreeMesh;
 self.onmessage=function(e){try{const {design,selected,mode,assemblySvg}=e.data,d=M.validate(design),nodes=mode==='selected'?d.nodes.filter(n=>n.id===selected):d.nodes;const files=[],stats=[],step=1.2;const jobs=mode==='fit'?[{id:'fit-a',type:'growth',size:.65,mirror:false,label:'Fit test male and socket'}]:nodes;const lay=M.layout(d),fitOf=n=>mode==='fit'?null:M.girth(d,n,d.print,lay),total0=jobs.reduce((n,j)=>n+(M.printPlan(j,fitOf(j))==='split'?2:1),mode==='all'?1:0);
 // One clip per joint and per open outlet, one bud cap per open outlet, grouped by standard joint size.
