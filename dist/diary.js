@@ -20,5 +20,18 @@ function split(text){return String(text).split(/(?<=[.!?。！？；;])\s*|\n+/)
 function shortLabel(t){const s=t.replace(/[.!?。！？；;]+$/,'');if(/[^\x00-\x7f]/.test(s)&&!/\s/.test(s.slice(0,12)))return s.length>12?s.slice(0,12)+'…':s;if(s.length<=28)return s;const cut=s.slice(0,28),at=cut.lastIndexOf(' ');return (at>12?cut.slice(0,at):cut)+'…';}
 function friendName(t){return t.match(/\b(?:met|with|friend|named|and)\s+([A-Z][a-z]{1,15})/)?.[1]||null;}
 function read(text){return split(text).map(t=>({text:t,type:classify(t),label:shortLabel(t),friend:friendName(t)}));}
-return {read,classify,split,score};
+// The kind of tree for a story when no AI reader chose one: a tree the story names, else the tree its shape of life suggests.
+const NAMED={persimmon:'persimmon|柿',cherry:'cherry|sakura|樱',willow:'willow|柳',pine:'pine|spruce|evergreen|松',maple:'maple|枫',ginkgo:'ginkgo|银杏',oak:'oak|acorn|橡',birch:'birch|桦',apple:'apple|orchard|苹果'};
+const WATER='river|lake|sea|ocean|row|swim|boat|rain|河|湖|海|水|船',HOME='kitchen|cook|recipe|dinner|grandmother|grandma|grandfather|grandpa|harvest|garden|家|厨房|做饭|外婆|奶奶|外公|爷爷',MOVE='moved|move to|immigra|emigra|new country|new city|abroad|left home|搬|移民|出国|离开家';
+function chooseTree(text,entries=read(text)){const low=String(text).toLowerCase(),words=low.match(/[a-z']+/g)||[],has=list=>list.split('|').some(term=>/[^a-z']/.test(term)?low.includes(term):words.some(w=>w.startsWith(term))),count=(...types)=>entries.filter(e=>types.includes(e.type)).length,n=entries.length||1;
+ for(const [tree,list]of Object.entries(NAMED))if(has(list))return {tree,treeReason:'The story names this tree.'};
+ const sad=count('sadness'),hard=count('failure','conflict'),bright=count('success'),warm=count('friendship','hope');
+ if(sad/n>=.25||sad>=2&&has(WATER))return {tree:'willow',treeReason:'Much of this story is loss carried and lived with.'};
+ if(has(MOVE))return {tree:'maple',treeReason:'This is a story of moving and changing.'};
+ if(has(HOME))return {tree:'persimmon',treeReason:'Home, family and food run through this story.'};
+ if(hard/n>=.3&&bright)return {tree:'pine',treeReason:'This story keeps going through hard seasons.'};
+ if(warm/n>=.4)return {tree:'cherry',treeReason:'Friendship and hope fill this story.'};
+ if(n<=4)return {tree:'birch',treeReason:'A short story: a young tree on new ground.'};
+ return {tree:bright>=2?'apple':'oak',treeReason:bright>=2?'Steady effort in this story bears fruit.':'A long, steady life with deep roots.'};}
+return {read,classify,split,score,chooseTree};
 });

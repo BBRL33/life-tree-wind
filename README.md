@@ -15,20 +15,43 @@ On a phone or narrow window the stage sits on top and the panels follow below it
 
 ### 3D view
 
-The 3D view (the default for Story, Build and Music) shows the same tree as the plan: the same limbs and girth, bark, foliage, blossom, fruit, knots, pruning cuts and Voice leaves. It is drawn with [Three.js](https://threejs.org/).
+The 3D view (the default for Story, Build and Music) shows the tree as a living tree. The limbs are the same ones as in the plan, drawn stout at the foot and fine at the tips. Around them grows a canopy that is not printed: boughs and twigs sprout from every limb and carry leaves, blossom and fruit. It is drawn with [Three.js](https://threejs.org/).
+
+- **Canopy:** each moment grows in its own way. Growth, success, friendship and hope are leafy, with blossom or fruit where the moment has them; hope is pale new growth; sadness weeps; conflict keeps a few rust leaves; failure is nearly bare. Its leaves, bark, crown, blossom and fruit follow the kind of tree. The canopy thins in Build, so limbs and buds stay easy to reach. Make shows what is printed instead: the pipes at their true thickness with the clip-on leaf sprays. The coloured clip rings at the joints show in Build and Make.
 
 - **Growth:** a tree grown from a story rises from its roots. A block you add grows out of its bud.
 - **Wind:** limbs bend further toward their tips, leaves flutter, fruit swings, the meadow leans downwind and gusts roll across it. The wind is the same one the sound preview uses: the sliders, or a connected Arduino.
-- **Music:** while the story plays, the block being played glows gold on the tree and its notes light up in the score. A Voice leaf glows when the wind reaches it.
+- **Music:** while the story plays, the block being played glows gold on the tree, its leaves stir with the loudness of the music, and its notes light up in the score. A Voice leaf glows when the wind reaches it.
 - **Controls:** drag to look around, scroll to zoom, click a block to select it, click a bud to grow from it.
 
 The motion is slowed and exaggerated so it reads clearly. It is a visualisation, not a structural or aerodynamic simulation. With reduced motion turned on, sway is smaller and drifting streaks and seeds are hidden. If WebGL is unavailable the app stays in the plan view.
 
 ## Examples
 
-The Story tab has three examples: *Come up laughing* (a rower's year, D major), *Two kitchens* (a move from Chengdu to Ohio, F major) and *院子里的柿子树* (in Chinese, G major). Clicking one loads its story, shows how the story was read into moments, grows its tree and sets its music, with no AI key needed. Press **Play story** to hear it. The first visit opens on the first example; after that the app opens on your saved tree. The examples live in `dist/examples.js`.
+The Story tab has three examples: *Come up laughing* (a rower's year, a willow, D major), *Two kitchens* (a move from Chengdu to Ohio, a ginkgo, F major) and *院子里的柿子树* (in Chinese, a persimmon, G major). Clicking one loads its story, shows how the story was read into moments, grows its tree and sets its music, with no AI key needed. Press **Play story** to hear it. The first visit opens on the first example; after that the app opens on your saved tree. The examples live in `dist/examples.js`.
 
-**New tree** (in the ⋯ menu) starts with a twig on the lawn with one bud, so there is always something to grow from.
+**New tree** (in the ⋯ menu) asks which kind of tree to plant, then starts with a sapling on the lawn with one bud, so there is always something to grow from.
+
+## Kinds of tree
+
+A life grows as one of nine kinds of tree. The kind sets the leaves, bark, shape of the crown, blossom and fruit in the 3D view, and the leaves that are printed. It does not change the story, the music or the pipes.
+
+| Tree | Stands for |
+|---|---|
+| Apple | Learning and care: everyday effort that slowly bears fruit. |
+| Oak | Endurance and deep roots: a long, steady life that others lean on. |
+| Willow | Grief carried with grace: bending without breaking, close to water. |
+| Cherry | Youth, love and moments that pass quickly: a life told in its blossoming. |
+| Maple | Change: moving between places, seasons and selves. |
+| Ginkgo | Memory and survival: elders, and what lasts across generations. |
+| Persimmon | Home and family tables: a sweet harvest after patience. |
+| Pine | Perseverance: staying green through hard seasons, often alone. |
+| Birch | Fresh starts: light, quick growth on cleared ground. |
+
+How the kind is chosen:
+- **From a story:** an AI reader chooses the tree for the whole story and says why in one sentence. The offline reader chooses a tree the story names; otherwise it goes by the shape of the story (much loss: willow; a move: maple; home and food: persimmon; setbacks then success: pine; friendship and hope: cherry). Before you press Grow my tree you can choose another.
+- **From scratch:** New tree asks which kind to plant.
+- **Any time:** the **Tree** button at the top of the blocks opens the same chooser and changes the kind of the current tree.
 
 ## Story
 
@@ -42,7 +65,8 @@ An AI reader reads for feeling, not facts: it splits compound sentences and keep
 - each event's **thread of life** (rowing, family, a friend), which grows its own branch from a **Turning point** and its own voice in the music;
 - an **intensity** (thicker limb, louder playing);
 - whether the moment grows **leaves**, **flowers** or **fruit**;
-- a title and a musical plan for the whole story: key (major or minor), tempo and a one-measure theme.
+- the **kind of tree** for the whole story, and why (see Kinds of tree);
+- a title and a musical plan for the whole story: key (major or minor), tempo and a one-bar theme.
 
 **Grow my tree** starts a new tree from the story by default. Untick it to add the story to the current tree.
 
@@ -55,45 +79,53 @@ Voice typing uses the browser's speech service; in Chrome, audio is sent to Goog
 ## Music
 
 The tree is the score. Roots to tips is time:
-- Each block is one 4/4 measure.
-- Each fork adds a voice.
-- Every measure carries a chord, so the voices harmonise.
+- Each block is one two-bar phrase in 4/4.
+- Each fork adds a voice. The lowest voice still sounding leads its moment; the others move under it in half notes.
+- An introduction opens the piece and a closing cadence ends it, where every Voice leaf sounds its own pitch in the last chord.
 
-One **theme** runs through the piece, and each block develops it by meaning. These are the defaults; one block in four uses a stock motif instead, for variety:
-- **Growth** states it.
-- **Success** raises it.
-- **Failure** inverts it.
-- **Conflict** fragments and syncopates it.
-- **Sadness** slows it down.
-- **Friendship** sings it a third higher.
-- **Hope** plays it backwards, rising.
-- **Turning point** starts a new voice with it.
+**The phrase.** One **theme** runs through the piece. In the first bar of its phrase a block develops the theme by its meaning; in the second bar it answers. One block in four uses a stock motif instead of the theme, for variety.
+
+| Moment | First bar: the theme is… | Second bar: the answer… | Harmony |
+|---|---|---|---|
+| Growth | stated | steps up and settles | moves away from home |
+| Success | raised | leaps to a high chord tone | a full cadence |
+| Failure | inverted | sinks | a deceptive cadence |
+| Conflict | broken up | breaks off | borrowed dominants |
+| Sadness | slowed down | sighs | minor chords, a borrowed iv |
+| Friendship | sung a third higher | echoes it | warm, plagal |
+| Hope | played backwards, rising | climbs and stays open | stops on the dominant |
+| Turning point | restated | lifts and holds | a turn toward a new chord |
+| Pause | silence | held silence | none |
+| Voice leaf | one sustained note | holds it | chords that contain that note |
 
 Flowers add a grace note, fruit an octave, and intensity sets the dynamics.
 
-**Ensemble · by meaning** plays each block on its own instrument, with harp chords underneath:
+**The harmony.** Each moment's two bars take a short chord pattern of its kind (the last column above). The pattern is chosen so that it follows on from the one before: dominants resolve, pre-dominants lead to a dominant, and the piece does not stand still. Notes on strong beats are chord tones, and a note held for a beat or more is never a semitone from one. A printed leaf can only sing its own pitch, so the chords under a leaf are chosen to contain it.
+
+**The ensemble.** Under the tree's voices four parts play throughout:
+- **Strings** hold the harmony in three parts, moving as little as possible from chord to chord.
+- **Harp** keeps it moving in arpeggios (a guitar in friendship, rolled chords in success, silence in conflict).
+- **Bass** carries the roots, plucked in lighter moments and bowed in heavier ones.
+- **Colour:** when only one voice of the tree is sounding, a second instrument answers it: clarinet guide tones in growth, a horn call in success, a low cello in sadness, celesta in hope, a viola a sixth below in friendship.
+
+In **Ensemble · by meaning** each phrase is played by the instrument of its meaning; cello and horn sound an octave below where they are written. Choosing a single instrument gives every voice of the tree that instrument over the same ensemble.
 - Growth: flute
 - Success: trumpet
 - Failure: cello
 - Conflict: pizzicato strings
 - Sadness: English horn
-- Friendship: guitar
-- Hope: clarinet
+- Friendship: clarinet
+- Hope: violin
 - Turning point: horn
 - Voice leaf: pan flute
 
-The stock motifs, used when the theme isn't:
-- **Growth** climbs.
-- **Success** leaps to a bright chord.
-- **Failure** falls.
-- **Conflict** clashes.
-- **Sadness** turns minor.
-- **Friendship** splits.
-- **Hope** rises.
-- **Pause** is a held silence.
-- **Voice leaf** sustains.
+**Playing.** The arrangement is written out as MIDI and played by [SpessaSynth](https://github.com/spessasus/spessasynth_lib) (Apache-2.0) with instruments from the MuseScore_General sound bank (MIT), cut down to the ones used. Both are served from `dist/vendor/`, so playing needs no internet connection. The sounds (about 7 MB; the piano is a separate 15 MB, fetched only when you choose it) load the first time you press Play. Dynamics follow each moment's intensity, phrases swell and relax, the timing is slightly uneven as a player's would be, and the close slows down. If the browser cannot run the sampled instruments, abcjs's own synth plays the same notes with sounds from the internet.
 
-Select any block to rewrite its notes: pitch, sharp or flat, length, rest, split and merge. You can also generate a variation. Choose the key, tempo and instrument; play with the tree lighting up as it plays; print the score; or download ABC notation. Sheet music is drawn by [abcjs](https://www.abcjs.net/) (MIT), served from `dist/vendor/`. Its sampled instrument sounds are downloaded when you press Play, so playing needs an internet connection; the score, the tree and printing do not.
+**The sheet.** The score sheet shows the tree's voices with the life events and chord symbols above them. **Full score** adds the ensemble parts. Print it, or download it as ABC notation or as a MIDI file to open in MuseScore, GarageBand or any music program. Sheet music is drawn by [abcjs](https://www.abcjs.net/) (MIT), served from `dist/vendor/`.
+
+Select any block to rewrite the notes of its first bar: pitch, sharp or flat, length, rest, split and merge. You can also generate a variation, or hear the block's two bars with the ensemble. Choose the key, tempo and instrument; play with the tree lighting up as it plays.
+
+This is a rule-based arranger, not a composer. It writes a short, coherent chamber piece from the shape of the story; it does not write what a trained composer would.
 
 Printed leaves are voiced as a chord. Each leaf takes a different home-chord note when a printable twig can reach one. The app names the printed chord (borrowed from Tube Chord Lab) and can sound or strum it. The air temperature where the tree will stand sets the speed of sound used for tuning.
 
@@ -152,13 +184,48 @@ The Make workspace exports:
 
 - A two-piece socket fit-test ZIP.
 - A selected component as binary STL.
-- A complete numbered print kit: component STLs, root base, assembly SVG, connection instructions, parts/mesh metadata, and editable design JSON.
+- A complete numbered print kit: component STLs, clips, leaf clips and leaf sprays, root base, assembly SVG, connection instructions, parts/mesh metadata, and editable design JSON.
 
 Parts **clip together like LEGO**, with no glue:
 - Joints come in standard sizes (S to 3XL), so one bag of C-clips fits the whole tree.
 - Each joint has a pair of flanges, and a printed C-clip snaps over both.
 - Every open outlet gets a **bud cap** and a clip. The pipe stays airtight, and you can unclip the cap later to grow a new branch.
-- The fit test includes a clip.
+- The fit test includes a clip, a leaf clip and one leaf spray.
+
+**Printed leaves.** The living canopy of the 3D view cannot be printed: its twigs are under a millimetre thick and hang in mid-air, and nothing may be cut into the airtight pipes. The kit carries the leaves as clip-on parts instead:
+- A **leaf clip** is a C-clip with a slotted boss on each flank. It takes the place of the plain clip at every joint that carries leaves. The slots run straight through, so it prints flat with no supports. The back of the ring is left plain, because that is where a clip flexes to snap on.
+- A **leaf spray** is a flat branch of twigs and leaves, 1.6 mm thick and up to about 12 cm across, printed lying down. Its tab pushes into a slot, so the spray stands out from the limb and rises along it. Each leaf clip takes two.
+- The leaves have the outline of the tree's own kind (an oak's lobes, a ginkgo's fan, pine needles). Each moment has its own spray: full for growth and success, weeping for sadness (and for every willow), sparse for failure and conflict, small for hope and for a Voice leaf, with blossom or fruit where the moment has them. Pause ends carry none.
+- Sprays keep clear of the limb and of the clip they stand on. Keep them away from the window of a Voice leaf when you assemble the tree.
+- Make lists how many of each to print and shows each spray's shape. Turn **Clip-on leaf sprays** off to export plain clips only.
+
+In Make, the 3D view shows what the printer makes: the pipes at their true thickness (the living view draws the trunk stouter at the foot) with the printed sprays at the joints, in place of the living canopy.
+
+**Print size.** A story of ten moments prints about 1.1 m tall and takes about 1 kg of filament, most of it in the thick lower trunk. *Print size* in Make exports the same kit smaller:
+
+| Size | The ten-moment example | Use |
+|---|---|---|
+| Full size | about 1.1 m, roughly 1.1 kg | The size the sound is worked out for |
+| Half size · 50% | about 55 cm, roughly 220 g | Display model |
+| Miniature · 40% | about 44 cm, roughly 130 g | Desk model |
+
+- Every part keeps its shape, its file name and its place in the assembly, so the parts list and the assembly guide are the same at every size.
+- The gap in each socket and leaf slot is **not** scaled. It is widened in the full-size shape before scaling, so it prints at the socket clearance setting whatever the size. Scaling the full-size files in a slicer instead would shrink that gap and the joints would bind.
+- Make shows the height and a filament estimate for the chosen size (PLA, three walls, 15% infill; good to about a fifth), and the part sizes and bed checks in real millimetres. Bore and wall stay written as full-size values.
+- Below full size the pipes are too narrow to be expected to sound: a 14 mm bore prints at 5.6 mm in a miniature. 40% is the floor: pipe walls come out about 1 mm, clip lips and leaf sprays about 0.6 mm. Use a 0.4 mm nozzle or finer.
+- No size has been physically printed. The fit test follows the chosen size; print it first.
+
+**Assembly guide.** *Assembly guide · 3D* in Make shows how the printed tree goes together, and how it comes apart:
+- It opens on an **exploded view**: every part of the kit pulled apart along its joints, bent parts as their two halves with the cut face and air channel showing.
+- **Play** assembles the tree from the base up, one part per step. Each step runs in the order you do it by hand: glue the two halves, push the socket over the outlet below, snap the clip, push in the two sprays. Bud caps go on last.
+- The camera goes to the part being worked on and the part it joins. The step is written out beside it with the kit's file names (`03-failure-a`, `leaf-clip-3XL`, `spray-narrow-sparse`).
+- **Take apart** runs the steps backward with their own wording (pull the sprays, unsnap the clip, pull the part off). Glued halves stay glued.
+- Step with the arrows, drag the slider to any moment, or switch the exploded view on at any step. The wind is stilled while the guide is open.
+- The same steps are printed in the kit's `ASSEMBLY-AND-PRINT.txt`. A parent always goes on before its children, whatever order the blocks were made in.
+
+One number, the position along the steps, poses every part, so playing, stepping and scrubbing can never disagree. That way of building a model you can take apart follows [teardown](https://github.com/elvarofficial/teardown) (MIT); no code from it is included.
+
+The slot follows the socket clearance setting. Like the rest of the kit, the leaf clip and the spray fit have not been physically tested: print the fit test first. A drop of glue fixes a loose spray.
 
 Files are generated locally in a Web Worker. The UI shows a Download link when generation finishes. If the design changes while exporting, the old export is discarded. Bore, wall thickness, radial socket clearance, and printer build volume are configurable. The interface flags oversized parts and sampled possible planar overlaps.
 
@@ -191,6 +258,14 @@ cp .env.example .env   # add any of ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_
 npm start              # http://localhost:8000, listens on this computer only
 ```
 
+To show it to someone else with the AI readers working, share the running app through a tunnel:
+
+```sh
+ngrok http 8000
+```
+
+The link works while this computer and `npm start` are running. Keys stay on this computer, but anyone with the link can use the AI readers, so the server allows 20 AI readings an hour in total (`READS_PER_HOUR` in `.env`). A static host such as GitHub Pages can serve `dist/` for the examples and the offline reader only.
+
 Without AI (offline reader only), with Python 3:
 
 ```sh
@@ -201,18 +276,20 @@ Open http://localhost:8000. Browsers start audio only after a click, so press **
 
 ## Source
 
-- `dist/music.js`: tree → score, chords, motifs, ABC notation, leaf notes.
+- `dist/music.js`: tree → piece: theme development, phrase answers, harmony, the ensemble arrangement, ABC notation, MIDI file, leaf notes.
+- `dist/player.js`: the sampled ensemble (ES module): loads SpessaSynth and the sound bank on first Play.
 - `dist/diary.js`: offline sentence → block reader.
 - `dist/examples.js`: the example stories with their readings and musical plans.
 - `dist/arduino.js`: flap timing, Nano ESP32 sketch, wiring diagram and parts list.
 - `server.mjs`: local server for the AI readers (keys from `.env`).
-- `dist/model.js`: graph validation, life-event paths, connection layout, dimensions, pitch estimates.
-- `dist/app.js`: editor, story reading and upload, score playback, local persistence, wind and audio, Arduino link and export interactions.
-- `dist/mesh.js`: implicit solids, marching tetrahedra, mesh checks, binary STL and uncompressed ZIP writer.
+- `dist/model.js`: graph validation, life-event paths, connection layout, dimensions, pitch estimates, the kinds of tree with their leaf outlines, the layout of the printed leaf sprays, and the assembly steps.
+- `dist/app.js`: editor, story reading and upload, score playback, local persistence, wind and audio, Arduino link, export interactions and the assembly guide's controls.
+- `dist/mesh.js`: implicit solids (pipes, clips, leaf clips, leaf sprays), marching tetrahedra, mesh checks, binary STL and uncompressed ZIP writer.
 - `dist/export-worker.js`: component-kit generation and assembly notes.
-- `dist/scene3d.js`: Three.js stage (ES module): limbs with a shared wind-bend shader, foliage, meadow, air, growth, playback glow, camera and picking.
+- `dist/scene3d.js`: Three.js stage (ES module): limbs with a shared wind-bend shader, the procedural canopy (boughs, twigs, instanced leaves, blossom and fruit), meadow, air, growth, playback glow, camera and picking, and the assembly guide's parts and poses.
 - `dist/index.html`, `dist/style.css`: the interface: design tokens, the glass control layer, the score sheet and the phone layout.
-- `dist/vendor/`: Three.js (MIT), abcjs (MIT), Lucide icons (ISC) and the Fraunces and DM Sans typefaces (OFL), each with its licence.
+- `dist/vendor/`: Three.js (MIT), abcjs (MIT), SpessaSynth (Apache-2.0), the cut-down MuseScore_General sound bank (MIT), Lucide icons (ISC) and the Fraunces and DM Sans typefaces (OFL), each with its licence.
+- `tools/trim-soundbank.mjs`: rebuilds the cut-down sound bank from MuseScore_General.sf3.
 - `tests/model-and-mesh.cjs`: graph, geometry, pitch-scaling and archive checks.
 
 Local scripts and the stylesheet are requested with a shared `?v=` number (in `dist/index.html`, the worker start in `dist/app.js`, and `dist/export-worker.js`). Raise it when you change those files, so a browser never mixes a cached old script with new ones; `tests/shell.cjs` checks that the numbers match and that every element the scripts look up exists.
@@ -230,5 +307,6 @@ Tests cover all nine block shapes, split halves and upright print pieces, the no
 - [UNSW: Open versus closed pipes](https://www.phys.unsw.edu.au/jw/flutes.v.clarinets.html)
 - [UNSW: Flute acoustics](https://www.phys.unsw.edu.au/jw/fluteacoustics.html)
 - [Ali Miharbi: Wind Organ](https://www.delfinafoundation.com/whats-on/an-installation-for-horniman-gardens-by-ali-miharbi/)
+- [teardown: 3D simulators you can take apart](https://github.com/elvarofficial/teardown)
 - [Prusa: First print with a slicer](https://help.prusa3d.com/article/first-print-with-prusaslicer-3-0-0_1079761)
 - [Prusa: Modeling with 3D printing in mind](https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135)

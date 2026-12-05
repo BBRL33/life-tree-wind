@@ -5,10 +5,10 @@ const FLAP_PINS=['D3','D4','D5','D6','D7','D8','D9','D10'],NAMES=['C','C#','D','
 const midiOf=hz=>Math.round(69+12*Math.log2(hz/440)),noteName=hz=>{const m=midiOf(hz);return NAMES[(m%12+12)%12]+(Math.floor(m/12)-1);};
 // A printed leaf only sings its own pitch, so its flap opens whenever any voice of the score plays that pitch class.
 function plan(design,layout,score,resonance){const leaves=[...layout.values()].filter(i=>i.node.type==='leaf'),flaps=leaves.slice(0,FLAP_PINS.length).map((item,k)=>{const hz=resonance(item),pc=(midiOf(hz)%12+12)%12,spans=[];
-  for(const info of score.notes.values()){let pos=info.depth*8;for(const n of info.notes){if(n.p!==null&&(Music.midi(n.p,n.acc,score.key)%12+12)%12===pc)spans.push([pos,n.len]);pos+=n.len;}}
+  for(const e of score.sounding)if((e.midi%12+12)%12===pc)spans.push([e.t,e.len]);
   spans.sort((a,b)=>a[0]-b[0]);const merged=[];for(const s of spans){const last=merged[merged.length-1];if(last&&s[0]<=last[0]+last[1])last[1]=Math.max(last[1],s[0]+s[1]-last[0]);else merged.push([...s]);}
   return {id:item.node.id,label:item.node.label,pin:FLAP_PINS[k],hz,note:noteName(hz),spans:merged};});
- return {title:design.title||'My life tree',tempo:score.tempo,total:Math.max(8,score.measures*8),flaps,unflapped:leaves.length-flaps.length};}
+ return {title:design.title||'My life tree',tempo:score.tempo,total:Math.max(8,score.total),flaps,unflapped:leaves.length-flaps.length};}
 function maskAt(p,eighth){let mask=0;p.flaps.forEach((f,i)=>{if(f.spans.some(([s,l])=>eighth>=s&&eighth<s+l))mask|=1<<i;});return mask;}
 const cstr=t=>JSON.stringify(String(t).replace(/[^\x20-\x7e]/g,'?').slice(0,40));
 function sketch(p){const n=p.flaps.length,spans=p.flaps.map((f,i)=>`const Span SPANS_${i}[] = {${f.spans.length?f.spans.map(([s,l])=>`{${s},${l}}`).join(','):'{0,0}'}};`).join('\n');

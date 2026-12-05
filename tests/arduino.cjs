@@ -2,9 +2,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
 const M=require('../dist/model.js'),Mu=require('../dist/music.js'),A=require('../dist/arduino.js');
 const d=M.sample(),lay=M.layout(d),s=Mu.score(d,M.leafSteps(lay)),p=A.plan(d,lay,s,i=>M.resonance(i,d));
-assert.equal(p.flaps.length,2);assert.equal(p.total,s.measures*8);
-// Each leaf's flap is open while its own sustained note plays (its last measure).
-for(const f of p.flaps){const info=s.notes.get(f.id);assert(A.maskAt(p,info.depth*8+1)&(1<<p.flaps.indexOf(f)),`${f.id} open on its own note`);for(const [a,l]of f.spans)assert(l>0&&a+l<=p.total);}
+assert.equal(p.flaps.length,2);assert.equal(p.total,s.total);
+// Each leaf's flap is open while its own sustained note plays (its two bars), and again in the last chord.
+for(const f of p.flaps){const info=s.notes.get(f.id);assert(A.maskAt(p,s.total-4)&(1<<p.flaps.indexOf(f)),`${f.id} open in the last chord`);assert(A.maskAt(p,info.at+9)&(1<<p.flaps.indexOf(f)),`${f.id} open on its own note`);for(const [a,l]of f.spans)assert(l>0&&a+l<=p.total);}
 assert.equal(A.maskAt(p,p.total+5),0);
 const files=A.kit(p);assert.deepEqual(files.map(f=>f.name),['life-tree-wind/life-tree-wind.ino','wiring.svg','README.txt']);assert.match(files[1].data,/^<svg/);
 // Compile the generated sketch for the Nano ESP32 when arduino-cli and the board package are installed.

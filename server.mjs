@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { createRequire } from 'node:module';
-const Music = createRequire(import.meta.url)('./dist/music.js');
+const Music = createRequire(import.meta.url)('./dist/music.js'), Model = createRequire(import.meta.url)('./dist/model.js');
 
 try { process.loadEnvFile(new URL('.env', import.meta.url)); } catch { /* no .env: only the offline reader is offered */ }
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, 'dist'), PORT = Number(process.env.PORT) || 8000;
@@ -19,7 +19,7 @@ const READERS = {
   deepseek: { label: 'DeepSeek', model: process.env.DEEPSEEK_MODEL || 'deepseek-flash', ready: !!process.env.DEEPSEEK_API_KEY },
 };
 
-const SYSTEM = `You are a biographer and a composer. You turn a person's life story into a "life tree" that is also played as music: each event becomes one block of the tree and one measure of the score, from roots (earliest) to tips (now).
+const SYSTEM = `You are a biographer and a composer. You turn a person's life story into a "life tree" that is also played as music: each event becomes one block of the tree and one two-bar phrase of the score, from roots (earliest) to tips (now).
 
 READ FOR FEELING, NOT FACTS. A personal statement is rarely a list of steady progress. Look for the pressure, doubt, pain, setbacks, people, pride and turning points behind each sentence, and keep them. Split a sentence that holds two moments ("I failed the test, but my coach believed in me" is a failure and a friendship). Keep the person's order. Aim for 8 to 30 events.
 
@@ -43,6 +43,11 @@ FOR EACH EVENT ALSO GIVE:
 - reason: a few words on why this type fits, in the story's language.
 - thread: the part of life this event belongs to, as a short name (for example "rowing", "family", "Maya", "school"). Use exactly the same name for every event of that thread. Each thread grows as its own branch of the tree and its own voice in the music, so find the real threads: usually 2 to 5. The first event's thread is the trunk.
 
+THE KIND OF TREE:
+- tree: the one kind of tree this life grows as. Choose by what the whole story is about, not by a tree it happens to mention in passing; but if a particular tree is at the heart of the story, choose that one.
+${Object.entries(Model.TREES).map(([id, tr]) => `  - ${id}: ${tr.meaning}`).join('\n')}
+- treeReason: one short sentence, in the story's language, saying why this tree fits this person. Speak to them as "you" and about their story, not about trees in general.
+
 THE MUSIC FOR THE WHOLE STORY:
 - title: a short poetic title for the tree, in the story's language.
 - key: the key that fits the story's arc. Major keys (C, G, D, A, F, Bb, Eb) for a mostly bright story; minor keys (Am, Em, Bm, Dm, Gm, Cm) when struggle carries much of it.
@@ -52,9 +57,9 @@ THE MUSIC FOR THE WHOLE STORY:
 
 const KEY_IDS = Object.keys(Music.KEYS), BLOOMS = ['none', 'leaves', 'flowers', 'fruit'];
 const SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['title', 'music', 'entries'],
+  type: 'object', additionalProperties: false, required: ['title', 'tree', 'treeReason', 'music', 'entries'],
   properties: {
-    title: { type: 'string' },
+    title: { type: 'string' }, tree: { type: 'string', enum: Object.keys(Model.TREES) }, treeReason: { type: 'string' },
     music: { type: 'object', additionalProperties: false, required: ['key', 'tempo', 'theme', 'mood'], properties: {
       key: { type: 'string', enum: KEY_IDS }, tempo: { type: 'integer' }, mood: { type: 'string' },
       theme: { type: 'array', items: { type: 'array', items: { type: 'integer' } } } } },
@@ -83,6 +88,7 @@ function clean(data) {
     .map(e => ({ type: e.type, label: String(e.label || e.text).slice(0, 60), text: e.text.slice(0, 600), friend: typeof e.friend === 'string' && e.friend.trim() ? e.friend.trim().slice(0, 30) : null, reason: String(e.reason || '').slice(0, 120), intensity: [1, 2, 3].includes(e.intensity) ? e.intensity : 2, bloom: BLOOMS.includes(e.bloom) ? e.bloom : 'none', thread: typeof e.thread === 'string' && e.thread.trim() ? e.thread.trim().slice(0, 30) : 'life' }));
   const m = data?.music || {};
   return { entries, title: typeof data?.title === 'string' ? data.title.slice(0, 90) : null,
+    tree: Model.TREES[data?.tree] ? data.tree : null, treeReason: typeof data?.treeReason === 'string' ? data.treeReason.slice(0, 200) : '',
     music: { key: KEY_IDS.includes(m.key) ? m.key : null, tempo: Number.isFinite(Number(m.tempo)) ? Math.max(50, Math.min(140, Math.round(Number(m.tempo)))) : null, theme: cleanTheme(m.theme), mood: typeof m.mood === 'string' ? m.mood.slice(0, 120) : '' } };
 }
 
@@ -117,8 +123,12 @@ function errorStatus(error) {
   return [error?.status && error.status < 600 ? error.status : 500, error?.message || 'Reading failed.'];
 }
 
+// A cap on AI readings, so a shared link (for example through ngrok) cannot run up the bill.
+const READS_PER_HOUR = Number(process.env.READS_PER_HOUR) || 20, reads = [];
+
 const TYPES_BY_EXT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
-function send(res, status, body, type = 'application/json') { res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' }); res.end(typeof body === 'string' || body instanceof Buffer ? body : JSON.stringify(body)); }
+// The app's own files are never cached, so a new version is never mixed with an old one. Vendored libraries and the instrument sounds do not change, and are large, so the browser keeps them.
+function send(res, status, body, type = 'application/json', cache = 'no-store') { res.writeHead(status, { 'content-type': type, 'cache-control': cache }); res.end(typeof body === 'string' || body instanceof Buffer ? body : JSON.stringify(body)); }
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -130,6 +140,9 @@ http.createServer(async (req, res) => {
       const { text, reader } = JSON.parse(raw || '{}');
       if (typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'Write a few sentences first.' });
       if (!READERS[reader]?.ready) return send(res, 400, { error: `No API key for ${READERS[reader]?.label || reader} in .env.` });
+      const now = Date.now(); while (reads.length && now - reads[0] > 3600000) reads.shift();
+      if (reads.length >= READS_PER_HOUR) return send(res, 429, { error: `This copy has reached its limit of ${READS_PER_HOUR} AI readings an hour.` });
+      reads.push(now);
       try {
         const result = reader === 'claude' ? await readWithClaude(text) : await readWithOpenAICompatible(text, reader);
         return send(res, 200, { ...result, model: READERS[reader].model });
@@ -137,7 +150,7 @@ http.createServer(async (req, res) => {
     }
     const file = path.normalize(path.join(root, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
     if (!file.startsWith(root + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
-    send(res, 200, await fs.readFile(file), TYPES_BY_EXT[path.extname(file)] || 'application/octet-stream');
+    send(res, 200, await fs.readFile(file), TYPES_BY_EXT[path.extname(file)] || 'application/octet-stream', file.startsWith(path.join(root, 'vendor') + path.sep) ? 'public, max-age=604800' : 'no-store');
   } catch (error) { send(res, error?.code === 'ENOENT' ? 404 : 500, error?.code === 'ENOENT' ? 'Not found' : 'Server error', 'text/plain'); }
 }).listen(PORT, '127.0.0.1', () => {
   console.log(`Life Tree: http://localhost:${PORT}`);
