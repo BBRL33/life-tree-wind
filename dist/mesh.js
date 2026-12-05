@@ -5,17 +5,30 @@ const sub=(a,b)=>a.map((x,i)=>x-b[i]);const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[
 function box(x,y,z,hx,hy,hz){const q=[Math.abs(x)-hx,Math.abs(y)-hy,Math.abs(z)-hz];return Math.hypot(...q.map(v=>Math.max(v,0)))+Math.min(Math.max(...q),0);}
 function cylinder(rad,axis,half,r){const a=rad-r,b=Math.abs(axis)-half;return Math.hypot(Math.max(a,0),Math.max(b,0))+Math.min(Math.max(a,b),0);}
 function segment(x,y,z,a,b){const dx=b.x-a.x,dy=b.y-a.y,t=M.clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy),0,1);return Math.hypot(x-a.x-t*dx,y-a.y-t*dy,z);}
-function field(node,p){const radius=p.bore/2,R=radius+p.wall,socket=R+p.clearance+p.wall,ps=M.paths(node),zC=socket;
-const segments=[];for(const path of ps)for(let i=1;i<path.length;i++)segments.push([path[i-1],path[i]]);
-const innerSegments=segments.slice();innerSegments.push([{x:0,y:0},{x:0,y:-16}]);if(node.type!=='leaf'&&node.type!=='pause')for(const path of ps){const e=path[path.length-1],v=M.direction(path);innerSegments.push([e,{x:e.x+v.x*(R+3),y:e.y+v.y*(R+3)}]);}
+// Tapered capsule: radius ra at a to rb at b. An approximate distance, accurate for the gentle tapers used here.
+function cone(x,y,z,a,b,ra,rb){const dx=b.x-a.x,dy=b.y-a.y,t=M.clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy),0,1);return Math.hypot(x-a.x-t*dx,y-a.y-t*dy,z)-(ra+(rb-ra)*t);}
+// Polyline prefix up to arc length s.
+function cut(path,s){const out=[path[0]];for(let i=1;i<path.length&&s>0;i++){const a=path[i-1],b=path[i],l=Math.hypot(b.x-a.x,b.y-a.y);if(l>=s){out.push({x:a.x+(b.x-a.x)*s/l,y:a.y+(b.y-a.y)*s/l});break;}out.push(b);s-=l;}return out;}
+// Flower: a thin-walled tulip cup on the stalk end, its rim rising into five petal tips.
+function cup(x,y,z,o,wall){const dx=x-o.at.x,dy=y-o.at.y,u=dx*o.dir.x+dy*o.dir.y,side=-dx*o.dir.y+dy*o.dir.x,rc=o.base+(o.rim-o.base)*Math.pow(M.clamp(u/o.depth,0,1),.7),tip=o.depth*(.74+.26*Math.pow(Math.abs(Math.cos(2.5*Math.atan2(z,side))),.6));return Math.max(Math.abs(Math.hypot(side,z)-rc)-wall/2,-u,u-tip);}
+// A part's solid: tapered wall around a constant air bore, an inlet socket sized to the part below, and its end shape.
+// Wood is cut flat at the inlet (y = 0) and square at each outlet, so the outlet end seats fully in the next part's socket.
+function field(x,p){const it=x.localPaths?x:M.part(x,p),node=it.node,radius=p.bore/2,bounds=M.componentBounds(it,p),zC=bounds.center,socket=it.inlet+p.clearance+p.wall,ps=it.localPaths,o=M.ornament(it);
+const open=!M.ENDS[node.type],segments=[];ps.forEach((path,k)=>{const e=path[path.length-1],v=M.direction(path),re=it.radii[k][path.length-1];for(let i=1;i<path.length;i++)segments.push([path[i-1],path[i],it.radii[k][i-1],it.radii[k][i],Math.hypot(path[i-1].x,path[i-1].y)<it.inlet*1.5,open&&Math.hypot(path[i].x-e.x,path[i].y-e.y)<re*1.5?{e,v}:null]);});
+const innerSegments=[[{x:0,y:0},{x:0,y:-16}]];for(const path of ps){const air=cut(path,it.pipe-radius-p.wall);for(let i=1;i<air.length;i++)innerSegments.push([air[i-1],air[i]]);}
+if(!M.ENDS[node.type])ps.forEach((path,k)=>{const e=path[path.length-1],v=M.direction(path),R=it.radii[k][path.length-1];innerSegments.push([e,{x:e.x+v.x*(R+3),y:e.y+v.y*(R+3)}]);});
 const leafPath=ps[0],e=leafPath[leafPath.length-1],v=M.direction(leafPath);
-return {bounds:M.componentBounds(node,p),sdf:(x,y,z)=>{const zz=z-zC;let d=Infinity,inside=Infinity;for(const [a,b]of segments)d=Math.min(d,segment(x,y,zz,a,b)-R);d=Math.min(d,cylinder(Math.hypot(x,zz),y+6,6,socket));for(const [a,b]of innerSegments)inside=Math.min(inside,segment(x,y,zz,a,b)-radius);inside=Math.min(inside,cylinder(Math.hypot(x,zz),y+6.6,6.4,R+p.clearance));if(node.type==='leaf'){const along=(x-e.x)*v.x+(y-e.y)*v.y,side=(x-e.x)*(-v.y)+(y-e.y)*v.x;inside=Math.min(inside,box(side,along+10,zz-(R+1)/2,Math.min(p.bore*.35,6),4,(R+1)/2));}return Math.max(d,-inside);}};
+return {bounds,sdf:(x,y,z)=>{const zz=z-zC;let d=Infinity,inside=Infinity;for(const [a,b,ra,rb,flat,end]of segments){let c=cone(x,y,zz,a,b,ra,rb);if(flat)c=Math.max(c,-y);if(end)c=Math.max(c,(x-end.e.x)*end.v.x+(y-end.e.y)*end.v.y);d=Math.min(d,c);}d=Math.min(d,cylinder(Math.hypot(x,zz),y+6,6,socket));if(o)d=Math.min(d,o.type==='fruit'?Math.hypot(x-o.at.x,y-o.at.y,zz)-o.radius:cup(x,y,zz,o,p.wall));for(const [a,b]of innerSegments)inside=Math.min(inside,segment(x,y,zz,a,b)-radius);inside=Math.min(inside,cylinder(Math.hypot(x,zz),y+6.6,6.4,it.inlet+p.clearance));if(node.type==='leaf'){const along=(x-e.x)*v.x+(y-e.y)*v.y,side=(x-e.x)*(-v.y)+(y-e.y)*v.x;inside=Math.min(inside,box(side,along+10,zz-(radius+p.wall+1)/2,Math.min(p.bore*.35,6),4,(radius+p.wall+1)/2));}return Math.max(d,-inside);}};
 }
-function baseField(p){const R=p.bore/2+p.wall;return {bounds:{minX:-45,maxX:45,minY:-45,maxY:45,width:90,depth:90,height:22},sdf:(x,y,z)=>Math.min(cylinder(Math.hypot(x,y),z-4,4,45),cylinder(Math.hypot(x,y),z-14,8,R))};}
+// Root base from M.base: disc, peg, flared skirt around the root socket, and half-buried tapering roots.
+function baseField(p,inlet){const B=M.base(p,inlet),R=B.inlet,top=8,roots=[];
+for(const r of B.roots)for(let j=0;j<4;j++){const at=t=>({x:Math.cos(r.a+(r.b-r.a)*t)*(r.r0+(r.r1-r.r0)*t),y:Math.sin(r.a+(r.b-r.a)*t)*(r.r0+(r.r1-r.r0)*t)}),w=t=>B.root[0]+(B.root[1]-B.root[0])*t**.8;roots.push([at(j/4),at((j+1)/4),w(j/4),w((j+1)/4)]);}
+return {bounds:{minX:-B.disc,maxX:B.disc,minY:-B.disc,maxY:B.disc,width:B.disc*2,depth:B.disc*2,height:22},sdf:(x,y,z)=>{const rho=Math.hypot(x,y),k=M.clamp((z-top)/B.flare,0,1);let d=Math.min(cylinder(rho,z-4,4,B.disc),cylinder(rho,z-14,8,R));
+ d=Math.min(d,Math.max(B.ring-rho,rho-(B.ring+1.2+B.spread*(1-k)*(1-k)),top-z-1,z-top-B.flare));for(const [a,b,ra,rb]of roots)d=Math.min(d,cone(x,y,z-top,a,b,ra,rb));return d;}};}
 function mesh(field,step=1.2){
 const b=field.bounds,pad=step*2,min=[b.minX-pad,b.minY-pad,-pad],max=[b.maxX+pad,b.maxY+pad,b.height+pad],dims=max.map((n,i)=>Math.ceil((n-min[i])/step)+1),[nx,ny,nz]=dims,total=nx*ny*nz;if(total>3000000)throw Error('Component too large for this browser mesh. Reduce its size.');
 const values=new Float32Array(total),idx=(i,j,k)=>i+nx*(j+ny*k),pos=id=>{const i=id%nx,j=Math.floor(id/nx)%ny,k=Math.floor(id/(nx*ny));return [min[0]+i*step,min[1]+j*step,min[2]+k*step];};
-for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)values[idx(i,j,k)]=field.sdf(min[0]+i*step,min[1]+j*step,min[2]+k*step)+.00317;
+for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const v=field.sdf(min[0]+i*step,min[1]+j*step,min[2]+k*step)+.00317;values[idx(i,j,k)]=Math.abs(v)<1e-4?1e-4:v;}// keep crossings off grid points: no zero-area faces
 const vertices=[],triangles=[],cache=new Map(),tetra=[[0,5,1,6],[0,1,2,6],[0,2,3,6],[0,3,7,6],[0,7,4,6],[0,4,5,6]];
 function edge(a,b){if(a>b)[a,b]=[b,a];const key=a+':'+b;if(cache.has(key))return cache.get(key);const p=pos(a),q=pos(b),t=values[a]/(values[a]-values[b]);const v=p.map((n,i)=>Math.fround(n+(q[i]-n)*t));const id=vertices.length;vertices.push(v);cache.set(key,id);return id;}
 function tri(ids,interior){const [a,b,c]=ids.map(i=>vertices[i]),normal=cross(sub(b,a),sub(c,a)),center=a.map((n,i)=>(n+b[i]+c[i])/3);if(dot(normal,sub(center,interior))<0)[ids[1],ids[2]]=[ids[2],ids[1]];triangles.push(ids);}
