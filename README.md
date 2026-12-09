@@ -24,34 +24,43 @@ The 3D view (the default for Story, Build and Music) shows the tree as a living 
 - **Music:** while the story plays, the block being played glows gold on the tree, its leaves stir with the loudness of the music, and its notes light up in the score. A Voice leaf glows when the wind reaches it.
 - **Controls:** drag to look around, scroll to zoom, click a block to select it, click a bud to grow from it.
 
+- **Labels:** each block carries a small tag with its kind (Growth, Sadness, Failure…). The **Labels** button turns them off. In Build, *Every moment* lists the blocks in the order the music plays them, and you can change a block's kind there or in its own panel; a kind that has no room for the limbs already growing from the block is greyed out.
+- **Scene:** the tree stands in a place (meadow, lakeside, mountains, desert or seashore), in a season and under a sky (clear, golden evening, overcast, mist, rain, snow, storm or night). The season is on the tree itself: new leaf and blossom in spring, each kind's own colours and falling leaves in autumn, bare boughs and snow in winter (a pine stays green). An AI reader chooses the scene with the story; the offline reader takes it from the story only when the story names it. Anything not chosen is fitted to the tree and the mood of its story: autumn for a story of loss, winter for one that ends without comfort, spring for one that climbs out of trouble, summer for a happy one; a storm for conflict, rain or mist for sorrow, evening light for friendship; a desert for a hard and friendless story, otherwise the ground of the tree's kind. The **Scene** button changes any of the three. The lake mirrors the tree.
+
 The motion is slowed and exaggerated so it reads clearly. It is a visualisation, not a structural or aerodynamic simulation. With reduced motion turned on, sway is smaller and drifting streaks and seeds are hidden. If WebGL is unavailable the app stays in the plan view.
 
 ## Examples
 
-The Story tab has three examples: *Come up laughing* (a rower's year, a willow, D major), *Two kitchens* (a move from Chengdu to Ohio, a ginkgo, F major) and *院子里的柿子树* (in Chinese, a persimmon, G major). Clicking one loads its story, shows how the story was read into moments, grows its tree and sets its music, with no AI key needed. Press **Play story** to hear it. The first visit opens on the first example; after that the app opens on your saved tree. The examples live in `dist/examples.js`.
+The Story tab has three examples: *Come up laughing* (a rower's year, a willow, D major, for wind band), *Two kitchens* (a move from Chengdu to Ohio, a ginkgo, F major, for folk band) and *院子里的柿子树* (in Chinese, a persimmon, G major, for piano trio). Clicking one loads its story, shows how the story was read into moments, grows its tree and sets its music, with no AI key needed. Press **Play story** to hear it. The first visit opens on the first example; after that the app opens on your saved tree. The examples live in `dist/examples.js`.
 
 **New tree** (in the ⋯ menu) asks which kind of tree to plant, then starts with a sapling on the lawn with one bud, so there is always something to grow from.
 
 ## Kinds of tree
 
-A life grows as one of nine kinds of tree. The kind sets the leaves, bark, shape of the crown, blossom and fruit in the 3D view, and the leaves that are printed. It does not change the story, the music or the pipes.
+A life grows as one of nine kinds of tree. Each kind should be known at a glance: the kind sets how wide the tree holds its limbs, its bark, its leaves, and the blossom and fruit it bears on its own, in the 3D view; and the limb angles and leaf shapes that are printed. It does not change the story or the music.
 
-| Tree | Stands for |
-|---|---|
-| Apple | Learning and care: everyday effort that slowly bears fruit. |
-| Oak | Endurance and deep roots: a long, steady life that others lean on. |
-| Willow | Grief carried with grace: bending without breaking, close to water. |
-| Cherry | Youth, love and moments that pass quickly: a life told in its blossoming. |
-| Maple | Change: moving between places, seasons and selves. |
-| Ginkgo | Memory and survival: elders, and what lasts across generations. |
-| Persimmon | Home and family tables: a sweet harvest after patience. |
-| Pine | Perseverance: staying green through hard seasons, often alone. |
-| Birch | Fresh starts: light, quick growth on cleared ground. |
+| Tree | Stands for | Looks like |
+|---|---|---|
+| Apple | Learning and care: everyday effort that slowly bears fruit. | A round green crown hung with red apples. |
+| Oak | Endurance and deep roots: a long, steady life that others lean on. | Broad and heavy, dark green, wide limbs on a stout furrowed trunk; acorns. |
+| Willow | Grief carried with grace: bending without breaking, close to water. | Curtains of narrow yellow-green leaves hanging toward the ground. |
+| Cherry | Youth, love and moments that pass quickly: a life told in its blossoming. | A cloud of pink blossom on dark, banded bark, hardly a leaf out. |
+| Maple | Change: moving between places, seasons and selves. | A blaze of red, orange and gold star-shaped leaves. |
+| Ginkgo | Memory and survival: elders, and what lasts across generations. | Upright and narrow, all gold fan-shaped leaves. |
+| Persimmon | Home and family tables: a sweet harvest after patience. | Black boughs, almost bare, heavy with orange fruit. |
+| Pine | Perseverance: staying green through hard seasons, often alone. | Tiers of dark needle tufts on plated red-brown bark; cones. |
+| Birch | Fresh starts: light, quick growth on cleared ground. | Slender and white-barked with black marks, airy, limbs held close; catkins. |
 
-How the kind is chosen:
-- **From a story:** an AI reader chooses the tree for the whole story and says why in one sentence. The offline reader chooses a tree the story names; otherwise it goes by the shape of the story (much loss: willow; a move: maple; home and food: persimmon; setbacks then success: pine; friendship and hope: cherry). Before you press Grow my tree you can choose another.
-- **From scratch:** New tree asks which kind to plant.
-- **Any time:** the **Tree** button at the top of the blocks opens the same chooser and changes the kind of the current tree.
+Each kind has its own outline, and its boughs grow from the limbs out to that outline, so the crown is wide and full whatever the story's limbs are: an oak's broad dome, a willow's hanging dome with strands falling toward the ground, a cherry's low spreading dome, a ginkgo's pyramid, a pine's cone, a birch's oval. Each kind also keeps its stem as straight as that kind does (a pine's is a mast; a willow's may lean and wind).
+
+A moment still colours its own part of the tree (dry leaves for a failure, greyed ones for sorrow), but only lightly, so the kind stays plain to see. Changing the kind re-settles the limbs, because each kind holds them at its own angle.
+
+How the kind is chosen. A tree always has a kind that fits it; none is a default:
+- **From a story:** an AI reader chooses the tree for the whole story and says why in one sentence. The offline reader chooses a tree the story keeps returning to; otherwise it goes by the story (loss by water: willow; a move: maple; home and food: persimmon; otherwise the feeling that fills most of it: loss, willow; hard seasons, pine; friendship and hope, cherry; things won, apple). Before you press Grow my tree you can choose another.
+- **From scratch, or a tree nobody chose a kind for:** the app fits the kind to what the tree holds, in the same way, and refits it as the tree grows. The Tree button then reads "chosen for you". This also applies to a tree saved before kinds existed.
+- **Any time:** the **Tree** button at the top of the blocks opens the chooser. Pick a kind and it stays; pick **Choose for me** to hand the choice back.
+
+A whole story (five moments or more) starts a new tree with the reader's title, kind and music. A few lines are added to the tree you have and leave its kind alone, unless you pick another kind in the story panel.
 
 ## Story
 
@@ -59,7 +68,7 @@ Type your story, speak it, or upload it as a `.txt`, `.md` or Word `.docx` file 
 - **Claude:** `claude-opus-5-5`.
 - **ChatGPT:** `gpt-5.5`.
 - **DeepSeek:** `deepseek-flash`.
-- **Offline keywords:** a small reader that runs in the browser, in English and Chinese.
+- **Offline keywords:** a small reader that runs in the browser, in English and Chinese. It is a fallback: it finds feeling by keywords, gathers a long story into at most 18 moments, and grows three threads (the path, the people, the trials). An AI reader understands far more.
 
 An AI reader reads for feeling, not facts: it splits compound sentences and keeps the pressure, setbacks, people and pride behind them. It also names:
 - each event's **thread of life** (rowing, family, a friend), which grows its own branch from a **Turning point** and its own voice in the music;
@@ -68,64 +77,94 @@ An AI reader reads for feeling, not facts: it splits compound sentences and keep
 - the **kind of tree** for the whole story, and why (see Kinds of tree);
 - a title and a musical plan for the whole story: key (major or minor), tempo and a one-bar theme.
 
-**Grow my tree** starts a new tree from the story by default. Untick it to add the story to the current tree.
+The reader is told to work only from the text in front of it (no names or details from a book it recognises), to write titles and labels in the language of the text, to let the length of the text set the number of events, and to choose the key by where the story ends.
+
+**Grow my tree** starts a new tree for a whole story (five moments or more) and adds a shorter text to the tree you have; the switch above the button shows which, and you can change it. A tree whose every path has ended can still be added to: its last ending moves onto a side arm.
 
 AI readers run through the local server, which keeps the keys in `.env` (or reads them from your shell environment). Your story text is sent to the AI service you pick, and the panel says which one before you press Read. Stories longer than 36,000 characters are read up to that point, and a reader returns at most 30 events. Review each type before growing the tree.
-- A Friendship sentence adds the friend's voice on the fork's second outlet.
-- Pause and Voice-leaf sentences grow as side branches, so the story keeps going.
+- A Friendship sentence adds the friend's voice on the fork's second outlet, once for each named friend.
+- Pause and Voice-leaf sentences grow as side branches, so the story keeps going; the last one of a thread simply ends its limb.
+- The stem belongs to one thread at a time. When that thread has said its last, the next new thread carries the stem on, so the tree keeps one leader.
+- Each block grown from a story remembers its place in the story, so the music can follow the story (see Music).
+- A tree holds 48 blocks. When a long story would not fit, friends' leaves are left out first, and the message says how many moments grew.
+- As the tree grows, each block takes the shape and side that keeps limbs clear of each other (see Build).
 
 Voice typing uses the browser's speech service; in Chrome, audio is sent to Google.
 
 ## Music
 
-The tree is the score. Roots to tips is time:
-- Each block is one two-bar phrase in 4/4.
-- Each fork adds a voice. The lowest voice still sounding leads its moment; the others move under it in half notes.
-- An introduction opens the piece and a closing cadence ends it, where every Voice leaf sounds its own pitch in the last chord.
+The tree is the score, and the piece is composed in layers, the way a piece is written.
 
-**The phrase.** One **theme** runs through the piece. In the first bar of its phrase a block develops the theme by its meaning; in the second bar it answers. One block in four uses a stock motif instead of the theme, for variety.
+**1. Form.**
+- Each block is one moment. A moment with a feeling is a whole phrase in 4/4: its theme, an answer, the theme taken higher or lower in another rhythm, and a close. That is four bars, or eight in a story of six moments or fewer (the first four end open, the opening comes again, and the last two close). **Phrases** in the Music tab sets two, four or eight bars yourself. A pause, a turning point and a Voice leaf take two bars.
+- A two-bar introduction opens the piece and a closing cadence ends it, where every Voice leaf sounds its own pitch in the last chord.
+- A tree grown from a story plays the story in order: one moment after another, whichever limb each grew on, and the ending last. The glow on the tree follows the story from limb to limb.
+- A tree built by hand has no story order, so it plays from the roots to the tips, and blocks at the same height sound together.
+
+**2. Harmony.** Every two bars of a moment take a short chord pattern of its kind (the last column below), or the whole moment takes a four-bar progression of its kind: a failure's bass that steps down, a hope that climbs to the dominant and waits. The pattern is chosen so that it follows on from the one before: dominants resolve, pre-dominants lead to a dominant, and the piece does not stand still. A phrase sets out from rest and stays open at its end; a period closes with a cadence where the moment's own patterns allow one. A printed leaf can only sing its own pitch, so the chords under a leaf are chosen to contain it. Leaves are tuned to notes of the home chord (in a major key the sixth as well), so the last chord, where every leaf sounds, is clean.
+
+**3. Melody.** One **theme** runs through the piece. The introduction states it, and the first moment of every period develops the theme itself, so it keeps returning. In the first bar of its phrase a block develops the theme by its meaning; in the second bar it answers. The tune runs on from the last note of one moment into the next, whichever limb each is on. Notes on strong beats are chord tones, and a note held for a beat or more is never a semitone from one.
 
 | Moment | First bar: the theme is… | Second bar: the answer… | Harmony |
 |---|---|---|---|
 | Growth | stated | steps up and settles | moves away from home |
 | Success | raised | leaps to a high chord tone | a full cadence |
 | Failure | inverted | sinks | a deceptive cadence |
-| Conflict | broken up | breaks off | borrowed dominants |
+| Conflict | broken up, played short | breaks off | borrowed dominants |
 | Sadness | slowed down | sighs | minor chords, a borrowed iv |
 | Friendship | sung a third higher | echoes it | warm, plagal |
 | Hope | played backwards, rising | climbs and stays open | stops on the dominant |
 | Turning point | restated | lifts and holds | a turn toward a new chord |
-| Pause | silence | held silence | none |
+| Pause | breaks off after a few notes | silence | one unresolved chord, held |
 | Voice leaf | one sustained note | holds it | chords that contain that note |
 
 Flowers add a grace note, fruit an octave, and intensity sets the dynamics.
 
-**The harmony.** Each moment's two bars take a short chord pattern of its kind (the last column above). The pattern is chosen so that it follows on from the one before: dominants resolve, pre-dominants lead to a dominant, and the piece does not stand still. Notes on strong beats are chord tones, and a note held for a beat or more is never a semitone from one. A printed leaf can only sing its own pitch, so the chords under a leaf are chosen to contain it.
+**4. Counterpoint.**
+- A **countermelody** (viola) answers the tune from below. On each half bar it takes a chord tone a third, a sixth or a tenth under the tune, by preference moving the other way, never in parallel fifths or octaves with it and never a semitone from a held note. Where the tune holds, it moves on in quarters. It enters with the second moment and rests in a pause and under a Voice leaf.
+- The **bass** gives each chord its root, then the fifth, then a step toward the next root. It drives in quarters in success and conflict and holds in still moments.
 
-**The ensemble.** Under the tree's voices four parts play throughout:
-- **Strings** hold the harmony in three parts, moving as little as possible from chord to chord.
-- **Harp** keeps it moving in arpeggios (a guitar in friendship, rolled chords in success, silence in conflict).
-- **Bass** carries the roots, plucked in lighter moments and bowed in heavier ones.
-- **Colour:** when only one voice of the tree is sounding, a second instrument answers it: clarinet guide tones in growth, a horn call in success, a low cello in sadness, celesta in hope, a viola a sixth below in friendship.
+**5. Arrangement.** The piece is set for one of eight ensembles. The tune, the harmony and the form are the same in each; who plays, and how the accompaniment moves, are the ensemble's own.
 
-In **Ensemble · by meaning** each phrase is played by the instrument of its meaning; cello and horn sound an octave below where they are written. Choosing a single instrument gives every voice of the tree that instrument over the same ensemble.
-- Growth: flute
-- Success: trumpet
-- Failure: cello
-- Conflict: pizzicato strings
-- Sadness: English horn
-- Friendship: clarinet
-- Hope: violin
-- Turning point: horn
-- Voice leaf: pan flute
+| Ensemble | Who carries the tune (one per thread) | Underneath | Suits |
+|---|---|---|---|
+| Chamber ensemble | violin, clarinet, cello, flute, English horn, horn | viola countermelody, held strings, a harp figure, bass | an intimate story of several people or strands |
+| Orchestra | violins, oboe, horn, flute, clarinet, trumpet | cellos, full strings, harp, basses; horns, timpani and the tune doubled an octave higher at the strongest moments | a large story with great heights and depths |
+| Wind band | trumpet, clarinet, alto saxophone, flute, trombone, oboe | tenor saxophone, clarinets (trombones when it drives), horns after the beat, tuba, bass drum, snare and cymbal | striving in company: a school, a team, a celebration |
+| Piano | one piano | an inner voice, broken chords and a ringing bass in the left hand | one person alone with their thoughts |
+| Piano trio | violin, cello, piano | cello, the piano's broken chords and bass | two or three people close to one another |
+| String quartet | violin, cello, viola, second violin | viola, the second violin's off-beat pulse, cello | a grief, a quiet tragedy |
+| Jazz combo | tenor saxophone, trumpet, vibraphone, trombone, alto saxophone, clarinet | guitar, a piano placing chords off the beat, a walking bass, ride cymbal and hi-hat; the eighths swing | a city story, wit, irony, restlessness |
+| Folk band | fiddle, recorder, accordion, harmonica, clarinet, cello | viola, a picked guitar (strummed when it drives), a plucked bass on root and fifth | home, the countryside, childhood, a fable |
 
-**Playing.** The arrangement is written out as MIDI and played by [SpessaSynth](https://github.com/spessasus/spessasynth_lib) (Apache-2.0) with instruments from the MuseScore_General sound bank (MIT), cut down to the ones used. Both are served from `dist/vendor/`, so playing needs no internet connection. The sounds (about 7 MB; the piano is a separate 15 MB, fetched only when you choose it) load the first time you press Play. Dynamics follow each moment's intensity, phrases swell and relax, the timing is slightly uneven as a player's would be, and the close slows down. If the browser cannot run the sampled instruments, abcjs's own synth plays the same notes with sounds from the internet.
+- **Who chooses.** An AI reader chooses the ensemble with the key and the tempo. The offline reader chooses one only when the story is itself about making music (it names a jazz band, a piano, an orchestra); otherwise, and for a tree built by hand, the tree chooses: its kind sets a leaning (an oak toward the orchestra, a willow toward the quartet, a maple toward jazz) and the story decides, by what it is mostly made of, how long it is, how fast, how dark, and how often its mood turns. A band and a jazz combo need a lively tempo. You can choose another under **Ensemble** in the Music tab, or before growing in the Story tab; **Choose for me** gives the choice back to the tree.
+- Each thread of the story has its own instrument, in the order the threads appear, and a thread that returns is heard returning. A tree built by hand gives each voice an instrument the same way. A Voice leaf keeps the sound of its pipe (pan flute), except where the ensemble has no place for one (piano, vibraphone, violin).
+- **Registers.** Each instrument plays in the octave that keeps most of its notes within its compass (a flute's tune goes up an octave; cello, horn and trombone sound an octave below where they are written), and the held harmony stays in the middle, under the tune.
+- A moment's feeling changes how the ensemble plays, not who plays. See Expression below.
 
-**The sheet.** The score sheet shows the tree's voices with the life events and chord symbols above them. **Full score** adds the ensemble parts. Print it, or download it as ABC notation or as a MIDI file to open in MuseScore, GarageBand or any music program. Sheet music is drawn by [abcjs](https://www.abcjs.net/) (MIT), served from `dist/vendor/`.
+**6. Expression.** Every kind of moment has its own manner: rhythm, register, texture, loudness and pace. The tempo you set is the piece's own pace, and each moment moves around it, more so the stronger the moment.
 
-Select any block to rewrite the notes of its first bar: pitch, sharp or flat, length, rest, split and merge. You can also generate a variation, or hear the block's two bars with the ensemble. Choose the key, tempo and instrument; play with the tree lighting up as it plays.
+| Moment | Pace | How it is played |
+| --- | --- | --- |
+| Growth | at tempo, gaining a little | the ensemble's flowing figure, a walking bass, a countermelody under the tune |
+| Success | faster (*più mosso*) | full chords struck again each half bar, a bass on every beat, the tune accented; an orchestra adds horns, timpani and an octave doubling |
+| Failure | slowing all the way (*rit.*) | the figure falls, the bass steps down, the countermelody stops halfway, and the last bar is left to the tune and the bass |
+| Conflict | pressing on (*agitato*) | short accented chords in threes across the bar, a tremolo, a bass hammering in eighths |
+| Sadness | much slower (*meno mosso*) | the tune alone, with a sigh in each answer, over a low held chord whose third is held back by the note above it |
+| Friendship | easy (*tranquillo*) | a second voice sings the tune's own rhythm a third or a sixth below, over a sway of bass note and chord |
+| Hope | starts under tempo and speeds up (*accel.*) | thin and quiet at first: a waiting bass, a high harmony, a climbing figure; the countermelody joins halfway and it all grows louder |
+| Pause | held | the phrase breaks off and the silence is held |
 
-This is a rule-based arranger, not a composer. It writes a short, coherent chamber piece from the shape of the story; it does not write what a trained composer would.
+A slower moment is reached by slowing into it, and every phrase takes a little time at its end. The swell within a moment is sent as MIDI expression, so a held chord grows and fades too. While the music plays, the stage names the moment that is sounding, its kind and how that kind is played.
+- The piece rises to its strongest moment and eases after it.
+
+**Playing.** The arrangement is written out as MIDI and played by [SpessaSynth](https://github.com/spessasus/spessasynth_lib) (Apache-2.0) with instruments from the MuseScore_General and FluidR3 sound banks (both MIT), cut down to the ones used. All are served from `dist/vendor/`, so playing needs no internet connection. The main sounds (about 7 MB) load the first time you press Play. The others load the first time an ensemble needs them: the piano (15 MB, for piano, piano trio and jazz), the band's and the jazz combo's winds (7 MB) and their bass, vibraphone, guitar and drums (7 MB), and the folk band's accordion, harmonica and recorder (3 MB). In jazz the second eighth of each beat is played late, as a swing. Dynamics follow each moment's intensity, phrases swell and relax, the timing is slightly uneven as a player's would be, and the close slows down. If the browser cannot run the sampled instruments, abcjs's own synth plays the same notes with sounds from the internet.
+
+**The sheet.** The score sheet shows the tree's voices with the life events and chord symbols above them. **Full score** adds the ensemble parts, with drums on a percussion staff. Print it, or download it as ABC notation or as a MIDI file to open in MuseScore, GarageBand or any music program. Sheet music is drawn by [abcjs](https://www.abcjs.net/) (MIT), served from `dist/vendor/`.
+
+Select any block to rewrite the notes of its first bar: pitch, sharp or flat, length, rest, split and merge. You can also generate a variation, or hear the block's phrase with the ensemble. Choose the key, tempo and ensemble; play with the tree lighting up as it plays.
+
+This is a rule-based composer. It writes a short, coherent chamber piece from the shape of the story, by the layers above; it does not write what a trained composer would. Its music has been checked by its notes (clashes, voice leading, order), not yet by ear.
 
 Printed leaves are voiced as a chord. Each leaf takes a different home-chord note when a printable twig can reach one. The app names the printed chord (borrowed from Tube Chord Lab) and can sound or strum it. The air temperature where the tree will stand sets the speed of sound used for tuning.
 
@@ -164,7 +203,13 @@ Blocks behave like a real tree:
 - **Pause** is a pruning cut with growth rings.
 - **Voice leaf** is a leafy twig.
 
-Limbs bend back toward vertical as they grow (gravitropism), except Sadness and Pause. Each limb is as thick as the number of tips it carries, the "pipe model" of tree growth, so the trunk is thickest and the twigs are thinnest. Foliage, knots, scars and rings appear on screen only.
+The tree grows the way a tree does:
+- A limb that carries much of the tree is stiff. The trunk stands nearly upright and keeps only a hint of each block's shape; a twig shows its shape in full.
+- A side limb settles toward the angle its kind of tree holds its limbs at: close and rising on a birch or a ginkgo, wide on an oak. An upright limb grows straight up.
+- A weeping limb droops, but never so far that it curls back on itself.
+- When a story grows a tree, each block tries its three shapes on both sides and keeps the one with the most room, so limbs do not cross, a side limb stays on its own side of the stem, and the crown is balanced.
+
+Each limb is as thick as the number of tips it carries, the "pipe model" of tree growth, so the trunk is thickest and the twigs are thinnest. Foliage, knots, scars and rings appear on screen only.
 
 The tree is a rooted graph, limited to 48 blocks. Every inlet has one parent and every outlet accepts one component. The app validates loaded designs against duplicate IDs, missing or occupied ports, disconnected roots, and cycles. Block sizes change geometry while connector dimensions remain shared. Every block type has three shapes (↻ Try another shape).
 
@@ -276,8 +321,8 @@ Open http://localhost:8000. Browsers start audio only after a click, so press **
 
 ## Source
 
-- `dist/music.js`: tree → piece: theme development, phrase answers, harmony, the ensemble arrangement, ABC notation, MIDI file, leaf notes.
-- `dist/player.js`: the sampled ensemble (ES module): loads SpessaSynth and the sound bank on first Play.
+- `dist/music.js`: tree → piece, in layers: form, harmony, melody (theme development and answers), countermelody and bass, arrangement for one of eight ensembles (and which one fits a tree); ABC notation, MIDI file, leaf notes.
+- `dist/player.js`: the sampled ensemble (ES module): loads SpessaSynth and the main sound bank on first Play, and an ensemble's own sounds when it first plays.
 - `dist/diary.js`: offline sentence → block reader.
 - `dist/examples.js`: the example stories with their readings and musical plans.
 - `dist/arduino.js`: flap timing, Nano ESP32 sketch, wiring diagram and parts list.
@@ -288,8 +333,10 @@ Open http://localhost:8000. Browsers start audio only after a click, so press **
 - `dist/export-worker.js`: component-kit generation and assembly notes.
 - `dist/scene3d.js`: Three.js stage (ES module): limbs with a shared wind-bend shader, the procedural canopy (boughs, twigs, instanced leaves, blossom and fruit), meadow, air, growth, playback glow, camera and picking, and the assembly guide's parts and poses.
 - `dist/index.html`, `dist/style.css`: the interface: design tokens, the glass control layer, the score sheet and the phone layout.
-- `dist/vendor/`: Three.js (MIT), abcjs (MIT), SpessaSynth (Apache-2.0), the cut-down MuseScore_General sound bank (MIT), Lucide icons (ISC) and the Fraunces and DM Sans typefaces (OFL), each with its licence.
-- `tools/trim-soundbank.mjs`: rebuilds the cut-down sound bank from MuseScore_General.sf3.
+- `dist/vendor/`: Three.js (MIT), abcjs (MIT), SpessaSynth (Apache-2.0), the cut-down MuseScore_General and FluidR3 sound banks (MIT), Lucide icons (ISC) and the Fraunces and DM Sans typefaces (OFL), each with its licence.
+- `tools/trim-soundbank.mjs`: rebuilds the cut-down sound banks from MuseScore_General.sf3 and FluidR3_GM.sf2; a drum kit is cut down to the drums that are played.
+- `tools/story-lab.cjs`: runs stories through the reader, the tree and the music without a browser and measures the result (limbs touching, moments heard out of order, clashing notes, voices, print fit); writes a digest, a drawing and a MIDI file for each.
+- `tests/story-corpus.cjs`: sixty well-known short stories, retold, with their saved AI readings: every one must grow a tree whose limbs keep clear and whose music follows the story.
 - `tests/model-and-mesh.cjs`: graph, geometry, pitch-scaling and archive checks.
 
 Local scripts and the stylesheet are requested with a shared `?v=` number (in `dist/index.html`, the worker start in `dist/app.js`, and `dist/export-worker.js`). Raise it when you change those files, so a browser never mixes a cached old script with new ones; `tests/shell.cjs` checks that the numbers match and that every element the scripts look up exists.
@@ -300,7 +347,7 @@ Run meaningful model/geometry checks with Node:
 npm test
 ```
 
-Tests cover all nine block shapes, split halves and upright print pieces, the note valve envelope, mirrored and extreme-size examples, root base, connector geometry output, coordinate finiteness, closed edge topology, positive volume, binary STL layout, design validation, and pitch scaling. Browser checks exercise editor operations, branching, audio controls, saving/reloading, and component-file generation. No physical print or acoustic calibration has been performed.
+Tests cover all nine block shapes, split halves and upright print pieces, the note valve envelope, mirrored and extreme-size examples, root base, connector geometry output, coordinate finiteness, closed edge topology, positive volume, binary STL layout, design validation, and pitch scaling. `tests/story-corpus.cjs` grows a tree and a piece from each of sixty well-known short stories (in a few sentences and in a few hundred words, read by the offline reader and from a saved AI reading) and checks that limbs keep clear, every part fits the bed, moments are heard in story order, and voices and clashes stay few. Browser checks exercise editor operations, branching, audio controls, saving/reloading, and component-file generation. The music in the story tests was judged from its notes and measurements, not by ear. No physical print or acoustic calibration has been performed.
 
 ## References
 

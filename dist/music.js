@@ -1,6 +1,11 @@
-/* A life tree read as a piece of music. Roots → tips is time: each block is one two-bar phrase in 4/4, and every fork adds a voice.
-   One theme runs through the piece; each block develops it by meaning (bar one) and answers it (bar two) over a planned chord
-   progression, and a small ensemble accompanies: strings, harp, bass and a colour instrument. An introduction and a closing cadence frame it. */
+/* A life tree read as a piece of music, composed in layers the way a piece is written:
+   1. Form. Each block is one moment. A moment with a feeling is a whole phrase of four bars (eight in a short story): a statement, its answer, the statement taken further, and a close. Two phrases make a period, between an introduction and a close.
+   2. Harmony. Every moment takes a short chord pattern of its kind, chosen so that it follows from the last one, a phrase stays open and a period closes with a cadence.
+   3. Melody. One theme runs through the piece: the introduction states it, each moment develops it by its meaning (bar one) and answers it (bar two), and the tune runs on from each moment into the next.
+   4. Counterpoint. A countermelody answers the tune from below, in thirds and sixths, moving against it and filling in where it holds; the bass walks from root to root.
+   5. Arrangement. The piece is set for the ensemble that suits the story and its tree: a chamber group, an orchestra, a wind band, a piano, a piano trio, a string quartet, a jazz combo or a folk band.
+      Each thread of the story has its own instrument there, so a returning thread is heard returning, over a harmony, a figure and a bass played in that ensemble's manner. The piece rises to its strongest moment and eases after it.
+   6. Expression. Every kind of moment is played in its own manner: its own rhythm, register, texture, loudness and pace. The tempo is not one number: it slows for sadness, presses on in conflict, gathers in hope and holds its breath in a pause. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TreeMusic=api;})(typeof self!=='undefined'?self:this,function(){
 'use strict';
 const LET='CDEFGAB',MAJ=[0,2,4,5,7,9,11],MIN=[0,2,3,5,7,8,10],mod7=n=>(n%7+7)%7;
@@ -8,39 +13,122 @@ const LET='CDEFGAB',MAJ=[0,2,4,5,7,9,11],MIN=[0,2,3,5,7,8,10],mod7=n=>(n%7+7)%7;
 const KEYS={C:{midi:60,letter:0,sig:{}},G:{midi:55,letter:4,sig:{F:1}},D:{midi:62,letter:1,sig:{F:1,C:1}},A:{midi:57,letter:5,sig:{F:1,C:1,G:1}},F:{midi:65,letter:3,sig:{B:-1}},Bb:{midi:58,letter:6,sig:{B:-1,E:-1}},Eb:{midi:63,letter:2,sig:{B:-1,E:-1,A:-1}},
  Am:{midi:57,letter:5,sig:{},minor:true},Em:{midi:64,letter:2,sig:{F:1},minor:true},Bm:{midi:59,letter:6,sig:{F:1,C:1},minor:true},Dm:{midi:62,letter:1,sig:{B:-1},minor:true},Gm:{midi:55,letter:4,sig:{B:-1,E:-1},minor:true},Cm:{midi:60,letter:0,sig:{B:-1,E:-1,A:-1},minor:true}};
 const keyName=k=>k.endsWith('m')?k.slice(0,-1).replace('b','♭')+' minor':k.replace('b','♭')+' major';
-// -1 = ensemble: every block's phrase is played by the instrument of its meaning.
-const INSTRUMENTS={'-1':'Ensemble · by meaning',73:'Flute',0:'Piano',46:'Harp',48:'Strings',52:'Choir',12:'Marimba'};
-// oct: the instrument sounds that many octaves from where its line is written.
-const FAMILY={growth:{program:73,name:'Flute'},success:{program:56,name:'Trumpet'},failure:{program:42,name:'Cello',oct:-1},conflict:{program:45,name:'Pizzicato strings'},sadness:{program:69,name:'English horn'},friendship:{program:71,name:'Clarinet'},hope:{program:40,name:'Violin'},branch:{program:60,name:'Horn',oct:-1},leaf:{program:75,name:'Pan flute'},pause:{program:73,name:'Silence'}};
-const CUE={0:'Pno.',8:'Cel.',12:'Mar.',24:'Gtr.',40:'Vln.',41:'Vla.',42:'Vc.',43:'arco',44:'trem.',45:'pizz.',46:'Hp.',48:'arco',49:'arco',52:'Choir',56:'Tpt.',60:'Hn.',69:'E.H.',71:'Cl.',73:'Fl.',75:'Pan fl.'};
-// Chords as scale degrees: root, an optional seventh, and the degrees a chord alters (a borrowed iv flattens the sixth degree).
-const CHORDS={major:{I:{root:0},ii:{root:1},iii:{root:2},IV:{root:3},V:{root:4},vi:{root:5},viio:{root:6},V7:{root:4,seventh:true},iv:{root:3,alter:{5:-1}},bVII:{root:6,alter:{6:-1}},'V7/V':{root:1,seventh:true,alter:{3:1}},'V7/vi':{root:2,seventh:true,alter:{4:1}},'V7/IV':{root:0,seventh:true,alter:{6:-1}}},
- minor:{i:{root:0},iio:{root:1},III:{root:2},iv:{root:3},v:{root:4},V:{root:4,alter:{6:1}},V7:{root:4,seventh:true,alter:{6:1}},VI:{root:5},VII:{root:6},viio:{root:6,alter:{6:1}},'V7/III':{root:6,seventh:true},'V7/iv':{root:0,seventh:true,alter:{2:1}}}};
+// The ensembles a piece can be set for. leads: the instruments that carry the tune, one for each thread of the story (or each voice of a tree built by hand), in the order the threads appear; oct: it sounds that many octaves from where its line is written.
+// leaf: what a Voice leaf sounds on (the pipe's own sound, unless the ensemble has no place for it). Under them a countermelody, a part that holds the harmony (pad), one that keeps it moving (fig) and a bass,
+// each in the ensemble's own manner (style). fits: the kind of story it suits, as the story reader is told. banks: the sound files it needs beyond the main one. mix: where its balance differs.
+const L=(program,name,oct=0)=>({program,name,oct}),PIPE=L(75,'Pan flute'),STRINGS={program:48,still:49,tense:44,name:'Strings',snm:'Str.'},HARP={program:46,name:'Harp',snm:'Hp.',style:'arp'};
+const ENSEMBLES={
+ chamber:{name:'Chamber ensemble',about:'Violin, clarinet, cello, flute, English horn and horn over strings, harp and bass.',fits:'an intimate story of several people or strands, told warmly',
+  leads:[L(40,'Violin'),L(71,'Clarinet'),L(42,'Cello',-1),L(73,'Flute'),L(69,'English horn'),L(60,'Horn',-1)],leaf:PIPE,counter:{program:41,name:'Viola',snm:'Vla.'},pad:STRINGS,fig:HARP,bass:{program:43,name:'Bass',snm:'B.',style:'walk'},banks:[]},
+ orchestra:{name:'Orchestra',about:'Violins, oboe, horn, flute, clarinet and trumpet over full strings and harp, with horns and timpani where the story is at its strongest.',fits:'a large story: an epic, a journey, a war, a whole life or many lives, with great heights and depths',
+  leads:[L(48,'Violins'),L(68,'Oboe'),L(60,'Horn',-1),L(73,'Flute'),L(71,'Clarinet'),L(56,'Trumpet')],leaf:PIPE,counter:{program:42,name:'Cellos',snm:'Vc.'},pad:STRINGS,fig:HARP,bass:{program:43,name:'Basses',snm:'Cb.',style:'walk'},
+  tutti:{program:60,name:'Horns',snm:'Hn.'},timp:{program:47,name:'Timpani',snm:'Timp.'},double:{program:73,name:'Flutes',snm:'Fl.'},banks:[],mix:{voice:{reverb:60},colour:{reverb:66}}},
+ band:{name:'Wind band',about:'Trumpet, clarinet, alto saxophone, flute, trombone and oboe over clarinets, horns, a tenor saxophone, tuba and drums.',fits:'a story of striving in company: a school, a team, a town, a celebration, a public triumph, a comedy',
+  leads:[L(56,'Trumpet'),L(71,'Clarinet'),L(65,'Alto saxophone'),L(73,'Flute'),L(57,'Trombone',-1),L(68,'Oboe')],leaf:PIPE,counter:{program:66,name:'Tenor saxophone',snm:'T. Sx.'},pad:{program:71,still:71,tense:57,drive:57,center:58,name:'Clarinets and trombones',snm:'Cl.'},
+  fig:{program:60,name:'Horns',snm:'Hn.',style:'offbeat'},bass:{program:58,name:'Tuba',snm:'Tba.',style:'march'},drums:'band',banks:['winds','rhythm'],mix:{pad:{gain:.4,reverb:54},harp:{gain:.44,reverb:54},bass:{gain:.74,reverb:36},colour:{gain:.5,reverb:54}}},
+ piano:{name:'Piano',about:'One piano: the tune in the right hand over broken chords in the left.',fits:'one person alone with their thoughts: a solitary, inward story, bright or dark',
+  leads:[L(0,'Piano')],leaf:L(0,'Piano'),counter:{program:0,name:'Inner voice',snm:'Ctr.'},fig:{program:0,name:'Left hand',snm:'L.H.',style:'arp'},bass:{program:0,name:'Bass',snm:'B.',style:'root'},banks:['piano'],mix:{voice:{gain:.9,reverb:44},colour:{gain:.5,reverb:44},harp:{gain:.44,reverb:44},bass:{gain:.66,reverb:44}}},
+ trio:{name:'Piano trio',about:'Violin and cello with a piano.',fits:'a story of two or three people close to one another: a love, a family, a friendship',
+  leads:[L(40,'Violin'),L(42,'Cello',-1),L(0,'Piano')],leaf:L(0,'Piano'),counter:{program:42,name:'Cello',snm:'Vc.'},fig:{program:0,name:'Piano',snm:'Pno.',style:'arp'},bass:{program:0,name:'Piano, left hand',snm:'L.H.',style:'root'},banks:['piano'],mix:{harp:{gain:.52,reverb:46},bass:{gain:.58,reverb:46}}},
+ quartet:{name:'String quartet',about:'Two violins, viola and cello.',fits:'a grave story woven between a few people: a shared grief, a matter of conscience, a quiet tragedy in a household',
+  leads:[L(40,'Violin'),L(42,'Cello',-1),L(41,'Viola'),L(40,'Second violin')],leaf:L(40,'Violin'),counter:{program:41,name:'Viola',snm:'Vla.'},fig:{program:40,tense:44,name:'Second violin',snm:'Vln. II',style:'pulse'},bass:{program:42,name:'Cello',snm:'Vc.',style:'walk'},banks:[],mix:{harp:{gain:.42,reverb:50},bass:{gain:.62,reverb:40}}},
+ jazz:{name:'Jazz combo',about:'Tenor saxophone, trumpet, vibraphone, trombone and alto saxophone over piano, walking bass and drums, with a swing.',fits:'a city story, a night story, a story with wit, irony, play or restlessness; anything modern and loose-limbed',
+  leads:[L(66,'Tenor saxophone'),L(56,'Trumpet'),L(11,'Vibraphone'),L(57,'Trombone',-1),L(65,'Alto saxophone'),L(71,'Clarinet')],leaf:L(11,'Vibraphone'),counter:{program:26,name:'Guitar',snm:'Gtr.'},fig:{program:0,name:'Piano',snm:'Pno.',style:'comp'},bass:{program:32,name:'Double bass',snm:'B.',style:'swing'},
+  drums:'jazz',swing:true,banks:['winds','rhythm','piano'],mix:{voice:{reverb:34},colour:{gain:.6,reverb:30},harp:{gain:.5,reverb:30},bass:{gain:.7,reverb:14},drums:{reverb:26}}},
+ folk:{name:'Folk band',about:'Fiddle, recorder, accordion, harmonica and clarinet over a picked guitar and a plucked bass.',fits:'a plain-spoken story of home, a village or the countryside: a childhood, a family table, a journey on foot',
+  leads:[L(40,'Fiddle'),L(74,'Recorder'),L(21,'Accordion'),L(22,'Harmonica'),L(71,'Clarinet'),L(42,'Cello',-1)],leaf:PIPE,counter:{program:41,name:'Viola',snm:'Vla.'},fig:{program:24,name:'Guitar',snm:'Gtr.',style:'pick'},bass:{program:45,name:'Bass',snm:'B.',style:'two'},banks:['folk'],mix:{voice:{reverb:40},harp:{gain:.42,reverb:36},bass:{gain:.74,reverb:24}}}};
+const LEADS=ENSEMBLES.chamber.leads;
+// Where each instrument sounds well, lowest to highest note (MIDI). A tune is set in the octave that keeps most of it inside.
+const BASSLOW={42:36},RANGE={0:[36,96],11:[53,89],21:[53,89],22:[60,96],40:[55,96],41:[48,84],42:[36,76],48:[55,96],56:[57,84],57:[40,72],60:[41,77],65:[49,81],66:[44,76],68:[58,91],69:[52,81],71:[50,91],73:[60,96],74:[60,93],75:[55,96]},compass=prog=>RANGE[prog]||[43,91];
+function leadOf(n,voice=0,ensemble='chamber'){const E=ENSEMBLES[ensemble]||ENSEMBLES.chamber;return n.type==='leaf'?E.leaf:E.leads[(Number.isInteger(n.strand)?n.strand:voice)%E.leads.length];}
+// With no ensemble chosen, the tree chooses its own. Its kind sets the leaning, and the shape of the story decides: what it is mostly made of, how long it is, how fast, how dark, and how often its mood turns.
+// A band and a jazz combo need a lively tempo; a short story with a single thread leans to one piano.
+const LEAN={apple:{folk:.8,band:.4},oak:{orchestra:.8,chamber:.4},willow:{quartet:.8,piano:.4},cherry:{trio:.8,jazz:.4},maple:{jazz:.8,folk:.4},ginkgo:{chamber:.8,trio:.4},persimmon:{folk:.8,trio:.4},pine:{band:.8,orchestra:.4},birch:{piano:.8,chamber:.4}};
+const DARK=['sadness','failure','pause','conflict'];
+function fitEnsemble(design){const felt=(design.nodes||[]).filter(x=>x.type!=='branch'&&x.type!=='leaf').sort((a,b)=>(a.beat??0)-(b.beat??0)),n=felt.length||1,m=design.music||{},major=!KEYS[m.key]?.minor,tempo=Number(m.tempo)||84,threads=new Set(felt.map(x=>x.strand).filter(Number.isInteger)).size;
+ // How much more of each feeling the story holds than a story usually does (0 is the usual share): loss, struggle, triumph, company, openness, and moments at full strength. And how often its mood turns from dark to bright or back.
+ const more=(usual,...types)=>Math.min(2.5,felt.filter(x=>types.includes(x.type)).length/n/usual)-1,dark=more(.34,'sadness','failure','pause'),fight=more(.25,'conflict'),win=more(.1,'success'),warm=more(.12,'friendship'),open=more(.2,'hope','growth'),strong=Math.min(2.5,felt.filter(x=>x.intensity===3).length/n/.3)-1;
+ let turns=0;for(let i=1;i<felt.length;i++)if(DARK.includes(felt[i].type)!==DARK.includes(felt[i-1].type))turns++;const restless=n>3?Math.max(-1.5,Math.min(1.5,(turns/(n-1)-.5)/.12))*Math.min(1,(n-1)/10):0;
+ const k={chamber:.6+.5*open+(threads>=4?.6:0),orchestra:fight+.6*strong+(n>=16?.5:n>=11?.2:n<8?-1:0),band:win+(tempo>=96?.8:tempo>=80?.3:-9)+(major?.4:-.6),piano:(n<=5?1.4:n<=8?.6:-.6)+(threads<=2?.6:0),
+  trio:warm+(threads<=3?.3:0)+(n<=12?.2:0),quartet:dark+(major?-.4:.3)+(tempo<=66?.3:tempo>=104?-1:0),jazz:restless+(tempo>=80?.6:-9)+(major?.3:-.3),folk:.6*open+(major?.5:-.5)-.5*Math.max(0,strong)+(tempo>=72&&tempo<=100?.3:0)},r=rng('ensemble:'+(design.title||''));
+ for(const [id,w]of Object.entries(LEAN[design.tree]||{}))k[id]+=w;
+ let best='chamber',top=-1e9;for(const id in k){const v=k[id]+r()*.5;if(v>top){top=v;best=id;}}return best;}
+// What each kind of moment is called in the score. A Voice leaf keeps its own sound, the pipe's.
+const FAMILY={growth:{program:73,name:'Flute'},success:{program:56,name:'Trumpet'},failure:{program:42,name:'Cello',oct:-1},conflict:{program:45,name:'Pizzicato strings'},sadness:{program:69,name:'English horn'},friendship:{program:71,name:'Clarinet'},hope:{program:40,name:'Violin'},branch:{program:60,name:'Horn',oct:-1},leaf:{program:75,name:'Pan flute'},pause:{program:73,name:'Flute, breaking off'}};
+const CUE={0:'Pno.',8:'Cel.',11:'Vib.',12:'Mar.',21:'Acc.',22:'Harm.',24:'Gtr.',26:'Gtr.',32:'pizz.',40:'Vln.',41:'Vla.',42:'Vc.',43:'arco',44:'trem.',45:'pizz.',46:'Hp.',47:'Timp.',48:'arco',49:'arco',52:'Choir',56:'Tpt.',57:'Tbn.',58:'Tba.',60:'Hn.',65:'A. Sx.',66:'T. Sx.',68:'Ob.',69:'E.H.',71:'Cl.',73:'Fl.',74:'Rec.',75:'Pan fl.'};
+// Chords as scale degrees: root, an optional seventh, the degrees a chord alters (a borrowed iv flattens the sixth degree), and the chord tone the bass takes when it is not the root:
+// a diminished triad stands on its third, as it does in any harmony book, and V6 is the dominant on its third, for a bass that steps down from the home note.
+const CHORDS={major:{I:{root:0},ii:{root:1},iii:{root:2},IV:{root:3},V:{root:4},vi:{root:5},viio:{root:6,bass:2},V6:{root:4,bass:2},V7:{root:4,seventh:true},iv:{root:3,alter:{5:-1}},bVII:{root:6,alter:{6:-1}},'V7/V':{root:1,seventh:true,alter:{3:1}},'V7/vi':{root:2,seventh:true,alter:{4:1}},'V7/IV':{root:0,seventh:true,alter:{6:-1}}},
+ minor:{i:{root:0},iio:{root:1,bass:2},III:{root:2},iv:{root:3},v:{root:4},V:{root:4,alter:{6:1}},V7:{root:4,seventh:true,alter:{6:1}},VI:{root:5},VII:{root:6},viio:{root:6,bass:2,alter:{6:1}},'V7/III':{root:6,seventh:true},'V7/iv':{root:0,seventh:true,alter:{2:1}}}};
 // What each moment's two bars may do harmonically: [bar one, bar two], one or two chords a bar. Success closes with a full cadence,
 // failure with a deceptive one, conflict leans on borrowed dominants, hope stops on the dominant, and so on.
 const TEMPLATES={major:{growth:[[['I'],['IV']],[['I'],['V']],[['vi'],['IV']],[['I','vi'],['IV','V']],[['IV'],['I']],[['ii'],['V']]],
   success:[[['IV','V7'],['I']],[['ii','V7'],['I']],[['I','IV'],['V7','I']],[['V7'],['I']]],failure:[[['V7'],['vi']],[['ii','V7'],['vi']],[['IV'],['iv']],[['vi'],['ii']]],
   conflict:[[['V7/vi'],['vi']],[['vi','V7/V'],['V']],[['V7/V'],['V7']],[['ii','V7/vi'],['vi']]],sadness:[[['vi'],['iv']],[['vi'],['iii']],[['IV','iv'],['I']],[['vi','IV'],['ii']]],
-  friendship:[[['I'],['IV']],[['IV'],['I']],[['I','vi'],['IV','I']],[['IV','V'],['I']]],hope:[[['IV'],['V']],[['ii'],['V7']],[['I','IV'],['V']],[['bVII'],['V']]],
+  friendship:[[['I'],['IV']],[['IV'],['I']],[['I','vi'],['IV','I']],[['IV','V'],['I']]],hope:[[['IV'],['V']],[['ii'],['V7']],[['I','IV'],['V']],[['vi'],['V']]],
   branch:[[['V7/V'],['V']],[['V7/IV'],['IV']],[['bVII'],['IV']]],leaf:[[['I'],['I']]],safe:[[['I'],['I']],[['I'],['IV']],[['vi'],['IV']],[['IV'],['I']],[['I'],['vi']]]},
  minor:{growth:[[['i'],['iv']],[['i'],['VII']],[['VI'],['III']],[['i','VI'],['iv','V']],[['III'],['VII']]],
   success:[[['VI','VII'],['III']],[['iv','V7'],['i']],[['VII'],['III']],[['III'],['VI']]],failure:[[['V7'],['VI']],[['iio','V7'],['VI']],[['iv'],['v']],[['i'],['iv']]],
-  conflict:[[['viio'],['i']],[['V7/iv'],['iv']],[['iio'],['V7']],[['i','viio'],['V7']]],sadness:[[['i'],['iv']],[['iv'],['i']],[['VI'],['iio']],[['i','VI'],['iv']]],
+  conflict:[[['viio'],['i']],[['V7/iv'],['iv']],[['iio'],['V7']],[['i','viio'],['V7']]],sadness:[[['i'],['iv']],[['iv'],['i']],[['VI'],['iv']],[['i','VI'],['iv']],[['i'],['v']]],
   friendship:[[['VI'],['III']],[['III'],['VI']],[['i','III'],['VI','VII']]],hope:[[['VII'],['III']],[['VI'],['VII']],[['iv'],['VII']],[['V7/III'],['III']]],
   branch:[[['V7/iv'],['iv']],[['VII'],['VI']],[['V7/III'],['III']]],leaf:[[['i'],['i']]],safe:[[['i'],['i']],[['i'],['iv']],[['VI'],['iv']],[['iv'],['i']],[['i'],['VI']]]}};
 // How well one chord leads to the next: dominants want to resolve, pre-dominants want a dominant, and standing still is dull.
 const ROLE={I:'T',i:'T',vi:'T',VI:'T',iii:'T',III:'T',ii:'P',iio:'P',IV:'P',iv:'P',bVII:'P',VII:'P'},role=name=>ROLE[name]||'D';
 function flow(a,b){if(!a||!b)return 0;if(a===b)return -2;const x=role(a),y=role(b);return x==='D'?(y==='T'?3:y==='P'?-3:0):x==='P'?(y==='D'?3:1):1;}
-const INTRO=2,PER=2,LEVEL={1:.56,2:.72,3:.9},MOOD={sadness:.85,failure:.85,success:1.06,conflict:.95,leaf:.8};
+const INTRO=2,CELL=2,LEVEL={1:.56,2:.72,3:.9},MOOD={sadness:.8,failure:.86,success:1.06,friendship:.92,hope:.92,leaf:.8,pause:.72};
+// A moment with a feeling is a whole phrase: four bars, eight in a story of few moments, or as many as you choose. A pause, a turning point and a Voice leaf take two.
+const SHORT=['pause','leaf','branch'],OPEN=['hope','conflict'],KIND={growth:'Growth',success:'Success',failure:'Failure',conflict:'Conflict',sadness:'Sadness',friendship:'Friendship',hope:'Hope',branch:'Turning point',leaf:'Voice',pause:'Pause'};
+// How the ensemble plays each kind of moment, so that a feeling is heard in the rhythm, the register, the texture and the pace, and not only in its chords.
+// fig: what the moving part does. bass: how the bass goes. pad: how the harmony is held. ctr: what the countermelody does. pace: the tempo at the start and the end of the moment, against the piece's own.
+// shape: how loud it begins and ends. mark: what the score says.
+//  Growth flows evenly and gains a little. Success is broad and bright: full chords struck again, a driving bass. Failure sinks: the figure falls, the bass steps down, the players drop out, and it slows.
+//  Conflict is restless: accents across the beat in threes against the bar, a tremolo, a hammering bass, pressing forward. Sadness is slow, low and bare: the tune alone over a held chord with a suspension that sighs.
+//  Friendship is a duet: a second voice sings with the tune in thirds and sixths over an easy lilt. Hope begins thin and quiet and climbs: rising figures, a high harmony, a bass that waits and then moves, getting faster and louder.
+const MANNER={
+ growth:{says:'Flowing evenly, gaining a little',fig:'flow',bass:'walk',pad:'hold',ctr:'line',pace:[1,1.03],shape:[.94,1.04],mark:'a tempo'},
+ success:{says:'Broad and bright: full chords, a driving bass, faster',fig:'full',bass:'drive',pad:'strike',ctr:'line',pace:[1.05,1.07],shape:[1,1.1],mark:'più mosso',driven:true},
+ failure:{says:'Sinking: the bass steps down, the players drop out, slowing',fig:'fall',bass:'sink',pad:'hold',ctr:'early',pace:[.94,.8],shape:[1.02,.74],mark:'rit.',still:true},
+ conflict:{says:'Restless: accents across the beat, pressing forward',fig:'stab',bass:'pound',pad:'trem',ctr:'line',pace:[1.08,1.12],shape:[.98,1.1],mark:'agitato',driven:true},
+ sadness:{says:'Slow, low and bare: the tune alone over a chord that sighs',fig:'slow',bass:'hold',pad:'low',ctr:'none',pace:[.82,.79],shape:[.98,.84],mark:'meno mosso',still:true},
+ friendship:{says:'A duet in thirds and sixths over an easy lilt',fig:'lilt',bass:'lilt',pad:'hold',ctr:'duet',pace:[.96,.96],shape:[.98,1.02],mark:'tranquillo'},
+ hope:{says:'Thin and quiet at first, then climbing: faster and louder',fig:'climb',bass:'pedal',pad:'high',ctr:'late',pace:[.93,1.05],shape:[.8,1.14],mark:'accel.'},
+ branch:{says:'A chord held, then the music moves on another way',fig:'roll',bass:'hold',pad:'hold',ctr:'none',pace:[1,.9],shape:[1,1],mark:''},
+ leaf:{says:'One held note: the pitch of this leaf\'s printed pipe',fig:'roll',bass:'hold',pad:'hold',ctr:'none',pace:[.9,.9],shape:[.92,.92],mark:'',still:true},
+ pause:{says:'The phrase breaks off and the silence is held',fig:'none',bass:'stop',pad:'hold',ctr:'none',pace:[.92,.62],shape:[.92,.72],mark:''},
+ intro:{fig:'slow',bass:'hold',pad:'hold',ctr:'none',pace:[.97,.97],shape:[.9,.96],mark:''},
+ coda:{fig:'slow',bass:'hold',pad:'hold',ctr:'none',pace:[.88,.8],shape:[1,.94],mark:'rit.',still:true},
+ final:{fig:'roll',bass:'hold',pad:'hold',ctr:'none',pace:[.74,.66],shape:[.94,.86],mark:'',still:true}};
+// Whole four-bar progressions, one chord or two to the bar, that a moment may take instead of two of its two-bar patterns: a failure's bass that steps down, a success that walks to its cadence, a hope that climbs to the dominant and waits.
+const LONG={major:{
+  growth:[[['I'],['vi'],['ii'],['V']],[['I'],['IV'],['V'],['I']],[['vi'],['IV'],['I'],['V']],[['I'],['V6'],['vi'],['IV']]],
+  success:[[['I'],['IV'],['V7'],['I']],[['IV'],['I'],['ii','V7'],['I']],[['I','V'],['vi','IV'],['I','V7'],['I']]],
+  failure:[[['I'],['V6'],['vi'],['iv']],[['IV'],['I'],['ii','V7'],['vi']],[['vi'],['V'],['IV'],['iv']]],
+  conflict:[[['vi','V7/vi'],['vi'],['ii','V7/V'],['V']],[['V7/vi'],['vi'],['V7/V'],['V7']]],
+  sadness:[[['vi'],['iii'],['IV'],['I']],[['I'],['V6'],['vi'],['IV']],[['vi'],['IV'],['ii'],['vi']]],
+  friendship:[[['I'],['vi'],['IV'],['I']],[['I'],['iii'],['IV'],['I']],[['IV'],['I'],['IV','V'],['I']]],
+  hope:[[['IV'],['I'],['ii'],['V']],[['vi'],['IV'],['I'],['V']],[['I'],['ii'],['IV'],['V7']]]},
+ minor:{
+  growth:[[['i'],['VI'],['III'],['VII']],[['i'],['iv'],['VII'],['III']],[['i'],['VII'],['VI'],['VII']]],
+  success:[[['i'],['VI'],['VII'],['III']],[['VI'],['VII'],['iv','V7'],['i']],[['III'],['VII'],['VI','VII'],['III']]],
+  failure:[[['i'],['VII'],['VI'],['V']],[['iv'],['i'],['iio','V7'],['VI']],[['i'],['v'],['VI'],['iv']]],
+  conflict:[[['i'],['viio'],['i'],['V7']],[['V7/iv'],['iv'],['iio'],['V7']],[['i','viio'],['i'],['iv'],['V7']]],
+  sadness:[[['i'],['v'],['VI'],['iv']],[['i'],['VI'],['iv'],['i']],[['i'],['iv'],['VII'],['i']]],
+  friendship:[[['III'],['VI'],['VII'],['III']],[['i'],['III'],['VI'],['VII']],[['VI'],['III'],['iv'],['i']]],
+  hope:[[['VI'],['III'],['iv'],['VII']],[['i'],['VI'],['III'],['VII']],[['iv'],['VII'],['III'],['VII']]]}};
+// The second half of a phrase takes its first bar again, this many steps higher or lower: growth and hope climb, failure and sadness sink, friendship answers from below.
+const SEQ={growth:1,success:2,failure:-1,conflict:1,sadness:-1,friendship:-2,hope:2,branch:1};
 // Fallback motifs: [scale step from the incoming note, length in eighths, optional accidental]. Each sums to one measure.
 const MOTIFS={growth:[[[0,2],[1,2],[2,2],[3,2]],[[0,3],[1,1],[2,2],[4,2]]],success:[[[0,2],[2,1],[4,1],[7,4]],[[0,1],[2,1],[4,2],[5,1],[4,3]]],failure:[[[0,2],[-1,2],[-3,2],[-4,2]],[[2,2],[0,1],[-1,1],[-3,4]]],
  conflict:[[[0,3],[3,1,1],[1,2],[-1,1],[0,1,1]],[[0,1],[4,1],[0,1],[3,1,1],[1,2],[-1,2]]],sadness:[[[0,4],[-1,2],[-2,2]],[[2,2],[1,2],[-1,4]]],friendship:[[[0,2],[2,2],[1,2],[2,2]],[[0,1],[1,1],[2,2],[4,2],[2,2]]],
- branch:[[[0,2],[2,2],[4,4]]],hope:[[[-1,2],[1,2],[3,3],[2,1]],[[-2,2],[0,1],[2,1],[4,4]]],pause:[[[null,8]]],leaf:[[[0,8]]]};
+ branch:[[[0,2],[2,2],[4,4]]],hope:[[[-1,2],[1,2],[3,3],[2,1]],[[-2,2],[0,1],[2,1],[4,4]]],pause:[[[0,2],[1,2],[null,4]],[[2,2],[0,2],[null,4]],[[0,1],[0,1],[1,2],[null,4]]],leaf:[[[0,8]]]};
 const THEMES=[[[0,2],[1,1],[2,1],[4,2],[2,2]],[[0,3],[2,1],[1,2],[4,2]],[[0,1],[2,1],[4,2],[3,2],[1,2]],[[4,2],[2,1],[1,1],[0,4]]];
 function rng(text){let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);return ()=>{h=Math.imul(h^h>>>15,2246822507);h=Math.imul(h^h>>>13,3266489909);return ((h^=h>>>16)>>>0)/4294967296;};}
 const outputs=type=>type==='leaf'||type==='pause'?0:type==='friendship'||type==='branch'?2:1;
 function validTheme(t){return Array.isArray(t)&&t.length>=2&&t.length<=8&&t.every(x=>Array.isArray(x)&&Number.isInteger(x[0])&&x[0]>=-4&&x[0]<=7&&Number.isInteger(x[1])&&x[1]>=1&&x[1]<=6)&&t.reduce((s,x)=>s+x[1],0)===8;}
-function settings(design){const m=design.music||{},program=Number(m.program);return {key:KEYS[m.key]?m.key:'C',tempo:Math.min(140,Math.max(50,Number(m.tempo)||84)),program:INSTRUMENTS[program]!==undefined&&m.program!==undefined&&m.program!==null?program:-1,theme:validTheme(m.theme)?m.theme.map(x=>[x[0],x[1]]):THEMES[Math.floor(rng(String(design.title||''))()*THEMES.length)]};}
+// How long a phrase each moment gets when nobody has chosen: eight bars where the story has few moments, so that the piece has room; four otherwise.
+const fitPhrase=felt=>felt<=6?8:4;
+// The ensemble is the one someone chose (the story's reader, or you), else the one that fits the tree as it stands. A tree saved when one instrument could play everything keeps its piano.
+function settings(design){const m=design.music||{},own=ENSEMBLES[m.ensemble]?m.ensemble:m.program===0?'piano':null;const felt=(design.nodes||[]).filter(x=>!SHORT.includes(x.type)).length,long=[2,4,8].includes(m.phrase);return {key:KEYS[m.key]?m.key:'C',tempo:Math.min(140,Math.max(50,Number(m.tempo)||84)),ensemble:own||fitEnsemble(design),chosen:!!own,phrase:long?m.phrase:fitPhrase(felt),phraseChosen:long,theme:validTheme(m.theme)?m.theme.map(x=>[x[0],x[1]]):THEMES[Math.floor(rng(String(design.title||''))()*THEMES.length)]};}
 function validNotes(notes){return Array.isArray(notes)&&notes.length>0&&notes.length<=8&&notes.every(n=>n&&(n.p===null||Number.isInteger(n.p)&&n.p>=-10&&n.p<=17)&&[-1,0,1].includes(n.acc)&&Number.isInteger(n.len)&&n.len>=1&&n.len<=8)&&notes.reduce((t,n)=>t+n.len,0)===8;}
 // Trim or pad a measure to exactly 8 eighths.
 function fit(notes){const out=[];let t=0;for(const n of notes){if(t>=8)break;const len=Math.min(n.len,8-t);if(len>0){out.push({p:n.p,acc:n.p===null?0:n.acc||0,len});t+=len;}}if(t<8)out.push({p:null,acc:0,len:8-t});return out;}
@@ -70,11 +158,13 @@ function colour(note,pos,bar,key,strong){const name=chordAt(bar,pos);if(note.p==
  if(strong&&!note.acc)note.p=snap(note.p,tones);if(!note.acc)note.acc=alter[mod7(note.p)]||0;return note;}
 function inRange(notes){const ps=notes.filter(x=>x.p!==null).map(x=>x.p);if(!ps.length)return notes;let k=0;while(Math.max(...ps)+k>12)k-=7;while(Math.min(...ps)+k<-5)k+=7;if(k)for(const x of notes)if(x.p!==null)x.p+=k;return notes;}
 // Bar one of a block: the theme developed by the block's meaning (or a stock motif), starting from the note the voice arrived on.
-function motif(n,anchor,bar,s){const r=rng(n.id+':'+(n.seed||0)),useTheme=r()<.75&&n.type!=='pause'&&n.type!=='leaf',m=useTheme?develop(n.type,s.theme,r):MOTIFS[n.type][Math.floor(r()*MOTIFS[n.type].length)],steps=m.filter(x=>x[0]!==null).map(x=>x[0]);let a=anchor;if(steps.length){while(a+Math.max(...steps)>11)a-=7;while(a+Math.min(...steps)<-3)a+=7;}
+function motif(n,anchor,bar,s,opens=false){const r=rng(n.id+':'+(n.seed||0)),useTheme=(r()<.75||opens)&&n.type!=='pause'&&n.type!=='leaf',m=useTheme?develop(n.type,s.theme,r):MOTIFS[n.type][Math.floor(r()*MOTIFS[n.type].length)],steps=m.filter(x=>x[0]!==null).map(x=>x[0]);let a=anchor;if(steps.length){while(a+Math.max(...steps)>11)a-=7;while(a+Math.min(...steps)<-3)a+=7;}
  const own=n.type==='leaf'?[home(s.key)]:bar;let pos=0;
- return fit(m.map(([d,len])=>{const note=colour({p:d===null?null:a+d,acc:0,len},pos,own,s.key,pos===0||pos===4||n.type==='leaf');pos+=len;return note;}));}
+ const line=fit(m.map(([d,len])=>{const note=colour({p:d===null?null:a+d,acc:0,len},pos,own,s.key,pos===0||pos===4||n.type==='leaf');pos+=len;return note;}));return ['conflict','leaf','pause'].includes(n.type)?line:onward(line,own,s.key,Math.sign(SEQ[n.type]||1));}
 // A voice that is not leading its moment keeps to half notes (what its motif plays on the two strong beats), so the leading voice stays clear.
 function broaden(notes){const at=k=>{let pos=0;for(const x of notes){if(k<pos+x.len)return x;pos+=x.len;}return notes[notes.length-1];},a=at(0),b=at(4);return a===b?[{...a,len:8}]:[{...a,len:4},{...b,len:4}];}
+// A line does not say one note twice running (conflict does, on purpose): the second moves on the way the moment goes, to the next chord tone, or by step if it is a quick note off the beat.
+function onward(notes,bar,key,dir){let pos=0,last=null;for(const x of notes){if(x.p!==null){if(x.p===last){const name=chordAt(bar,pos),tones=chordTones(name,key);let p=x.p+dir;if(tones&&(pos%4===0||x.len>1))for(let k=0;k<7&&!tones.includes(mod7(p));k++)p+=dir;x.p=p;x.acc=alterOf(name,key)[mod7(p)]||0;}last=x.p;}pos+=x.len;}return notes;}
 // Bar two: the answer. It picks up the head of bar one and settles on a tone of the bar's last chord, in the way the moment moves:
 // growth steps up, success leaps to a high tone, failure sinks, conflict breaks off, sadness sighs, hope climbs and stays open.
 function answer(n,A,bar,key){const T=n.type;if(T==='pause')return [{p:null,acc:0,len:8}];if(T==='leaf')return A.map(x=>({...x}));
@@ -87,93 +177,212 @@ function answer(n,A,bar,key){const T=n.type;if(T==='pause')return [{p:null,acc:0
   case 'success':out=close(head(2),1,1);break;
   case 'failure':out=[{p:last-1,len:2},{p:last-2,len:2},{p:land(last-3,-1),len:4}];break;
   case 'conflict':out=[{p:last,len:1},{p:last,len:1},{p:last+1,len:1},{p:null,len:1},{p:last,len:1},{p:last-1,len:1},{p:land(last-2,-1),len:2}];break;
-  case 'sadness':{const t=land(last-1,-1);out=[{p:t+1,len:4},{p:t,len:4}];break;}
+  case 'sadness':{const t=land(last-1,-1);out=[{p:t+1,len:2,lean:true},{p:t,len:6}];break;}/* a sigh: the note above leans on the beat and falls to its chord tone */
   case 'hope':out=[{p:last,len:2},{p:last+1,len:2},{p:land(last+2,1),len:4}];break;
   case 'friendship':out=close(head(0),0,0);break;
   default:out=close(head(0),1,1);}
- let pos=0;return inRange(fit(out.map(x=>{const note=colour({p:x.p,acc:0,len:x.len},pos,bar,key,T==='sadness'?pos===4:pos===0||pos===4);pos+=x.len;return note;})));}
-function structure(design){const kids=new Map(),info=new Map(),root=design.nodes.find(n=>!n.parent);for(const n of design.nodes)if(n.parent)kids.set(n.parent+':'+n.port,n);let voices=0;if(root){const visit=(n,voice,depth)=>{info.set(n.id,{voice,depth});for(let p=0;p<outputs(n.type);p++){const c=kids.get(n.id+':'+p);if(c)visit(c,p===0?voice:++voices,depth+1);}};visit(root,0,0);}return {root,kids,info,voices:root?voices+1:0};}
+ let pos=0;const line=fit(out.map(x=>{const note=x.lean?{p:x.p,acc:alterOf(chordAt(bar,pos),key)[mod7(x.p)]||0,len:x.len}:colour({p:x.p,acc:0,len:x.len},pos,bar,key,pos===0||pos===4);pos+=x.len;return note;}));return inRange(T==='conflict'||T==='sadness'?line:onward(line,bar,key,Math.sign(SEQ[T]||1)));}
+// The later bars of a phrase. sequel: a bar again, moved by some steps and fitted to the chords it now stands over. vary: the same bar with its long notes filled in, passing on by step toward the note that follows.
+function sequel(n,A,bar,key,step,lens){if(n.type==='pause')return [{p:null,acc:0,len:8}];if(n.type==='leaf'||!bar[0])return A.map(x=>({...x}));if(lens)A=reshape(A,lens);
+ let pos=0;const line=fit(A.map(x=>{const note=colour({p:x.p===null?null:x.p+step,acc:0,len:x.len},pos,bar,key,pos===0||pos===4);pos+=x.len;return note;}));return inRange(n.type==='conflict'?line:onward(line,bar,key,Math.sign(step||SEQ[n.type]||1)));}
+// The rhythm a kind of moment takes when its bar comes again, so that a phrase does not say the same rhythm twice: growth moves on in eighths, success is dotted like a fanfare, failure broadens, conflict is clipped, sadness lingers, friendship walks evenly, hope starts plainly and reaches.
+const RHY={growth:[[2,1,1,2,2],[1,1,2,2,2],[2,2,1,1,2]],success:[[3,1,3,1],[3,1,2,2],[2,1,1,4]],failure:[[4,4],[2,2,4],[4,2,2]],conflict:[[1,1,2,1,1,2],[2,1,1,1,1,2],[1,2,1,2,2]],sadness:[[6,2],[4,4],[4,2,2]],friendship:[[2,2,2,2],[2,2,4],[4,2,2]],hope:[[2,2,3,1],[1,1,2,4],[2,1,1,4]],branch:[[2,2,4]]};
+// A bar's line in another rhythm: each new note takes the pitch the line has at that point, and where that would repeat the note before it, it steps on toward where the line goes next.
+function reshape(A,lens){if(!A.some(x=>x.p!==null))return A;const at=k=>{let pos=0;for(const x of A){if(k<pos+x.len)return x.p;pos+=x.len;}return null;},after=k=>{let pos=0;for(const x of A){if(pos>k&&x.p!==null)return x.p;pos+=x.len;}return null;},out=[];let pos=0,last=null;
+ for(const len of lens){let p=at(pos)??last??A.find(x=>x.p!==null).p;if(p===last&&len<=2){const to=after(pos);if(to!==null&&to!==p)p+=Math.sign(to-p);}out.push({p,acc:0,len});last=p;pos+=len;}return out;}
+const rhythmFor=(n,A,k=0)=>{const list=(RHY[n.type]||[]).filter(l=>l.join()!==A.map(x=>x.len).join());return list.length?list[Math.floor(rng(n.id+':rhythm:'+(n.seed||0)+k)()*list.length)]:null;};
+function vary(A){const out=[];A.forEach((x,i)=>{const nx=A.slice(i+1).find(y=>y.p!==null);if(x.p===null||!nx){out.push({...x});return;}const far=nx.p-x.p,d=Math.sign(far)||1;
+  if(x.len>=4)out.push({p:x.p,acc:0,len:x.len-2},{p:x.p+d,acc:0,len:1},{p:Math.abs(far)>=2?x.p+2*d:x.p,acc:0,len:1});else if(x.len===2&&Math.abs(far)===2)out.push({p:x.p,acc:0,len:1},{p:x.p+d,acc:0,len:1});else out.push({...x});});return out;}
+// Where each block falls in the piece: its voice and its moment (depth).
+// A tree grown from a story remembers the order of its moments (beat), and the piece follows the story, one moment at a time, whichever limb each grew on. A block without a beat comes right after the block it grows from, so a tree built by hand plays from the root outward.
+// A path keeps its voice along first outlets; a side path takes the lowest voice that has fallen silent by then, so a tree with many short twigs still needs only a few staves.
+function structure(design){const kids=new Map(),info=new Map(),root=design.nodes.find(n=>!n.parent);for(const n of design.nodes)if(n.parent)kids.set(n.parent+':'+n.port,n);if(!root)return {root,kids,info,voices:0};
+ const when=new Map(),beat=n=>Number.isInteger(n.beat)?n.beat:null,paths=[],walk=(n,t,path)=>{when.set(n.id,t);path.nodes.push(n);path.end=Math.max(path.end,t);for(let p=0;p<outputs(n.type);p++){const c=kids.get(n.id+':'+p);if(!c)continue;const b=beat(c),tc=b===null?t+1:Math.max(b,p?t:t+1);if(p){const side={start:tc,end:tc,nodes:[]};paths.push(side);walk(c,tc,side);}else walk(c,tc,path);}};
+ {const trunk={start:beat(root)??0,end:0,nodes:[]};paths.push(trunk);walk(root,trunk.start,trunk);}
+ const slot=new Map([...new Set(when.values())].sort((a,b)=>a-b).map((t,i)=>[t,i])),busy=[];
+ paths.map((p,i)=>({p,i})).sort((a,b)=>a.p.start-b.p.start||a.i-b.i).forEach(({p})=>{let v=busy.findIndex(end=>end<p.start);if(v<0)v=busy.length;busy[v]=p.end;for(const n of p.nodes)info.set(n.id,{voice:v,depth:slot.get(when.get(n.id))});});
+ return {root,kids,info,voices:busy.length};}
 // Registers are fixed in real pitch, whatever the key: a step number near a MIDI note, and the step of a degree nearest a centre.
 const stepAt=(m,key)=>Math.round((m-KEYS[key].midi)*7/12),nearCls=(cls,center)=>{let p=center-mod7(center-cls);if(center-p>3)p+=7;return p;};
-// Three string parts for a chord, moved as little as possible from where they were. A seventh chord leaves its root to the bass.
-function voicing(name,key,prev,center){const c=chordDef(name,key),deg=c.seventh?[2,6,4]:[0,2,4],opts=deg.map(d=>[-7,0,7].map(o=>nearCls(mod7(c.root+d),center)+o));let best=null,cost=1e9;
- for(const x of opts[0])for(const y of opts[1])for(const z of opts[2]){const v=[x,y,z].sort((a,b)=>a-b);if(v[2]-v[0]>8)continue;const k=(prev?v.reduce((t,p,i)=>t+Math.abs(p-prev[i]),0):0)+.4*Math.abs((v[0]+v[1]+v[2])/3-center);if(k<cost){cost=k;best=v;}}
+// Three parts for a chord, moved as little as possible from where they were, and drawn back toward the middle so that the harmony does not climb over the tune. A seventh chord leaves its root to the bass.
+function voicing(name,key,prev,center,pull=1){const c=chordDef(name,key),deg=c.seventh?[2,6,4]:[0,2,4],opts=deg.map(d=>[-7,0,7].map(o=>nearCls(mod7(c.root+d),center)+o));let best=null,cost=1e9;
+ for(const x of opts[0])for(const y of opts[1])for(const z of opts[2]){const v=[x,y,z].sort((a,b)=>a-b);if(v[2]-v[0]>8)continue;const k=(prev?v.reduce((t,p,i)=>t+Math.abs(p-prev[i]),0):0)+pull*Math.abs((v[0]+v[1]+v[2])/3-center);if(k<cost){cost=k;best=v;}}
  return best;}
 const same=(a,b)=>!!a&&!!b&&a.length===b.length&&a.every((x,i)=>x.p===b[i].p&&x.acc===b[i].acc),sounds=bar=>bar.some(e=>e.ps);
 // One block's first bar as events: a grace note for flowers, an octave for fruit.
 function blockEvents(n,notes){const longest=notes.reduce((b,x,i)=>x.p!==null&&(b<0||x.len>notes[b].len)?i:b,-1),last=notes.reduce((b,x,i)=>x.p!==null?i:b,-1);
  return notes.map((x,i)=>{if(x.p===null)return {ps:null,len:x.len};const e={ps:[{p:x.p,acc:x.acc}],len:x.len};if(n.bloom==='flowers'&&i===longest)e.grace={p:x.p+1,acc:0};if(n.bloom==='fruit'&&i===last)e.ps.push({p:x.p+7,acc:x.acc});return e;});}
-// The whole piece. notes: each block's own bar (yours to edit) and its answer. parts: every line that is played, bar by bar.
-function score(design,leafSteps=new Map()){const s=settings(design),key=s.key,mode=modeOf(key),H=home(key),{root,kids,info,voices}=structure(design),measures=info.size?Math.max(...[...info.values()].map(v=>v.depth))+1:0,notes=new Map();
- const out={...s,mode,measures,voices,chords:[],notes,harm:[],parts:[],sounding:[],intro:INTRO,per:PER,bars:0,total:0,coda:0,codaTempo:Math.round(s.tempo*.82)};if(!root)return out;
- const at=new Map(),lead=new Map(),barOf=d=>INTRO+PER*d;for(const n of design.nodes){const i=info.get(n.id);if(!i)continue;if(!at.has(i.depth))at.set(i.depth,[]);at.get(i.depth).push(n);}
- // The lowest voice that is still sounding leads its moment and sets the harmony.
- for(const [d,list]of at){list.sort((a,b)=>info.get(a.id).voice-info.get(b.id).voice);lead.set(d,list.find(n=>n.type!=='pause')||list[0]);}
- // A printed leaf can only sing its own pitch, so the chords under a leaf are chosen to hold that pitch.
+// The whole piece. notes: each block's phrase, bar by bar (the first bar is yours to edit). parts: every line that is played, bar by bar. pace and swell: how fast and how loud, beat by beat.
+function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[s.ensemble],key=s.key,mode=modeOf(key),H=home(key),{root,kids,info,voices}=structure(design),measures=info.size?Math.max(...[...info.values()].map(v=>v.depth))+1:0,notes=new Map();
+ const out={...s,swing:!!E.swing,mode,measures,voices,chords:[],notes,harm:[],parts:[],sounding:[],intro:INTRO,per:s.phrase,bars:0,total:0,coda:0,starts:[],spans:[],where:[],bpm:[],tempi:[],marks:[],swell:[],clock:[0]};if(!root)return out;
+ const at=new Map(),lead=new Map();for(const n of design.nodes){const i=info.get(n.id);if(!i)continue;if(!at.has(i.depth))at.set(i.depth,[]);at.get(i.depth).push(n);}
+ // One block leads each moment and sets the harmony: a block with a feeling before a Voice leaf, a pause before the Turning point that only carries it, and the lowest voice among equals.
+ const rank=n=>({leaf:1,pause:2,branch:3})[n.type]||0;for(const [d,list]of at){list.sort((a,b)=>info.get(a.id).voice-info.get(b.id).voice);lead.set(d,[...list].sort((a,b)=>rank(a)-rank(b))[0]);}
+ // ---- Form: where each moment begins and how many bars it has ----
+ const start=[],span=[];{let b=INTRO;for(let m=0;m<measures;m++){start[m]=b;span[m]=SHORT.includes(lead.get(m).type)?CELL:s.phrase;b+=span[m];}}const barOf=d=>start[d];
+ // ---- Harmony. A printed leaf can only sing its own pitch, so the chords under a leaf are chosen to hold that pitch.
  const pinned=m=>at.get(m).filter(n=>n.type==='leaf'&&(validNotes(n.notes)||leafSteps.has(n.id))).map(n=>mod7(validNotes(n.notes)?lastPitch(n.notes)??0:leafSteps.get(n.id)));
  const harm=[[H],['V7']];let prev='V7';
- for(let m=0;m<measures;m++){const n=lead.get(m);if(n.type==='pause'){harm.push([null],[null]);prev=H;continue;}
-  const r=rng(n.id+'#'+(n.seed||0)),pins=pinned(m);let cands=[...(TEMPLATES[mode][n.type]||TEMPLATES[mode].growth),...(pins.length?TEMPLATES[mode].safe:[])];
-  if(m===0){const h=cands.filter(t=>t[0][0]===H);cands=h.length?h:cands.map(t=>[[H],t[1]]);}
-  let best=cands[0],top=-1e9;for(const t of cands){let k=flow(prev,t[0][0])*2+r()*2.5;for(const bar of t)for(const c of bar)for(const p of pins)if(!chordTones(c,key).includes(p))k-=9;if(k>top){top=k;best=t;}}
-  harm.push([...best[0]],[...best[1]]);prev=best[1][best[1].length-1];}
- const coda=harm.length;harm.push(role(prev)==='D'?[H,'V7']:[mode==='minor'?'iv':'IV','V7'],[H]);const bars=harm.length;
- const visit=(n,anchor)=>{const i=info.get(n.id),b=barOf(i.depth),edited=validNotes(n.notes),A=edited?n.notes:n.type==='leaf'&&leafSteps.has(n.id)?[{p:leafSteps.get(n.id),acc:0,len:8}]:n===lead.get(i.depth)?motif(n,anchor,harm[b],s):broaden(motif(n,anchor,harm[b],s)),B=answer(n,A,harm[b+1],key);
-  notes.set(n.id,{notes:A,answer:B,edited,...i,at:b*8});const last=lastPitch(B)??lastPitch(A)??anchor;for(let p=0;p<outputs(n.type);p++){const c=kids.get(n.id+':'+p);if(c)visit(c,p===1?last-2:last);}};visit(root,0);
+ for(let m=0;m<measures;m++){const n=lead.get(m),cells=span[m]/CELL,ends=m===measures-1;if(n.type==='pause'){/* a pause leaves the music hanging: one unresolved chord, held */const c=pinned(m).every(p=>chordTones('V',key).includes(p))?'V':H;harm.push([c],[c]);prev=c;continue;}
+  const r=rng(n.id+'#'+(n.seed||0)),pins=pinned(m),miss=t=>t.flat().reduce((k,c)=>k+pins.filter(p=>!chordTones(c,key).includes(p)).length,0),pool=[...(TEMPLATES[mode][n.type]||TEMPLATES[mode].growth),...(pins.length?TEMPLATES[mode].safe:[])];
+  // A phrase sets out from rest. Where it should close it ends on the home chord, by way of a dominant if it can; where it should stay open it stops on a dominant. Hope and conflict stay open; of the others every second phrase closes, and so does the last.
+  const want=ends?'close':OPEN.includes(n.type)?'open':cells>1?(m%2?'close':'rest'):m%4===3?'close':m%2?'open':'rest',atHome=list=>{if(m)return list;const h=list.filter(t=>t[0][0]===H);return h.length?h:list.map(t=>[[H],...t.slice(1)]);};
+  const rate=(t,to,sets,used)=>{const last=t[t.length-1],end=last[last.length-1],before=last.length>1?last[0]:t[t.length-2][t[t.length-2].length-1];let k=flow(prev,t[0][0])*2+r()*2.5-9*miss(t)-(used.includes(t)?4:0);if(sets&&role(t[0][0])==='T')k+=1.5;if(to==='close'&&end===H)k+=role(before)==='D'?3:1.5;if(to==='open'&&role(end)==='D')k+=1.5;return k;};
+  const best=(list,to,sets,used=[])=>{let top=-1e9,pick=list[0];for(const t of list){const k=rate(t,to,sets,used);if(k>top){top=k;pick=t;}}return pick;},last=t=>t[t.length-1][t[t.length-1].length-1];
+  let bars4;
+  if(cells===1)bars4=best(atHome(pool),want,m>0&&m%2===0);
+  else{const long=(LONG[mode][n.type]||[]).filter(t=>!miss(t)&&(m||t[0][0]===H)),half=cells===2?want:'open',whole=long.length&&r()<.6?best(long,half,m>0):null;let a,z;
+   if(whole){a=whole.slice(0,2);z=whole.slice(2);}else{a=best(atHome(pool),'rest',m>0);const keep=prev;prev=last(a);z=best(pool,half,false,[a]);prev=keep;}
+   // Eight bars are a period: the first four end open, the first two come again, and the last two close.
+   if(cells===4){const keep=prev;prev=last(a);const end=best(pool,want,false,[a,z]);prev=keep;bars4=[...a,...z,...a,...end];}else bars4=[...a,...z];}
+  for(const bar of bars4)harm.push([...bar]);prev=last(bars4);}
+ const coda=harm.length;harm.push(role(prev)==='D'?[H,'V7']:[mode==='minor'?'iv':'IV','V7'],[H]);const bars=harm.length,where=new Array(bars).fill(-1);for(let m=0;m<measures;m++)for(let k=0;k<span[m];k++)where[start[m]+k]=m;
+ // ---- The melody. The introduction states the theme and half-closes on the dominant. Then blocks are set in the order they are heard,
+ // so the tune runs on from the last note of one moment into the next, whichever limb each is on; a block that only accompanies starts from its own limb.
+ // A phrase: the theme developed by the moment's meaning and its answer; then the same bar taken higher or lower and an answer that ends the phrase. In eight bars both come again, filled in, and reach further.
+ const stated=(()=>{const steps=s.theme.map(x=>x[0]);let a=0;while(a+Math.max(...steps)>9)a-=7;while(a+Math.min(...steps)<-3)a+=7;let pos=0;const A=fit(s.theme.map(([d,len])=>{const note=colour({p:a+d,acc:0,len},pos,harm[0],key,pos===0||pos===4);pos+=len;return note;}));return [A,answer({type:'growth'},A,harm[1],key)];})();
+ const up=new Map();for(const n of design.nodes){let k=0;for(let x=n;x.parent;x=design.nodes.find(v=>v.id===x.parent))k++;up.set(n.id,k);}
+ const endOf=ph=>{for(let k=ph.length-1;k>=0;k--){const p=lastPitch(ph[k]);if(p!==null)return p;}return null;};let tune=endOf(stated);
+ for(const n of design.nodes.filter(x=>info.has(x.id)).sort((x,y)=>info.get(x.id).depth-info.get(y.id).depth||up.get(x.id)-up.get(y.id))){const i=info.get(n.id),b=barOf(i.depth),J=span[i.depth],from=n.parent?notes.get(n.parent):null,limb=from?(endOf(from.phrase)??from.anchor)-(n.port===1?2:0):0,leads=n===lead.get(i.depth),anchor=leads&&tune!==null?tune:limb;
+  const edited=validNotes(n.notes),A=edited?n.notes:n.type==='leaf'&&leafSteps.has(n.id)?[{p:leafSteps.get(n.id),acc:0,len:8}]:leads?motif(n,anchor,harm[b],s,i.depth%(s.phrase>CELL?2:4)===0):broaden(motif(n,anchor,harm[b],s)),ph=[A,answer(n,A,harm[b+1],key)],step=SEQ[n.type]||1;
+  if(J>=4){const C=sequel(n,A,harm[b+2],key,step,leads&&!edited?rhythmFor(n,A):null);ph.push(C,answer(n,C,harm[b+3],key));}
+  if(J>=8){const A2=sequel(n,leads?vary(A):A,harm[b+4],key,0),C2=sequel(n,ph[2],harm[b+6],key,Math.sign(step),leads?rhythmFor(n,ph[2],1):null);ph.push(A2,answer(n,A2,harm[b+5],key),C2,answer(n,C2,harm[b+7],key));}
+  notes.set(n.id,{notes:A,answer:ph[1],phrase:ph,edited,...i,at:b*8,bars:J,anchor});if(leads&&n.type!=='leaf'){const end=endOf(ph);if(end!==null)tune=end;}}
  // ---- The lines of the tree: one part per voice ----
  const mk=(id,name,kind,clef='treble',snm=id)=>({id,name,snm,kind,clef,bars:Array.from({length:bars},()=>[{ps:null,len:8}]),prog:new Array(bars).fill(-1),shift:new Array(bars).fill(0),dyn:new Array(bars).fill(.7),pre:new Array(bars).fill(''),mark:new Array(bars).fill('')});
- const vparts=Array.from({length:voices},(_,v)=>mk(String(v+1),v?'Voice '+(v+1):'Trunk','voice')),tail=new Map(),ends=new Map(),own=n=>s.program>=0?[s.program,0]:[FAMILY[n.type].program,FAMILY[n.type].oct||0];
- for(const n of design.nodes){const i=notes.get(n.id);if(!i)continue;const P=vparts[i.voice],b=i.at/8,[prog,sh]=own(n);
-  P.bars[b]=blockEvents(n,i.notes);P.bars[b+1]=i.answer.map(x=>({ps:x.p===null?null:[{p:x.p,acc:x.acc}],len:x.len}));
-  if(n.type==='leaf'&&i.notes.length===1&&i.notes[0].p!==null)P.bars[b][0].tie=true;if(n.type==='pause')P.bars[b+1][0].ferm=true;
-  for(const k of [b,b+1]){P.prog[k]=prog;P.shift[k]=sh;P.dyn[k]=(LEVEL[n.intensity]||LEVEL[2])*(n===lead.get(i.depth)?1:.74);}{const text=clean(n.label),room=harm[b].length>1?12:18;P.pre[b]=`"^${text.length>room?text.slice(0,room-1).trim()+'…':text}"`;}P.mark[b]=DYN[n.intensity]||'';
-  const end=lastPitch(i.answer)??lastPitch(i.notes);if(end!==null&&(!tail.has(i.voice)||tail.get(i.voice).depth<i.depth))tail.set(i.voice,{depth:i.depth,p:end});
+ const vparts=Array.from({length:voices},(_,v)=>mk(String(v+1),v?'Voice '+(v+1):'Trunk','voice')),tail=new Map(),ends=new Map(),phrases=[],reg=new Map(),own=(n,voice)=>{const lead=leadOf(n,voice,s.ensemble);return [lead.program,lead.oct||0];};
+ for(const n of design.nodes){const i=notes.get(n.id);if(!i)continue;const P=vparts[i.voice],b=i.at/8,J=i.bars,[prog,sh]=own(n,i.voice),top=n===lead.get(i.depth);
+  i.phrase.forEach((bar,k)=>{P.bars[b+k]=k?bar.map(x=>({ps:x.p===null?null:[{p:x.p,acc:x.acc}],len:x.len})):blockEvents(n,bar);if(n.type==='conflict')for(const e of P.bars[b+k])if(e.ps&&e.len===1)e.st=true;/* conflict is played short */
+   P.prog[b+k]=prog;P.shift[b+k]=sh;P.dyn[b+k]=(LEVEL[n.intensity]||LEVEL[2])*(top?1:.74);});
+  if(n.type==='leaf'&&i.notes.length===1&&i.notes[0].p!==null)for(let k=0;k<J-1;k++)P.bars[b+k][0].tie=true;if(n.type==='pause')P.bars[b+1][0].ferm=true;if(n.type==='success'&&top){const e=P.bars[b].find(x=>x.ps);if(e)e.accent=true;}
+  {const ms=i.phrase.flatMap((_,k)=>P.bars[b+k].flatMap(e=>e.ps?e.ps.map(x=>midi(x.p,x.acc,key)+12*sh):[]));if(ms.length)phrases.push({P,b,J,prog,sh,ms});}
+  // Over the staff: what kind of moment this is, and what it was.
+  {const kind=KIND[n.type]||'',said=clean(n.label),text=!said||said.toLowerCase().startsWith(kind.toLowerCase())?said||kind:kind+': '+said,room=J>CELL?34:harm[b].length>1?12:18;P.pre[b]=`"^${text.length>room?text.slice(0,room-1).trim()+'…':text}"`;}P.mark[b]=DYN[n.intensity]||'';
+  const end=endOf(i.phrase);if(end!==null&&(!tail.has(i.voice)||tail.get(i.voice).depth<i.depth))tail.set(i.voice,{depth:i.depth,p:end});
   if(n.type==='leaf'){const x=[...i.notes].reverse().find(v=>v.p!==null);if(x)ends.set(i.voice,{p:x.p,acc:x.acc});}}
+ // Each instrument plays where it sounds well. It keeps one register for the whole piece: an octave higher or lower than written if more of its notes then lie within its compass. A single phrase that still goes far out of reach is moved an octave on its own.
+ for(const prog of new Set(phrases.map(x=>x.prog))){const [lo,hi]=compass(prog),all=phrases.filter(x=>x.prog===prog).flatMap(x=>x.ms),inside=o=>all.filter(m=>m+12*o>=lo&&m+12*o<=hi).length-.01*Math.abs(o);reg.set(prog,[1,-1].reduce((a,o)=>inside(o)>inside(a)?o:a,0));}
+ for(const x of phrases){const [lo,hi]=compass(x.prog),o=reg.get(x.prog),a=Math.min(...x.ms)+12*o,z=Math.max(...x.ms)+12*o,move=a<lo-4&&z+12<=hi?1:z>hi+4&&a-12>=lo?-1:0;for(let k=0;k<x.J;k++)x.P.shift[x.b+k]=x.sh+o+move;}
+ {const P=vparts[0],[prog,sh]=own(lead.get(0)||root,0);stated.forEach((bar,k)=>{if(sounds(P.bars[k]))return;P.bars[k]=bar.map(x=>({ps:x.p===null?null:[{p:x.p,acc:x.acc}],len:x.len}));P.prog[k]=prog;P.shift[k]=sh+(reg.get(prog)||0);P.dyn[k]=.6;});P.pre[0]='"^Theme"';}
  // The close: the trunk steps down onto the home note, and every Voice leaf sounds its pitch in the last chord.
- {const P=vparts[0],[prog,sh]=own(root),c1=chordTones(harm[coda][0],key),x=snap(tail.get(0)?.p??0,c1),y=nearCls(1,x),z=ends.get(0)||{p:nearCls(0,y),acc:0};
+ {const P=vparts[0],[prog,sh]=own(root,0),c1=chordTones(harm[coda][0],key),x=snap(tail.get(0)?.p??0,c1),y=nearCls(1,x),z=ends.get(0)||{p:nearCls(0,y),acc:0};
   P.bars[coda]=[{ps:[{p:x,acc:alterOf(harm[coda][0],key)[mod7(x)]||0}],len:4},{ps:[{p:y,acc:0}],len:4}];P.bars[coda+1]=[{ps:[z],len:8,ferm:true}];
-  for(const k of [coda,coda+1]){P.prog[k]=prog;P.shift[k]=sh;P.dyn[k]=.7;}
-  for(const [v,e]of ends)if(v){const Q=vparts[v];Q.bars[coda+1]=[{ps:[e],len:8,ferm:true}];Q.prog[coda+1]=s.program>=0?s.program:FAMILY.leaf.program;Q.dyn[coda+1]=.6;}}
- // ---- The ensemble under them: strings hold the harmony, the harp (or a guitar) keeps it moving, the bass carries the roots,
- // and a colour instrument answers the melody when the tree has only one voice sounding. ----
- const pad=mk('St','Strings','pad','treble','Str.'),harp=mk('Hp','Harp','harp','treble','Hp.'),bass=mk('Bs','Bass','bass','bass','B.'),col=mk('Co','Colour','colour','treble','Col.');
- const cPad=stepAt(62,key),cBass=stepAt(41,key),cHarp=stepAt(50,key),cCol=stepAt(59,key),cHigh=stepAt(86,key);let pv=null;
- for(let b=0;b<bars;b++){const d=b<INTRO||b>=coda?-1:Math.floor((b-INTRO)/PER),n=d>=0?lead.get(d):null,type=b<INTRO?'intro':b===bars-1?'final':b>=coda?'coda':n.type;
-  const level=n?(LEVEL[n.intensity]||LEVEL[2])*(MOOD[type]||1):b<INTRO?.62:.76,solo=d>=0&&at.get(d).filter(x=>x.type!=='pause').length<2;
-  for(const P of [pad,harp,bass,col])P.dyn[b]=level;
-  pad.prog[b]=type==='conflict'?45:['sadness','failure','leaf','final'].includes(type)?49:48;bass.prog[b]=['growth','friendship','hope','intro'].includes(type)?45:43;harp.prog[b]=type==='friendship'?24:46;
-  if(!harm[b][0])continue;const pe=[],be=[],he=[],L=8/harm[b].length;
-  harm[b].forEach((name,k)=>{const c=chordDef(name,key),P=p=>({p,acc:c.alter?.[mod7(p)]||0}),r=nearCls(c.root,cBass),f=r+4,after=harm[b][k+1]||harm[b+1]?.[0],nx=after?nearCls(chordDef(after,key).root,r):r;
-   pv=voicing(name,key,pv,cPad);const V=pv.map(P);
-   if(type==='conflict')for(let q=0;q<L;q+=2)pe.push({ps:null,len:1},{ps:V,len:1,st:true});else if(type==='success')for(let q=0;q<L;q+=4)pe.push({ps:V,len:4,accent:q===0});else pe.push({ps:V,len:L,hold:true});
-   const line=type==='success'?(L===8?[[r,2],[r,2],[f,2],[r,2]]:[[r,2],[f,2]]):type==='conflict'?(L===8?[r,r,f,r,r,r,f,r]:[r,r,f,r]).map(p=>[p,1,true]):type==='hope'?(L===8?[[r,4],[r+2,2],[f,2]]:[[r,2],[r+2,2]])
-    :['growth','friendship','intro'].includes(type)?(L===8?[[r,4],[f,4]]:[[r,4]]):type==='branch'&&L===8?[[r,6],[nx>r?nx-1:nx<r?nx+1:f,2]]:[[r,L]];
-   be.push(...line.map(([p,len,st])=>({ps:[P(p)],len,...(st?{st}:{})})));
-   const size=c.seventh?4:3,low=nearCls(c.root,cHarp),tone=i=>P(low+2*(i%size)+7*Math.floor(i/size)),run=idx=>idx.slice(0,L).map((i,j)=>({ps:[tone(i)],len:1,ring:L-j}));
-   he.push(...(type==='hope'?run([0,1,2,3,4,5,6,5]):type==='branch'?run([0,1,2,3,4,5,6,7]):type==='friendship'?run([0,4,3,4,2,4,3,4]):['growth','intro','coda'].includes(type)?run([0,2,3,4,3,2,3,2])
-    :type==='sadness'?(L===8?[5,4,3,2]:[5,4]).map((i,j)=>({ps:[tone(i)],len:2,ring:L-2*j})):type==='failure'?[{ps:[tone(0)],len:2,ring:L},{ps:null,len:2},...(L===8?[{ps:[tone(3)],len:2,ring:4},{ps:null,len:2}]:[])]
-    :type==='success'?Array.from({length:L/4},()=>({ps:[0,2,3,4].map(tone),len:4,roll:true})):type==='leaf'||type==='final'?[{ps:[0,2,3,4,5].map(tone),len:L,roll:true,ferm:type==='final'}]:[{ps:null,len:L}]));});
-  pad.bars[b]=pe;bass.bars[b]=be;harp.bars[b]=he;if(type==='final'){pad.bars[b][0].ferm=bass.bars[b][0].ferm=true;}
-  // The colour line.
-  const n0=harm[b][0],n1=chordAt(harm[b],4),deg=(name,dg,center)=>{const c=chordDef(name,key),cls=mod7(c.root+dg);return {p:nearCls(cls,center),acc:c.alter?.[cls]||0};},second=(b-INTRO)%PER===1;
-  if(type==='final'){col.bars[b]=[{ps:[deg(n0,0,cHigh)],len:8,ferm:true}];col.prog[b]=8;}
-  else if(solo&&type==='growth'){col.bars[b]=[{ps:[deg(n0,2,cCol)],len:4},{ps:[deg(n1,n1===n0?4:2,cCol)],len:4}];col.prog[b]=71;}
-  else if(solo&&type==='success'){col.bars[b]=[{ps:[deg(n0,4,cCol)],len:3,accent:true},{ps:[deg(n0,4,cCol)],len:1},{ps:[deg(n1,0,cCol+2)],len:4}];col.prog[b]=60;}
-  else if(solo&&type==='sadness'){col.bars[b]=harm[b].map(name=>({ps:[deg(name,2,cCol-3)],len:L,hold:true}));col.prog[b]=42;}
-  else if(solo&&type==='hope'){col.bars[b]=second?[{ps:[deg(n0,4,cHigh)],len:2,ring:8},{ps:null,len:6}]:[{ps:null,len:4},{ps:[deg(n1,2,cHigh)],len:2,ring:4},{ps:null,len:2}];col.prog[b]=8;}
-  else if(solo&&type==='friendship'){let pos=0;col.bars[b]=vparts[info.get(n.id).voice].bars[b].map(e=>{const t0=pos;pos+=e.len;if(!e.ps)return {ps:null,len:e.len};const x=colour({p:e.ps[0].p-5,acc:0,len:e.len},t0,harm[b],key,t0===0||t0===4);return {ps:[{p:x.p,acc:x.acc}],len:e.len};});col.prog[b]=41;}}
+  for(const k of [coda,coda+1]){P.prog[k]=prog;P.shift[k]=sh+(reg.get(prog)||0);P.dyn[k]=.7;}
+  for(const [v,e]of ends)if(v){const Q=vparts[v];Q.bars[coda+1]=[{ps:[e],len:8,ferm:true}];Q.prog[coda+1]=E.leaf.program;Q.shift[coda+1]=(E.leaf.oct||0)+(reg.get(E.leaf.program)||0);Q.dyn[coda+1]=.6;}}
+ // ---- The arrangement under the melody, in the manner of the ensemble and of the moment. One part holds the harmony, moving as little as it can. One keeps it moving in a figure of its own: a harp's or a piano's broken chords, a guitar's picking,
+ // a second violin's pulse, a band's after-beats, a jazz pianist's chords. The bass gives each chord its root and goes on toward the next, and a countermelody answers the tune from below. What each of them does in a moment is that moment's manner (MANNER).
+ const pad=mk('St',E.pad?.name||'Harmony','pad','treble',E.pad?.snm||''),harp=mk('Hp',E.fig.name,'harp','treble',E.fig.snm),bass=mk('Bs',E.bass.name,'bass','bass',E.bass.snm),col=mk('Co',E.counter.name,'colour','alto',E.counter.snm),
+  drums=E.drums?mk('Dr','Drums','drums','perc','Dr.'):null,tutti=E.tutti?mk('Tu',E.tutti.name,'tutti','treble',E.tutti.snm):null,timp=E.timp?mk('Ti',E.timp.name,'timp','bass',E.timp.snm):null,dbl=E.double?mk('Do',E.double.name,'double','treble',E.double.snm):null,below=[pad,harp,bass,col,drums,tutti,timp,dbl].filter(Boolean);
+ const cPad=stepAt(E.pad?.center||62,key),deep=stepAt(BASSLOW[E.bass.program]||29,key),cBass=stepAt(41,key),cHarp=stepAt(50,key),cCtr=stepAt(57,key),cTimp=stepAt(46,key),floor=stepAt(48,key),style=E.fig.style,walk=E.bass.style,seed=(design.title||'')+key;let pv=null,pr=null;
+ const FIGS=style==='pick'?[[0,3,4,3,2,3,4,3],[0,3,2,3,4,3,2,3],[0,2,3,4,2,3,4,3]]:[[0,2,3,4,3,2,3,2],[0,1,2,3,4,3,2,1],[0,4,3,4,2,4,3,4]],fig=FIGS[Math.floor(rng('figure:'+seed)()*FIGS.length)];
+ // A walking bass through one chord: from its root to the note that leads into the next chord by way of two chord tones, with the smallest leaps and no note twice running.
+ const stroll=(r,on)=>{let best=[r+2,r+4],cost=1e9;for(const a of [-5,-3,2,4])for(const b of [-5,-3,2,4]){const x=r+a,y=r+b;if(Math.min(x,y)<deep)continue;const k=[x-r,y-x,on-y].map(Math.abs).reduce((t,d)=>t+d+(d>4?4:0)+(d?0:5),0);if(k<cost){cost=k;best=[x,y];}}return best;};
+ // Where a jazz pianist places the chords in a bar, as [sounds, eighths]; one drum stroke, or several struck together; a rest; and whether any voice sounds a degree of the scale in part of a bar.
+ const COMPS=[[[1,3],[1,2],[0,3]],[[0,2],[1,2],[0,1],[1,3]],[[1,2],[0,3],[1,3]],[[0,3],[1,2],[0,1],[1,2]]],placed=rng('comp:'+seed),hit=(m,len,vel=1)=>({ps:m?[].concat(m).map(x=>({m:x})):null,len,...(vel===1?{}:{vel})}),Z=len=>({ps:null,len}),ST={st:true},SA={st:true,accent:true};
+ const sung=(b,from,to,cls)=>vparts.some(P=>{let t=0;for(const e of P.bars[b]){if(e.ps&&t<to&&t+e.len>from&&e.ps.some(x=>mod7(x.p)===cls))return true;t+=e.len;}return false;});
+ // The piece rises to its strongest moment (the later one, of equals) and eases after it.
+ let peak=0;for(let m=1;m<measures;m++)if((lead.get(m).intensity||2)>=(lead.get(peak).intensity||2))peak=m;const arc=m=>measures<3?1:.9+.16*(1-Math.abs(m-peak)/Math.max(peak,measures-1-peak,1));
+ const kindAt=b=>b<INTRO?'intro':b===bars-1?'final':b>=coda?'coda':lead.get(where[b]).type;
+ for(let b=0;b<bars;b++){const d=where[b],n=d>=0?lead.get(d):null,type=kindAt(b),W=MANNER[type]||MANNER.growth,j=d>=0?b-start[d]:0,J=d>=0?span[d]:1,second=j%2===1,early=J>CELL&&j<J/2,thin=type==='failure'&&J>CELL&&j===J-1,still=!!W.still,driven=!!W.driven,big=!!n&&type!=='pause'&&(n.intensity===3||type==='success');
+  const level=n?(LEVEL[n.intensity]||LEVEL[2])*(MOOD[type]||1)*arc(d):b<INTRO?.6:.74;for(const P of below)P.dyn[b]=level;if(d>=0)for(const P of vparts)P.dyn[b]*=arc(d);
+  pad.prog[b]=!E.pad?-1:W.pad==='trem'?E.pad.tense:still?E.pad.still:driven&&E.pad.drive||E.pad.program;bass.prog[b]=E.bass.program;harp.prog[b]=type==='conflict'&&E.fig.tense||E.fig.program;col.prog[b]=E.counter.program;if(tutti)tutti.prog[b]=E.tutti.program;if(timp)timp.prog[b]=E.timp.program;
+  if(!harm[b][0])continue;const pe=[],be=[],he=[],te=[],ke=[],L=8/harm[b].length,ferm=type==='final',fg=thin?'none':type==='branch'&&second?'flow':W.fig,held=fg==='roll';
+  harm[b].forEach((name,k)=>{const c=chordDef(name,key),P=p=>({p,acc:c.alter?.[mod7(p)]||0}),under=x=>mod7(x.root+(x.bass||0)),after=harm[b][k+1]||harm[b+1]?.[0],quiet=[Z(L)];
+   // The bass note: the chord's root, or its third where the chord stands better on it. It comes by step from the last one where it can, so that a bass line that goes down a scale is heard going down.
+   let r=nearCls(under(c),cBass);if(pr!==null){const q=nearCls(under(c),pr);if(Math.abs(q-pr)===1&&q>=deep&&q<=cBass+6)r=q;}pr=r;const f=r+(c.bass?2:4),nx=after?nearCls(under(chordDef(after,key)),r):r;
+   pv=voicing(name,key,pv,cPad);const V=pv.map(P),pc=p=>midi(p,c.alter?.[mod7(p)]||0,key)%12,step=nx>r?nx-1:nx<r?nx+1:f,grates=p=>chordTones(name,key).some(t=>[1,11].includes((pc(t)-pc(p)+12)%12)),on=nx!==r&&!grates(step)?step:f;
+   // The harmony. Held as a rule; struck again each half bar in success; a tremolo in conflict; high and open in hope; in sadness low and close, the third of the chord held back by the note above it, which then falls to it (a suspension).
+   // In the last bar of a failure it has stopped. A small ensemble has no such part, and its figure carries the harmony.
+   {const third=mod7(c.root+2),sigh=W.pad==='low'&&L===8&&!c.seventh&&!c.alter&&!(tutti&&big)&&(midi(c.root+3,0,key)-midi(c.root,0,key)+120)%12===5&&!sung(b,0,4,third),set=v=>W.pad==='low'?[v[2]-7,v[0],v[1]]:W.pad==='high'?[v[1],v[2],v[0]+7]:v,chord=set(pv).map(P);
+    pe.push(...(!E.pad||thin?quiet:W.pad==='strike'&&L===8?[{ps:V,len:4,accent:true},{ps:V,len:4}]:sigh?[{ps:set(pv.map(p=>mod7(p)===third?p+1:p)).map(P),len:4,hold:true},{ps:chord,len:4,hold:true}]:[{ps:chord,len:L,hold:true}]));}
+   // The bass, in the ensemble's way. As a rule: the root, the fifth, then a step toward the next root (a jazz bass walks four to the bar, a folk bass goes from root to fifth, a tuba plays short notes on the beat, a pianist's left hand lets the root ring).
+   // Driven, it marks every beat. In conflict it hammers in eighths with the accents of the figure, or in octaves. In friendship it sways from root to fifth. In hope it waits on the root and then begins to move.
+   // In failure it steps down through the bar where the next root lies a third below. Where the moment is still, it holds.
+   {const plain=()=>walk==='swing'?(L===8?(c.bass?[[r,2],[r+2,2],[r,2],[on,2]]:[r,...stroll(r,on),on].map(p=>[p,2])):[[r,2],[on,2]]):walk==='two'?(L===4?[[r,4]]:[[r,4],[f,4]]):walk==='march'?(L===8?[[r,2],[null,2],[f,2],[null,2]]:[[r,2],[null,2]]):walk==='root'?[[r,L]]
+     :L===8?(Math.abs(on-f)<=4?[[r,4],[f,2],[on,2]]:[[r,6],[on,2]])/* no leap of a seventh from the fifth to the step */:[[r,4]];
+    const hard=()=>walk==='swing'?plain():walk==='two'?(L===4?[[r,2],[f,2]]:[[r,2],[f,2],[r,2],[f,2]]):walk==='march'?(L===8?[[r,2],[f,2],[r,2],[on,2]]:[[r,2],[on,2]]):walk==='root'?(L===8?[[r,4],[f,4]]:[[r,L]]):L===8?[[r,2],[r,2],[f,2],[on,2]]:[[r,2],[on,2]];
+    const B=W.bass,line=B==='stop'?(second?null:[[r,L]]):B==='hold'||thin||B==='pedal'&&(early||J<=CELL&&!second)?[[r,L]]:B==='sink'?(L===8&&nx===r-2&&!c.bass?[[r,4],[r-1,4]]:[[r,L]])
+     :B==='lilt'?(walk==='march'?plain():walk==='swing'&&L===8?[[r,4],[on,4]]:L===8?[[r,4],[f,4]]:[[r,4]])
+     :B==='pound'?(walk==='walk'?Array.from({length:L},(_,q)=>[r,1,[0,3,6].includes(q)?SA:ST]):walk==='root'?Array.from({length:L/2},(_,q)=>[q%2?r+7:r,2]):hard()):B==='drive'?hard():plain();
+    be.push(...(line?line.map(([p,len,o])=>p===null?Z(len):{ps:[P(p)],len,...o}):quiet));}
+   // The figure, in the ensemble's way and the moment's. flow: the piece's own pattern of broken chords, off-beats or placed chords. lilt: a sway of bass note and chord. climb: rising, a step of the chord at a time.
+   // full: whole chords, struck and rolled. stab: short accented chords in threes across the bar. slow: single tones, a quarter each. fall: the same, downward. roll: one chord rolled and held. Silent in a pause and at the end of a failure.
+   const size=c.seventh?4:3,low=nearCls(c.root,cHarp),tone=i=>P(low+2*(i%size)+7*Math.floor(i/size)),hold=ferm?{ferm}:{};
+   if(fg==='none')he.push(...quiet);
+   else if(style==='comp'){// A jazz pianist: the third and the seventh of the chord (a sixth where a major chord is at rest, or a borrowed minor one) with the fifth.
+    const major=(midi(c.root+2,c.alter?.[mod7(c.root+2)]||0,key)-midi(c.root,c.alter?.[mod7(c.root)]||0,key)+12)%12===4,top=c.seventh?6:major?(role(name)==='D'?6:5):c.alter?5:6,S=[2,top,4].map(dg=>nearCls(mod7(c.root+dg),cPad)).sort((x,y)=>x-y).map(P),K=(len,o)=>({ps:S,len,...o});
+    he.push(...(held||fg==='slow'||fg==='fall'?[K(L,{roll:true,...hold})]:fg==='lilt'?(L===8?[K(3),K(3),Z(2)]:[K(3),Z(1)]):fg==='climb'?(L===8?[Z(2),K(2),Z(2),K(2)]:[Z(2),K(2)]):fg==='full'?(L===8?[K(3,{accent:true}),K(3,{accent:true}),K(2)]:[K(3,{accent:true}),K(1)])
+     :fg==='stab'?(L===8?[Z(1),K(1,SA),Z(2),K(1,SA),Z(1),K(1,ST),K(1,SA)]:[Z(1),K(1,SA),Z(1),K(1,SA)]):L===8?COMPS[Math.floor(placed()*COMPS.length)].map(([on2,len])=>on2?K(len):Z(len)):k?[Z(1),K(3)]:[K(3),Z(1)]));}
+   // A second violin: two notes of the chord.
+   else if(style==='pulse'){const U=(len,o)=>({ps:V.slice(1),len,...o});
+    he.push(...(held?[U(L,hold)]:fg==='slow'||fg==='fall'||fg==='stab'?[U(L,{hold:true})]:fg==='lilt'?Array.from({length:L/2},(_,q)=>q%2?U(2):Z(2)):fg==='climb'?Array.from({length:L},()=>U(1)):fg==='full'?Array.from({length:L},(_,q)=>U(1,q%4?ST:SA)):Array.from({length:L},(_,q)=>q%2?U(1,ST):Z(1))));}
+   // A band's horns: the chord after each beat of the tuba. They leave a still moment to the held harmony.
+   else if(style==='offbeat'){const U=(len,o)=>({ps:V,len,...o});
+    he.push(...(held?[U(L,hold)]:fg==='slow'||fg==='fall'?quiet:fg==='lilt'?Array.from({length:L/2},(_,q)=>q%2?U(2):Z(2)):fg==='climb'?Array.from({length:L/4},()=>U(4)):fg==='full'?Array.from({length:L},(_,q)=>q%2?U(1,ST):Z(1))
+     :fg==='stab'?(L===8?[U(1,SA),Z(2),U(1,SA),Z(2),U(1,SA),Z(1)]:[U(1,SA),Z(2),U(1,SA)]):Array.from({length:L/2},(_,q)=>q%2?U(2,ST):Z(2))));}
+   // Broken chords: a harp, a pianist's left hand, a picked guitar (which strums when the moment is at full strength).
+   else{const A=(i,len,o)=>({ps:[tone(i)],len,...o}),C5=(len,o)=>({ps:[0,2,3,4,5].map(tone),len,roll:true,...o}),D2=(len,o)=>({ps:[tone(2),tone(3)],len,...o});
+    he.push(...(held?[C5(L,hold)]:fg==='slow'?[0,2,3,4].slice(0,L/2).map((i,q)=>A(i,2,{ring:L-2*q})):fg==='fall'?[4,3,2,0].slice(0,L/2).map((i,q)=>A(i,2,{ring:L-2*q})):fg==='lilt'?(L===8?[A(0,2,{ring:8}),D2(2),A(1,2,{ring:4}),D2(2)]:[A(0,2,{ring:4}),D2(2)])
+     :fg==='climb'?(L===8?[0,1,2,3,4,5,6,7]:[0,2,3,5]).map((i,q)=>A(i,1,{ring:L-q})):fg==='full'?(style==='pick'?Array.from({length:L/2},(_,q)=>C5(2,q%2?{}:{accent:true})):L===8?[C5(2,{accent:true}),A(3,1),A(4,1),C5(2),A(4,1),A(5,1)]:[C5(2,{accent:true}),A(3,1),A(4,1)])
+     :fg==='stab'?(L===8?[D2(1,SA),A(0,1,ST),A(0,1,ST),D2(1,SA),A(0,1,ST),A(0,1,ST),D2(1,SA),A(0,1,ST)]:[D2(1,SA),A(0,1,ST),A(0,1,ST),D2(1,SA)]):fig.slice(0,L).map((i,q)=>A(i,1,{ring:L-q}))));}
+   // An orchestra adds its horns to the harmony where the story is at its strongest, and timpani on the root: on the beat there, a roll on the dominant before the last chord, and the last chord itself.
+   if(tutti)te.push(big&&!thin||ferm?{ps:pv[2]>stepAt(67,key)?pv.map(p=>P(p-7)):V,len:L,hold:true,...(type==='success'&&!k?{accent:true}:{})}:quiet[0]);
+   if(timp){const tp=P(nearCls(c.root,cTimp));ke.push(...(ferm?[{ps:[tp],len:L}]:type==='coda'&&role(name)==='D'?Array.from({length:L},(_,q)=>({ps:[tp],len:1,vel:.55+.1*q})):big&&!still?Array.from({length:L/2},(_,q)=>q%2?Z(2):{ps:[tp],len:2}):quiet));}});
+  pad.bars[b]=pe;bass.bars[b]=be;harp.bars[b]=he;if(tutti)tutti.bars[b]=te;if(timp)timp.bars[b]=ke;if(ferm)for(const P of [pad,bass,tutti,timp])if(P?.bars[b][0].ps)P.bars[b][0].ferm=true;
+  // Drums. Jazz: the swing of the ride cymbal with the hi-hat closing on two and four; brushes where the moment is still or easy; only the hi-hat as a hope begins; the snare's rim and the bass drum in conflict; a cymbal at the strongest moment.
+  // A band: bass drum and snare on the march; a soft snare on two and four in friendship; one muffled stroke a bar in failure; a roll that grows through the last bar of a hope; a roll into the last chord and a cymbal on it.
+  if(E.drums==='jazz'){const R=51,Hh=44,soft=still||type==='intro'||type==='friendship';drums.prog[b]=soft?40:32;
+   drums.bars[b]=type==='pause'&&second||type==='leaf'||thin?[hit(0,8)]:ferm?[{...hit(R,8,.7),ferm}]:type==='hope'&&early?[hit(0,2),hit(Hh,2,.6),hit(0,2),hit(Hh,2,.6)]:soft?[hit(R,2,.7),hit([R,Hh],2,.7),hit(R,2,.7),hit([R,Hh],2,.7)]
+    :type==='conflict'?[hit([R,36],2),hit([R,Hh,37],1),hit(R,1,.6),hit([R,36],2),hit([R,Hh,37],1),hit(R,1,.6)]:[hit(d===peak&&!j?[R,49]:driven?[R,36]:R,2),hit([R,Hh],1),hit(R,1,.6),hit(R,2),hit([R,Hh],1),hit(second?[R,37]:R,1,.6)];}
+  else if(E.drums){const S=38,B=36;drums.prog[b]=48;
+   drums.bars[b]=ferm?[{...hit([B,57],8),ferm}]:type==='coda'?Array.from({length:8},(_,q)=>hit(S,1,.45+.07*q)):['sadness','pause','intro','leaf','branch'].includes(type)||thin?[hit(0,8)]:type==='failure'?[hit(B,2,.6),hit(0,6)]:type==='friendship'?[hit(0,2),hit(S,2,.4),hit(0,2),hit(S,2,.4)]
+    :type==='hope'?(J>CELL&&j===J-1?Array.from({length:8},(_,q)=>hit(S,1,.3+.07*q)):[hit(B,2,.5),hit(0,2),hit(B,2,.4),hit(0,2)]):type==='success'?[hit(d===peak&&!j?[S,B,57]:[S,B],2),hit(S,1),hit(S,1,.7),hit([S,B],2),hit(S,1),hit(S,1,.7)]
+    :type==='conflict'?Array.from({length:8},(_,q)=>hit(q%4?S:[S,B],1,q%2?.6:.9)):[hit(B,2,.7),hit(S,2,.5),hit(B,2,.7),hit(S,2,.5)];}
+  // An orchestra also doubles the tune an octave higher where the story is at its strongest.
+  if(dbl&&big&&type!=='leaf'){const T=vparts[info.get(n.id).voice],ms=T.bars[b].flatMap(e=>e.ps?e.ps.map(x=>midi(x.p,x.acc,key)+12*(T.shift[b]+1)):[]);
+   if(ms.length&&Math.max(...ms)<=96){dbl.bars[b]=T.bars[b].map(e=>({ps:e.ps&&[e.ps[0]],len:e.len,...(e.st?{st:true}:{})}));dbl.shift[b]=T.shift[b]+1;dbl.prog[b]=T.prog[b]===E.double.program?48:E.double.program;}}}
+ // ---- The countermelody. As a rule (line): on each half bar it takes a chord tone a third, a sixth or a tenth under the tune, by preference moving the other way and never in parallel fifths or octaves with it;
+ // where the tune holds a long note it moves on in quarters, by step toward its next note. In friendship it is a duet: it sings the tune's own rhythm a third or a sixth below. In sadness it is silent and the tune is alone;
+ // in hope it comes in halfway, and in failure it stops halfway. It enters with the second moment, rests in a pause, at a turning point and under a Voice leaf, and holds through the close.
+ {const voiceOf=b=>vparts[info.get(lead.get(where[b]).id).voice],tuneAt=(b,pos)=>{let t=0;for(const e of voiceOf(b).bars[b]){if(pos<t+e.len)return e;t+=e.len;}return null;},goal=[],pcOf=x=>(midi(x.p,x.acc||0,key)%12+12)%12,rubs=(a,b)=>[1,11].includes((a-b+12)%12),
+   // Every voice's notes of a quarter or longer that sound between two positions of a bar: the counterline keeps a semitone clear of all of them.
+   tuneIn=(b,from,to)=>{const out=[];for(const P of vparts){let t=0;for(const e of P.bars[b]){if(e.ps&&e.len>=2&&t<to&&t+e.len>from)out.push(pcOf(e.ps[0]));t+=e.len;}}return out;};let was=null,under=null;
+  for(let b=INTRO;b<coda;b++){const d=where[b],n=lead.get(d),how=MANNER[n.type]?.ctr||'line',j=b-start[d],J=span[d];goal[b]=null;
+   if(d<(measures>2?1:0)||how==='none'||n.type==='leaf'||!harm[b][0]||J>CELL&&(how==='late'&&j<J/2||how==='early'&&j>=J/2)){under=null;continue;}
+   if(how==='duet'){let pos=0;col.bars[b]=voiceOf(b).bars[b].map(e=>{const from=pos;pos+=e.len;if(!e.ps)return Z(e.len);const mel=e.ps[0].p,c=chordDef(chordAt(harm[b],from),key),tones=chordTones(chordAt(harm[b],from),key),above=tuneIn(b,from,from+e.len),ok=p=>p>=floor&&!above.some(t=>rubs(t,pcOf({p,acc:c.alter?.[mod7(p)]||0})));
+     const p=[mel-2,mel-5].sort((x,y)=>tones.includes(mod7(y))-tones.includes(mod7(x))).find(ok);return p===undefined?Z(e.len):{ps:[{p,acc:c.alter?.[mod7(p)]||0}],len:e.len};});under=null;continue;}
+   goal[b]=[0,4].map(pos=>{const e=tuneAt(b,pos),mel=e?.ps?e.ps[0].p:was;if(mel===null||mel===undefined)return null;const name=chordAt(harm[b],pos),c=chordDef(name,key),tones=chordTones(name,key),above=tuneIn(b,pos,pos+4);let best=null,cost=1e9;
+    for(let p=Math.max(floor,mel-9);p<=mel-2;p++){if(!tones.includes(mod7(p)))continue;const gap=mod7(mel-p),mine=pcOf({p,acc:c.alter?.[mod7(p)]||0});let k=(gap===2||gap===5?0:gap===4?1.5:gap===0?2.5:3)+Math.abs(p-cCtr)*.25+(above.some(t=>rubs(t,mine))?6:0);
+     if(under!==null){k+=Math.abs(p-under.p)*.5;const dm=Math.sign(mel-under.mel),dc=Math.sign(p-under.p);if(dm&&dc===dm)k+=.8;if(dm&&(gap===4||gap===0)&&mod7(under.mel-under.p)===gap)k+=5;}if(k<cost){cost=k;best=p;}}
+    if(best===null)return null;was=mel;under={p:best,mel};return {p:best,acc:c.alter?.[mod7(best)]||0,mel,pos,held:!!e?.ps&&e.len>=4,alter:c.alter||{}};});}
+  for(let b=INTRO;b<coda;b++){const g=goal[b];if(!g||g.every(x=>!x))continue;const ev=[];g.forEach((x,h)=>{if(!x){ev.push({ps:null,len:4});return;}const next=h?goal[b+1]?.[0]:g[1],note={ps:[{p:x.p,acc:x.acc}],len:4};
+    // It moves on in quarters where it can: a passing step when its next note lies a third away, and under a held note of the tune a step toward the next note or a neighbour and back. Never onto a semitone from the tune.
+    const far=next?next.p-x.p:0,q=Math.abs(far)===2||x.held&&far?x.p+Math.sign(far):x.held&&next?x.p+1:null;
+    if(q!==null&&q!==next.p){const acc=x.alter[mod7(q)]||0,clash=tuneIn(b,x.pos+2,x.pos+4).some(t=>rubs(t,pcOf({p:q,acc})));if(!clash){ev.push({ps:note.ps,len:2},{ps:[{p:q,acc}],len:2});return;}}
+    ev.push(note);});col.bars[b]=ev;}
+  // Through the close it holds a tone of each chord, ending on the third of the home chord.
+  if(measures>1)for(let b=coda;b<bars;b++){const deg=(name,dg)=>{const c=chordDef(name,key),cls=mod7(c.root+dg);return {p:nearCls(cls,cCtr),acc:c.alter?.[cls]||0};};col.bars[b]=b===bars-1?[{ps:[deg(harm[b][0],2)],len:8,ferm:true}]:harm[b].map(name=>({ps:[deg(name,2)],len:8/harm[b].length}));}}
  // Strings hold a chord across the bar line when it does not change.
  {let before=null;for(let b=0;b<bars;b++)for(const e of pad.bars[b]){if(before&&before.hold&&e.hold&&same(before.ps,e.ps)&&before.prog===pad.prog[b])before.tie=true;e.prog=pad.prog[b];before=e.ps?e:null;}}
- const parts=[...vparts,col,pad,harp,bass],fallback={voice:73,colour:71,pad:48,harp:46,bass:43};
+ const parts=[...vparts,...[dbl,col,tutti,pad,harp,timp,bass,drums].filter(Boolean)],fallback={voice:73,colour:71,pad:48,harp:46,bass:43,double:73,tutti:60,timp:47,drums:0};
  for(const P of parts){let last=-1;for(let b=0;b<bars;b++){if(P.prog[b]<0)P.prog[b]=last;else last=P.prog[b];}last=fallback[P.kind];for(let b=bars-1;b>=0;b--){if(P.prog[b]<0)P.prog[b]=last;else last=P.prog[b];}
   // A cue under the staff wherever the instrument changes.
-  let cue='',mark='';for(let b=0;b<bars;b++){if(P.mark[b]&&P.mark[b]!==mark)P.pre[b]+=mark=P.mark[b];if(!sounds(P.bars[b]))continue;const text=(CUE[P.prog[b]]||'')+(P.shift[b]<0?' 8vb':'');if(text&&text!==cue)P.pre[b]+=`"_${text}"`;cue=text;}}
+  let cue='',mark='';for(let b=0;b<bars;b++){if(P.mark[b]&&P.mark[b]!==mark)P.pre[b]+=mark=P.mark[b];if(!sounds(P.bars[b]))continue;const text=P.kind==='drums'?'':(CUE[P.prog[b]]||'')+(P.shift[b]<0?' 8vb':P.shift[b]>0?' 8va':'');if(text&&text!==cue&&text!==P.snm)P.pre[b]+=`"_${text}"`;cue=text;}}
  for(const P of vparts)P.bars.forEach((bar,b)=>{let pos=0;for(const e of bar){if(e.ps)for(const x of e.ps)out.sounding.push({t:b*8+pos,len:e.len,midi:midi(x.p,x.acc,key)});pos+=e.len;}});
- return Object.assign(out,{chords:Array.from({length:measures},(_,m)=>harm[barOf(m)][0]),harm,parts,bars,total:bars*8,coda});}
-// Where the music is: the eighth-note at a time (the close is slower), and the moment (block depth) an eighth belongs to.
-function eighthAt(s,ms){const e=30000/s.tempo,c=s.coda*8*e;return ms<c||!s.coda?ms/e:s.coda*8+(ms-c)/(30000/s.codaTempo);}
-function depthAt(s,eighth){const b=Math.floor(eighth/8);return b<s.intro||b>=s.coda?-1:Math.floor((b-s.intro)/s.per);}
-function seconds(s,from=0,to=s.bars-1){let t=0;for(let b=from;b<=to;b++)t+=240/(b>=s.coda?s.codaTempo:s.tempo);return t;}
+ // ---- Time. The piece breathes: each moment has its own pace against the tempo you set, more so the stronger the moment. Sadness is slower, conflict presses on, hope gathers speed, failure slows as it goes,
+ // a pause holds its silence. A slower moment is reached by slowing into it, a faster one by easing into it, and every phrase takes a little time at its end. The swell is how loud a moment begins and ends.
+ const pace=[],swell=[],marks=new Array(bars).fill('');let said='';
+ for(let b=0;b<bars;b++){const d=where[b],n=d>=0?lead.get(d):null,type=kindAt(b),W=MANNER[type]||MANNER.growth,j=d>=0?b-start[d]:0,J=d>=0?span[d]:1,much=n?({1:.7,3:1.3})[n.intensity]||1:1;
+  for(let q=0;q<4;q++){const x=(j+q/4)/J,lerp=([a,z])=>a+(z-a)*x;pace.push(1+(lerp(W.pace)-1)*much);swell.push(lerp(W.shape));}
+  if(d>=0&&j===J-1&&type!=='pause')pace[pace.length-1]*=.96;
+  if(b===coda)marks[b]=said=W.mark;else if(d>=0&&j===0&&W.mark){if(W.mark!==said&&(said||W.mark!=='a tempo'))marks[b]=W.mark;said=W.mark;}}
+ for(let b=1;b<bars;b++){if(where[b]===where[b-1]&&b!==bars-1)continue;const i=b*4,a=pace[i-1],z=pace[i];if(z<a*.97){pace[i-2]+=(z-pace[i-2])*.33;pace[i-1]+=(z-a)*.66;}else if(z>a*1.03)pace[i]=a+(z-a)*.5;}
+ const bpm=pace.map(x=>Math.max(40,Math.min(184,Math.round(s.tempo*x)))),clock=[0];for(const x of bpm)clock.push(clock[clock.length-1]+60/x);
+ return Object.assign(out,{chords:Array.from({length:measures},(_,m)=>harm[barOf(m)][0]),harm,parts,bars,total:bars*8,coda,starts:start,spans:span,where,bpm,swell,marks,clock,tempi:Array.from({length:bars},(_,b)=>Math.round(240/(clock[b*4+4]-clock[b*4]))),codaTempo:bpm[coda*4]});}
+// Where the music is: the eighth-note at a time (the pace changes from beat to beat), the moment (block depth) an eighth belongs to, and how long bars take.
+function eighthAt(s,ms){const c=s.clock,t=ms/1000,n=c?c.length-1:0;if(!n)return ms/(30000/s.tempo);if(t>=c[n])return 2*n+(t-c[n])*s.bpm[n-1]/30;let lo=0,hi=n;while(hi-lo>1){const mid=lo+hi>>1;if(c[mid]<=t)lo=mid;else hi=mid;}return 2*(lo+(t-c[lo])/(c[lo+1]-c[lo]));}
+function depthAt(s,eighth){const b=Math.floor(eighth/8);return s.where?.[b]??-1;}
+function seconds(s,from=0,to=s.bars-1){return s.clock.length>1?s.clock[(to+1)*4]-s.clock[from*4]:0;}
 function midi(p,acc,key){const K=KEYS[key];return K.midi+12*Math.floor(p/7)+(K.minor?MIN:MAJ)[mod7(p)]+acc;}
 function hz(p,acc,key){return 440*2**((midi(p,acc,key)-69)/12);}
 function spell(p,acc,key){const K=KEYS[key],i=K.letter+p,L=LET[mod7(i)],oct=Math.floor(K.midi/12)-1+Math.floor(i/7),alter=(K.sig[L]||0)+acc;return {L,oct,alter};}
@@ -182,16 +391,19 @@ const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],SHA
 function chordOf(midis){const pcs=[...new Set(midis.map(m=>(Math.round(m)%12+12)%12))];if(!pcs.length)return '—';if(pcs.length===1)return NAMES[pcs[0]]+' (unison)';for(const root of pcs){const rel=new Set(pcs.map(p=>(p-root+12)%12));for(const [ints,q]of SHAPES)if(ints.length===rel.size&&ints.every(i=>rel.has(i)))return NAMES[root]+q;}return pcs.map(p=>NAMES[p]).join(' · ');}
 // Chord symbol from the chord's real pitches, in ABC-safe spelling (Bb, F#).
 function chordName(name,key){const c=chordDef(name,key);if(!c)return '';const tones=[0,2,4,...(c.seventh?[6]:[])].map(i=>{const p=c.root+i;return midi(p,c.alter?.[mod7(p)]||0,key);}),pcs=tones.map(m=>m%12),root=pcs[0],base=spellRoot(c.root,c.alter?.[mod7(c.root)]||0,key);
- for(const [ints,q]of SHAPES){const rel=new Set(pcs.map(p=>(p-root+12)%12));if(ints.length===rel.size&&ints.every(i=>rel.has(i)))return base+q.trim();}return base;}
+ const on=c.bass?'/'+spellRoot(c.root+c.bass,c.alter?.[mod7(c.root+c.bass)]||0,key):'';
+ for(const [ints,q]of SHAPES){const rel=new Set(pcs.map(p=>(p-root+12)%12));if(ints.length===rel.size&&ints.every(i=>rel.has(i)))return base+q.trim()+on;}return base+on;}
 function spellRoot(p,acc,key){const {L,alter}=spell(p,acc,key);return L+(alter>0?'#':alter<0?'b':'');}
 function abcNote(n,key,seen,withLen=true){if(n.p===null)return 'z'+(withLen&&n.len!==1?n.len:'');const {L,oct,alter}=spell(n.p,n.acc,key),K=KEYS[key],id=L+oct,current=seen.has(id)?seen.get(id):K.sig[L]||0;let prefix='';if(alter!==current){prefix={'-2':'__','-1':'_',0:'=',1:'^',2:'^^'}[alter];seen.set(id,alter);}return prefix+(oct>=5?L.toLowerCase()+"'".repeat(oct-5):L+','.repeat(4-oct))+(withLen&&n.len!==1?n.len:'');}
 const clean=t=>String(t).replace(/["\\%\n\r|\[\]!{}]/g,' ').trim();
 const DYN={1:'!p!',2:'!mf!',3:'!f!'};
 // ---- The sheet ----
+// Where each drum is written on a percussion staff: bass drum low, snare in the middle, hi-hat pedal below, cymbals on top.
+const PERC={35:'F',36:'F',37:'c',38:'c',40:'c',42:'g',44:'D',49:'a',51:'f',57:'a'};
 // One event as ABC. Five and seven eighths cannot be written as one note, so they are written as two tied ones.
 function eventAbc(e,key,seen,shift=0){let t=e.ferm?'!fermata!':'';if(e.grace)t+=`{${abcNote({p:e.grace.p+7*shift,acc:e.grace.acc,len:1},key,new Map(),false)}}`;
  const lens=e.len===5?[4,1]:e.len===7?[6,1]:[e.len],L=n=>n===1?'':n;if(!e.ps)return t+lens.map(n=>'z'+L(n)).join('');
- const ns=e.ps.map(x=>abcNote({p:x.p+7*shift,acc:x.acc,len:1},key,seen,false)),body=ns.length>1?'['+ns.join('')+']':ns[0];return t+lens.map(n=>body+L(n)).join('-')+(e.tie?'-':'');}
+ const ns=e.ps.map(x=>x.m?PERC[x.m]||'c':abcNote({p:x.p+7*shift,acc:x.acc,len:1},key,seen,false)),body=ns.length>1?'['+ns.join('')+']':ns[0];return t+lens.map(n=>body+L(n)).join('-')+(e.tie?'-':'');}
 // One bar: eighths are beamed in half bars; marks (chord symbols) go on the event at or after their position.
 function barAbc(events,key,pre='',shift=0,marks=[]){const seen=new Map(),left=[...marks];let pos=0,out='';events.forEach((e,i)=>{let m='';while(left.length&&left[0][0]<=pos)m+=left.shift()[1];out+=(i&&pos%4===0?' ':'')+(i?'':pre)+m+eventAbc(e,key,seen,shift);pos+=e.len;});return out;}
 function head(design,s){return [`X:1`,`T:${clean(design.title||'My life tree')}`,`M:4/4`,`L:1/8`,`Q:1/4=${s.tempo}`];}
@@ -200,40 +412,47 @@ function head(design,s){return [`X:1`,`T:${clean(design.title||'My life tree')}`
 function abc(design,s=score(design),full=true){if(!s.measures)return head(design,s).concat(`K:${s.key}`,'z8|]').join('\n');
  const parts=s.parts.filter(p=>p.kind==='voice'||full&&p.bars.some(sounds)),first=parts[0],ens=parts.filter(p=>p.kind!=='voice').map(p=>p.id);let shown='';
  const symbols=b=>s.harm[b].map((name,k,a)=>{const text=name?chordName(name,s.key):'';if(!text||text===shown)return null;shown=text;return [k*8/a.length,`"${text}"`];}).filter(Boolean);
- const rows=parts.map(p=>p.bars.map((bar,b)=>barAbc(bar,s.key,(p===first&&b===s.coda?`[Q:1/4=${s.codaTempo}]"^rit."`:'')+p.pre[b],0,p===first?symbols(b):[])));
- const body=[];for(let m=0;m<s.bars;m+=4)parts.forEach((p,i)=>body.push(`[V:${p.id}] `+rows[i].slice(m,m+4).join(' | ')+(m+4>=s.bars?' |]':' |')));
- return head(design,s).concat(`%%score ${parts.filter(p=>p.kind==='voice').map(p=>p.id).join(' ')}${ens.length?' ['+ens.join(' ')+']':''}`,parts.map(p=>`V:${p.id} clef=${p.clef} name="${p.name}" snm="${p.snm}"`),`K:${s.key}`,body).flat().join('\n');}
+ // The pace is written into the first staff bar by bar, so that the notes light up in time (the app's sheet hides those numbers and shows only the words: rit., agitato, a tempo), with a word where a moment changes it.
+ const pace=b=>(b&&s.tempi[b]!==s.tempi[b-1]||!b&&s.tempi[0]!==s.tempo?`[Q:1/4=${s.tempi[b]}]`:'')+(s.marks[b]?`"^${s.marks[b]}"`:''),rows=parts.map(p=>p.bars.map((bar,b)=>barAbc(bar,s.key,(p===first?pace(b):'')+p.pre[b],0,p===first?symbols(b):[])));
+ const body=[];for(let m=0;m<s.bars;m+=4)parts.forEach((p,i)=>body.push(`[V:${p.id}] `+(p.kind==='drums'&&!m?'[K:C clef=perc]':'')/* drums have no key */+rows[i].slice(m,m+4).join(' | ')+(m+4>=s.bars?' |]':' |')));
+ return head(design,s).concat('%%barnumbers 4',`%%score ${parts.filter(p=>p.kind==='voice').map(p=>p.id).join(' ')}${ens.length?' ['+ens.join(' ')+']':''}`,parts.map(p=>`V:${p.id} clef=${p.clef} name="${p.name}" snm="${p.snm}"`),`K:${s.key}`,body).flat().join('\n');}
 // The same music for abcjs's own synth, which is used when the sampled ensemble cannot load: an instrument cannot change inside
 // an abcjs voice, so each (part, instrument) pair is its own track, written at sounding pitch.
 function playAbc(design,s=score(design)){if(!s.measures)return abc(design,s);const tracks=[];
- for(const p of s.parts)for(const g of new Set(p.prog.filter((_,b)=>sounds(p.bars[b]))))tracks.push({p,g});
+ for(const p of s.parts)if(p.kind!=='drums')for(const g of new Set(p.prog.filter((_,b)=>sounds(p.bars[b]))))tracks.push({p,g});
  // abcjs only honours %%MIDI program after K:, so each track is written as one block: voice, instrument, all its bars.
- return head(design,s).concat(`K:${s.key}`,...tracks.flatMap(({p,g},i)=>[`V:${i+1}`,`%%MIDI program ${g}`,p.bars.map((bar,b)=>(b===s.coda?`[Q:1/4=${s.codaTempo}]`:'')+(p.prog[b]===g&&sounds(bar)?barAbc(bar,s.key,'',p.shift[b]):'z8')).join(' | ')+' |]'])).join('\n');}
+ return head(design,s).concat(`K:${s.key}`,...tracks.flatMap(({p,g},i)=>[`V:${i+1}`,`%%MIDI program ${g}`,p.bars.map((bar,b)=>(s.tempi[b]!==(b?s.tempi[b-1]:s.tempo)?`[Q:1/4=${s.tempi[b]}]`:'')+(p.prog[b]===g&&sounds(bar)?barAbc(bar,s.key,'',p.shift[b]):'z8')).join(' | ')+' |]'])).join('\n');}
 // ---- What is played: a standard MIDI file of the whole arrangement (or of bars from..to), with dynamics, phrasing and a little human unevenness ----
-const MIX={voice:{gain:.86,reverb:50,legato:.97,loose:6},colour:{gain:.6,reverb:62,legato:.95,loose:5},pad:{gain:.5,reverb:72,legato:1,loose:2},harp:{gain:.62,reverb:58,legato:1,loose:8},bass:{gain:.66,reverb:24,legato:.92,loose:3}};
+const MIX={voice:{gain:.86,reverb:50,legato:.97,loose:6},colour:{gain:.6,reverb:62,legato:.95,loose:5},pad:{gain:.5,reverb:72,legato:1,loose:2},harp:{gain:.62,reverb:58,legato:1,loose:8},bass:{gain:.66,reverb:24,legato:.92,loose:3},
+ double:{gain:.5,reverb:62,legato:.97,loose:6},tutti:{gain:.42,reverb:72,legato:1,loose:2},timp:{gain:.62,reverb:60,legato:1,loose:3},drums:{gain:.6,reverb:36,legato:1,loose:3}};
+// The sampled instruments are not equally loud at the same touch (measured: a recorder is 6 dB above a violin, a piano 4 dB below). Each is played harder or softer by this much, so that the balance is the arrangement's and not the sound bank's.
+const TRIM={0:1.26,11:1.26,21:1.12,22:1.12,26:1.12,45:1.4,47:1.3,57:.82,58:.82,65:.87,66:.87,68:.9,69:1.26,73:.92,74:.71};
 function midiFile(s,o={}){const from=Math.max(0,o.from??0),to=Math.min(s.bars-1,o.to??s.bars-1),PPQ=480,E=PPQ/2,r=rng('play:'+s.key+s.tempo+s.bars),bytes=[];
  const vlq=n=>{const v=[n&127];while(n>>=7)v.unshift(n&127|128);return v;},u32=n=>[n>>>24&255,n>>>16&255,n>>>8&255,n&255],put=a=>{for(const x of a)bytes.push(x);};
  const track=evs=>{evs.sort((a,b)=>a.t-b.t||a.o-b.o);const d=[];let t=0;for(const e of evs){const at=Math.max(t,Math.round(e.t));for(const x of vlq(at-t))d.push(x);for(const x of e.d)d.push(x);t=at;}d.push(0,255,47,0);put([77,84,114,107]);put(u32(d.length));put(d);};
- const tempo=(t,bpm)=>{const us=Math.round(6e7/bpm);return {t,o:0,d:[255,81,3,us>>>16&255,us>>>8&255,us&255]};},voicesFirst=s.parts.filter(p=>p.kind!=='voice').concat(s.parts.filter(p=>p.kind==='voice')),CH=[0,1,2,3,4,5,6,7,8,10,11,12,13,14,15];
+ const tempo=(t,bpm)=>{const us=Math.round(6e7/bpm);return {t,o:0,d:[255,81,3,us>>>16&255,us>>>8&255,us&255]};},voicesFirst=s.parts.filter(p=>p.kind!=='voice').concat(s.parts.filter(p=>p.kind==='voice')),CH=[0,1,2,3,4,5,6,7,8,10,11,12,13,14,15],balance=ENSEMBLES[s.ensemble]?.mix||{};let free=0;
+ // Swing: the second eighth of each beat comes late, two thirds of the way through it.
+ const lilt=s.swing?1/3:0,T=q=>(Math.floor(q/2)*2+(q%2?1+lilt:0))*E;
  put([77,84,104,100]);put(u32(6));put([0,1,0,voicesFirst.length+1,PPQ>>8,PPQ&255]);
- const conductor=[{t:0,o:0,d:[255,88,4,4,2,24,8]},tempo(0,from>=s.coda?s.codaTempo:s.tempo)];if(s.coda>from&&s.coda<=to)conductor.push(tempo((s.coda-from)*8*E,s.codaTempo));track(conductor);
- voicesFirst.forEach((p,pi)=>{const c=CH[pi%CH.length],mix=MIX[p.kind],v=p.kind==='voice'?Number(p.id)-1:0,pan=p.kind==='voice'?64+[0,-22,22,-36,36][v%5]:{colour:86,pad:60,harp:38,bass:72}[p.kind];
-  const evs=[{t:0,o:0,d:[176|c,7,104]},{t:0,o:0,d:[176|c,10,pan]},{t:0,o:0,d:[176|c,91,mix.reverb]},{t:0,o:0,d:[176|c,93,p.kind==='pad'?28:8]}],flat=[];
-  for(let b=from;b<=to;b++){let pos=0;for(const e of p.bars[b]){if(e.ps)flat.push({...e,b,pos,t:((b-from)*8+pos)*E});pos+=e.len;}}
+ // The pace, beat by beat, and how loud each moment swells or fades (as expression, so that a held chord swells too).
+ const conductor=[{t:0,o:0,d:[255,88,4,4,2,24,8]}],swell=[];for(let i=from*4,was=0,loud=0;i<(to+1)*4;i++){if(s.bpm[i]!==was)conductor.push(tempo((i-from*4)*PPQ,was=s.bpm[i]));const x=Math.max(1,Math.min(127,Math.round(108*s.swell[i])));if(x!==loud)swell.push([(i-from*4)*PPQ,loud=x]);}track(conductor);
+ voicesFirst.forEach(p=>{/* drums have a channel of their own (10, counting from 1) */const c=p.kind==='drums'?9:CH[free++%CH.length],mix={...MIX[p.kind],...balance[p.kind]},v=p.kind==='voice'?Number(p.id)-1:0,pan=p.kind==='voice'?64+[0,-22,22,-36,36][v%5]:{colour:86,pad:60,harp:38,bass:72,double:52,tutti:44,timp:84,drums:64}[p.kind];
+  const evs=[{t:0,o:0,d:[176|c,7,104]},{t:0,o:0,d:[176|c,10,pan]},{t:0,o:0,d:[176|c,91,mix.reverb]},{t:0,o:0,d:[176|c,93,p.kind==='pad'?28:8]},...swell.map(([t,x])=>({t,o:1,d:[176|c,11,x]}))],flat=[];
+  for(let b=from;b<=to;b++){let pos=0;for(const e of p.bars[b]){if(e.ps)flat.push({...e,b,pos,q:(b-from)*8+pos,t:T((b-from)*8+pos)});pos+=e.len;}}
   let prog=-1;const ringing=new Map();
-  for(let i=0;i<flat.length;i++){const e=flat[i];if(e.dead)continue;let j=i;while(flat[j].tie&&flat[j+1]&&flat[j+1].t===e.t+e.len*E&&same(flat[j+1].ps,e.ps)){j++;e.len+=flat[j].len;flat[j].dead=true;if(flat[j].ferm)e.ferm=true;}
+  for(let i=0;i<flat.length;i++){const e=flat[i];if(e.dead)continue;let j=i;while(flat[j].tie&&flat[j+1]&&flat[j+1].q===e.q+e.len&&same(flat[j+1].ps,e.ps)){j++;e.len+=flat[j].len;flat[j].dead=true;if(flat[j].ferm)e.ferm=true;}
    if(p.prog[e.b]!==prog){prog=p.prog[e.b];evs.push({t:e.t,o:1,d:[192|c,prog]});}
-   const phase=e.b>=s.intro&&e.b<s.coda?((e.b-s.intro)%s.per*8+e.pos)/(8*s.per):.5,shape=p.kind==='voice'?.93+.12*Math.sin(Math.PI*phase):1,beat=e.pos%4===0?1.04:e.pos%2===0?1:.94;
-   const vel=Math.max(1,Math.min(127,Math.round(127*mix.gain*p.dyn[e.b]*shape*beat*(e.accent?1.12:1)+(r()-.5)*8)));
-   let start=e.t+(e.t?(r()-.5)*2*mix.loose:0),dur=Math.max(40,(e.ring||e.len)*E*(e.st?.45:mix.legato)*(e.ferm?1.35:1)-6);
+   const phase=e.b>=s.intro&&e.b<s.coda?((e.b-s.intro)%2*8+e.pos)/16:.5,shape=p.kind==='voice'?.93+.12*Math.sin(Math.PI*phase):1,beat=e.pos%4===0?1.04:e.pos%2===0?1:.94;
+   const vel=Math.max(1,Math.min(127,Math.round(127*mix.gain*p.dyn[e.b]*shape*beat*(e.accent?1.12:1)*(e.vel||1)*(p.kind==='drums'?1:TRIM[prog]||1)+(r()-.5)*8)));
+   let start=e.t+(e.t?(r()-.5)*2*mix.loose:0),dur=Math.max(40,(T(e.q+(e.ring||e.len))-e.t)*(e.st?.45:mix.legato)*(e.ferm?1.35:1)-6);
    const on=(m,t,d,vv)=>{m=Math.max(0,Math.min(127,m+12*p.shift[e.b]));const old=ringing.get(m);if(old&&old.t>t-2)old.t=Math.max(0,t-2);const off={t:t+d,o:0,d:[128|c,m,0]};ringing.set(m,off);evs.push({t,o:2,d:[144|c,m,vv]},off);};
    if(e.grace){on(midi(e.grace.p,e.grace.acc,s.key),start,56,Math.round(vel*.8));start+=60;dur=Math.max(40,dur-60);}
-   e.ps.forEach((x,k)=>on(midi(x.p,x.acc,s.key),start+(e.roll?k*26:0),dur,vel));}
+   e.ps.forEach((x,k)=>on(x.m??midi(x.p,x.acc,s.key),start+(e.roll?k*26:0),dur,vel));}
   track(evs);});
  return new Uint8Array(bytes);}
 // The note each Voice leaf wants to sustain, before its pipe is tuned to it.
 function leafNotes(design){const s=score(design),out=new Map();for(const n of design.nodes){const i=s.notes.get(n.id);if(n.type!=='leaf'||!i)continue;const last=[...i.notes].reverse().find(x=>x.p!==null);if(last)out.set(n.id,{p:last.p,acc:last.acc,edited:i.edited,key:s.key,hz:hz(last.p,last.acc,s.key)});}return out;}
 function measureAbc(notes,key,chord,program=-1){const seen=new Map();return `X:1\nM:4/4\nL:1/8\n${program>=0?`%%MIDI program ${program}\n`:''}K:${key}\n`+(chord?`"${chordName(chord,key)}"`:'')+notes.map(n=>abcNote(n,key,seen)).join(' ')+' |]';}
-const chordRoot=(name,key)=>{const c=chordDef(name,key);return (midi(c.root,c.alter?.[c.root]||0,key)%12+12)%12;};
-return {chordRoot,chordSteps:chordTones,chordOf,KEYS,keyName,INSTRUMENTS,FAMILY,MOTIFS,THEMES,TEMPLATES,settings,validNotes,validTheme,fit,score,abc,playAbc,midiFile,eighthAt,depthAt,seconds,leafNotes,measureAbc,label,midi,hz,chordName,lastPitch,develop};
+const chordRoot=(name,key)=>{const c=chordDef(name,key),p=mod7(c.root+(c.bass||0));return (midi(p,c.alter?.[p]||0,key)%12+12)%12;};
+return {chordRoot,chordSteps:chordTones,chordOf,KEYS,keyName,ENSEMBLES,RANGE,MANNER,KIND,fitEnsemble,fitPhrase,FAMILY,LEADS,leadOf,MOTIFS,THEMES,TEMPLATES,settings,validNotes,validTheme,fit,score,abc,playAbc,midiFile,eighthAt,depthAt,seconds,leafNotes,measureAbc,label,midi,hz,chordName,lastPitch,develop};
 });

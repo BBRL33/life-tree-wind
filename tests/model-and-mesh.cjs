@@ -39,4 +39,23 @@ for(const [name,pts]of Object.entries(M.LEAVES)){assert(pts.length>=12);assert(M
  // The socket gap is widened in the full-size mesh so that it comes out at the clearance once scaled.
  const n=d.nodes[1],g=M.girth(d,n),R=d.print.bore/2+d.print.wall,inSocket=p=>G.field(n,p,g).sdf(0,-6.6,G.field(n,p,g).bounds.height/2+R+.5);assert(inSocket(d.print)<0,'just outside the spigot radius is solid at the nominal gap');assert(inSocket({...d.print,gap:.75})>0,'and open once the gap is widened');
  const m=G.mesh(G.clipField(12.5),.9),s=G.scale(m,.4);assert(G.check(s).closed);assert(Math.abs(G.check(s).volumeMm3-G.check(m).volumeMm3*.4**3)<1e-6*G.check(m).volumeMm3+1e-3);assert(Math.abs(s.bounds[0]-m.bounds[0]*.4)<1e-9);}
+// ---- The scene: a place, a season and a sky, fitted to the tree and the mood of its story, or chosen.
+{const D=require('../dist/diary.js'),rnd=(()=>{let k=3;return ()=>(k=(k*16807)%2147483647)/2147483647;})(),E=(type,text,intensity=2)=>({type,thread:'a',text,label:text,intensity,bloom:'none',friend:null});
+ const grow=(types,tree='oak',scene)=>{const g=M.plant({title:'S',tree,...(scene?{scene}:{})});M.grow(g,types.map((t,i)=>E(t,'m'+i)),{node:null,port:0},rnd);return M.validate(g);};
+ const lost=grow(['growth','failure','sadness','conflict','sadness','failure','pause']),won=grow(['growth','success','friendship','success','hope','success']),up=grow(['failure','sadness','conflict','growth','hope','success','hope']),war=grow(['growth','conflict','conflict','success','conflict','hope']);
+ assert(['autumn','winter'].includes(M.sceneOf(lost).season),'a story of defeat does not stand in summer');assert.notEqual(M.sceneOf(lost).sky,'clear');assert.equal(M.sceneOf(won).season,'summer');assert.equal(M.sceneOf(up).season,'spring','out of trouble into hope is spring');assert.equal(M.sceneOf(war).sky,'storm');
+ assert(['mountain','shore'].includes(M.sceneOf(grow(['growth','sadness','growth','conflict'],'pine')).place));assert(['lake','meadow'].includes(M.sceneOf(grow(['growth','sadness','growth','conflict'],'willow')).place),'a tree stands on the ground of its kind');assert.equal(M.sceneOf(lost).place,'desert','a hard and friendless story stands in a desert');
+ assert.deepEqual(M.sceneOf(lost),M.sceneOf(structuredClone(lost)),'the fit is the same every time');assert.equal(lost.scene,undefined,'a fitted scene is not stored');
+ // What is chosen is kept, piece by piece, and the rest is still fitted; unknown names are dropped.
+ const set=grow(['growth','failure','sadness'],'oak',{place:'shore',sky:'nowhere'});assert.deepEqual(set.scene,{place:'shore'});assert.equal(M.sceneOf(set).place,'shore');assert(M.sceneOf(set).chosen.place&&!M.sceneOf(set).chosen.season);assert(M.SEASONS[M.sceneOf(set).season]&&M.SKIES[M.sceneOf(set).sky]);
+ for(const table of [M.PLACES,M.SEASONS,M.SKIES])for(const v of Object.values(table))assert(v.name&&v.about&&v.fits);assert(M.PLACES[M.sceneOf(M.empty()).place]);
+ // The offline reader takes a scene only from a story that names it.
+ assert.deepEqual(D.chooseScene('We sailed out past the harbour in winter. The sea was grey and snow fell on the waves. A storm came. Thunder all night.'),{place:'shore',season:'winter',sky:'storm'});assert.deepEqual(D.chooseScene('I was born in a small town. I failed my exam. I passed at last. We were happy.'),{});
+ assert.equal(D.story('We climbed the mountain all summer. The summit was in cloud. We climbed again in the summer heat and reached the peak.').plan.scene.place,'mountain');
+ // ---- A block can become another kind where what grows from it still has a place.
+ const d=M.sample(),fork=d.nodes.find(n=>n.type==='friendship'&&M.occupied(d,n.id,0)&&M.occupied(d,n.id,1)),one=d.nodes.find(n=>n.type==='conflict'),end=d.nodes.find(n=>n.type==='pause');
+ assert(!M.canRetype(d,fork.id,'sadness')&&!M.retype(d,fork.id,'sadness'),'two limbs need two outlets');assert(M.canRetype(d,fork.id,'branch'));assert(!M.canRetype(d,one.id,'leaf'),'an ending cannot carry a limb');
+ assert(M.retype(d,one.id,'failure'));assert.equal(one.type,'failure');assert.equal(one.label,'Failure','a block named for its kind is renamed');assert(M.retype(d,end.id,'hope'));assert.equal(M.outputCount(end),1);
+ {const lone=d.nodes.find(n=>n.type==='friendship'&&M.occupied(d,n.id,1)!==M.occupied(d,n.id,0));if(lone){assert(M.retype(d,lone.id,'growth'));assert(d.nodes.filter(n=>n.parent===lone.id).every(n=>n.port===0),'a lone second limb moves to the only outlet');}}
+ const v=M.validate(d);assert.equal(v.nodes.length,d.nodes.length);M.layout(v);}
 console.log('PASS graph validation, layout, pitch scaling, tree kinds, leaf clips and sprays, assembly steps, print size, ZIP generation');

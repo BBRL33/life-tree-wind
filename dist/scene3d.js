@@ -1,4 +1,4 @@
-/* 3D stage: the printed tree on a stone plinth in a meadow, moving in the app's wind.
+/* 3D stage: the printed tree on a stone plinth, in the place, the season and under the sky that suit its story, moving in the app's wind.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -30,9 +30,19 @@ function bendable(material,grow={value:1e9}){material.onBeforeCompile=shader=>{O
  material.customProgramCacheKey=()=>'life-tree-bend';return material;}
 const mix=(a,b,t)=>new THREE.Color(a).lerp(new THREE.Color(b),t);
 // Canvas textures: streaked bark that tiles along and around a branch, and growth rings for a pruned cut.
-function barkTexture(){const w=256,h=128,c=Object.assign(document.createElement('canvas'),{width:w,height:h}),x=c.getContext('2d');x.fillStyle='#e2dbd0';x.fillRect(0,0,w,h);
+// Bark, as a pale texture the limb's own colour tints. Along the limb is x, around it is y.
+// furrow: long ridges, as on an oak or an apple. band: smooth bark ringed with dark lenticels, as on a birch or a cherry. plate: scaly plates split by deep cracks, as on a pine.
+function barkTexture(kind='furrow'){const w=256,h=128,c=Object.assign(document.createElement('canvas'),{width:w,height:h}),x=c.getContext('2d'),wraps=[[0,0],[-w,0],[w,0],[0,-h],[0,h]],R=Math.random;
+ if(kind==='band'){x.fillStyle='#f6f3ec';x.fillRect(0,0,w,h);
+  for(let i=0;i<40;i++){x.strokeStyle=`rgba(120,112,100,${.05+R()*.1})`;x.lineWidth=.5+R();const x0=R()*w;x.beginPath();x.moveTo(x0,0);x.lineTo(x0+(R()-.5)*6,h);x.stroke();}
+  for(let i=0;i<64;i++){const x0=R()*w,y0=R()*h,len=6+R()*R()*60,t=.8+R()*2.6,l=24+R()*50;x.fillStyle=`rgba(${l|0},${l*.9|0},${l*.82|0},${.55+R()*.4})`;for(const [ox,oy]of wraps){x.beginPath();x.ellipse(x0+ox,y0+oy,t,len/2,0,0,6.3);x.fill();}}
+  for(let i=0;i<5;i++){const x0=R()*w,y0=R()*h,rr=5+R()*7;x.fillStyle='rgba(34,30,26,.8)';for(const [ox,oy]of wraps){x.beginPath();x.moveTo(x0+ox-rr,y0+oy);x.quadraticCurveTo(x0+ox,y0+oy-rr*1.6,x0+ox+rr,y0+oy);x.quadraticCurveTo(x0+ox,y0+oy+rr*.5,x0+ox-rr,y0+oy);x.fill();}}}
+ else if(kind==='plate'){x.fillStyle='#e9dccd';x.fillRect(0,0,w,h);
+  for(let i=0;i<46;i++){const x0=R()*w,y0=R()*h,pw=22+R()*46,ph=10+R()*20,l=150+R()*70;x.fillStyle=`rgba(${l|0},${l*.86|0},${l*.74|0},.55)`;x.strokeStyle='rgba(52,34,24,.85)';x.lineWidth=1.6+R()*2.2;for(const [ox,oy]of wraps){x.beginPath();x.roundRect(x0+ox,y0+oy,pw,ph,4);x.fill();x.stroke();}}
+  for(let i=0;i<120;i++){const x0=R()*w,y0=R()*h;x.strokeStyle=`rgba(70,48,34,${.2+R()*.3})`;x.lineWidth=.6+R();x.beginPath();x.moveTo(x0,y0);x.lineTo(x0+8+R()*22,y0+(R()-.5)*3);x.stroke();}}
+ else{x.fillStyle='#e2dbd0';x.fillRect(0,0,w,h);
  for(let i=0;i<260;i++){const y=Math.random()*h,len=24+Math.random()*110,x0=Math.random()*w,l=90+Math.random()*90,a=.18+Math.random()*.5;x.strokeStyle=`rgba(${l*.75|0},${l*.62|0},${l*.5|0},${a})`;x.lineWidth=.6+Math.random()*2.4;
-  for(const [ox,oy]of [[0,0],[-w,0],[w,0],[0,-h],[0,h]]){x.beginPath();x.moveTo(x0+ox,y+oy);x.bezierCurveTo(x0+ox+len*.3,y+oy+(Math.random()-.5)*5,x0+ox+len*.7,y+oy+(Math.random()-.5)*5,x0+ox+len,y+oy+(Math.random()-.5)*4);x.stroke();}}
+  for(const [ox,oy]of [[0,0],[-w,0],[w,0],[0,-h],[0,h]]){x.beginPath();x.moveTo(x0+ox,y+oy);x.bezierCurveTo(x0+ox+len*.3,y+oy+(Math.random()-.5)*5,x0+ox+len*.7,y+oy+(Math.random()-.5)*5,x0+ox+len,y+oy+(Math.random()-.5)*4);x.stroke();}}}
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t;}
 function ringTexture(){const c=Object.assign(document.createElement('canvas'),{width:128,height:128}),x=c.getContext('2d');x.fillStyle='#e6d2ad';x.fillRect(0,0,128,128);
  for(let r=6;r<64;r+=4+Math.random()*4){x.strokeStyle=`rgba(150,112,72,${.35+Math.random()*.3})`;x.lineWidth=1+Math.random();x.beginPath();x.arc(64+Math.random()*2,64+Math.random()*2,r,0,Math.PI*2);x.stroke();}
@@ -50,7 +60,7 @@ function start(){
  const camera=new THREE.PerspectiveCamera(30,1,.1,300);camera.position.set(4,4,17);
  const controls=new OrbitControls(camera,canvas);
  Object.assign(controls,{enableDamping:true,dampingFactor:.07,minDistance:2.5,maxDistance:34,minPolarAngle:.15,maxPolarAngle:Math.PI*.485,screenSpacePanning:true,rotateSpeed:.55,zoomSpeed:.8});
- const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.3;pmrem.dispose();
+ const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.3;
 
  // Light: soft sky fill and a low warm sun with soft shadows.
  scene.add(new THREE.HemisphereLight('#f8f5ec','#8a977a',1.15));
@@ -59,13 +69,22 @@ function start(){
 
  // Sky: a gradient dome that meets the fog colour at the horizon, with a faint sun glow.
  const sky=new THREE.Mesh(new THREE.SphereGeometry(150,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthTest:false,depthWrite:false,
-  uniforms:{uTop:{value:new THREE.Color(C.sky)},uHorizon:{value:horizon},uSun:{value:new THREE.Color(C.sun)},uSunDir:{value:sunDir}},
+  uniforms:{uTop:{value:new THREE.Color(C.sky)},uHorizon:{value:horizon},uSun:{value:new THREE.Color(C.sun)},uSunDir:{value:sunDir},uTime:U.uTime,uCloud:{value:0},uCloudCol:{value:new THREE.Color('#ffffff')},uStars:{value:0},uDisc:{value:.5},uFlash:{value:0},tSky:{value:null},uHasSky:{value:0}},
   vertexShader:'varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:glsl('uniform vec3 uTop,uHorizon,uSun,uSunDir;varying vec3 vDir;void main(){vec3 d=normalize(vDir);vec3 c=mix(uHorizon,uTop,pow(smoothstep(-.02,.75,d.y),.85));c=mix(c,uSun,pow(max(dot(d,uSunDir),0.),6.)*.45);gl_FragColor=vec4(c,1.);')}));
+  fragmentShader:glsl(`uniform vec3 uTop,uHorizon,uSun,uSunDir,uCloudCol;uniform float uTime,uCloud,uStars,uDisc,uFlash,uHasSky;uniform sampler2D tSky;varying vec3 vDir;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
+void main(){vec3 d=normalize(vDir);vec3 c=mix(uHorizon,uTop,pow(smoothstep(-.02,.75,d.y),.85));float sd=max(dot(d,uSunDir),0.);c=mix(c,uSun,pow(sd,6.)*.45);
+ if(uHasSky>.5)c=texture2D(tSky,vec2(atan(d.z,d.x)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.14159265+.5)).rgb;
+ if(uStars>0.){vec2 g=vec2(atan(d.z,d.x)*60.,d.y*95.),id=floor(g);float tw=h21(id),star=step(.93,tw)*smoothstep(.45,.1,length(fract(g)-.5-(vec2(h21(id+3.),h21(id+7.))-.5)*.5))*smoothstep(.03,.3,d.y);c+=vec3(.9,.93,1.)*star*uStars*(.55+.45*sin(uTime*1.7+tw*90.));}
+ c=mix(c,uSun,smoothstep(.9990,.9994,sd)*uDisc);
+ if(uCloud>0.){vec2 q=d.xz/(max(d.y,0.)+.22)*1.3+vec2(uTime*.012,uTime*.004);float n=fbm(q),m=smoothstep(.62-.3*uCloud,.9-.25*uCloud,n)*smoothstep(-.01,.16,d.y);c=mix(c,mix(uCloudCol,uHorizon,.35+.4*(1.-n)),m*min(1.,.45+uCloud*.5));}
+ c+=uFlash*vec3(.55,.6,.7);gl_FragColor=vec4(c,1.);`)}));
  sky.renderOrder=-10;sky.frustumCulled=false;scene.add(sky);
 
  // Ground, plinth and the printed root base.
- const ground=new THREE.Mesh(new THREE.CircleGeometry(80,96).rotateX(-Math.PI/2),new THREE.MeshLambertMaterial({color:C.ground}));ground.position.y=GROUND_Y;ground.receiveShadow=true;
+ const ground=new THREE.Mesh(new THREE.CircleGeometry(80,96).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:C.ground,roughness:1,metalness:0}));ground.position.y=GROUND_Y;ground.receiveShadow=true;
  const top=BASE_Y,bottom=GROUND_Y-.02,profile=[[0,bottom],[1.52,bottom],[1.5,bottom+.03],[1.46,top-.05],[1.44,top-.015],[1.4,top],[0,top]].map(([x,y])=>new THREE.Vector2(x,y));
  const stone=new THREE.MeshStandardMaterial({color:C.stone,roughness:.9}),plinth=new THREE.Mesh(new THREE.LatheGeometry(profile,120),stone);
  const inset=new THREE.Mesh(new THREE.CylinderGeometry(1.28,1.28,.006,96),new THREE.MeshStandardMaterial({color:C.inset,roughness:.95}));inset.position.y=top+.003;
@@ -73,7 +92,11 @@ function start(){
  const baseDisc=new THREE.Mesh(new THREE.CylinderGeometry(.43,.45,.05,64),cream);baseDisc.position.y=top+.025;
  for(const m of [plinth,inset,baseDisc]){m.castShadow=true;m.receiveShadow=true;}
  scene.add(ground,plinth,inset,baseDisc);
- const bark=barkTexture(),cutTex=ringTexture();bark.anisotropy=renderer.capabilities.getMaxAnisotropy();
+ const BARKS={furrow:barkTexture('furrow'),band:barkTexture('band'),plate:barkTexture('plate')},bark=BARKS.furrow,cutTex=ringTexture();for(const t of Object.values(BARKS))t.anisotropy=renderer.capabilities.getMaxAnisotropy();
+ // Bark with real depth: colour and normal maps baked in Blender from procedural nodes (tools/blender-bark.py), tiling along and around a limb. Until they load, or if they do not, the drawn bark above is used.
+ const RELIEF={},relief=skin=>{const k=Object.keys(BARKS).find(id=>BARKS[id]===skin),n=RELIEF[k];return n?{normalMap:n,normalScale:new THREE.Vector2(1.5,1.5),bumpMap:null}:{bumpMap:skin,bumpScale:1.5};};
+ {const loader=new THREE.TextureLoader(),tile=x=>{x.wrapS=x.wrapT=THREE.RepeatWrapping;x.anisotropy=renderer.capabilities.getMaxAnisotropy();return x;};let got=0;
+  for(const k of Object.keys(BARKS))loader.load(`vendor/bark/bark-${k}.jpg`,img=>{loader.load(`vendor/bark/bark-${k}-normal.jpg`,nor=>{BARKS[k].image=img.image;BARKS[k].needsUpdate=true;RELIEF[k]=tile(nor);if(++got===3){Object.assign(rootMat,relief(rootMat.map));rootMat.needsUpdate=true;built.layout=null;}});});}
  const rootMat=new THREE.MeshStandardMaterial({color:'#4b3c30',map:bark,bumpMap:bark,bumpScale:1.5,roughness:.92,side:THREE.DoubleSide});
  const stem=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,32),rootMat);stem.castShadow=true;scene.add(stem);
  const roots=new THREE.Group();scene.add(roots);
@@ -149,12 +172,146 @@ void main(){vec3 d=normalize(uDir),side=vec3(-d.y,d.x,0.);float along=mod(uTrave
  const leafMat=hex=>tint('l'+hex,()=>new THREE.MeshLambertMaterial({color:hex,side:THREE.DoubleSide})),petalMat=hex=>tint('p'+hex,()=>new THREE.MeshStandardMaterial({color:hex,roughness:.55})),fruitMat=hex=>tint('f'+hex,()=>new THREE.MeshPhysicalMaterial({color:hex,roughness:.32,clearcoat:.7,clearcoatRoughness:.25}));
  const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.45)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,128,128);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;})();
  const rings=Array.from({length:24},()=>{const m=new THREE.Mesh(new THREE.RingGeometry(.955,1,96),new THREE.MeshBasicMaterial({color:C.ink,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));m.visible=false;m.renderOrder=4;scene.add(m);return {mesh:m,age:0,life:1.8,vel:0};});
- const shared=new Set([bladeGeo,ribGeo,foliageGeo,petalGeo,pollenGeo,fruitGeo,stalkGeo,knotGeo,budGeo,ribMat,pollenMat,stalkMat,knotMat,budMat]),isShared=x=>shared.has(x)||[...tinted.values()].includes(x);
+ // The board's flap over a Voice leaf: a light paddle on a servo arm that covers the leaf's wind window and swings clear to let it speak. Shown while a board is simulated.
+ const flapGeo=new THREE.CylinderGeometry(.12,.12,.012,28).rotateX(Math.PI/2).translate(.15,0,0),servoGeo=new THREE.BoxGeometry(.05,.09,.05),flapMat=new THREE.MeshStandardMaterial({color:'#f3ead8',roughness:.6,side:THREE.DoubleSide}),servoMat=new THREE.MeshStandardMaterial({color:'#2f4a6a',roughness:.5});
+ const shared=new Set([flapGeo,servoGeo,flapMat,servoMat,bladeGeo,ribGeo,foliageGeo,petalGeo,pollenGeo,fruitGeo,stalkGeo,knotGeo,budGeo,ribMat,pollenMat,stalkMat,knotMat,budMat]),isShared=x=>shared.has(x)||[...tinted.values()].includes(x);
 
+ // ---- The scene around the tree: a place, a season and a sky (app.state().scene; chosen by the story, by you, or fitted to the tree and its mood). ----
+ // A place is its ground, its grass, what stands on the horizon and whether there is water. A season is the colour of the ground and the grass, what the tree carries and what falls from it.
+ // A sky is the light, the haze, the cloud and what comes down. They are composed, not listed: any place in any season under any sky.
+ const PLACE={meadow:{ground:'#8a9872',grass:1,far:'hills',farCol:'#8fa286'},lake:{ground:'#7f9070',grass:.9,isle:6.4,far:'hills',farCol:'#5f7a66',rocks:7,rock:'#8b8a80'},
+   mountain:{ground:'#8d9080',grass:.5,far:'peaks',farCol:'#6f7a80',rocks:38,rock:'#8a8983'},desert:{ground:'#dcbf8f',grass:.05,far:'dunes',farCol:'#d9b683',rocks:12,rock:'#b98f62',dry:true},
+   shore:{ground:'#e3d3ad',grass:.12,sea:true,far:'dunes',farCol:'#d8c9a0',rocks:7,rock:'#9a958a',dry:true}},
+  TURF={spring:['#9cc070','#aed080','#8fb565','#bcd98f','#a8c878','#c6dc9a'],summer:['#8ea277','#9fb185','#83996d','#abba8d','#a2ae82','#b5c095'],autumn:['#b0a468','#c0b070','#a39858','#c9b97c','#b8a060','#d0c088'],winter:['#d9d4bc','#cfc9ad','#e3dfcc'],dry:['#c2b27a','#b0a468','#a89a60','#cbbd88']},
+  SKY={clear:{top:'#bcd3dc',horizon:'#ece8da',sun:'#fbf0da',light:'#fff0d8',sunI:2.6,hemi:1.15,dir:[-.5,.62,.6],cloud:.3,cloudCol:'#ffffff',haze:1,dim:1,exp:1.04},
+   golden:{top:'#b9bccb',horizon:'#f5d6ab',sun:'#ffc477',light:'#ffc98f',sunI:2.9,hemi:.85,dir:[-.78,.2,.5],cloud:.4,cloudCol:'#ffd9b0',haze:1,dim:.92,exp:1.02},
+   overcast:{top:'#aeb6b8',horizon:'#d3d6d1',sun:'#dfe1dc',light:'#f1f1ea',sunI:.75,hemi:1.5,dir:[-.4,.8,.45],cloud:1,cloudCol:'#8f979a',haze:.9,dim:.86,exp:.98},
+   mist:{top:'#d2d8d5',horizon:'#e2e4de',sun:'#f1f0e6',light:'#f6f2e6',sunI:1,hemi:1.35,dir:[-.5,.6,.6],cloud:.5,cloudCol:'#e6e8e3',haze:.22,dim:.95,exp:1.02},
+   rain:{top:'#848f96',horizon:'#b5bcbd',sun:'#c2c8c8',light:'#e6ebee',sunI:.55,hemi:1.25,dir:[-.4,.8,.45],cloud:1,cloudCol:'#6f797f',haze:.6,dim:.72,exp:.96,fall:'rain'},
+   snow:{top:'#c6ced3',horizon:'#e6eaea',sun:'#f2f3ef',light:'#f4f6fa',sunI:.9,hemi:1.5,dir:[-.5,.7,.5],cloud:.9,cloudCol:'#b3bcc1',haze:.55,dim:.95,exp:1,fall:'snow',white:.6},
+   storm:{top:'#48525b',horizon:'#878f93',sun:'#9aa2a6',light:'#cfd8e2',sunI:.6,hemi:1.3,dir:[-.4,.8,.45],cloud:1,cloudCol:'#333b42',haze:.7,dim:.55,exp:.94,fall:'rain',hard:true},
+   night:{top:'#121a2c',horizon:'#323e58',sun:'#dfe8ff',light:'#b9cdfa',sunI:1.5,hemi:.7,dir:[-.45,.55,-.5],cloud:.25,cloudCol:'#2a3550',haze:1,dim:.34,exp:.9,stars:1,disc:1}};
+ const hemi=scene.children.find(o=>o.isHemisphereLight),K=sky.material.uniforms,now0=performance.now();
+ // Water: a lake around the tree's islet, or the sea beyond the shore. It takes the sky's colour, mirrors what stands over it (a second, upside-down view of the scene, drawn first), and breaks in foam along the land.
+ const W={uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uLand:{value:new THREE.Vector3(0,0,5)},uMirror:{value:0},uWave:{value:1},uFoam:{value:0},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
+ const water=new THREE.Mesh(new THREE.CircleGeometry(260,96).rotateX(-Math.PI/2),new THREE.ShaderMaterial({uniforms:W,
+  vertexShader:'uniform mat4 uTex;varying vec3 vW;varying vec4 vR;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
+  fragmentShader:glsl(`uniform sampler2D tRefl,tRip,tSky;uniform vec3 uDeep,uSky,uHorizon,uLand,uSunDir,uSunCol;uniform float uTime,uMirror,uWave,uFoam,uDim,uHasSky,uWind,uGust,uRoll,uPhase;uniform vec2 uDirW,uDriftA,uDriftB;varying vec3 vW;varying vec4 vR;
+// The wind on the water. Still air leaves it nearly a mirror. A breeze brings ripples that run downwind. Gusts cross it in darker patches where the ripples are sharper, and a strong wind raises waves that roll with it.
+void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),across=dot(p,side);
+ float paw=(sin(along*.3-uPhase*2.+sin(across*.22)*1.6)*.5+.5)*(sin(along*.11-uPhase*1.2+across*.07)*.5+.5),lively=(.1+1.5*uWind)*(1.+2.2*uGust*paw);
+ vec3 a=texture2D(tRip,p*.11-uDriftA).xyz*2.-1.,b=texture2D(tRip,p*.043-uDriftB).xyz*2.-1.;vec2 n=(a.xy+b.xy)*.5*uWave*lively;
+ float big=uWind*uWind*uWave,w1=along*.9+sin(across*.35)*.8-uRoll,w2=along*.47+across*.12-uRoll*.7;n+=uDirW*(cos(w1)*.9+cos(w2)*.6)*big*1.3+side*cos(across*.6+along*.2-uRoll*.4)*big*.3;
+ vec3 V=normalize(cameraPosition-vW);float dist=length(cameraPosition-vW),soft=1./(1.+dist*.02);vec3 N=normalize(vec3(n.x*.3*soft,1.,n.y*.3*soft));
+ float F=.03+.97*pow(1.-max(dot(N,V),0.),5.);vec3 R=reflect(-V,N);R.y=abs(R.y);
+ vec3 skyc=uHasSky>.5?texture2D(tSky,vec2(atan(R.z,R.x)/6.2831853+.5,asin(clamp(R.y,0.,1.))/3.14159265+.5)).rgb:uSky,refl=skyc;
+ if(uMirror>0.){vec2 uv=vR.xy/vR.w+n*.03*soft;refl=mix(skyc,texture2D(tRefl,clamp(uv,.002,.998)).rgb,uMirror);}
+ vec3 c=mix(uDeep*uDim,refl,clamp(F+.1,0.,1.));c*=1.-.16*uGust*paw*min(1.,uWind*3.);c+=vec3(.9)*uDim*smoothstep(.55,1.,big)*pow(max(0.,sin(w1)),18.)*.35;c+=uSunCol*pow(max(dot(R,uSunDir),0.),260.)*1.6;
+ float d=length(p-uLand.xy)-uLand.z,swell=.5+.5*sin(d*7.-uTime*1.5+sin(p.x*.6)*1.5),foam=smoothstep(1.1,0.,d)*(.3+.7*swell)+smoothstep(.16,0.,d);
+ c=mix(c,vec3(.97,.98,.96)*uDim,clamp(foam,0.,1.)*uFoam);c=mix(c,uHorizon,smoothstep(40.,230.,dist));gl_FragColor=vec4(c,1.);`)}));
+ water.visible=false;water.frustumCulled=false;scene.add(water);
+ const mirror=compact?null:new THREE.WebGLRenderTarget(1024,1024),mirrorCam=new THREE.PerspectiveCamera(),clip=new THREE.Plane(new THREE.Vector3(0,1,0),0);if(mirror)W.tRefl.value=mirror.texture;
+ // Baked in Blender (tools/blender-sky.py, tools/blender-ground.py): the sky as a panorama for each kind of sky, tiling ground (sand, snow, earth, rock), and the water's ripples.
+ // Each loads once. Until it has, the scene uses plain colour.
+ const texLoader=new THREE.TextureLoader(),maxAniso=renderer.capabilities.getMaxAnisotropy(),tiled=(url,srgb,then)=>texLoader.load(url,x=>{x.wrapS=x.wrapT=THREE.RepeatWrapping;x.anisotropy=maxAniso;if(srgb)x.colorSpace=THREE.SRGBColorSpace;then(x);});
+ const GT={};for(const k of ['sand','snow','earth','rock'])tiled(`vendor/ground/ground-${k}.jpg`,true,map=>tiled(`vendor/ground/ground-${k}-normal.jpg`,false,nor=>{GT[k]={map,nor};if(env.ground===k)dressGround();}));
+ tiled('vendor/ground/ground-water-normal.jpg',false,x=>{W.tRip.value=x;});
+ const SKYTEX={};
+ function skyFor(name,then){if(SKYTEX[name]){then(SKYTEX[name]);return;}texLoader.load(`vendor/sky/sky-${name}.jpg`,x=>{x.colorSpace=THREE.SRGBColorSpace;x.wrapS=THREE.RepeatWrapping;x.minFilter=x.magFilter=THREE.LinearFilter;x.generateMipmaps=false;
+   // The colour of the air just over the horizon and high up, read from the picture, for the haze and the water.
+   const c=document.createElement('canvas');c.width=64;c.height=32;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(x.image,0,0,64,32);const row=y=>{const d=g.getImageData(0,y,64,1).data;let r=0,gr=0,b=0;for(let i=0;i<64;i++){r+=d[i*4];gr+=d[i*4+1];b+=d[i*4+2];}return new THREE.Color().setRGB(r/16320,gr/16320,b/16320,THREE.SRGBColorSpace);};
+   const lit=x.clone();lit.mapping=THREE.EquirectangularReflectionMapping;lit.needsUpdate=true;SKYTEX[name]={tex:x,horizon:row(14),low:row(11),top:row(4),env:pmrem.fromEquirectangular(lit).texture};then(SKYTEX[name]);});}
+ // The ground takes the texture of where it is: sand, snow, rock or earth. Each tile is about three metres of ground at the tree's scale.
+ function dressGround(){const g=GT[env.ground];for(const m of [ground.material,islet.material]){m.map=g?g.map:null;m.normalMap=g?g.nor:null;m.needsUpdate=true;}if(g){g.map.repeat.set(1,1);g.nor.repeat.set(1,1);}}
+ {const uv=ground.geometry.attributes.uv,pos=ground.geometry.attributes.position;for(let i=0;i<uv.count;i++)uv.setXY(i,pos.getX(i)/3.2,pos.getZ(i)/3.2);}
+ // Smooth noise for shaping land: fbm rolls, ridged makes crests.
+ const hash2=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s);},vnoise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),f=x-i,g=y-j,u=f*f*(3-2*f),v=g*g*(3-2*g);return (hash2(i,j)*(1-u)+hash2(i+1,j)*u)*(1-v)+(hash2(i,j+1)*(1-u)+hash2(i+1,j+1)*u)*v;},
+  fbm=(x,y,o=5)=>{let a=.5,s=0;for(let k=0;k<o;k++){s+=a*vnoise(x,y);x=x*2.03+17.1;y=y*2.03+9.7;a*=.5;}return s;},ridged=(x,y,o=5)=>{let a=.5,s=0;for(let k=0;k<o;k++){s+=a*(1-Math.abs(2*vnoise(x,y)-1));x=x*2.07+3.1;y=y*2.07+7.3;a*=.5;}return s;},ss=THREE.MathUtils.smoothstep;
+ // The islet in the lake: a low mound with an uneven shore that slopes under the water, grass on top, a band of wet sand at the waterline.
+ const isleR=(a,R)=>R*(1+.14*Math.sin(a*2+1.3)+.09*Math.sin(a*3+4.1)+.05*Math.sin(a*5+.7)+.03*Math.sin(a*9+2.2)),isleH=q=>-.62*ss(q,.5,1.2)**1.3,SHORE=.72;
+ const islet=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));islet.receiveShadow=true;islet.visible=false;islet.frustumCulled=false;
+ function buildIsle(R,grassCol,snowy){const NA=144,NR=30,pos=[],cols=[],uvs=[],idx=[],sand=new THREE.Color(snowy===1?'#e9eef0':'#cfc09a'),deep=new THREE.Color('#56675c'),c=new THREE.Color();
+  for(let i=0;i<=NR;i++){const q=i/NR*1.4;for(let j=0;j<=NA;j++){const a=j/NA*Math.PI*2,r=q*isleR(a,R),x=Math.cos(a)*r,z=Math.sin(a)*r,h=isleH(q)+(q>.3?(fbm(x*.9,z*.9,3)-.5)*.05:0);pos.push(x,GROUND_Y+h,z);uvs.push(x/3.2,z/3.2);
+    c.copy(grassCol).lerp(sand,ss(-h,.015,.05)).lerp(deep,ss(-h,.1,.3));cols.push(c.r,c.g,c.b);}}
+  for(let i=0;i<NR;i++)for(let j=0;j<NA;j++){const k=i*(NA+1)+j;idx.push(k,k+1,k+NA+1,k+1,k+NA+2,k+NA+1);}
+  const g=islet.geometry;g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.setIndex(idx);g.computeVertexNormals();}
+ // What lies beyond: real land out to the horizon, lit by the same sun and fading into the air. Mountains with snow on the heights, rolling wooded hills, or dunes. By the sea it sinks under the water on the seaward side; by a lake it rises from the far shore.
+ const far=new THREE.Group();scene.add(far);const hazeU={uHaze:{value:new THREE.Color(C.horizon)},uHazeFar:{value:230}};
+ const farMat=new THREE.MeshLambertMaterial({vertexColors:true,fog:false}),hazed=m=>{m.fog=false;m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,hazeU);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vFar;').replace('#include <project_vertex>','#include <project_vertex>\nvFar=length(mvPosition.xyz);');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uHaze;uniform float uHazeFar;varying float vFar;').replace('#include <tonemapping_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze,.62*smoothstep(35.,uHazeFar,vFar));\n#include <tonemapping_fragment>');};m.customProgramCacheKey=()=>'life-tree-haze';return m;};
+ // The near ground fades into the same air as the far land, so there is no bright seam of fog between them.
+ hazed(farMat);hazed(ground.material);hazed(islet.material);
+ function horizonLine(kind,col,sc,season,landOnly,lake,groundCol){far.traverse(o=>{if(o.isMesh)o.geometry.dispose();});far.clear();const NA=compact?200:320,NR=compact?34:52,r0=30,r1=230,pos=[],idx=[],hs=[];
+  const height=(x,z,r)=>{let h;if(kind==='peaks'){const m=ridged(x*.016+3,z*.016,6);h=ss(r,40,100)*(3+58*m**1.9*(.45+.55*ss(r,70,170)))+ss(r,34,60)*2*fbm(x*.05,z*.05,3);}
+    else if(kind==='dunes'){const w=fbm(x*.012,z*.012,3),crest=(.5+.5*Math.sin(x*.085+w*10+z*.03))**1.7;h=ss(r,30,58)*(.5+8*crest*(.35+.9*fbm(x*.015+3,z*.015,3)))+ss(r,90,200)*6*fbm(x*.008,z*.008,3);}
+    else h=ss(r,36,90)*(1+13*fbm(x*.017+5,z*.017,5)**1.3)+ss(r,120,220)*10*fbm(x*.006,z*.006+2,3);
+    if(landOnly){const m=ss(z,-24,10);h=h*m-(1-m)*1.6;}if(lake)h=h*ss(r,46,80)-1.1*(1-ss(r,42,52));return h;};
+  for(let i=0;i<=NR;i++){const r=r0*(r1/r0)**(i/NR);for(let j=0;j<=NA;j++){const a=j/NA*Math.PI*2,x=Math.cos(a)*r,z=Math.sin(a)*r,h=i?height(x,z,r):-.3;pos.push(x,GROUND_Y-.05+h,z);hs.push(h);}}
+  for(let i=0;i<NR;i++)for(let j=0;j<NA;j++){const k=i*(NA+1)+j;idx.push(k,k+1,k+NA+1,k+1,k+NA+2,k+NA+1);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();const nor=g.attributes.normal,cols=new Float32Array(pos.length),c=new THREE.Color();
+  const base=new THREE.Color(col),low=groundCol.clone(),wood=new THREE.Color(season==='autumn'?'#8a6a3a':season==='winter'?'#7f8a86':'#48644c'),snow=new THREE.Color('#f3f6f7'),rock2=new THREE.Color('#5f6468'),line=season==='winter'?5:season==='summer'?34:22;
+  for(let k=0;k<hs.length;k++){const x=pos[k*3],z=pos[k*3+2],h=hs[k],up=Math.abs(nor.getY(k)),v=fbm(x*.06,z*.06,3);
+   if(kind==='peaks'){c.copy(low).lerp(base,ss(h,2,9)).lerp(rock2,ss(1-up,.25,.6)*.7);c.multiplyScalar(.85+.3*v);c.lerp(snow,ss(h,line-3+8*(v-.5),line+5+8*(v-.5))*ss(up,.35,.7));}
+   else if(kind==='dunes'){c.copy(base).multiplyScalar(.9+.2*v);if(sc.white||season==='winter')c.lerp(snow,.75*ss(up,.5,.9));}
+   else{c.copy(low).lerp(base,ss(h,.5,4)).lerp(wood,ss(v,.42,.6)*ss(h,1,5)*.85);c.multiplyScalar(.88+.24*fbm(x*.2,z*.2,2));if(sc.white||season==='winter')c.lerp(snow,(season==='winter'?.82:.5)*ss(up,.6,.95));}
+   cols[k*3]=c.r;cols[k*3+1]=c.g;cols[k*3+2]=c.b;}
+  g.setAttribute('color',new THREE.BufferAttribute(cols,3));const m=new THREE.Mesh(g,farMat);m.frustumCulled=false;far.add(m);}
+ // Rocks, fallen leaves (or petals) under the tree, and whatever comes down through the air: leaves, petals, snow or rain.
+ const land=new THREE.Group();scene.add(land);land.add(islet);
+ const rockGeo=(()=>{const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position;for(let i=0;i<p.count;i++){const k=.78+.4*Math.abs(Math.sin(p.getX(i)*5.1+p.getY(i)*3.7+p.getZ(i)*4.3));p.setXYZ(i,p.getX(i)*k,Math.max(-.25,p.getY(i)*k*.7),p.getZ(i)*k);}g.computeVertexNormals();return g;})();
+ const rocks=new THREE.InstancedMesh(rockGeo,new THREE.MeshStandardMaterial({roughness:.95,flatShading:true}),48);rocks.castShadow=rocks.receiveShadow=true;rocks.frustumCulled=false;land.add(rocks);
+ const litter=new THREE.InstancedMesh(foliageGeo,new THREE.MeshLambertMaterial({side:THREE.DoubleSide}),700);litter.receiveShadow=true;litter.frustumCulled=false;litter.count=0;land.add(litter);
+ const A={uTime:U.uTime,uFall:{value:1},uDrift:{value:0},uSize:{value:40},uPixel:P.uPixel,uTop:{value:6},uFloor:{value:GROUND_Y},uRad:{value:3},uWide:{value:0},uKind:{value:0},uOpacity:{value:1},uSlant:{value:0},uA:{value:new THREE.Color()},uB:{value:new THREE.Color()},uC:{value:new THREE.Color()}};
+ const falling=(()=>{const n=compact?700:1700,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(n*3),3));g.setAttribute('aSeed',new THREE.Float32BufferAttribute(Float32Array.from({length:n*4},Math.random),4));
+  const pts=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:A,transparent:true,depthWrite:false,
+   vertexShader:`attribute vec4 aSeed;uniform float uTime,uFall,uDrift,uSize,uPixel,uTop,uFloor,uRad,uWide;uniform vec3 uA,uB,uC;varying float vFade,vSpin;varying vec3 vCol;
+void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y0-uFloor,t=fract(uTime*uFall*(.7+.6*aSeed.w)/span+aSeed.x*17.),fallen=t*span,ang=aSeed.y*37.7;
+ vec2 xz=mix(vec2(cos(ang),sin(ang))*uRad*sqrt(aSeed.z),(vec2(fract(aSeed.z*7.3),aSeed.y)-.5)*vec2(30.,24.),uWide);
+ xz.x+=uDrift*fallen*(.6+.8*aSeed.w)+sin(uTime*(.9+aSeed.w)+aSeed.x*40.)*.3*(1.-.8*uWide);xz.y+=cos(uTime*(.7+aSeed.z)+aSeed.y*30.)*.25*(1.-.8*uWide);
+ vec4 mv=modelViewMatrix*vec4(xz.x,y0-fallen,xz.y,1.);gl_Position=projectionMatrix*mv;gl_PointSize=uSize*uPixel*(.6+.8*aSeed.w)/max(.5,-mv.z);
+ vFade=smoothstep(0.,.08,t)*smoothstep(1.,.93,t);vSpin=aSeed.x*6.28+uTime*(1.5+2.*aSeed.z);vCol=aSeed.x<.34?uA:aSeed.x<.67?uB:uC;}`,
+   fragmentShader:glsl(`uniform float uKind,uOpacity,uSlant;varying float vFade,vSpin;varying vec3 vCol;void main(){vec2 q=gl_PointCoord*2.-1.;float a;
+ if(uKind<.5){float c=cos(vSpin),s=sin(vSpin);vec2 r=vec2(c*q.x-s*q.y,s*q.x+c*q.y);r.y/=.28+.5*abs(sin(vSpin*.7));a=smoothstep(1.,.75,length(r));}
+ else if(uKind<1.5)a=smoothstep(1.,.1,length(q))*.9;else a=smoothstep(.1,0.,abs(q.x+q.y*uSlant))*smoothstep(1.,.2,abs(q.y));
+ a*=vFade*uOpacity;if(a<.02)discard;gl_FragColor=vec4(vCol,a);`)}));pts.frustumCulled=false;pts.renderOrder=3;pts.visible=false;return pts;})();scene.add(falling);
+ // Sow the grass for a place and a season: how thick, how far out, in what colours, and only where there is land.
+ function sow(dens,tones,onLand,reach=12.5,clumps=false){const cols=tones.map(c=>new THREE.Color(c)),n=Math.round(count*Math.min(1,dens)),tuft=[];let k=0;
+  for(let i=0;i<n;i++){let r=1.62+reach*Math.random()**1.55,a=Math.random()*Math.PI*2,x=Math.cos(a)*r,z=Math.sin(a)*r;if(clumps){if(i%34===0)tuft[0]=[x,z];const d=.3*Math.random()**.7,b=Math.random()*6.28;x=tuft[0][0]+Math.cos(b)*d;z=tuft[0][1]+Math.sin(b)*d;r=Math.hypot(x,z);if(r<1.7)continue;}if(!onLand(x,z))continue;const h=(.1+Math.random()**1.4*.28)*(.55+.9*THREE.MathUtils.smoothstep(r,1.8,6));e.set((Math.random()-.5)*.35,Math.random()*Math.PI,(Math.random()-.5)*.35);
+   m4.compose(new THREE.Vector3(x,GROUND_Y,z),q.setFromEuler(e),new THREE.Vector3(.035+Math.random()*.03,h,1));grass.setMatrixAt(k,m4);grass.setColorAt(k,col.copy(cols[i%cols.length]).multiplyScalar(.85+Math.random()*.3));k++;}
+  grass.count=k;grass.instanceMatrix.needsUpdate=true;grass.instanceColor.needsUpdate=true;lawnR.forEach((_,i)=>lawn.setColorAt(i,col.copy(cols[i%cols.length]).multiplyScalar(.85+Math.random()*.3)));lawn.instanceColor.needsUpdate=true;}
+ let env={key:'',place:'meadow',season:'summer',sky:'clear',lawn:1,sc:SKY.clear,flash:0,nextFlash:6};
+ function setScene(s){const pl=PLACE[s.place]||PLACE.meadow,sc=SKY[s.sky]||SKY.clear,season=s.season,snowy=season==='winter'?1:sc.white||0,sea=!!pl.sea,isle=pl.isle||0;env={...env,key:s.place+s.season+s.sky,place:s.place,season,sky:s.sky,sc,pl,snowy,flash:0};
+  // Sky and light.
+  K.uTop.value.set(sc.top);horizon.set(sc.horizon);scene.fog.color.copy(horizon);K.uSun.value.set(sc.sun);sunDir.set(...sc.dir).normalize();K.uCloud.value=sc.cloud;K.uCloudCol.value.set(sc.cloudCol);K.uStars.value=sc.stars||0;K.uDisc.value=sc.disc?1:.55;
+  sun.color.set(sc.light);sun.intensity=sc.sunI;hemi.intensity=sc.hemi;hemi.color.set(sc.stars?'#8fa3d6':'#f8f5ec');renderer.toneMappingExposure=sc.exp;env.haze=sc.haze;
+  // Ground, grass and rocks.
+  const groundCol=new THREE.Color(pl.ground);if(!pl.dry){if(season==='spring')groundCol.lerp(new THREE.Color('#8fa56f'),.6);if(season==='autumn')groundCol.lerp(new THREE.Color('#a39a6a'),.6);}if(snowy)groundCol.lerp(new THREE.Color('#eef1f1'),snowy===1?.94:snowy);
+  ground.visible=!isle;ground.position.z=sea?72:0;env.ground=snowy===1?'snow':pl.dry?'sand':s.place==='mountain'?'rock':'earth';{const bright=groundCol.clone().multiplyScalar(1.18);ground.material.color.copy(bright);}inset.material.color.set(snowy===1?'#eef1f1':C.inset);
+  const onLand=isle?(x,z)=>Math.hypot(x,z)<isleR(Math.atan2(z,x),isle)*SHORE-.3:sea?(x,z)=>Math.hypot(x,z-72)<79.2:()=>true,tones=snowy===1?TURF.winter:pl.dry?TURF.dry:TURF[season]||TURF.summer;env.lawn=snowy===1?.3:pl.dry?.25:1;
+  sow(pl.dry?Math.max(pl.grass,.1):pl.grass*(snowy===1?.2:season==='autumn'?.85:1),tones,onLand,isle?isle*.8:12.5,!!pl.dry||snowy===1);grassMat.color.set(sc.stars?'#9aa6c0':'#ffffff');
+  {const rand=seeded('rocks:'+s.place),tone=new THREE.Color(pl.rock||'#888');let k=0;for(let i=0;i<(pl.rocks||0);i++){const r=isle?isle*(SHORE-.12)+rand()*isle*.1:2.4+rand()**1.3*13,a=rand()*6.28,x=Math.cos(a)*r,z=Math.sin(a)*r,sz=(.12+rand()**2*.55)*(isle?.6:1);if(!onLand(x,z))continue;
+    e.set(rand()*.5,rand()*6.28,rand()*.5);m4.compose(new THREE.Vector3(x,GROUND_Y+sz*.12,z),q.setFromEuler(e),new THREE.Vector3(sz*(.8+rand()*.7),sz*(.5+rand()*.5),sz*(.8+rand()*.6)));rocks.setMatrixAt(k,m4);rocks.setColorAt(k,col.copy(tone).multiplyScalar(.8+rand()*.35).lerp(new THREE.Color('#f2f4f4'),snowy===1?.45:0));k++;}
+   rocks.count=k;rocks.instanceMatrix.needsUpdate=true;if(rocks.instanceColor)rocks.instanceColor.needsUpdate=true;}
+  // The islet, and the ground's texture.
+  islet.visible=!!isle;if(isle)buildIsle(isle,groundCol.clone().multiplyScalar(1.18),snowy);dressGround();
+  // Water and the far ground.
+  water.visible=!!(isle||sea);W.uLand.value.set(0,sea?72:0,isle||80);W.uMirror.value=mirror&&isle?1:mirror&&sea?.35:0;W.uWave.value=sea?1.5:sc.hard?1.4:sc.fall==='rain'?1:.5;W.uFoam.value=sea?1:0;W.uDim.value=sc.dim;
+  W.uDeep.value.set(sea?'#2f7f8c':'#3a5f6a');if(snowy===1&&isle)W.uDeep.value.set('#6f858c');W.uSky.value.set(sc.top).lerp(horizon,sea?.1:.25);W.uHorizon.value.copy(horizon);
+  horizonLine(pl.far,pl.farCol,sc,season,sea,!!isle,groundCol);
+  // What comes down: rain or snow from the sky, else leaves in autumn and petals in spring (their colours are the tree's own, set when it is built).
+  const fall=sc.fall||(season==='autumn'?'leaves':season==='spring'?'petals':null);env.fall=fall;falling.visible=!!fall&&!calm;
+  if(fall==='rain'){Object.assign(env,{n:sc.hard?1700:1000});A.uKind.value=2;A.uFall.value=sc.hard?13:10;A.uSize.value=sc.hard?150:120;A.uWide.value=1;A.uOpacity.value=sc.hard?.5:.36;for(const u of [A.uA,A.uB,A.uC])u.value.set('#dfe8ee');}
+  else if(fall==='snow'){env.n=1200;A.uKind.value=1;A.uFall.value=.9;A.uSize.value=30;A.uWide.value=1;A.uOpacity.value=.9;for(const u of [A.uA,A.uB,A.uC])u.value.set('#ffffff');}
+  else if(fall){env.n=fall==='leaves'?70:110;A.uKind.value=0;A.uFall.value=fall==='leaves'?.6:.42;A.uSize.value=fall==='leaves'?64:40;A.uWide.value=0;A.uOpacity.value=1;}
+  falling.geometry.setDrawRange(0,Math.min(env.n||0,compact?700:1700));
+  K.uHasSky.value=0;hazeU.uHaze.value.copy(horizon);W.uSunCol.value.set(sc.light).multiplyScalar(sc.stars?.5:sc.sunI/2.6*(sc.cloud>=.9?.15:1));hazeU.uHazeFar.value=70+230*sc.haze;
+  skyFor(s.sky,k=>{if(env.sky!==s.sky)return;K.tSky.value=k.tex;K.uHasSky.value=1;K.uCloud.value=0;K.uStars.value=sc.stars?.6:0;horizon.copy(k.horizon);hazeU.uHaze.value.copy(k.low).lerp(k.top,.3).multiplyScalar(.9);scene.fog.color.copy(hazeU.uHaze.value);W.uSky.value.copy(k.top).lerp(horizon,.25);W.uHorizon.value.copy(horizon);scene.environment=k.env;scene.environmentIntensity=sc.stars?.5:.55;});
+  // Seeds drift over grass in the warm seasons; over sand it is sand that blows.
+  P.uColor.value.set(pl.dry?'#e9d3a4':C.seed);env.seeds=pl.dry?.8:snowy||sc.fall||season==='autumn'?0:1;S.uColor.value.set(sc.stars?'#8c9cc0':sc.dim<.8?'#c9d2d6':C.streak);}
  // Canopy: the living tree around the printed limbs. Boughs and twigs sprout from every limb and carry instanced leaves,
  // blossom and fruit, swaying in the same wind as the limbs. Each moment grows in its own way: sorrow weeps, failure is nearly
  // bare, conflict keeps a few rust leaves, hope is pale new growth. The canopy is not printed, so Make mode shows the bare limbs.
- const F={uCur:{value:1e9},uFoliage:{value:1},uPlay:{value:-1},uPulse:{value:0}};
+ const F={uCur:{value:1e9},uFoliage:{value:1},uPlay:{value:-1},uPulse:{value:0},uSunV:{value:new THREE.Vector3(0,1,0)},uThru:{value:0}};
  const SWAY=`attribute vec4 aLeaf;uniform float uCur,uFoliage,uPlay,uPulse;varying float vTip,vOn;
 vec3 spin(vec3 p,vec3 k,float a){return mix(dot(k,p)*k,p,cos(a))+cross(k,p)*sin(a);}`;
  // aLeaf: x = distance at which it unfolds as the tree grows, y = phase, z = the moment (depth) it belongs to, w = how much it flutters.
@@ -168,34 +325,62 @@ vTip=position.y;vOn=on*uPulse;transformed*=smoothstep(0.,.16,uCur-aLeaf.x)*uFoli
 mvPosition=instanceMatrix*mvPosition;mvPosition.xyz+=bendOffset(aS,instanceMatrix[3].xyz);
 #endif
 mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`);
-  if(shader.fragmentShader.includes('#include <color_fragment>'))shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vTip,vOn;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(.72,1.12,clamp(vTip,-.4,1.));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.16+vec3(.1,.08,0.),vOn);');};
+  if(shader.fragmentShader.includes('#include <color_fragment>'))shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vTip,vOn;uniform vec3 uSunV;uniform float uThru;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(.72,1.12,clamp(vTip,-.4,1.));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.16+vec3(.1,.08,0.),vOn);\n#ifdef USE_MAP\n/* looking toward the sun, light comes through the leaves */diffuseColor.rgb+=diffuseColor.rgb*vec3(1.,.9,.3)*pow(max(dot(-normalize(vViewPosition),uSunV),0.),2.5)*uThru;\n#endif');};
   material.customProgramCacheKey=()=>'life-tree-sway-'+material.type;return material;}
  const merge=list=>{const parts=list.map(g=>g.index?g.toNonIndexed():g),g=new THREE.BufferGeometry();for(const name of ['position','normal','color']){if(!parts[0].attributes[name])continue;const size=parts[0].attributes[name].itemSize,all=new Float32Array(parts.reduce((s,q)=>s+q.attributes[name].array.length,0));let at=0;for(const q of parts){all.set(q.attributes[name].array,at);at+=q.attributes[name].array.length;}g.setAttribute(name,new THREE.BufferAttribute(all,size));}return g;};
  const paint=(g,r,gr,b)=>{const n=g.attributes.position.count,c=new Float32Array(n*3);for(let i=0;i<n;i++)c.set([r,gr,b],i*3);g.setAttribute('color',new THREE.BufferAttribute(c,3));return g;};
  // A blossom, 1 across, opening along +Y: five cupped petals and a pollen heart.
  const blossomGeo=merge([...Array.from({length:5},(_,k)=>paint(new THREE.SphereGeometry(.5,8,5).scale(.52,.1,1).translate(0,0,.62).rotateX(-.5).rotateY(k*Math.PI*.4),1,1,1)),paint(new THREE.SphereGeometry(.2,8,6).translate(0,.1,0),1,.74,.22)]);
- const appleGeo=new THREE.SphereGeometry(1,14,10).scale(1,.92,1).translate(0,-1,0);
- const canopyMat=swaying(new THREE.MeshLambertMaterial({side:THREE.DoubleSide})),blossomMat=swaying(new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true})),appleMat=swaying(new THREE.MeshPhysicalMaterial({roughness:.36,clearcoat:.6,clearcoatRoughness:.3})),canopyDepth=swaying(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide}));
+ // Fruit hangs below its stem (the origin). The body takes the fruit's own colour; a stalk, calyx or cap is painted darker.
+ const white=g=>paint(g,1,1,1),FRUITS={
+  round:merge([white(new THREE.SphereGeometry(1,14,10).scale(1,.92,1).translate(0,-1,0)),paint(new THREE.CylinderGeometry(.05,.05,.5,5).translate(0,-.05,0),.3,.22,.12)]),
+  squat:merge([white(new THREE.SphereGeometry(1,14,10).scale(1.1,.8,1.1).translate(0,-.85,0)),...Array.from({length:4},(_,k)=>paint(new THREE.SphereGeometry(.5,6,4).scale(.9,.14,.5).translate(.42,-.1,0).rotateY(k*Math.PI/2),.3,.42,.2))]),
+  cone:merge([white(new THREE.SphereGeometry(1,9,7).scale(.52,1.15,.52).translate(0,-1.2,0)),...Array.from({length:3},(_,k)=>paint(new THREE.TorusGeometry(.5-.1*k,.07,4,9).rotateX(Math.PI/2).translate(0,-.75-.42*k,0),.62,.5,.38))]),
+  acorn:merge([white(new THREE.SphereGeometry(1,10,8).scale(.62,.95,.62).translate(0,-1.15,0)),paint(new THREE.SphereGeometry(.72,10,6,0,6.3,0,1.6).scale(1,.75,1).translate(0,-.6,0),.55,.42,.28)]),
+  catkin:white(new THREE.CylinderGeometry(.17,.1,3.2,6).translate(0,-1.7,0)),
+  pair:merge([white(new THREE.SphereGeometry(.8,12,9).translate(-.75,-3,0)),white(new THREE.SphereGeometry(.8,12,9).translate(.7,-3.4,0)),paint(new THREE.CylinderGeometry(.045,.045,2.4,4).translate(0,-1.2,0).rotateZ(-.3),.45,.5,.22),paint(new THREE.CylinderGeometry(.045,.045,2.8,4).translate(0,-1.4,0).rotateZ(.24),.45,.5,.22)])};
+ const canopyMat=swaying(new THREE.MeshLambertMaterial({side:THREE.DoubleSide})),blossomMat=swaying(new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true})),appleMat=swaying(new THREE.MeshPhysicalMaterial({roughness:.36,clearcoat:.6,clearcoatRoughness:.3,vertexColors:true})),canopyDepth=swaying(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide}));
  for(const x of [canopyMat,blossomMat,appleMat,canopyDepth])shared.add(x);
  // How each moment grows (how many boughs, how long, lifting or drooping, how leafy), whatever the kind of tree.
  const HABIT={growth:{dens:1,len:1,lift:.3,leaves:1},success:{dens:1.15,len:1.1,lift:.26,leaves:1.15},hope:{dens:1,len:.95,lift:.6,leaves:.9},friendship:{dens:1.1,len:1,lift:.3,leaves:1.1},branch:{dens:.9,len:1,lift:.34,leaves:1},
   failure:{dens:.55,len:.7,lift:.12,leaves:.28},conflict:{dens:.7,len:.8,lift:.3,leaves:.42},sadness:{dens:.9,len:1.15,lift:-1,leaves:.8},leaf:{dens:.5,len:.6,lift:.5,leaves:.8},pause:{dens:0}};
  // ...and the colour its leaves turn: dry for failure, rust for conflict, greyed for sorrow, pale new growth for hope.
  const MOOD={failure:['#a8843f',.72],conflict:['#9c5a38',.6],sadness:['#7e958a',.42],hope:['#d2e391',.32]};
- // The kind of tree (design.tree): leaf size and colours, bark, the shape of the crown, how far and which way its boughs reach,
- // its blossom and fruit, and how freely it flowers on its own. The leaf outline itself comes from the model (M.LEAVES).
- const SPECIES={
-  apple:{size:1,tints:['#6f9a52','#86ad62','#5d8a49','#7ba55a'],reach:1,lift:0,dens:1,crown:'round',blossom:['#fbe6e8','#f6cdd3','#fff3f0','#f3b9c4'],fruit:['#c4553a','#b9442f','#d0703a'],fruitSize:1,flowering:.1},
-  oak:{size:1.12,tints:['#5f8744','#6f9650','#4e7a3e','#7b9d57'],bark:'#5c5146',reach:1.3,lift:-.12,dens:1.1,crown:'broad',blossom:['#dfe6a8','#cfd98f'],fruit:['#8a6a3c','#9a7a48','#7a5c34'],fruitSize:.62,flowering:0},
-  willow:{size:1.2,tints:['#8fae6a','#9dba76','#7fa05e','#a8c384'],bark:'#6a6052',reach:1.25,lift:-1.05,dens:1.25,crown:'weeping',blossom:['#e6e9b0','#d7dea0'],fruit:['#b9c27a'],fruitSize:.5,flowering:0},
-  cherry:{size:.92,tints:['#7fa862','#8fb46e','#6f9a58','#9dbb78'],bark:'#6e463c',reach:1.15,lift:.1,dens:1,crown:'round',blossom:['#f9c9d6','#f4aec3','#fde3ea','#ee9bb5'],fruit:['#b3263a','#c4354a','#9c1f33'],fruitSize:.58,flowering:.55},
-  maple:{size:1.18,tints:['#c8553a','#d9793a','#e0a13c','#b8432f','#cf6a2e'],bark:'#6a5b4e',reach:1.1,lift:.12,dens:1,crown:'round',blossom:['#e9d27a'],fruit:['#b5653a'],fruitSize:.5,flowering:0},
-  ginkgo:{size:.98,tints:['#d9c24a','#c9cc55','#e3cf5c','#b7c95a'],bark:'#7b7267',reach:.85,lift:.45,dens:1,crown:'upright',blossom:['#f0e9a8'],fruit:['#e2c66a','#d4b455'],fruitSize:.6,flowering:0},
-  persimmon:{size:1.15,tints:['#5c8a45','#6c9850','#4f7d40','#86a455'],bark:'#4d4239',reach:1.1,lift:.1,dens:.95,crown:'round',blossom:['#f6ecc9','#efe2b0'],fruit:['#e8862e','#f09a3a','#de7426'],fruitSize:1.4,flowering:0},
-  pine:{size:1.25,tints:['#3f6b4a','#4a7754','#35604a','#557f58'],bark:'#7d5644',reach:1,lift:-.15,dens:1.25,crown:'conical',blossom:['#d9c07a'],fruit:['#7a5a3c','#6a4c32'],fruitSize:.8,flowering:0},
-  birch:{size:.78,tints:['#9cc06a','#aacb76','#8cb45e','#c3cf66'],bark:'#e3ded2',reach:.82,lift:.4,dens:.9,crown:'upright',blossom:['#dcd88f'],fruit:['#b8b070'],fruitSize:.45,flowering:0}};
- const smooth=THREE.MathUtils.smoothstep,CROWN={round:h=>smooth(h,.07,.34)*(1-.42*smooth(h,.6,1)),broad:h=>smooth(h,.1,.3)*(1-.22*smooth(h,.72,1)),weeping:h=>smooth(h,.2,.42)*(1-.2*smooth(h,.8,1)),upright:h=>smooth(h,.12,.4)*(1-.55*smooth(h,.5,1))*.95,conical:h=>smooth(h,.04,.12)*Math.max(.12,1.12-.98*h)};
+ // The kind of tree (design.tree). Each kind should be known at a glance, by its outline, its bark and its colour, before any leaf is looked at closely:
+ //   apple: a round green crown hung with red apples.          oak: broad and heavy, dark green, on a stout furrowed trunk.
+ //   willow: curtains of narrow leaves hanging to the ground.  cherry: a cloud of pink blossom on dark banded bark, hardly a leaf out.
+ //   maple: a blaze of red and orange.                         ginkgo: upright and gold.
+ //   persimmon: black boughs, almost bare, heavy with orange fruit.   pine: tiers of dark needles narrowing to a point, on plated bark.   birch: slender and white-barked, airy, with fine drooping twigs.
+ // size, leaves: how big and how many the leaves are. tints: their colours. mood: how far a moment's feeling may recolour them.
+ // bark, barkMix, barkTex, girth: the trunk. crown, reach: the outline the boughs fill. aim, lift, dens: how boughs set out (level, rising or arching), curve and crowd. weep, pendent, tuft: habits of willow, birch and pine.
+ // blossom, flowering, cluster, bloomSize: flowers that come on their own. fruit, fruiting, fruitSize, fruitShape: fruit that comes on its own.
+ // The leaf outline itself comes from the model (M.LEAVES).
+ const KIND={crowd:1,leaves:1,mood:.65,barkMix:.7,barkTex:'furrow',girth:1,cluster:1,bloomSize:1,flowering:0,fruiting:0,fruitShape:'round',tuft:1},SPECIES=Object.fromEntries(Object.entries({
+  apple:{size:1.15,tuft:2,tints:['#5f9448','#76a857','#4f8540','#6b9d4f'],bark:'#6b5a4c',reach:1,lift:.05,dens:1.05,crown:'round',blossom:['#fbe6e8','#f6cdd3','#fff3f0','#f3b9c4'],flowering:.12,fruit:['#c8372d','#d6492f','#b52b2b','#dd6a3a'],fruitSize:1.9,fruiting:.3},
+  oak:{size:1.6,tuft:2,tints:['#3f6f38','#4b7a3f','#356232','#587f45'],bark:'#463c33',barkMix:.82,girth:1.3,reach:1,lift:.08,dens:1.2,crown:'broad',aim:'flat',blossom:['#dfe6a8','#cfd98f'],fruit:['#8a6a3c','#9a7a48','#7a5c34'],fruitSize:.55,fruiting:.14,fruitShape:'acorn',mood:.6},
+  willow:{size:1.15,leaves:1.1,tints:['#a3bf62','#b4cc72','#93b257','#c2d684'],bark:'#6a6052',girth:1.1,reach:1,lift:-.5,dens:1.05,crown:'weeping',aim:'arch',weep:1,blossom:['#e6e9b0','#d7dea0'],fruit:['#b9c27a'],fruitSize:.5,mood:.55},
+  cherry:{size:.8,leaves:.3,tints:['#b98a5a','#a9774e','#c79b68','#8fa35c'],bark:'#6b3a36',barkMix:.88,barkTex:'band',girth:.95,reach:1,lift:-.12,dens:1.15,crown:'spreading',aim:'arch',blossom:['#f9c9d6','#f4aec3','#fde3ea','#ee9bb5','#fff0f4'],flowering:.95,cluster:3,bloomSize:1.3,fruit:['#b3263a','#c4354a','#9c1f33'],fruitSize:.5,fruitShape:'pair',mood:.3},
+  maple:{size:1.35,leaves:1.1,tints:['#c8402c','#dd6a2a','#e89a2e','#b3301f','#d4551f','#efb73a'],bark:'#5e5148',girth:1.05,reach:.95,lift:.12,dens:1.15,crown:'round',blossom:['#e9d27a'],fruit:['#b5653a'],fruitSize:.5,mood:.3},
+  ginkgo:{size:1.1,leaves:1.15,tints:['#f0c93a','#e6bb2e','#f6d95a','#d9b83a','#e9d24a'],bark:'#8a8073',barkMix:.75,reach:1,lift:.3,dens:1.15,crown:'upright',aim:'up',blossom:['#f0e9a8'],fruit:['#e8c96a','#d4b455'],fruitSize:.45,fruiting:.05,mood:.3},
+  persimmon:{size:1.1,leaves:.28,tints:['#c9612a','#b8472a','#d98a2e','#8f7a2e'],bark:'#30261d',barkMix:.9,girth:1.05,reach:.92,lift:.08,dens:1,crown:'round',blossom:['#f6ecc9','#efe2b0'],fruit:['#f08a24','#f59a2e','#e87a1c','#f6a53c'],fruitSize:2.4,fruiting:.42,fruitShape:'squat',mood:.4},
+  pine:{size:1.05,tuft:4,tints:['#2f5d45','#3a6b4e','#27523f','#44755a'],bark:'#8a5a3e',barkMix:.82,barkTex:'plate',reach:1,lift:-.06,dens:1.5,crown:'conical',aim:'flat',crowd:1.8,blossom:['#d9c07a'],fruit:['#7a5636','#6a4a2e','#8a6644'],fruitSize:.8,fruiting:.22,fruitShape:'cone',mood:.45},
+  birch:{size:.7,leaves:.85,tints:['#a9cf5e','#bcd96a','#98c254','#dcd75a','#e9e06a'],bark:'#f3f0e8',barkMix:.95,barkTex:'band',girth:.72,reach:1,lift:.3,dens:1,crown:'oval',aim:'up',pendent:.75,blossom:['#dcd88f'],fruit:['#c9c06a','#b8a85a'],fruitSize:.5,fruiting:.2,fruitShape:'catkin',mood:.6}}).map(([k,v])=>[k,{...KIND,...v}]));
+ // The seasons on the tree. Summer is each kind as it is known. In spring the leaves are new and pale and every kind that flowers is in blossom. In autumn each kind turns its own colour and thins;
+ // in winter the boughs are bare but for a few brown leaves (a persimmon keeps some fruit), and a pine stays green under frost.
+ const AUTUMN={apple:['#d9a33a','#c9772e','#b9a04a','#a85a2a'],oak:['#9a5a2c','#b0703a','#7d4a26','#c08a3e'],willow:['#d9c24a','#c9b040','#e2cf62','#b9a53a'],cherry:['#d2452c','#e0702e','#b8321f','#e8a03a'],maple:['#c8402c','#b3301f','#dd6a2a','#9c2a1c','#e89a2e'],ginkgo:['#f0c93a','#e6bb2e','#f6d95a','#d9b83a'],persimmon:['#c9612a','#b8472a','#d98a2e'],birch:['#e9c93a','#f0d655','#d9b030','#e2b83a']},shade=(list,to,k)=>list.map(c=>'#'+mix(c,to,k).getHexString());
+ function seasonal(sp,kind,season){const ever=kind==='pine';
+  if(season==='spring')return {...sp,tints:ever?sp.tints:shade(sp.tints,'#bfe07c',.4),leaves:sp.leaves*(ever?1:.8),flowering:ever?0:Math.max(sp.flowering,.55),cluster:Math.max(sp.cluster,2),fruiting:0};
+  if(season==='autumn')return ever?sp:{...sp,tints:AUTUMN[kind]||sp.tints,leaves:sp.leaves*(kind==='persimmon'?1:kind==='ginkgo'?.85:.62),flowering:0,fruiting:Math.min(.6,sp.fruiting*1.4),mood:sp.mood*.6};
+  if(season==='winter')return ever?{...sp,tints:shade(sp.tints,'#e4ecea',.24),fruiting:sp.fruiting*.6}:{...sp,tints:['#8a6a45','#7a5a3a','#9a7a52'],leaves:sp.leaves*.07,flowering:0,fruiting:kind==='persimmon'?.22:0,mood:.2};
+  return sp;}
+ // The outline of each crown: its radius, as a share of the crown's height, at each height from the foot (0) to the top (1). Boughs grow from the limbs out to this outline,
+ // so the kind of tree is told by its silhouette: an oak's wide dome, a willow's hanging dome, a cherry's low spreading dome, a ginkgo's pyramid, a pine's cone, a birch's oval.
+ const smooth=THREE.MathUtils.smoothstep,dome=(mid,half,r)=>t=>{const q=1-((t-mid)/half)**2;return q>0?r*Math.sqrt(q):0;},
+  CROWN={round:dome(.6,.44,.46),broad:dome(.6,.46,.62),weeping:dome(.66,.38,.54),spreading:dome(.66,.4,.58),upright:t=>.34*smooth(t,.1,.3)*(1-.72*smooth(t,.6,1.06)),conical:t=>t<.08?0:.4*Math.max(.03,1.04-t)**.85,oval:dome(.6,.43,.3)};
  // One leaf of each outline, 1 long from its stem and slightly cupped so it catches light from any side.
+ // Vein patterns for the leaves (drawn by tools/blender-ground.py): feathered for most, fanned for maple and ginkgo, straight for willow and pine. One copy for each outline, set across the leaf's own width.
+ const VEIN={star:'palmate',fan:'palmate',narrow:'parallel',needle:'parallel'},veinTex={},leafMaps=new Map();for(const k of ['pinnate','palmate','parallel'])texLoader.load(`vendor/ground/leaf-${k}.jpg`,x=>{x.colorSpace=THREE.SRGBColorSpace;veinTex[k]=x;built.layout=null;});
+ const leafMap=name=>{const src=veinTex[VEIN[name]||'pinnate'];if(!src)return null;if(!leafMaps.has(name)){const half=Math.max(...(M.LEAVES[name]||M.LEAVES.oval).map(p=>Math.abs(p[0])))*1.04,x=src.clone();x.repeat.set(.5/half,1);x.offset.set(.5,0);x.needsUpdate=true;leafMaps.set(name,x);}return leafMaps.get(name);};
  const leafGeos=new Map(),leafGeo=name=>{if(!leafGeos.has(name)){const g=new THREE.ShapeGeometry(new THREE.Shape((M.LEAVES[name]||M.LEAVES.oval).map(([x,y])=>new THREE.Vector2(x,y)))),pos=g.attributes.position;for(let i=0;i<pos.count;i++)pos.setZ(i,Math.abs(pos.getX(i))*.4+pos.getY(i)*(1-pos.getY(i))*.25);g.computeVertexNormals();shared.add(g);leafGeos.set(name,g);}return leafGeos.get(name);};
  // A printed spray as it will look on the tree: the same flat twigs, leaves, blossom and fruit that the kit exports, in one filament colour.
  const sprayGeos=new Map(),sprayGeo=kind=>{if(!sprayGeos.has(kind.name)){const S=M.spray(kind),parts=[],flat=g=>{g.deleteAttribute('uv');return g;},leaf=new THREE.Shape(M.LEAVES[S.leaf].map(([x,y])=>new THREE.Vector2(x,y)));
@@ -246,21 +431,28 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     if(i<segs){const k=i*4;I.push(k,k+1,k+4,k+1,k+5,k+4,k+2,k+3,k+6,k+3,k+7,k+6);}}
    const f=new THREE.BufferGeometry();f.setAttribute('position',new THREE.Float32BufferAttribute(P,3));f.setAttribute('color',new THREE.Float32BufferAttribute(C,3));f.setAttribute('aS',new THREE.Float32BufferAttribute(A,1));f.setIndex(I);f.computeVertexNormals();add(f,face,id,depth).userData.kit=h?'b':'a';});}
  function rebuild(st){
-  tree.traverse(o=>{if(o.isMesh||o.isSprite){if(!isShared(o.geometry))o.geometry?.dispose();for(const m of [o.material,o.customDepthMaterial])if(m&&!isShared(m))m.dispose();if(o.isInstancedMesh)o.dispose();}});tree.clear();ends=[];leaves=[];pickables=[];pickPoints=[];items=[];boughs=[];clipRings=[];kitParts=new Map();if(!st.guide){frameBox=null;kitView='';}
-  const d=st.design,P=d.print;let span=3,reach=0,total=.1;for(const it of st.layout.values()){for(const path of it.paths)for(const v of path)reach=Math.max(reach,Math.abs(v.x)*MM);for(const o of it.outputs)total=Math.max(total,o.distance*MM);}
+  tree.traverse(o=>{if(o.isMesh||o.isSprite){if(!isShared(o.geometry))o.geometry?.dispose();for(const m of [o.material,o.customDepthMaterial])if(m&&!isShared(m))m.dispose();if(o.isInstancedMesh)o.dispose();}});tree.clear();labels.replaceChildren();ends=[];leaves=[];pickables=[];pickPoints=[];items=[];boughs=[];clipRings=[];kitParts=new Map();if(!st.guide){frameBox=null;kitView='';}
+  const d=st.design,P=d.print;let span=3,reach=0,total=.1,top=.3;for(const it of st.layout.values()){for(const path of it.paths)for(const v of path){reach=Math.max(reach,Math.abs(v.x)*MM);top=Math.max(top,v.y*MM);}for(const o of it.outputs)total=Math.max(total,o.distance*MM);}
   // A real trunk is stout at the foot and fine at the tips, more so the taller the tree; the printed pipes are drawn with that taper.
   // Make shows what the printer makes: the pipes at their true thickness, with the printed leaf sprays instead of the living canopy.
-  const bare=document.body.dataset.mode==='print',kit=bare&&!!st.guide,sp=SPECIES[d.tree]||SPECIES.apple,tree0=M.TREES[d.tree]||M.TREES[M.DEFAULT_TREE],barkOf=c=>sp.bark?mix(c,sp.bark,.7):new THREE.Color(c);rootMat.color.copy(barkOf('#4b3c30'));
-  const sm=THREE.MathUtils.smoothstep,age=Math.min(1,Math.max(0,(total-.8)/3)),slim=.58+.42*Math.min(1,Math.max(0,(total-.5)/2.2)),fat=s=>{if(bare)return 1;const h=Math.min(1,s/total);return slim*(1+age*(.8*(1-Math.min(1,h/.5))**1.7-.3*sm(h,.55,1)));};
-  // The crown: no boughs on the lowest trunk, the longest ones in the middle, shorter toward the top. A sapling only has a few shoots.
-  const crown=h=>total<2.2?.55+.45*h:CROWN[sp.crown](h),reachMax=Math.min(2.2,Math.max(.16,.3*total))*sp.reach,leafSize=Math.min(.23,Math.max(.13,.125+.016*total))*sp.size,dense=(compact?.6:1)*sp.dens*Math.min(1,Math.sqrt(22/Math.max(1,st.layout.size))),foliage=[],blossom=[],apples=[],leafCol=new THREE.Color();
+  const bare=document.body.dataset.mode==='print',kit=bare&&!!st.guide,sp=seasonal(SPECIES[d.tree]||SPECIES.apple,d.tree,env.season),tree0=M.TREES[d.tree]||M.TREES[M.DEFAULT_TREE],skin=BARKS[sp.barkTex]||bark,barkOf=c=>sp.bark?mix(c,sp.bark,sp.barkMix):new THREE.Color(c);rootMat.color.copy(barkOf('#4b3c30'));if(rootMat.map!==skin){rootMat.map=skin;Object.assign(rootMat,relief(skin));rootMat.needsUpdate=true;}
+  const sm=THREE.MathUtils.smoothstep,age=Math.min(1,Math.max(0,(total-.8)/3)),slim=.58+.42*Math.min(1,Math.max(0,(total-.5)/2.2)),fat=s=>{if(bare)return 1;const h=Math.min(1,s/total);return slim*sp.girth*(1+age*(.8*(1-Math.min(1,h/.5))**1.7-.3*sm(h,.55,1)));};
+  // The crown is as tall as the tree and a little more; crownR(y) is how far it reaches from the stem at height y, by the outline of this kind of tree.
+  const crownH=Math.max(1.3,top*1.1+.4),crownR=y=>CROWN[sp.crown](Math.min(1.06,Math.max(0,y/crownH)))*crownH*sp.reach,leafSize=Math.min(.23,Math.max(.13,.125+.016*total))*sp.size,dense=(compact?.6:1)*sp.dens*Math.min(1,Math.sqrt(22/Math.max(1,st.layout.size))),foliage=[],blossom=[],apples=[],leafCol=new THREE.Color();
   // The stone base is as big as the tree needs. For a twig the lawn comes up around it, so the twig stands in the grass.
-  const k=Math.min(1,Math.max(.4,(reach*.55+.4)/1.5)),lift=(1-k)/.6*.5;plinth.scale.set(k,1,k);inset.scale.set(k,1,k);ground.position.y=GROUND_Y+lift;grass.position.y=lawn.position.y=lift;{const cut=lawnR.findIndex(r=>r<1.5*k+.14);lawn.count=cut<0?lawnR.length:cut;}
+  const k=Math.min(1,Math.max(.4,(reach*.55+.4)/1.5)),lift=(1-k)/.6*.5;plinth.scale.set(k,1,k);inset.scale.set(k,1,k);ground.position.y=GROUND_Y+lift;grass.position.y=lawn.position.y=land.position.y=far.position.y=lift;water.position.y=GROUND_Y+lift-.06;{const cut=lawnR.findIndex(r=>r<1.5*k+.14),all=cut<0?lawnR.length:cut;lawn.count=Math.round(all*env.lawn);}
+  {const wide=env.fall==='rain'||env.fall==='snow',tones=env.fall==='leaves'?(AUTUMN[d.tree]||sp.tints):env.fall==='petals'?sp.blossom:null,reach=Math.max(1.6,...[.3,.5,.7,.9].map(f=>crownR(crownH*f)));A.uFloor.value=GROUND_Y+lift;A.uTop.value=wide?Math.max(9,crownH+3.5):crownH*.96;A.uRad.value=reach*.9;
+   if(tones){[A.uA,A.uB,A.uC].forEach((u,i)=>u.value.set(tones[i%tones.length]));if(d.tree==='pine'&&env.fall==='leaves')falling.visible=false;}
+   // What has already fallen lies under the tree: leaves in autumn, petals in spring, a few brown leaves on the snow.
+   const down=bare||d.tree==='pine'?null:env.season==='autumn'?[AUTUMN[d.tree]||sp.tints,compact?260:620,1]:env.season==='spring'?[sp.blossom,compact?140:320,.45]:env.season==='winter'?[['#8a6a45','#7a5a3a'],60,.9]:null,rand=seeded('litter:'+d.tree+env.key);let put=0;
+   if(down)for(let i=0;i<down[1];i++){const r=(1.5*k+.1)+(reach*1.25)*rand()**1.4,a=rand()*6.28,sz=leafSize*down[2]*(.7+.6*rand()),x=Math.cos(a)*r,z=Math.sin(a)*r;if(env.pl?.isle&&r>isleR(a,env.pl.isle)*SHORE-.2||env.pl?.sea&&z<-6.6)continue;
+     e.set(-Math.PI/2+(rand()-.5)*.5,rand()*6.28,(rand()-.5)*.4,'YXZ');m4.compose(new THREE.Vector3(x,GROUND_Y+.012+rand()*.02,z),q.setFromEuler(e),new THREE.Vector3(sz,sz,sz));litter.setMatrixAt(put,m4);litter.setColorAt(put,col.set(down[0][Math.floor(rand()*down[0].length)]).multiplyScalar(.8+.3*rand()));put++;}
+   litter.count=put;litter.instanceMatrix.needsUpdate=true;if(litter.instanceColor)litter.instanceColor.needsUpdate=true;}
   const box=new THREE.Box3(new THREE.Vector3(-1.5*k,GROUND_Y+lift,-1),new THREE.Vector3(1.5*k,2.4,1));// room for a young tree to grow into
   const ids=new Set(d.nodes.map(n=>n.id)),fresh=[...ids].filter(id=>!built.ids.has(id)),all=!built.ids.size||fresh.length===ids.size,rootItem=[...st.layout.values()].find(it=>!it.node.parent);
   rebuildBase((rootItem?app.look(rootItem,false).gi.in:P.bore/2+P.wall)*fat(0));
   for(const item of st.layout.values()){const n=item.node,meta=M.TYPES[n.type],L=app.look(item),first=tree.children.length,split=kit&&M.printPlan(n,L.gi)==='split',grow={value:1e9},s0=n.parent?st.layout.get(n.parent).outputs[n.port].distance:0,depth=bendable(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}),grow);
-   const mat=bendable(new THREE.MeshStandardMaterial({color:barkOf(L.bark),map:bark,bumpMap:bark,bumpScale:1.5,roughness:.9,side:THREE.DoubleSide}),grow),rec={id:n.id,grow,mat,base:new THREE.Color(meta.color),glow:0,s0:s0*MM,s1:Math.max(...item.outputs.map(o=>o.distance))*MM,depth:st.score?.notes.get(n.id)?.depth??-2,ends:[]};items.push(rec);
+   const mat=bendable(new THREE.MeshStandardMaterial({color:barkOf(L.bark),map:skin,...relief(skin),roughness:sp.barkTex==='band'?.6:.9,side:THREE.DoubleSide}),grow),rec={id:n.id,grow,mat,base:new THREE.Color(meta.color),glow:0,s0:s0*MM,s1:Math.max(...item.outputs.map(o=>o.distance))*MM,depth:st.score?.notes.get(n.id)?.depth??-2,ends:[]};items.push(rec);{const tag=document.createElement('div'),path=clean(item.paths[0]),mid=path[Math.floor(path.length*.55)];tag.className='kind-tag';tag.appendChild(Object.assign(document.createElement('span'),{textContent:meta.label}));tag.style.setProperty('--block-color',meta.color);labels.appendChild(tag);Object.assign(rec,{tag,at:v3(mid),sAt:(s0+L.tb[0].L*.55)*MM,order:items.length});}
    const hash=(k,m=1)=>{let h=2166136261;for(const c of n.id+':'+k)h=Math.imul(h^c.charCodeAt(0),16777619);return ((h>>>0)%1000)/1000*m;};
    L.tb.forEach((t,k)=>{const path=item.paths[k],pts=clean(path).map(p=>v3(p)),s1=item.outputs[k].distance,len=Math.max(1,t.L),segs=Math.max(10,Math.round(len/5)),radial=kit?24:22,radiusAt=u=>t.radius(u*t.L)*MM*fat((s0+u*len)*MM);
     const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal'),g=taperTube(curve,segs,radial,radiusAt,len),aS=new Float32Array(g.attributes.position.count);
@@ -269,22 +461,33 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     for(const p of pts)box.expandByPoint(p);span=Math.max(span,s1*MM);
     // Canopy on this limb.
     const hab=HABIT[n.type]||HABIT.growth;if(hab.dens&&!bare){const lift=Math.max(-1.4,Math.min(.9,hab.lift+sp.lift)),mood=MOOD[n.type],kindly=['growth','success','friendship','hope','branch'].includes(n.type),moodCol=mood&&new THREE.Color(mood[0]);const rand=seeded(n.id+':canopy:'+k),buf={pos:[],nor:[],uv:[],s:[],idx:[]},side=new THREE.Vector3(),basis=new THREE.Matrix4(),X=new THREE.Vector3(),Nn=new THREE.Vector3(),lush=(n.bloom==='leaves'?1.25:1)*(.8+.1*(n.intensity||2)),depthOf=rec.depth;
-     const leafOn=(pt,angle,scale=1)=>{if(rand()>hab.leaves*lush)return;around(pt.d,angle,side);const dl=pt.d.clone().multiplyScalar(.45).addScaledVector(side,.8);dl.y+=lift>0?.28:-.55;dl.normalize();
+     const leafOn=(pt,angle,scale=1)=>{for(let t=0;t<sp.tuft;t++)leaf1(pt,angle+t*6.28/sp.tuft+(t?rand():0),scale);},leaf1=(pt,angle,scale)=>{if(rand()>hab.leaves*lush*sp.leaves)return;around(pt.d,angle,side);const dl=pt.d.clone().multiplyScalar(.45).addScaledVector(side,.8);dl.y+=lift>0?.28:-.55;dl.normalize();
       Nn.copy(UP).addScaledVector(dl,-dl.y).add(X.set(rand()-.5,0,rand()-.5).multiplyScalar(.7));if(Nn.lengthSq()<.01)Nn.copy(Zax);Nn.normalize();X.crossVectors(dl,Nn).normalize();Nn.crossVectors(X,dl);
-      const l=leafSize*scale*(.7+.6*rand());leafCol.set(sp.tints[Math.floor(rand()*sp.tints.length)]);if(mood)leafCol.lerp(moodCol,mood[1]);foliage.push({m:basis.makeBasis(X,dl,Nn).scale(new THREE.Vector3(l,l,l)).setPosition(pt.p).clone(),c:leafCol.multiplyScalar(.98+.3*rand()).clone(),s:pt.s,id:n.id,depth:depthOf,phase:rand()*6.28,w:1});box.expandByPoint(pt.p);};
-     const bloomAt=pt=>{const r=leafSize/sp.size*(.42+.2*rand())*(sp.flowering>.4?1.35:1);around(pt.d,rand()*6.28,side);X.copy(pt.d).addScaledVector(side,.5).addScaledVector(UP,.5).normalize();blossom.push({m:new THREE.Matrix4().compose(pt.p.clone().addScaledVector(X,r*.3),new THREE.Quaternion().setFromUnitVectors(UP,X),new THREE.Vector3(r,r,r)),c:leafCol.set(sp.blossom[Math.floor(rand()*sp.blossom.length)]).clone(),s:pt.s,id:n.id,depth:depthOf,phase:rand()*6.28,w:.35});};
-     const dress=(path,from,tuft)=>{for(let q=from;q<path.length;q++){if(kindly&&sp.flowering>.4&&rand()<sp.flowering*.55)bloomAt(path[q]);leafOn(path[q],q*2.4+rand()*2);if(rand()<.85)leafOn(path[q],q*2.4+3.1+rand());if(rand()<.4)leafOn(path[q],q*2.4+1.6+rand());}const tip=path[path.length-1];for(let q=0;q<tuft;q++)leafOn(tip,q*2.1+rand()*2,1.1);
-      if(n.bloom==='flowers'&&rand()<.62||kindly&&rand()<sp.flowering)bloomAt(tip);
-      if(n.bloom==='fruit'&&rand()<.5){const at=path[Math.max(1,path.length-2)],r=leafSize/sp.size*sp.fruitSize*(.2+.09*rand());apples.push({m:new THREE.Matrix4().compose(at.p.clone().add(X.set(0,-at.r-.01,0)),new THREE.Quaternion(),new THREE.Vector3(r,r,r)),c:leafCol.set(sp.fruit[Math.floor(rand()*sp.fruit.length)]).clone(),s:at.s,id:n.id,depth:depthOf,phase:rand()*6.28,w:.16});}};
-     const arm=len*MM,count=Math.max(1,Math.round(arm/.24*hab.dens*dense)),phi=rand()*6.28,tg=new THREE.Vector3(),c=new THREE.Vector3();
-     for(let i=0;i<count;i++){const u=Math.min(.97,(i+.3+rand()*.55)/count);if(n.type==='leaf'&&u>.55)continue;const sAt=(s0+u*len)*MM,cr=crown(sAt/total);if(cr<.06)continue;
-      curve.getPointAt(u,c);curve.getTangentAt(u,tg);around(tg,phi+i*2.39996+rand()*.5,side);const L=reachMax*cr*hab.len*(.6+.75*rand()),rl=radiusAt(u);
-      const B=limb(buf,c.clone().addScaledVector(side,rl*.45),side.clone().multiplyScalar(.9).addScaledVector(tg,.5).addScaledVector(UP,.18),L,Math.min(.05,Math.max(.011,rl*.32)),sAt,7,5,lift,.5,rand);box.expandByPoint(B[B.length-1].p);
-      const twigs=Math.min(6,2+Math.floor(L/.2));for(let j=0;j<twigs;j++){const at=B[Math.min(B.length-2,1+Math.floor((.25+.7*(j+rand()*.7)/twigs)*(B.length-2)))];around(at.d,j*2.4+rand()*1.5,side);
-       const W=limb(buf,at.p,at.d.clone().multiplyScalar(.6).addScaledVector(side,.85),L*(.3+.32*rand())*(1-.3*j/twigs),at.r*.62,at.s,4,4,lift*.8,.6,rand);dress(W,1,2);box.expandByPoint(W[W.length-1].p);}
-      dress(B,3,3);}
+      const l=leafSize*scale*(.7+.6*rand());leafCol.set(sp.tints[Math.floor(rand()*sp.tints.length)]);if(mood)leafCol.lerp(moodCol,mood[1]*sp.mood);foliage.push({m:basis.makeBasis(X,dl,Nn).scale(new THREE.Vector3(l,l,l)).setPosition(pt.p).clone(),c:leafCol.multiplyScalar(.98+.3*rand()).clone(),s:pt.s,id:n.id,depth:depthOf,phase:rand()*6.28,w:1});box.expandByPoint(pt.p);};
+     const bloomAt=pt=>{for(let t=0;t<sp.cluster;t++)bloom1(pt,t);},bloom1=(pt,t)=>{const r=leafSize/sp.size*(.42+.2*rand())*sp.bloomSize;around(pt.d,rand()*6.28,side);X.copy(pt.d).addScaledVector(side,.5+t*.4).addScaledVector(UP,.5).normalize();blossom.push({m:new THREE.Matrix4().compose(pt.p.clone().addScaledVector(X,r*(.3+t*.55)),new THREE.Quaternion().setFromUnitVectors(UP,X),new THREE.Vector3(r,r,r)),c:leafCol.set(sp.blossom[Math.floor(rand()*sp.blossom.length)]).clone(),s:pt.s,id:n.id,depth:depthOf,phase:rand()*6.28,w:.35});};
+     const own=kindly?1:.4,fruitAt=at=>{const r=leafSize/sp.size*sp.fruitSize*(.2+.09*rand());apples.push({m:new THREE.Matrix4().compose(at.p.clone().add(X.set(0,-at.r-.01,0)),new THREE.Quaternion().setFromAxisAngle(UP,rand()*6.28),new THREE.Vector3(r,r,r)),c:leafCol.set(sp.fruit[Math.floor(rand()*sp.fruit.length)]).clone(),s:at.s,id:n.id,depth:depthOf,phase:rand()*6.28,w:.16});};
+     const dress=(path,from,tuft)=>{for(let q=from;q<path.length;q++){if(sp.flowering>.4&&rand()<sp.flowering*.55*own)bloomAt(path[q]);if(q>from&&rand()<sp.fruiting*.45*own)fruitAt(path[q]);leafOn(path[q],q*2.4+rand()*2);if(rand()<.85)leafOn(path[q],q*2.4+3.1+rand());if(rand()<.4)leafOn(path[q],q*2.4+1.6+rand());}const tip=path[path.length-1];for(let q=0;q<tuft;q++)leafOn(tip,q*2.1+rand()*2,1.1);
+      if(n.bloom==='flowers'&&rand()<.62||rand()<sp.flowering*own)bloomAt(tip);
+      if(n.bloom==='fruit'&&rand()<.5||rand()<sp.fruiting*own)fruitAt(path[Math.max(1,path.length-2)]);};
+     // How long a bough setting out from c along dir must be for its tip to reach the crown's outline.
+     const toOutline=(c,dir)=>{const h=Math.hypot(dir.x,dir.z)||1e-3,rc=Math.hypot(c.x,c.z),out=rc>1e-3?(c.x*dir.x+c.z*dir.z)/(rc*h):1;let L=crownR(c.y)*.8;for(let pass=0;pass<2;pass++){const Rt=crownR(c.y+dir.y*L*.8),q=Rt*Rt-rc*rc*(1-out*out);L=q>0?Math.max(0,-rc*out+Math.sqrt(q))/Math.max(.3,h):0;}return L;};
+     // A bough, its twigs and their twiglets. However long, it curves by about the same amount, and it is dressed in leaves along its length. On a willow each twig lets a strand fall toward the ground.
+     const spray=(from,dir,L,r,s,level)=>{const segs=Math.max(5,Math.min(22,Math.round(L/.16))),bend=(level?(sp.pendent?-sp.pendent:lift*.8):lift)/Math.max(1,L*.8),B=limb(buf,from,dir,L,r,s,segs,level?4:5,bend,.5*Math.sqrt(6/segs),rand),tip=B[B.length-1];box.expandByPoint(tip.p);
+      if(level<2&&L>.45){const twigs=Math.min(level?4:10,2+Math.floor(L/.32));for(let j=0;j<twigs;j++){const at=B[Math.min(B.length-2,1+Math.floor((.22+.72*(j+rand()*.7)/twigs)*(B.length-2)))];around(at.d,j*2.4+rand()*1.5,side);spray(at.p,at.d.clone().multiplyScalar(.6).addScaledVector(side,.85),L*(.3+.3*rand())*(1-.3*j/twigs),at.r*.62,at.s,level+1);}}
+      dress(B,level?1:3,level?2:3);
+      if(sp.weep&&level&&hab.lift>-.5){const fall=Math.min(4.5,(tip.p.y-crownH*.1)*(.6+.4*rand()));if(fall>.2){const S=limb(buf,tip.p,tip.d.clone().multiplyScalar(.3).addScaledVector(UP,-1),fall,tip.r*.9,tip.s,Math.max(4,Math.min(40,Math.round(fall/.08))),3,-1.6/Math.max(1,fall),.1,rand);dress(S,1,1);}}};
+     const arm=len*MM,phi=rand()*6.28,tg=new THREE.Vector3(),c=new THREE.Vector3(),dir=new THREE.Vector3();curve.getPointAt(.5,c);
+     // Where the crown is wide the boughs are long, so there are fewer of them.
+     const count=Math.max(1,Math.round(arm/(.24*Math.max(1,crownR(c.y)/1.1))*hab.dens*dense*sp.crowd));
+     for(let i=0;i<count;i++){const u=Math.min(.97,(i+.3+rand()*.55)/count);if(n.type==='leaf'&&u>.55)continue;const sAt=(s0+u*len)*MM,rl=radiusAt(u);
+      curve.getPointAt(u,c);curve.getTangentAt(u,tg);around(tg,phi+i*2.39996+rand()*.5,side);if(side.y<-.2&&!sp.weep)side.y*=-.4;
+      // Boughs set out level (oak, pine), steeply rising (ginkgo, birch), up and over (willow, cherry), or simply outward.
+      if(sp.aim==='flat'){dir.copy(side).addScaledVector(tg,.1);dir.y*=.35;}else if(sp.aim==='up')dir.copy(side).multiplyScalar(.62).addScaledVector(UP,.8);else if(sp.aim==='arch')dir.copy(side).multiplyScalar(.8).addScaledVector(UP,.62);else dir.copy(side).multiplyScalar(.9).addScaledVector(tg,.5).addScaledVector(UP,.18);dir.normalize();
+      // Below the crown the stem is bare; a limb that has grown out past the outline still carries short leafy spurs.
+      const inside=crownR(c.y)>0,L=Math.max(toOutline(c,dir)*(sp.aim==='flat'?.9+.14*rand():.8+.3*rand()),inside?.2+.16*rand():0)*(sp.aim==='flat'?Math.max(.85,hab.len):hab.len);if(L<.12)continue;
+      spray(c.clone().addScaledVector(side,rl*.45),dir.clone(),L,Math.min(rl*.6,Math.max(.012,.012+L*.016)),sAt,0);}
      // A limb that ends in the open finishes in a spray of shoots, so its tip is leafy rather than a stump.
-     if(k>=M.outputCount(n)||!M.occupied(d,n.id,k)){const u=n.type==='leaf'?.5:.96,sAt=(s0+u*len)*MM,L=Math.max(.2,reachMax*.42*hab.len),rl=radiusAt(u);curve.getPointAt(u,c);curve.getTangentAt(u,tg);
+     if(k>=M.outputCount(n)||!M.occupied(d,n.id,k)){const u=n.type==='leaf'?.5:.96,sAt=(s0+u*len)*MM,rl=radiusAt(u);curve.getPointAt(u,c);curve.getTangentAt(u,tg);const L=Math.max(.2,Math.min(1.1,crownR(c.y)*.45)*hab.len);
       for(let i=0;i<(n.type==='leaf'?2:4);i++){around(tg,phi+i*1.7+rand(),side);const B=limb(buf,c.clone().addScaledVector(side,rl*.5),tg.clone().multiplyScalar(n.type==='leaf'?.5:.9).addScaledVector(side,.75),L*(.7+.6*rand()),Math.max(.01,rl*.3),sAt,5,4,lift*.6,.5,rand);dress(B,1,3);box.expandByPoint(B[B.length-1].p);}}
      if(buf.idx.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(buf.pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(buf.nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(buf.uv,2));g.setAttribute('aS',new THREE.Float32BufferAttribute(buf.s,1));g.setIndex(buf.idx);boughs.push(add(g,mat,n.id,depth));}}
     const end=pts[pts.length-1],dir=end.clone().sub(pts[pts.length-2]).normalize(),re=radiusAt(1),open=k<M.outputCount(n),cap=()=>add(withS(align(new THREE.SphereGeometry(re,22,8,0,Math.PI*2,0,Math.PI/2),end,dir),s1*MM),mat,n.id,depth);
@@ -294,23 +497,23 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     else if(!open)cap();
     if(n.type==='leaf'){const lm=new THREE.MeshPhysicalMaterial({color:C.leaf,roughness:.45,sheen:.5,sheenColor:new THREE.Color('#f4ffe6'),sheenRoughness:.5,clearcoat:.15,emissive:new THREE.Color(C.glow),emissiveIntensity:0,side:THREE.DoubleSide});
      const group=new THREE.Group(),blade=new THREE.Mesh(bladeGeo,lm),rib=new THREE.Mesh(ribGeo,ribMat),halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:C.glow,transparent:true,opacity:0,depthWrite:false}));
-     blade.castShadow=rib.castShadow=true;blade.userData.id=n.id;group.add(blade,rib);tree.add(group,halo);pickables.push(blade);halo.scale.setScalar(.85*n.size);halo.renderOrder=1;
-     const V={id:n.id,mesh:group,halo,material:lm,tip:end,s:s1*MM,base:new THREE.Quaternion().setFromUnitVectors(UP,dir),dir,sv:new THREE.Vector3(n.size,n.size,n.size),size:n.size,phase:hash('v',6.28),level:0,kind:'voice'};leaves.push(V);rec.ends.push(V);
+     blade.castShadow=rib.castShadow=true;blade.userData.id=n.id;group.add(blade,rib);const pivot=new THREE.Group(),paddle=new THREE.Mesh(flapGeo,flapMat),servo=new THREE.Mesh(servoGeo,servoMat);paddle.castShadow=servo.castShadow=true;pivot.position.set(-.15,.17,.045);pivot.add(paddle);servo.position.set(-.15,.17,.02);pivot.visible=servo.visible=false;group.add(pivot,servo);tree.add(group,halo);pickables.push(blade);halo.scale.setScalar(.85*n.size);halo.renderOrder=1;
+     const V={id:n.id,mesh:group,halo,material:lm,tip:end,s:s1*MM,base:new THREE.Quaternion().setFromUnitVectors(UP,dir),dir,sv:new THREE.Vector3(n.size,n.size,n.size),size:n.size,phase:hash('v',6.28),level:0,kind:'voice',pivot,servo};leaves.push(V);rec.ends.push(V);
      box.expandByPoint(end.clone().addScaledVector(dir,.4*n.size));pickPoints.push({id:n.id,p:end.clone().addScaledVector(dir,.18*n.size),s:s1*MM,r:.12*n.size});}});
    // Adornments, placed where the plan view draws them and spread a little in depth around the limb.
    L.deco.forEach((a,i)=>{const t=L.tb[a.arm],w=t.radius(a.s)*MM*fat((s0+a.s)*MM),side=hash('z'+i)<.5?-1:1,at=new THREE.Vector3(a.x*MM,-a.y*MM,side*w*(.25+hash('d'+i,.5))),s=(s0+a.s)*MM,E={id:n.id,tip:at,s,phase:hash('p'+i,6.28)};
-    if(a.kind==='leaf'){const m=new THREE.Mesh(foliageGeo,leafMat(a.fill));m.castShadow=true;tree.add(m);rec.ends.push({...E,mesh:m,kind:'leaf',sv:new THREE.Vector3(a.size*.75,a.size*a.stretch,a.size*.75).multiplyScalar(MM),
+    /* the plan view's leaves, flowers and fruit take the colours of this kind of tree; fruit of another shape (a cone, an acorn, a catkin) is left to the canopy */if(a.kind==='leaf'){const m=new THREE.Mesh(foliageGeo,leafMat('#'+mix(a.fill,sp.tints[i%sp.tints.length],.8).getHexString()));m.castShadow=true;tree.add(m);rec.ends.push({...E,mesh:m,kind:'leaf',sv:new THREE.Vector3(a.size*.75,a.size*a.stretch,a.size*.75).multiplyScalar(MM),
       base:new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-a.deg*Math.PI/180).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((hash('x'+i)-.5)*.9,side*(.3+hash('y'+i,1.1)),0,'YXZ')))});box.expandByPoint(at);}
-    else if(a.kind==='flower'){const g=new THREE.Group(),r=a.r*MM;for(let k=0;k<5;k++){const p=new THREE.Mesh(petalGeo,petalMat(a.fill));p.position.set(Math.cos(k*1.2566),Math.sin(k*1.2566),0);p.castShadow=true;g.add(p);}const c=new THREE.Mesh(pollenGeo,pollenMat);c.position.z=.25;g.add(c);tree.add(g);
+    else if(a.kind==='flower'){const g=new THREE.Group(),r=a.r*MM;for(let k=0;k<5;k++){const p=new THREE.Mesh(petalGeo,petalMat(sp.blossom[i%sp.blossom.length]));p.position.set(Math.cos(k*1.2566),Math.sin(k*1.2566),0);p.castShadow=true;g.add(p);}const c=new THREE.Mesh(pollenGeo,pollenMat);c.position.z=.25;g.add(c);tree.add(g);
      rec.ends.push({...E,mesh:g,kind:'flower',sv:new THREE.Vector3(r,r,r),base:new THREE.Quaternion().setFromEuler(new THREE.Euler((hash('x'+i)-.5)*.7,side*(.2+hash('y'+i,.6)),hash('r'+i,6.28)))});}
-    else if(a.kind==='fruit'){const g=new THREE.Group(),r=a.r*MM,stalk=new THREE.Mesh(stalkGeo,stalkMat),f=new THREE.Mesh(fruitGeo,fruitMat(a.fill));stalk.scale.set(r,r*1.1,r);f.scale.setScalar(r);f.position.y=-r*2;f.castShadow=true;g.add(stalk,f);tree.add(g);rec.ends.push({...E,mesh:g,kind:'fruit',sv:new THREE.Vector3(1,1,1),base:new THREE.Quaternion()});box.expandByPoint(at.clone().add(new THREE.Vector3(0,-r*3,0)));}
+    else if(a.kind==='fruit'){if(!['round','squat'].includes(sp.fruitShape))return;const g=new THREE.Group(),r=a.r*MM,stalk=new THREE.Mesh(stalkGeo,stalkMat),f=new THREE.Mesh(fruitGeo,fruitMat(sp.fruit[i%sp.fruit.length]));stalk.scale.set(r,r*1.1,r);f.scale.setScalar(r);f.position.y=-r*2;f.castShadow=true;g.add(stalk,f);tree.add(g);rec.ends.push({...E,mesh:g,kind:'fruit',sv:new THREE.Vector3(1,1,1),base:new THREE.Quaternion()});box.expandByPoint(at.clone().add(new THREE.Vector3(0,-r*3,0)));}
     else if(a.kind==='knot'){const g=knotGeo.clone().scale(a.r*MM,a.r*MM,a.r*MM).translate(a.x*MM,-a.y*MM,w*.82);add(withS(g,s),bendable(knotMat.clone(),grow),n.id,depth);}
     else if(a.kind==='stub'){const dir=new THREE.Vector3(a.ux,a.uy,0),g=align(new THREE.CylinderGeometry(a.w*.35*MM,a.w*.9*MM,a.L*MM,10,1).translate(0,a.L*MM/2,0),new THREE.Vector3(a.x*MM,-a.y*MM,0),dir);add(withS(g,s),bendable(new THREE.MeshStandardMaterial({color:'#9a9387',map:bark,roughness:.95}),grow),n.id,depth);}});
    ends.push(...rec.ends);
    // The joint: a slight swelling in the bark, like a growth node. The clip ring in the event's colour shows while building or making.
    const p0=clean(item.paths[0]),start=v3(p0[0]),dir=v3(p0[1]).sub(start).normalize(),Rc=L.gi.in*MM*fat(s0*MM),h=.07;
    const lip=(r,hh)=>[[r*.9,-hh/2],[r,-hh/2+.012],[r,hh/2-.012],[r*.9,hh/2]].map(([x,y])=>new THREE.Vector2(x,y));
-   add(withS(align(new THREE.LatheGeometry(lip(Rc*1.045,h),40),start.clone().addScaledVector(dir,h*.3),dir),s0*MM),bendable(new THREE.MeshStandardMaterial({color:mix(barkOf(L.bark),'#20180f',.22),map:bark,bumpMap:bark,bumpScale:1.5,roughness:.92}),grow),n.id,depth);
+   add(withS(align(new THREE.LatheGeometry(lip(Rc*1.045,h),40),start.clone().addScaledVector(dir,h*.3),dir),s0*MM),bendable(new THREE.MeshStandardMaterial({color:mix(barkOf(L.bark),'#20180f',.22),map:skin,...relief(skin),roughness:.92}),grow),n.id,depth);
    // In Make, the joint's two printed sprays stand in the slots of its leaf clip, a quarter turn round from the joint below.
    {const kind=bare&&d.print.foliage!==false?M.sprayKind(d,n):null;if(kind){const J=M.joints(n,P,L.gi).inlet.radius,turn=items.length*Math.PI/2,side=new THREE.Vector3(),green=bendable(new THREE.MeshLambertMaterial({color:mix(sp.tints[0],'#ffffff',.08),side:THREE.DoubleSide}),grow);
     for(const flank of [M.SPRAY.BOSS_ANGLE,-M.SPRAY.BOSS_ANGLE]){around(dir,turn+flank*Math.PI/180,side);const m4=new THREE.Matrix4().makeBasis(side,dir,new THREE.Vector3().crossVectors(side,dir)).setPosition(start.clone().addScaledVector(dir,M.SPRAY.CLIP_H/2*MM).addScaledVector(side,(J+3.9+M.SPRAY.SLOT_AT)*MM));
@@ -329,7 +532,8 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
   const sprout=(geo,material,list)=>{if(!list.length)return;const g=geo.clone(),mesh=new THREE.InstancedMesh(g,material,list.length),aS=new Float32Array(list.length),aLeaf=new Float32Array(list.length*4);
    list.forEach((q,i)=>{mesh.setMatrixAt(i,q.m);mesh.setColorAt(i,q.c);aS[i]=q.s;aLeaf.set([growing?.has(q.id)?q.s:-1e9,q.phase,q.depth,q.w],i*4);});
    g.setAttribute('aS',new THREE.InstancedBufferAttribute(aS,1));g.setAttribute('aLeaf',new THREE.InstancedBufferAttribute(aLeaf,4));mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=canopyDepth;mesh.frustumCulled=false;tree.add(mesh);};
-  sprout(leafGeo(tree0.leaf),canopyMat,foliage);sprout(blossomGeo,blossomMat,blossom);sprout(appleGeo,appleMat,apples);
+  const thin=(list,most)=>{if(list.length<=most)return list;const keep=most/list.length;let acc=0;return list.filter(()=>(acc+=keep)>=1&&(acc-=1,true));},most=compact?11000:26000;
+  {const veins=leafMap(tree0.leaf);if(canopyMat.map!==veins){canopyMat.map=veins;canopyMat.color.setScalar(veins?1.12:1);canopyMat.needsUpdate=true;}}sprout(leafGeo(tree0.leaf),canopyMat,thin(foliage,most));sprout(blossomGeo,blossomMat,thin(blossom,most*.6));sprout(FRUITS[sp.fruitShape]||FRUITS.round,appleMat,apples);
   const first=!bounds;bounds=box;fit(!first);
   const size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),r=Math.max(size.x,size.y)/2+2.5;
   sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,20);Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:45});sun.shadow.camera.updateProjectionMatrix();}
@@ -346,9 +550,15 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;hideHint();});
  app.refit=()=>{userMoved=false;fit(true);};
 
+ // What kind each block is: a small tag beside it, kept clear of the others (the block that is playing or selected goes first, then story order).
+ const labels=$('stageLabels'),taken=[];
+ function placeTags(st,gd){if(!st.kinds||gd||built.bare){return;}const r=host.getBoundingClientRect();taken.length=0;
+  labels.classList.toggle('near',!!hoverId);const first=x=>st.playing>=0&&x.depth===st.playing?0:x.id===hoverId?1:x.id===st.selected?1.5:2;for(const rec of [...items].sort((a,b)=>first(a)-first(b)||a.depth-b.depth||a.order-b.order)){const tag=rec.tag;if(!tag)continue;pv.copy(rec.at).add(bendOffset(rec.sAt,rec.at,pb));const hidden=reveal?.ids.has(rec.id)&&rec.grow.value<rec.sAt;pv.project(camera);
+   const x=(pv.x+1)/2*r.width,y=(1-pv.y)/2*r.height,w=tag.offsetWidth||60,clash=taken.some(b=>x<b.x+b.w+4&&x+w+4>b.x&&Math.abs(y-b.y)<19),show=!hidden&&pv.z<1&&!clash&&x>0&&y>0&&x<r.width&&y<r.height;
+   tag.style.opacity=show?1:0;if(!show)continue;taken.push({x,y,w});tag.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;tag.classList.toggle('on',first(rec)===0);tag.classList.toggle('hot',first(rec)>0&&first(rec)<2);}}
  // Picking and hover labels.
  // Picking projects points on each bent centreline to the screen, so it matches what the wind has moved.
- const tip=$('stageTip'),pv=new THREE.Vector3(),pb=new THREE.Vector3();let down=null,hover=null;
+ const tip=$('stageTip'),pv=new THREE.Vector3(),pb=new THREE.Vector3();let down=null,hover=null,hoverId=null;
  function pick(ev){if(built.kit)return null;const r=canvas.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top,focal=r.height/2/Math.tan(THREE.MathUtils.degToRad(camera.fov/2));let best=null,bestD=Infinity;
   for(const c of pickPoints){pv.copy(c.p).add(bendOffset(c.s,c.p,pb));const dist=pv.distanceTo(camera.position);pv.project(camera);if(pv.z>1)continue;
    const d=Math.hypot((pv.x+1)/2*r.width-x,(1-pv.y)/2*r.height-y)-(c.r/dist*focal+5);if(d<bestD){bestD=d;best=c;}}
@@ -356,8 +566,8 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  canvas.addEventListener('pointerdown',ev=>{down={x:ev.clientX,y:ev.clientY};});
  canvas.addEventListener('pointerup',ev=>{if(down&&Math.hypot(ev.clientX-down.x,ev.clientY-down.y)<5){const hit=pick(ev);if(hit)app.select(hit.id,hit.port);}down=null;});
  canvas.addEventListener('pointermove',ev=>{hover=ev;});
- canvas.addEventListener('pointerleave',()=>{hover=null;tip.hidden=true;canvas.classList.remove('pointing');});
- function updateHover(st){if(!hover)return;const ev=hover;hover=null;const hit=down?null:pick(ev),item=hit&&st.layout.get(hit.id);canvas.classList.toggle('pointing',!!item);tip.hidden=!item;if(!item)return;
+ canvas.addEventListener('pointerleave',()=>{hover=null;hoverId=null;tip.hidden=true;canvas.classList.remove('pointing');});
+ function updateHover(st){if(!hover)return;const ev=hover;hover=null;const hit=down?null:pick(ev),item=hit&&st.layout.get(hit.id);canvas.classList.toggle('pointing',!!item);tip.hidden=!item;hoverId=item?hit.id:null;if(!item)return;
   const r=host.getBoundingClientRect(),n=item.node,pitch=n.type==='leaf'?' · '+M.note(M.resonance(item,st.design)).name:'';
   const type=M.TYPES[n.type].label,sub=[n.label!==type?type:'',pitch.slice(3)].filter(Boolean).join(' · ');
   const lines=hit.port!==undefined?['Open bud','Click, then choose a block to grow here']:[n.label,sub];tip.replaceChildren(Object.assign(document.createElement('strong'),{textContent:lines[0]}),...(lines[1]?[Object.assign(document.createElement('span'),{textContent:lines[1]})]:[]));
@@ -391,6 +601,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  const clock=new THREE.Clock(),tmp=new THREE.Vector3(),q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0);
  let speed=0;
  function frame(){const dt=Math.min(clock.getDelta(),.05),now=performance.now()/1000,st=app.state(),motion=calm?.35:1;
+  if(st.scene&&st.scene.place+st.scene.season+st.scene.sky!==env.key){setScene(st.scene);built.layout=null;}
   if(st.layout!==built.layout||st.design.print.bore!==built.bore||st.design.print.wall!==built.wall||(document.body.dataset.mode==='print')!==built.bare||(document.body.dataset.mode==='print'&&!!st.guide)!==built.kit){const was=built.kit;rebuild(st);if(was&&!built.kit)leaveKit();}
   // While parts are being put together the air is still, so each one moves only as the guide moves it.
   const gd=built.kit?st.guide:null;asm+=((gd?1:0)-asm)*Math.min(1,dt*4);
@@ -398,7 +609,12 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
   U.uTime.value=now;const lean=n**1.3*.7*motion*(1-asm);U.uBend.value.set(lean*c,lean*s*.18,0);U.uTurb.value=Math.min(1,speed/10)*(.35+.65*w.gust)*motion*(1-asm);
   G.uLean.value=n**1.2*.9*c*motion;G.uTurb.value=Math.min(1,speed/9)*(.3+.7*w.gust)*motion;G.uPhase.value+=dt*(.25+speed*.3*c)*motion;
   S.uDir.value.set(c,s,0);S.uTravel.value+=dt*(.4+speed*.45)*motion;S.uLen.value=.35+speed*.11;S.uOpacity.value=calm?0:Math.min(1,speed/5)*.42;
-  P.uTravel.value+=dt*(.25+speed*.3)*motion;P.uOpacity.value=calm?0:Math.min(1,Math.max(0,(speed-.6)/4))*.95;
+  P.uTravel.value+=dt*(.25+speed*.3)*motion;P.uOpacity.value=calm?0:Math.min(1,Math.max(0,(speed-.6)/4))*.95*env.seeds;
+  // What falls goes with the wind; in a storm, lightning now and then.
+  F.uSunV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);F.uThru.value=env.sc.stars?0:env.sc.cloud>=.9?.12:.5*env.sc.sunI/2.6;
+  {const wv=Math.min(1,speed/12),dx=c,dz=.28,l=Math.hypot(dx,dz);W.uWind.value=wv;W.uGust.value=w.gust;W.uDirW.value.set(dx/l,dz/l);const run=dt*(.006+wv*.09)*motion;W.uDriftA.value.addScaledVector(W.uDirW.value,run);W.uDriftB.value.addScaledVector(W.uDirW.value,run*.55);W.uRoll.value+=dt*(.5+wv*2.6)*motion;}
+  A.uDrift.value=c*speed*(env.fall==='rain'?.012:env.fall==='snow'?.16:.1);A.uSlant.value=-c*Math.min(.5,speed*.04);
+  if(env.sc.hard&&!calm){env.nextFlash-=dt;if(env.nextFlash<0){env.flash=1;env.nextFlash=5+Math.random()*9;}}env.flash*=Math.exp(-dt*(env.flash>.6?22:5));if(env.flash>.55&&Math.random()<.3)env.flash=1;K.uFlash.value=env.flash;hemi.intensity=env.sc.hemi+env.flash*3.2;
   if(reveal){reveal.t+=dt;const k=Math.min(1,reveal.t/reveal.dur),cur=reveal.from+(reveal.to-reveal.from)*(1-(1-k)**2.2);for(const r of items)if(reveal.ids.has(r.id))r.grow.value=k<1?cur:1e9;reveal.cur=cur;if(k>=1)reveal=null;}
   // The canopy thins while building (so buds and limbs stay easy to reach) and is put away for making; it stirs with the music.
   {const modeNow=document.body.dataset.mode,want=modeNow==='print'?0:modeNow==='build'?.62:1;F.uFoliage.value+=(want-F.uFoliage.value)*Math.min(1,dt*4);F.uCur.value=reveal?reveal.cur??reveal.from:1e9;
@@ -417,7 +633,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
    const flutter=Math.sin(now*(4.2+L.phase*.4)+L.phase*6)*amp*motion,tilt=Math.sin(now*3.1+L.phase*4)*(.04+.18*U.uTurb.value)*motion;
    L.mesh.quaternion.copy(L.base).multiply(q1.setFromAxisAngle(Y,flutter)).multiply(q2.setFromAxisAngle(X,tilt));
    if(L.kind==='bud'){const on=st.attachment?.node===L.id&&st.attachment.port===L.port;L.mesh.material.emissive.set(C.glow);L.mesh.material.emissiveIntensity=on?.35+.25*Math.sin(now*3):0;}
-   if(voice){L.material.emissiveIntensity=level*.55+(L.id===st.selected?.12:0);L.halo.position.copy(L.mesh.position).addScaledVector(L.dir,.2*L.size);L.halo.material.opacity=level*.55*g;}}
+   if(voice){const fl=st.flaps,fi=gd?gd.steps.findIndex(s=>s.kind==='flap'&&s.at===L.id):-1;L.pivot.visible=L.servo.visible=!!fl&&!gd||fi>=0&&gd.pos>fi+.4;L.pivot.rotation.y=fl&&!gd?-(fl.get(L.id)||0)*1.35:0;L.material.emissiveIntensity=level*.55+(L.id===st.selected?.12:0);L.halo.position.copy(L.mesh.position).addScaledVector(L.dir,.2*L.size);L.halo.material.opacity=level*.55*g;}}
   while(app.pulses.length){const p=app.pulses.shift(),L=leaves.find(v=>v.id===p.id),ring=rings.find(r=>!r.mesh.visible)||rings[0];if(!L)continue;
    Object.assign(ring,{age:0,vel:p.vel});ring.mesh.visible=true;ring.mesh.position.copy(L.halo.position);}
   for(const r of rings){if(!r.mesh.visible)continue;r.age+=dt;const k=r.age/r.life;if(k>=1){r.mesh.visible=false;continue;}
@@ -425,7 +641,12 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
   if(goal.t<1&&goal.from){goal.t=Math.min(1,goal.t+dt/.9);const e=1-(1-goal.t)**3;camera.position.lerpVectors(goal.from.pos,goal.pos,e);controls.target.lerpVectors(goal.from.target,goal.target,e);}
   controls.update();sky.position.copy(camera.position);
   // Haze starts just in front of the tree at any zoom, so a distant camera (a tall phone screen) does not fog it out.
-  const cd=camera.position.distanceTo(controls.target);scene.fog.near=cd-2;scene.fog.far=cd+27;S.uFogNear.value=cd*.6;S.uFogFar.value=cd*1.8;updateHover(st);
+  const cd=camera.position.distanceTo(controls.target);scene.fog.near=cd-2-4*(1-env.haze);scene.fog.far=cd+2+25*env.haze;S.uFogNear.value=cd*.6;S.uFogFar.value=cd*1.8;updateHover(st);
+  placeTags(st,gd);
+  // The water's mirror: the scene seen from below the surface, looking up, drawn before the real view.
+  if(water.visible&&mirror&&W.uMirror.value>0){const h=water.position.y;mirrorCam.fov=Math.min(110,camera.fov*2);mirrorCam.aspect=1;mirrorCam.near=.1;mirrorCam.far=300;mirrorCam.position.set(camera.position.x,2*h-camera.position.y,camera.position.z);tmp.copy(controls.target);tmp.y=2*h-tmp.y;mirrorCam.lookAt(tmp);mirrorCam.updateProjectionMatrix();mirrorCam.updateMatrixWorld();
+   W.uTex.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);clip.constant=-h-.02;water.visible=false;falling.visible=false;renderer.clippingPlanes=[clip];renderer.shadowMap.autoUpdate=false;
+   renderer.setRenderTarget(mirror);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);renderer.clippingPlanes=[];renderer.shadowMap.autoUpdate=true;water.visible=true;falling.visible=!!env.fall&&!calm&&!(env.fall==='leaves'&&st.design.tree==='pine');}
   renderer.render(scene,camera);}
 
  function resize(){const r=host.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);const I=app.insets();camera.setViewOffset(I.w,I.h,(I.r-I.l)/2,(I.b-I.t)/2,I.w,I.h);if(bounds&&!userMoved)fit(false);}

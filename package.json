@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "start": "node server.mjs",
-    "test": "node tests/shell.cjs && node tests/model-and-mesh.cjs && node tests/music-and-diary.cjs && node tests/arduino.cjs && node tests/export-worker.cjs"
+    "test": "node tests/shell.cjs && node tests/model-and-mesh.cjs && node tests/music-and-diary.cjs && node tests/story-corpus.cjs && node tests/arduino.cjs && node tests/export-worker.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "latest",

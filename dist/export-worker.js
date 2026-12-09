@@ -1,5 +1,5 @@
 'use strict';
-importScripts('music.js?v=9','model.js?v=9','mesh.js?v=9');
+importScripts('music.js?v=24','model.js?v=24','mesh.js?v=24');
 const M=TreeModel,G=TreeMesh;
 self.onmessage=function(e){try{const {design,selected,mode,assemblySvg}=e.data,d=M.validate(design),nodes=mode==='selected'?d.nodes.filter(n=>n.id===selected):d.nodes;const files=[],stats=[],step=1.2;
 // A smaller kit is meshed at full size and scaled as it is written. Its socket and slot gaps are widened first (gap), so they print at the set clearance.

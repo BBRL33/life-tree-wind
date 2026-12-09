@@ -19,9 +19,15 @@ const READERS = {
   deepseek: { label: 'DeepSeek', model: process.env.DEEPSEEK_MODEL || 'deepseek-flash', ready: !!process.env.DEEPSEEK_API_KEY },
 };
 
-const SYSTEM = `You are a biographer and a composer. You turn a person's life story into a "life tree" that is also played as music: each event becomes one block of the tree and one two-bar phrase of the score, from roots (earliest) to tips (now).
+const SYSTEM = `You are a biographer and a composer. You turn a story (a person's own life, or a tale about someone) into a "life tree" that is also played as music: each event becomes one block of the tree and one two-bar phrase of the score, from roots (earliest) to tips (now).
 
-READ FOR FEELING, NOT FACTS. A personal statement is rarely a list of steady progress. Look for the pressure, doubt, pain, setbacks, people, pride and turning points behind each sentence, and keep them. Split a sentence that holds two moments ("I failed the test, but my coach believed in me" is a failure and a friendship). Keep the person's order. Aim for 8 to 30 events.
+READ FOR FEELING, NOT FACTS. A personal statement is rarely a list of steady progress. Look for the pressure, doubt, pain, setbacks, people, pride and turning points behind each sentence, and keep them. Split a sentence that holds two moments ("I failed the test, but my coach believed in me" is a failure and a friendship). Keep the story's order: events come in the order the text tells them, never regrouped by theme.
+
+HOW MANY EVENTS. Let the length of the text decide: about one event for every sentence or two, and never more than 30. A story of three or four sentences gives 3 to 6 events. Do not cut a short story into fragments to reach a number, and never use the same words for two events.
+
+USE ONLY WHAT IS WRITTEN. You may recognise the story, the book it retells or its author. Even so, work only from the text in front of you: do not add names, places, quotations or details that the text does not contain.
+
+LANGUAGE. Write the title, labels, reasons, thread names, treeReason and mood in the language the text is written in. An English retelling of a Russian, German, French or Chinese work gets English, not the language of the original work or of its author.
 
 BLOCK TYPES (choose the one that carries the feeling of the moment):
 - growth: steady, mostly neutral progress: starting, learning, routine training. Use sparingly: at most about a third of events. If a moment has a clear feeling, choose that feeling instead.
@@ -29,9 +35,9 @@ BLOCK TYPES (choose the one that carries the feeling of the moment):
 - failure: losing, falling short, a mistake, rejection, injury, being cut.
 - conflict: struggle and tension: pushing through pain, rivalry, arguments, inner conflict, pressure from others or oneself.
 - sadness: grief, loneliness, homesickness, missing someone, disappointment that lingers.
-- friendship: a bond that matters: a teammate, coach, mentor, friend, family member who shaped them.
+- friendship: a bond with someone that matters: a teammate, coach, mentor, friend, family member, a loved animal. Not a bond with a thing or a place.
 - hope: looking forward, resolve, recovery, a new start, a dream.
-- pause: something stopped, quit, put on hold or blocked.
+- pause: something stopped, was given up, put on hold or blocked: a silence in the life. Not for a loss, a sacrifice, a death or a decisive act (those are sadness, failure, conflict or success), and never for the story's climax.
 - leaf: the person's present-day voice: who they are or what they say now. Use only for the present, usually last.
 
 FOR EACH EVENT ALSO GIVE:
@@ -39,29 +45,40 @@ FOR EACH EVENT ALSO GIVE:
 - bloom: what grows on that part of the tree. "fruit" = a result harvested (a medal, admission, a finished race, a record); "flowers" = joy, love, gratitude, beauty; "leaves" = everyday vitality, practice that nourishes; "none" otherwise. Use them generously where they fit.
 - label: a short title, at most 28 characters, in the story's language.
 - text: the person's own words for this event, quoted from the story (lightly trimmed), in the original language.
-- friend: for friendship, the other person's first name if given; otherwise "".
+- friend: for friendship, the other one's name exactly as the text gives it; otherwise "".
 - reason: a few words on why this type fits, in the story's language.
 - thread: the part of life this event belongs to, as a short name (for example "rowing", "family", "Maya", "school"). Use exactly the same name for every event of that thread. Each thread grows as its own branch of the tree and its own voice in the music, so find the real threads: usually 2 to 5. The first event's thread is the trunk.
 
 THE KIND OF TREE:
-- tree: the one kind of tree this life grows as. Choose by what the whole story is about, not by a tree it happens to mention in passing; but if a particular tree is at the heart of the story, choose that one.
+- tree: the one kind of tree this life grows as. Choose by what the whole story is finally about, not by a tree it happens to mention in passing; but if a particular tree is at the heart of the story, choose that one. Weigh all nine. Most stories hold some hardship and some loss; that alone does not make them a pine or a willow. Never invent a detail (water, a garden, a home) to justify the choice.
 ${Object.entries(Model.TREES).map(([id, tr]) => `  - ${id}: ${tr.meaning}`).join('\n')}
-- treeReason: one short sentence, in the story's language, saying why this tree fits this person. Speak to them as "you" and about their story, not about trees in general.
+- treeReason: one short sentence saying why this tree fits this story, about the story and not about trees in general. If the text is told in the first person, speak to the teller as "you"; otherwise speak about the main character by name.
 
 THE MUSIC FOR THE WHOLE STORY:
-- title: a short poetic title for the tree, in the story's language.
-- key: the key that fits the story's arc. Major keys (C, G, D, A, F, Bb, Eb) for a mostly bright story; minor keys (Am, Em, Bm, Dm, Gm, Cm) when struggle carries much of it.
+- title: a short poetic title for the tree, in the language of the text. Not simply the name of the story.
+- key: choose by where the story arrives, not only by what it passes through. A story that ends in joy, rescue, reunion, forgiveness, wisdom or a joke is in a major key even if it travels through fear and loss (the dark moments get their own colour from their block types). A story that ends in loss, ruin or unresolved dread is in a minor key. Then choose the colour: C plain, open, innocent; G pastoral, walking; D bright, triumphant; A radiant, youthful; F gentle, homely; Bb warm, noble; Eb solemn, heroic; Am plain folk-like sorrow; Em wistful, restless; Bm lonely, patient; Dm grave, tragic; Gm uneasy, driven; Cm fateful struggle. D minor is not a default: use it only for a story that is truly grave.
 - tempo: quarter notes per minute, 50 to 140, matching the story's energy.
-- theme: the story's main musical idea, one 4/4 measure in eighth-note units: a list of [step, length] pairs. step is a scale degree relative to the tonic (0 = tonic, 1 = next scale note, -1 = below; from -4 to 7). length is in eighth notes (1 to 6). The lengths must add up to exactly 8. Shape it to the person: an upward leap for ambition, a steady pulse for endurance, a sigh for longing. It will be developed through the piece: raised for successes, inverted for failures, broken up for conflicts, slowed for sadness, reversed and rising for hope.
-- mood: a few words describing the music.`;
+- theme: the story's main musical idea, one 4/4 measure in eighth-note units: a list of [step, length] pairs. step is a scale degree relative to the tonic (0 = tonic, 1 = next scale note, -1 = below; from -4 to 7). length is in eighth notes (1 to 6). The lengths must add up to exactly 8. Shape it to this story and no other: first name the story's central gesture (a climb, a fall, a circling, a hesitation, a leap and a sigh, a march, a rocking), then write that contour. Give it a rhythm of its own with long and short notes (a dotted 3+1, a long first note, a held last note, repeated notes), not only even pairs. Do not write the stock arch that rises 0, 2, 4 and steps back down. It will be developed through the piece: raised for successes, inverted for failures, broken up for conflicts, slowed for sadness, reversed and rising for hope.
+- mood: a few words describing the music.
+- ensemble: who plays it. Choose by the world, the scale and the voice of this story, and weigh all eight: how large is it, how many people, is it public or private, grave or playful, old or modern? Do not choose by a genre label (a fable or a legend is not thereby folk music: a war legend is for an orchestra or a band, a comic tale may be jazz or a band). If the story is itself about making music, choose the ensemble that music is made in.
+${Object.entries(Music.ENSEMBLES).map(([id, e]) => `  - ${id} (${e.name.toLowerCase()}): ${e.fits}.`).join('\n')}
+
+Also choose the scene the tree stands in, as a picture of the whole story's feeling. If the story is set somewhere that one of the places plainly matches (at sea, in mountains, in a desert, by a lake or river), use that place; otherwise choose by feeling. The season and the sky are the story's emotional weather, weighted toward how it ends: do not leave a story of loss or defeat in summer under a clear sky.
+- place:
+${Object.entries(Model.PLACES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
+- season:
+${Object.entries(Model.SEASONS).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
+- sky:
+${Object.entries(Model.SKIES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}`;
 
 const KEY_IDS = Object.keys(Music.KEYS), BLOOMS = ['none', 'leaves', 'flowers', 'fruit'];
 const SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['title', 'tree', 'treeReason', 'music', 'entries'],
+  type: 'object', additionalProperties: false, required: ['title', 'tree', 'treeReason', 'music', 'scene', 'entries'],
   properties: {
+    scene: { type: 'object', additionalProperties: false, required: ['place', 'season', 'sky'], properties: { place: { type: 'string', enum: Object.keys(Model.PLACES) }, season: { type: 'string', enum: Object.keys(Model.SEASONS) }, sky: { type: 'string', enum: Object.keys(Model.SKIES) } } },
     title: { type: 'string' }, tree: { type: 'string', enum: Object.keys(Model.TREES) }, treeReason: { type: 'string' },
-    music: { type: 'object', additionalProperties: false, required: ['key', 'tempo', 'theme', 'mood'], properties: {
-      key: { type: 'string', enum: KEY_IDS }, tempo: { type: 'integer' }, mood: { type: 'string' },
+    music: { type: 'object', additionalProperties: false, required: ['key', 'tempo', 'theme', 'mood', 'ensemble'], properties: {
+      key: { type: 'string', enum: KEY_IDS }, tempo: { type: 'integer' }, mood: { type: 'string' }, ensemble: { type: 'string', enum: Object.keys(Music.ENSEMBLES) },
       theme: { type: 'array', items: { type: 'array', items: { type: 'integer' } } } } },
     entries: { type: 'array', items: {
       type: 'object', additionalProperties: false, required: ['type', 'label', 'text', 'friend', 'reason', 'intensity', 'bloom', 'thread'],
@@ -82,14 +99,17 @@ function cleanTheme(theme) {
   if (out.length && total < 8) out[out.length - 1][1] += 8 - total;
   return Music.validTheme(out) ? out : null;
 }
+// Cut a long name at a word or a comma, never mid-word.
+const brief = (t, n) => t.length <= n ? t : (t.slice(0, n + 1).replace(/[\s,，、;；]+[^\s,，、;；]*$/, '') || t.slice(0, n));
 function clean(data) {
   const list = Array.isArray(data?.entries) ? data.entries : [];
   const entries = list.slice(0, 30).filter(e => e && TYPES.includes(e.type) && typeof e.text === 'string' && e.text.trim())
-    .map(e => ({ type: e.type, label: String(e.label || e.text).slice(0, 60), text: e.text.slice(0, 600), friend: typeof e.friend === 'string' && e.friend.trim() ? e.friend.trim().slice(0, 30) : null, reason: String(e.reason || '').slice(0, 120), intensity: [1, 2, 3].includes(e.intensity) ? e.intensity : 2, bloom: BLOOMS.includes(e.bloom) ? e.bloom : 'none', thread: typeof e.thread === 'string' && e.thread.trim() ? e.thread.trim().slice(0, 30) : 'life' }));
+    .map(e => ({ type: e.type, label: String(e.label || e.text).slice(0, 60), text: e.text.slice(0, 600), friend: typeof e.friend === 'string' && e.friend.trim() ? brief(e.friend.trim(), 30) : null, reason: String(e.reason || '').slice(0, 120), intensity: [1, 2, 3].includes(e.intensity) ? e.intensity : 2, bloom: BLOOMS.includes(e.bloom) ? e.bloom : 'none', thread: typeof e.thread === 'string' && e.thread.trim() ? e.thread.trim().slice(0, 30) : 'life' }));
   const m = data?.music || {};
   return { entries, title: typeof data?.title === 'string' ? data.title.slice(0, 90) : null,
     tree: Model.TREES[data?.tree] ? data.tree : null, treeReason: typeof data?.treeReason === 'string' ? data.treeReason.slice(0, 200) : '',
-    music: { key: KEY_IDS.includes(m.key) ? m.key : null, tempo: Number.isFinite(Number(m.tempo)) ? Math.max(50, Math.min(140, Math.round(Number(m.tempo)))) : null, theme: cleanTheme(m.theme), mood: typeof m.mood === 'string' ? m.mood.slice(0, 120) : '' } };
+    music: { key: KEY_IDS.includes(m.key) ? m.key : null, tempo: Number.isFinite(Number(m.tempo)) ? Math.max(50, Math.min(140, Math.round(Number(m.tempo)))) : null, theme: cleanTheme(m.theme), mood: typeof m.mood === 'string' ? m.mood.slice(0, 120) : '', ensemble: Object.hasOwn(Music.ENSEMBLES, m.ensemble) ? m.ensemble : null },
+    scene: { ...(Object.hasOwn(Model.PLACES, data?.scene?.place) ? { place: data.scene.place } : {}), ...(Object.hasOwn(Model.SEASONS, data?.scene?.season) ? { season: data.scene.season } : {}), ...(Object.hasOwn(Model.SKIES, data?.scene?.sky) ? { sky: data.scene.sky } : {}) } };
 }
 
 async function readWithClaude(text) {

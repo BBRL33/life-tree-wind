@@ -1,37 +1,79 @@
-/* Diary → blocks. A small keyword reader that runs locally (nothing is sent anywhere): each sentence becomes the block whose words it uses most. */
+/* Diary → blocks. A small keyword reader that runs locally (nothing is sent anywhere): it finds the feeling each sentence's words carry,
+   gathers the sentences into moments, and plans a tree and its music from the shape of the whole story. It is a fallback: an AI reader understands far more. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TreeDiary=api;})(typeof self!=='undefined'?self:this,function(){
 'use strict';
-// Single English words match as word prefixes ("graduat" → graduated); phrases and Chinese match anywhere in the sentence.
+// English terms match as whole words with the endings their spelling takes (fail, fails, failed, failing; hope, hopes, hoped), so that win does not find wind or winter; a term ending in * matches any word that starts with it; Chinese matches anywhere in the sentence.
 const LEX={
- success:'won|win|award|prize|passed|graduat|achiev|accomplish|proud|promot|accepted|got into|succeed|first place|made it|scored|celebrat|champion|成功|获奖|得奖|赢|考上|毕业|通过|骄傲|录取|冠军',
- failure:'failed|fail|lost|lose|mistake|rejected|fired|dropped|broke|missed|regret|didn\'t make|couldn\'t|flunk|失败|输|失去|错|被拒|落榜|后悔|没考上',
- conflict:'argu|fight|fought|conflict|disagree|angry|yell|tension|clash|rival|struggl|torn|divorc|bully|吵架|冲突|争吵|生气|矛盾|打架|对立|欺负',
- sadness:'sad|cried|cry|tears|lonely|alone|miss|died|death|grief|griev|depress|hurt|goodbye|heartbroken|mourn|passed away|moved away|难过|伤心|哭|孤独|想念|去世|离开|痛|失落',
- friendship:'friend|met|together|team|buddy|partner|classmate|roommate|love|married|joined|family|brother|sister|mentor|朋友|认识|一起|同学|伙伴|家人|爱|结婚|老师',
- hope:'hope|dream|wish|someday|future|plan|believe|recover|heal|better|again|start over|new beginning|looking forward|will be|希望|梦想|未来|相信|重新|期待|好起来|愿',
- pause:'stopped|quit|paused|gave up|took a break|ended|stuck|waiting|blocked|on hold|停|放弃|暂停|休息|结束|卡住|搁置',
- growth:'learn|start|began|grew|grow|moved|practic|studi|new|school|born|first|improv|train|学|开始|成长|搬|第一次|练习|进步',
- leaf:'today|now|these days|nowadays|currently|my voice|i sing|i want to say|现在|如今|今天|唱|声音'
+ success:'won|win|winning|winner|award*|prize|passed|graduat*|achiev*|accomplish*|proud|pride|promot*|accepted|got into|succe*|first place|made it|scored|celebrat*|champion*|triumph*|victor*|reward*|rescued|saved|freed|set free|rejoic*|cheered|at last|成功|获奖|得奖|赢|考上|毕业|通过|骄傲|录取|冠军|胜利|终于|凯旋',
+ failure:'failed|fail|lost|lose|losing|mistake|rejected|fired|dropped|broke|broken|missed|regret*|didn\'t make|couldn\'t|could not|flunk*|defeat*|ruin*|too late|in vain|debt*|fell|stumbl*|collaps*|worthless|useless|失败|输|失去|错|被拒|落榜|后悔|没考上|来不及|徒劳|落空',
+ conflict:'argu*|fight|fighting|fought|conflict|disagree*|angry|anger|yell|tension|clash*|rival*|struggl*|torn|divorc*|bully|bullied|quarrel*|kill|murder*|struck|strike|beat|beaten|war|battle*|enemy|enemies|threat*|rage|furious|hate|hated|afraid|fear|terror|terrified|scream*|shout*|attack*|chase|storm|danger*|mock*|cruel|吵架|冲突|争吵|生气|矛盾|打架|对立|欺负|愤怒|害怕|恐惧|战|嘲笑|逼',
+ sadness:'sad|sadly|sadness|cried|cry|crying|tears|wept|weep*|sob|sobbed|sobbing|lonely|loneliness|alone|missing|miss him|miss her|miss them|miss you|miss my|died|die|dying|dead|death|grief|griev*|depress*|hurt|goodbye|farewell|heartbroken|mourn*|passed away|moved away|funeral|grave|buried|sorrow*|sigh|froze to death|难过|伤心|哭|孤独|想念|去世|离开|痛|失落|死|悲|泪|凄|寂寞|叹',
+ friendship:'friend*|met|together|team|buddy|partner*|classmate*|roommate*|love|loving|beloved|married|marry|joined|family|brother*|sister*|mentor*|helped|kindness|embrac*|hug|hugged|kiss|thank*|comfort*|cared for|companion*|朋友|认识|一起|同学|伙伴|家人|爱|结婚|老师|帮|陪|感谢|拥抱',
+ hope:'hope|hoping|hopeful|dream|wish|someday|one day|future|believe|believing|recover*|heal|better|start over|new beginning|looking forward|will be|dawn|sunrise|promis*|pray|prayer*|determined|resolv*|希望|梦想|未来|相信|重新|期待|好起来|愿|盼|决心',
+ pause:'stopped|stop|stopping|quit|quitting|paused|gave up|give up|given up|took a break|ended|stuck|waiting|waited|blocked|on hold|locked|trapped|prison*|imprison*|silence|silent|no longer|fell asleep|停|放弃|暂停|休息|结束|卡住|搁置|等|沉默|不再',
+ growth:'learn*|start|began|begin|beginning|grew|grow|growing|moved|practic*|studi*|study|new|school|born|first|improv*|train|trained|training|work|built|build|building|travel*|journey*|学|开始|成长|搬|第一次|练习|进步|出发',
+ leaf:'today|now|these days|nowadays|currently|to this day|ever since|still|my voice|i sing|i want to say|现在|如今|今天|至今|唱|声音'
 };
-const WEIGHT={leaf:.6},ORDER=['pause','sadness','friendship','failure','conflict','success','hope','leaf','growth'];
-function score(sentence){const text=sentence.toLowerCase(),words=text.match(/[a-z']+/g)||[],result={};for(const [type,list]of Object.entries(LEX)){let hits=0;for(const term of list.split('|'))hits+=(/[^a-z']/.test(term)?text.includes(term):words.some(w=>w.startsWith(term)))?1:0;result[type]=hits*(WEIGHT[type]||1);}return result;}
-function classify(sentence){const s=score(sentence);let best='growth',top=0;for(const type of ORDER)if(s[type]>top){top=s[type];best=type;}return best;}
-function split(text){return String(text).split(/(?<=[.!?。！？；;])\s*|\n+/).map(t=>t.trim()).filter(t=>t.replace(/[\s.!?。！？]/g,'').length>1);}
-function shortLabel(t){const s=t.replace(/[.!?。！？；;]+$/,'');if(/[^\x00-\x7f]/.test(s)&&!/\s/.test(s.slice(0,12)))return s.length>12?s.slice(0,12)+'…':s;if(s.length<=28)return s;const cut=s.slice(0,28),at=cut.lastIndexOf(' ');return (at>12?cut.slice(0,at):cut)+'…';}
-function friendName(t){return t.match(/\b(?:met|with|friend|named|and)\s+([A-Z][a-z]{1,15})/)?.[1]||null;}
-function read(text){return split(text).map(t=>({text:t,type:classify(t),label:shortLabel(t),friend:friendName(t)}));}
-// The kind of tree for a story when no AI reader chose one: a tree the story names, else the tree its shape of life suggests.
-const NAMED={persimmon:'persimmon|柿',cherry:'cherry|sakura|樱',willow:'willow|柳',pine:'pine|spruce|evergreen|松',maple:'maple|枫',ginkgo:'ginkgo|银杏',oak:'oak|acorn|橡',birch:'birch|桦',apple:'apple|orchard|苹果'};
-const WATER='river|lake|sea|ocean|row|swim|boat|rain|河|湖|海|水|船',HOME='kitchen|cook|recipe|dinner|grandmother|grandma|grandfather|grandpa|harvest|garden|家|厨房|做饭|外婆|奶奶|外公|爷爷',MOVE='moved|move to|immigra|emigra|new country|new city|abroad|left home|搬|移民|出国|离开家';
-function chooseTree(text,entries=read(text)){const low=String(text).toLowerCase(),words=low.match(/[a-z']+/g)||[],has=list=>list.split('|').some(term=>/[^a-z']/.test(term)?low.includes(term):words.some(w=>w.startsWith(term))),count=(...types)=>entries.filter(e=>types.includes(e.type)).length,n=entries.length||1;
- for(const [tree,list]of Object.entries(NAMED))if(has(list))return {tree,treeReason:'The story names this tree.'};
- const sad=count('sadness'),hard=count('failure','conflict'),bright=count('success'),warm=count('friendship','hope');
- if(sad/n>=.25||sad>=2&&has(WATER))return {tree:'willow',treeReason:'Much of this story is loss carried and lived with.'};
- if(has(MOVE))return {tree:'maple',treeReason:'This is a story of moving and changing.'};
- if(has(HOME))return {tree:'persimmon',treeReason:'Home, family and food run through this story.'};
- if(hard/n>=.3&&bright)return {tree:'pine',treeReason:'This story keeps going through hard seasons.'};
- if(warm/n>=.4)return {tree:'cherry',treeReason:'Friendship and hope fill this story.'};
- if(n<=4)return {tree:'birch',treeReason:'A short story: a young tree on new ground.'};
- return {tree:bright>=2?'apple':'oak',treeReason:bright>=2?'Steady effort in this story bears fruit.':'A long, steady life with deep roots.'};}
-return {read,classify,split,score,chooseTree};
+const esc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),ascii=t=>/^[\x00-\x7f]+$/.test(t),ending=t=>/e$/.test(t)?'(?:s|d|ly)?':/(?:s|x|z|ch|sh)$/.test(t)?'(?:es|ed|ing)?':/y$/.test(t)?'(?:s|ed|ing)?':'(?:s|ed|ing|ly)?',word=list=>new RegExp("(?<![a-z'])(?:"+list.map(t=>t.endsWith('*')?esc(t.slice(0,-1))+"[a-z']*":esc(t)+ending(t)).join('|')+")(?![a-z'])",'g');
+const MATCH=Object.fromEntries(Object.entries(LEX).map(([type,list])=>{const terms=list.split('|');return [type,{re:word(terms.filter(ascii)),zh:terms.filter(t=>!ascii(t))}];}));
+// A word that is denied (never stopping, did not win, 没有哭) does not count.
+const DENIED=/(?:\bnever|\bnot|\bno|n't|\bwithout|\bnor)\s+(?:[a-z']+\s+)?$/,hits=(m,low)=>{const seen=new Set();for(const x of low.matchAll(m.re))if(!DENIED.test(low.slice(Math.max(0,x.index-26),x.index)))seen.add(x[0]);return seen.size+m.zh.filter(t=>low.includes(t)&&!['不','没','没有','未'].some(no=>low.includes(no+t))).length;};
+const WEIGHT={leaf:.6},ORDER=['pause','sadness','friendship','failure','conflict','success','hope','leaf','growth'],FIRST=/(?<![a-z'])(?:i|i'm|i've|my|me|we|our)(?![a-z'])|我/;
+// A Voice leaf is the teller speaking in the present, so it needs a first person as well as a "now".
+function score(sentence){const low=String(sentence).toLowerCase(),result={};for(const [type,m]of Object.entries(MATCH))result[type]=hits(m,low)*(WEIGHT[type]||1);if(!FIRST.test(low))result.leaf=0;return result;}
+function best(s){let type='growth',top=0;for(const t of ORDER)if(s[t]>top){top=s[t];type=t;}return {type,top};}
+function classify(sentence){return best(score(sentence)).type;}
+// Sentences end at . ! ? and their Chinese forms, after any closing quote. A title (Mr. Dr. St.) or an initial does not end one, a quotation is not cut from the "he said" that follows it, and a scrap of a word or two joins the sentence before it.
+const DOT='\u2024',TITLES=/\b(Mr|Mrs|Ms|Mx|Dr|St|Prof|Sr|Jr|Mt|Col|Gen|Capt|Lt|Sgt|Rev|Hon|Mme|Mlle|vs|etc|No|[A-Z])\./g,CLOSE='"\'\u201d\u2019\u300d\u300f)\\]',SPLIT=new RegExp('(?<=[.!?;]['+CLOSE+']*)\\s+(?=["\'\u201c\u2018(\\[]?[A-Z0-9\u3400-\u9fff])|(?<=[\u3002\uff01\uff1f\uff1b]['+CLOSE+']*)(?![\\s'+CLOSE+'\u3002\uff01\uff1f\uff1b])\\s*|\\n+');
+const small=t=>{const bare=t.replace(/[\s.!?。！？；;,，"'“”‘’「」『』]/g,'');return /[\u3400-\u9fff]/.test(bare)?bare.length<5:(t.match(/[A-Za-z0-9']+/g)||[]).length<3;};
+function split(text){const out=[];for(const raw of String(text).replace(TITLES,'$1'+DOT).split(SPLIT)){const t=(raw||'').trim().replaceAll(DOT,'.');if(t.replace(/[\s.!?。！？]/g,'').length<2)continue;if(out.length&&small(t))out[out.length-1]+=(/[\u3400-\u9fff]/.test(out[out.length-1]+t)?'':' ')+t;else out.push(t);}return out;}
+function shortLabel(t){const s=t.replace(/[.!?。！？；;]+["'”’」』]*$/,'');if(/[^\x00-\x7f]/.test(s)&&!/\s/.test(s.slice(0,12)))return s.length>12?s.slice(0,12)+'…':s;if(s.length<=28)return s;const cut=s.slice(0,28),at=cut.lastIndexOf(' ');return (at>12?cut.slice(0,at):cut)+'…';}
+const NOT_NAMES=new Set('The A An He She It They We I You His Her Their Its My Our Your Then When But And So Now There This That These Those In On At For With After Before Mr Mrs Ms Dr Miss Sir Lady Madame Old Little Uncle Aunt One All Each Every No Not If As To From By God Christmas'.split(' '));
+function friendName(t){for(const m of t.matchAll(/(?<![\p{L}])(?:met|with|friend|named|and)\s+(\p{Lu}[\p{Ll}'’-]{1,20})(?![\p{L}])/gu))if(!NOT_NAMES.has(m[1]))return m[1];return null;}
+// A long story is gathered into at most MOMENTS moments, so that it grows a tree and not a pole: a sentence with no feeling in it joins the moment before, then neighbours of the same feeling join, then the faintest moment joins a neighbour.
+const MOMENTS=18;
+function read(text){const unit=/[㐀-鿿]/.test(text)?.4:1,list=split(text).map(t=>{const {type,top}=best(score(t));return {texts:[t],type,top,lead:t};});
+ const join=(a,b)=>{const keep=b.top>a.top?b:a;return {texts:[...a.texts,...b.texts],type:keep.type,top:Math.max(a.top,b.top),lead:keep.lead};},size=m=>m.texts.join(' ').length;
+ // Each pass joins the smallest pair it may join, and stops as soon as the story fits; a Chinese character carries about as much as two and a half letters.
+ const gather=(may,limit,weight=(a,b)=>size(a)+size(b))=>{while(list.length>MOMENTS){let at=0,low=Infinity;for(let i=1;i<list.length;i++){if(!may(list[i-1],list[i])||size(list[i-1])+size(list[i])>limit*unit)continue;const k=weight(list[i-1],list[i]);if(k<low){low=k;at=i;}}if(!at)break;list.splice(at-1,2,join(list[at-1],list[at]));}};
+ gather((a,b)=>!b.top,420);gather((a,b)=>a.type===b.type,560);gather(()=>true,Infinity,(a,b)=>a.top+b.top+(size(a)+size(b))/(400*unit));
+ return list.map(m=>{const t=m.texts.join(/[㐀-鿿]/.test(m.lead)?'':' ');return {text:t,type:m.type,label:shortLabel(m.lead),friend:friendName(t),intensity:m.top>=3||/[!！]/.test(m.lead)&&m.top?3:m.top?2:1};});}
+// The kind of tree for a story when no AI reader chose one: a tree the story keeps returning to, else the tree its shape of life suggests.
+const NAMED={persimmon:/\bpersimmons?\b|柿子|柿树/g,cherry:/\bcherry[- ](?:trees?|blossoms?)\b|\bsakura\b|樱花|樱桃树/g,willow:/\bwillows?\b|柳树|杨柳|垂柳|柳枝/g,pine:/\bpines\b|\bpine[- ](?:trees?|forests?|woods?)\b|松树|松柏|青松|松林/g,maple:/\bmaples?\b|枫树|枫叶/g,ginkgo:/\bginkgos?\b|银杏/g,oak:/\boaks?\b|\bacorns?\b|橡树/g,birch:/\bbirch(?:es)?\b|桦树|白桦/g,apple:/\bapple[- ]trees?\b|\borchards?\b|苹果树|果园/g};
+const WATER=/\b(?:river|lake|sea|ocean|row(?:ed|ing)?|swim\w*|swam|boat|rain\w*)\b|河|湖|海|船|雨/g,HOME=/\b(?:kitchen|cook(?:ed|ing)?|recipe|dinner|supper|grandmother|grandma|grandfather|grandpa|harvest|garden|hearth)\b|厨房|做饭|外婆|奶奶|外公|爷爷|团圆|饭桌/g,MOVE=/\bmoved (?:to|away)\b|\bmove to\b|\bimmigra\w*|\bemigra\w*|\bnew (?:country|city|land)\b|\babroad\b|\bleft home\b|搬|移民|出国|离开家|异乡/g;
+const WHY={en:{named:'The story keeps returning to this tree.',willow:'Much of this story is loss carried and lived with.',maple:'This is a story of moving and changing.',persimmon:'Home, family and food run through this story.',pine:'This story keeps going through hard seasons.',cherry:'Friendship and hope fill this story.',birch:'A short story: a young tree on new ground.',apple:'What is striven for in this story is won.',oak:'A long, steady life with deep roots.'},
+ zh:{named:'这个故事一再回到这棵树。',willow:'这个故事里有许多失去，被默默地背负着。',maple:'这是一个迁徙与改变的故事。',persimmon:'家、亲人和饭桌贯穿着这个故事。',pine:'这个故事在艰难的季节里一直走下去。',cherry:'友情与希望充满了这个故事。',birch:'一个短短的故事：新土上的一棵小树。',apple:'故事里所追求的，终于得到了。',oak:'漫长而安稳的一生，根扎得很深。'}};
+const FEELS={sadness:'willow',failure:'pine',conflict:'pine',pause:'pine',friendship:'cherry',hope:'cherry',success:'apple'};
+function chooseTree(text,entries=read(text)){const low=String(text).toLowerCase(),found=re=>new Set(low.match(re)||[]).size,times=re=>(low.match(re)||[]).length,n=entries.length||1,why=WHY[/[㐀-鿿]/.test(text)?'zh':'en'],as=(tree,reason=tree)=>({tree,treeReason:why[reason]});
+ // One passing mention (hands like pine bark, an apple thrown) is not what the story is about, unless the story is only a few lines long.
+ for(const [tree,re]of Object.entries(NAMED))if(times(re)>=(split(text).length>3?2:1))return as(tree,'named');
+ const tally={willow:0,pine:0,cherry:0,apple:0};for(const e of entries)if(FEELS[e.type])tally[FEELS[e.type]]++;
+ if(tally.willow>=2&&found(WATER))return as('willow');if(found(MOVE))return as('maple');if(found(HOME)>=2)return as('persimmon');
+ // Otherwise the feeling that fills most of the story chooses; when two fill it equally, the one the story ends on.
+ const top=Math.max(...Object.values(tally));if(top>=Math.max(1,n*.2)){const tied=Object.keys(tally).filter(k=>tally[k]===top),ending=FEELS[[...entries].reverse().find(e=>FEELS[e.type])?.type];return as(tied.includes(ending)?ending:tied[0]);}
+ return as(n<=4?'birch':'oak');}
+// The ensemble for a story that is itself about making music: the one it names most (a single passing mention does not count, unless the story is only a few lines long).
+// Any other story leaves the choice to the tree once it has grown (TreeMusic.fitEnsemble).
+const PLAYED={jazz:/\bjazz\w*|\bsax(?:ophone)?s?\b|\bblues\b|\bvibraphones?\b|\bimprovis\w*|爵士|萨克斯/g,band:/\b(?:marching|wind|concert|brass|pep) bands?\b|\bband (?:camp|practice|room|director)\b|\btrumpets?\b|\btrombones?\b|\btubas?\b|\bclarinets?\b|\bparades?\b|军乐|管乐|铜管|小号|长号|鼓号队/g,
+ orchestra:/\borchestras?\b|\bsymphon\w*|\bconductors?\b|\bconcertos?\b|交响|管弦|乐团|指挥/g,quartet:/\bquartets?\b|\bviolas?\b|四重奏|中提琴/g,trio:/\bviolins?\b|\bcellos?\b|\bduets?\b|\btrios?\b|小提琴|大提琴|二重奏|三重奏/g,
+ piano:/\bpianos?\b|\bpianists?\b|\bsonatas?\b|钢琴/g,folk:/\bguitars?\b|\bfiddles?\b|\bbanjos?\b|\baccordions?\b|\bharmonicas?\b|\bfolk (?:songs?|music|tunes?)\b|\bcampfires?\b|吉他|民谣|二胡|口琴|手风琴|山歌/g};
+function chooseEnsemble(text){const low=String(text).toLowerCase(),tally=Object.entries(PLAYED).map(([id,re])=>[id,(low.match(re)||[]).length]).sort((a,b)=>b[1]-a[1]);return tally[0][1]>=(split(text).length>3?2:1)?tally[0][0]:null;}
+// Where a story is plainly set, and in what season and weather, if it says so more than in passing: the offline reader's choice of scene. Whatever it does not say is fitted to the tree and its mood.
+const SET={place:{shore:/\b(sea|ocean|beach|shore|harbou?r|waves?|sail(?:ed|ing|or)?|island|tide)\b|海|沙滩|码头|港口/g,lake:/\b(lake|river|pond|stream|row(?:ed|ing)|canal)\b|湖|河|池塘|小溪/g,mountain:/\b(mountains?|peak|summit|climb(?:ed|ing)?|cliff|ridge|valley)\b|山|峰|悬崖/g,desert:/\b(desert|dunes?|sand|drought|oasis|wasteland)\b|沙漠|戈壁|荒原/g,meadow:/\b(meadow|field|farm|garden|orchard|village|yard)\b|田野|院子|村|果园|花园/g},
+ season:{winter:/\b(winter|snow(?:ed|ing|y)?|frost|frozen|ice|christmas)\b|冬|雪|冰/g,autumn:/\b(autumn|fall(?:en)? leaves|harvest|october|november)\b|秋|落叶/g,spring:/\b(spring|blossoms?|april|thaw)\b|春|花开/g,summer:/\b(summer|july|august|heat)\b|夏/g},
+ sky:{storm:/\b(storm|thunder|lightning|gale|hurricane)\b|暴风|雷|闪电/g,rain:/\b(rain(?:ed|ing|y)?|drizzle|downpour)\b|雨/g,snow:/\b(snow(?:ed|ing)|blizzard)\b|下雪|大雪/g,mist:/\b(mist|fog|foggy|haze)\b|雾/g,night:/\b(night|midnight|stars|moon(?:light)?)\b|夜|星|月亮/g,golden:/\b(sunset|dusk|evening)\b|黄昏|夕阳|傍晚/g}};
+function chooseScene(text){const low=String(text).toLowerCase(),need=split(text).length>3?2:1,out={};for(const [key,table]of Object.entries(SET)){const top=Object.entries(table).map(([id,re])=>[id,(low.match(re)||[]).length]).sort((a,b)=>b[1]-a[1])[0];if(top[1]>=need)out[key]=top[0];}return out;}
+// A whole story read offline: its moments, and a plan for the tree and its music.
+// Threads: the path itself is the trunk, and the people and the trials each grow their own limb. Blooms follow the block's meaning.
+// Music: the key is minor when struggle outweighs brightness, counting the last third of the story twice (where it ends matters most); which key, and the tempo, follow the story's energy.
+const hash=t=>{let h=2166136261;for(const c of String(t)){h^=c.codePointAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+function story(text){const zh=/[\u3400-\u9fff]/.test(text),names=zh?{life:'人生',people:'身边的人',trials:'坎坷'}:{life:'life',people:'people',trials:'trials'},strand=t=>['friendship','sadness'].includes(t)?'people':['failure','conflict','pause'].includes(t)?'trials':'life';
+ const said=name=>(String(text).match(new RegExp('(?<![\\p{L}])'+name+'(?![\\p{L}])','gu'))||[]).length,me=(String(text).match(/(?<![A-Za-z'])(?:I|my|My|me|we|We)(?![A-Za-z'])/g)||[]).length,read1=read(text),hero=[...new Set(read1.map(e=>e.friend).filter(Boolean))].map(f=>[f,said(f)]).sort((a,b)=>b[1]-a[1])[0];
+ // In a tale told about someone, the name heard most is the hero, not the hero's friend.
+ const entries=read1.map(e=>({...e,friend:hero&&hero[1]>=3&&hero[1]>me&&e.friend===hero[0]?null:e.friend,thread:names[strand(e.type)],bloom:{success:'fruit',friendship:'flowers',growth:'leaves',hope:'flowers'}[e.type]||'none'})),n=entries.length||1,share=(...types)=>entries.filter(e=>types.includes(e.type)).length/n;
+ let dark=0,bright=0,last=null;entries.forEach((e,i)=>{const w=i>=n*2/3?2:1;if(['failure','conflict','sadness','pause'].includes(e.type)){dark+=w;last='dark';}else if(['success','hope','friendship'].includes(e.type)){bright+=w;last='bright';}});
+ const ratio=dark/(dark+bright||1),minor=ratio>.55||ratio>=.45&&last==='dark',lively=share('conflict','success')>=.3,grieving=share('sadness','pause')>=share('conflict','failure');
+ const keys=minor?(grieving?['Dm','Gm','Bm']:['Am','Em','Cm']):(lively?['D','G','A']:['C','F','Bb','Eb']),key=keys[hash(text)%keys.length],tempo=Math.max(60,Math.min(112,Math.round((84+56*share('conflict','success')-40*share('sadness','pause')-(minor?6:0))/4)*4));
+ const ensemble=chooseEnsemble(text),scene=chooseScene(text);return {entries,plan:{title:null,music:{key,tempo,theme:null,...(ensemble?{ensemble}:{})},...(Object.keys(scene).length?{scene}:{}),...chooseTree(text,entries)}};}
+return {read,classify,split,score,chooseTree,chooseEnsemble,chooseScene,story};
 });
