@@ -304,7 +304,7 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
   else if(fall==='snow'){env.n=1200;A.uKind.value=1;A.uFall.value=.9;A.uSize.value=30;A.uWide.value=1;A.uOpacity.value=.9;for(const u of [A.uA,A.uB,A.uC])u.value.set('#ffffff');}
   else if(fall){env.n=fall==='leaves'?70:110;A.uKind.value=0;A.uFall.value=fall==='leaves'?.6:.42;A.uSize.value=fall==='leaves'?64:40;A.uWide.value=0;A.uOpacity.value=1;}
   falling.geometry.setDrawRange(0,Math.min(env.n||0,compact?700:1700));
-  K.uHasSky.value=0;hazeU.uHaze.value.copy(horizon);W.uSunCol.value.set(sc.light).multiplyScalar(sc.stars?.5:sc.sunI/2.6*(sc.cloud>=.9?.15:1));hazeU.uHazeFar.value=70+230*sc.haze;
+  K.uHasSky.value=0;hazeU.uHaze.value.copy(horizon);W.uSunCol.value.set(sc.light).multiplyScalar(sc.stars?.5:sc.sunI/2.6*(sc.cloud>=.9?.15:1));hazeU.uHazeFar.value=45+255*sc.haze;
   skyFor(s.sky,k=>{if(env.sky!==s.sky)return;K.tSky.value=k.tex;K.uHasSky.value=1;K.uCloud.value=0;K.uStars.value=sc.stars?.6:0;horizon.copy(k.horizon);hazeU.uHaze.value.copy(k.low).lerp(k.top,.3).multiplyScalar(.9);scene.fog.color.copy(hazeU.uHaze.value);W.uSky.value.copy(k.top).lerp(horizon,.25);W.uHorizon.value.copy(horizon);scene.environment=k.env;scene.environmentIntensity=sc.stars?.5:.55;});
   // Seeds drift over grass in the warm seasons; over sand it is sand that blows.
   P.uColor.value.set(pl.dry?'#e9d3a4':C.seed);env.seeds=pl.dry?.8:snowy||sc.fall||season==='autumn'?0:1;S.uColor.value.set(sc.stars?'#8c9cc0':sc.dim<.8?'#c9d2d6':C.streak);}
@@ -350,7 +350,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  //   apple: a round green crown hung with red apples.          oak: broad and heavy, dark green, on a stout furrowed trunk.
  //   willow: curtains of narrow leaves hanging to the ground.  cherry: a cloud of pink blossom on dark banded bark, hardly a leaf out.
  //   maple: a blaze of red and orange.                         ginkgo: upright and gold.
- //   persimmon: black boughs, almost bare, heavy with orange fruit.   pine: tiers of dark needles narrowing to a point, on plated bark.   birch: slender and white-barked, airy, with fine drooping twigs.
+ //   persimmon: black boughs, broad leaves, orange fruit here and there (more of it showing once the leaves thin in autumn).   pine: tiers of dark needles narrowing to a point, on plated bark.   birch: slender and white-barked, airy, with fine drooping twigs.
  // size, leaves: how big and how many the leaves are. tints: their colours. mood: how far a moment's feeling may recolour them.
  // bark, barkMix, barkTex, girth: the trunk. crown, reach: the outline the boughs fill. aim, lift, dens: how boughs set out (level, rising or arching), curve and crowd. weep, pendent, tuft: habits of willow, birch and pine.
  // blossom, flowering, cluster, bloomSize: flowers that come on their own. fruit, fruiting, fruitSize, fruitShape: fruit that comes on its own.
@@ -362,7 +362,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
   cherry:{size:.8,leaves:.3,tints:['#b98a5a','#a9774e','#c79b68','#8fa35c'],bark:'#6b3a36',barkMix:.88,barkTex:'band',girth:.95,reach:1,lift:-.12,dens:1.15,crown:'spreading',aim:'arch',blossom:['#f9c9d6','#f4aec3','#fde3ea','#ee9bb5','#fff0f4'],flowering:.95,cluster:3,bloomSize:1.3,fruit:['#b3263a','#c4354a','#9c1f33'],fruitSize:.5,fruitShape:'pair',mood:.3},
   maple:{size:1.35,leaves:1.1,tints:['#c8402c','#dd6a2a','#e89a2e','#b3301f','#d4551f','#efb73a'],bark:'#5e5148',girth:1.05,reach:.95,lift:.12,dens:1.15,crown:'round',blossom:['#e9d27a'],fruit:['#b5653a'],fruitSize:.5,mood:.3},
   ginkgo:{size:1.1,leaves:1.15,tints:['#f0c93a','#e6bb2e','#f6d95a','#d9b83a','#e9d24a'],bark:'#8a8073',barkMix:.75,reach:1,lift:.3,dens:1.15,crown:'upright',aim:'up',blossom:['#f0e9a8'],fruit:['#e8c96a','#d4b455'],fruitSize:.45,fruiting:.05,mood:.3},
-  persimmon:{size:1.1,leaves:.28,tints:['#c9612a','#b8472a','#d98a2e','#8f7a2e'],bark:'#30261d',barkMix:.9,girth:1.05,reach:.92,lift:.08,dens:1,crown:'round',blossom:['#f6ecc9','#efe2b0'],fruit:['#f08a24','#f59a2e','#e87a1c','#f6a53c'],fruitSize:2.4,fruiting:.42,fruitShape:'squat',mood:.4},
+  persimmon:{size:1.1,leaves:.6,tints:['#c9612a','#b8472a','#d98a2e','#8f7a2e'],bark:'#30261d',barkMix:.9,girth:1.05,reach:.92,lift:.08,dens:1,crown:'round',blossom:['#f6ecc9','#efe2b0'],fruit:['#f08a24','#f59a2e','#e87a1c','#f6a53c'],fruitSize:2.1,fruiting:.1,fruitShape:'squat',mood:.4},
   pine:{size:1.05,tuft:4,tints:['#2f5d45','#3a6b4e','#27523f','#44755a'],bark:'#8a5a3e',barkMix:.82,barkTex:'plate',reach:1,lift:-.06,dens:1.5,crown:'conical',aim:'flat',crowd:1.8,blossom:['#d9c07a'],fruit:['#7a5636','#6a4a2e','#8a6644'],fruitSize:.8,fruiting:.22,fruitShape:'cone',mood:.45},
   birch:{size:.7,leaves:.85,tints:['#a9cf5e','#bcd96a','#98c254','#dcd75a','#e9e06a'],bark:'#f3f0e8',barkMix:.95,barkTex:'band',girth:.72,reach:1,lift:.3,dens:1,crown:'oval',aim:'up',pendent:.75,blossom:['#dcd88f'],fruit:['#c9c06a','#b8a85a'],fruitSize:.5,fruiting:.2,fruitShape:'catkin',mood:.6}}).map(([k,v])=>[k,{...KIND,...v}]));
  // The seasons on the tree. Summer is each kind as it is known. In spring the leaves are new and pale and every kind that flowers is in blossom. In autumn each kind turns its own colour and thins;
@@ -370,8 +370,8 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  const AUTUMN={apple:['#d9a33a','#c9772e','#b9a04a','#a85a2a'],oak:['#9a5a2c','#b0703a','#7d4a26','#c08a3e'],willow:['#d9c24a','#c9b040','#e2cf62','#b9a53a'],cherry:['#d2452c','#e0702e','#b8321f','#e8a03a'],maple:['#c8402c','#b3301f','#dd6a2a','#9c2a1c','#e89a2e'],ginkgo:['#f0c93a','#e6bb2e','#f6d95a','#d9b83a'],persimmon:['#c9612a','#b8472a','#d98a2e'],birch:['#e9c93a','#f0d655','#d9b030','#e2b83a']},shade=(list,to,k)=>list.map(c=>'#'+mix(c,to,k).getHexString());
  function seasonal(sp,kind,season){const ever=kind==='pine';
   if(season==='spring')return {...sp,tints:ever?sp.tints:shade(sp.tints,'#bfe07c',.4),leaves:sp.leaves*(ever?1:.8),flowering:ever?0:Math.max(sp.flowering,.55),cluster:Math.max(sp.cluster,2),fruiting:0};
-  if(season==='autumn')return ever?sp:{...sp,tints:AUTUMN[kind]||sp.tints,leaves:sp.leaves*(kind==='persimmon'?1:kind==='ginkgo'?.85:.62),flowering:0,fruiting:Math.min(.6,sp.fruiting*1.4),mood:sp.mood*.6};
-  if(season==='winter')return ever?{...sp,tints:shade(sp.tints,'#e4ecea',.24),fruiting:sp.fruiting*.6}:{...sp,tints:['#8a6a45','#7a5a3a','#9a7a52'],leaves:sp.leaves*.07,flowering:0,fruiting:kind==='persimmon'?.22:0,mood:.2};
+  if(season==='autumn')return ever?sp:{...sp,tints:AUTUMN[kind]||sp.tints,leaves:sp.leaves*(kind==='persimmon'?.5:kind==='ginkgo'?.85:.62),flowering:0,fruiting:Math.min(.6,sp.fruiting*1.4),mood:sp.mood*.6};
+  if(season==='winter')return ever?{...sp,tints:shade(sp.tints,'#e4ecea',.24),fruiting:sp.fruiting*.6}:{...sp,tints:['#8a6a45','#7a5a3a','#9a7a52'],leaves:sp.leaves*.07,flowering:0,fruiting:kind==='persimmon'?.07:0,mood:.2};
   return sp;}
  // The outline of each crown: its radius, as a share of the crown's height, at each height from the foot (0) to the top (1). Boughs grow from the limbs out to this outline,
  // so the kind of tree is told by its silhouette: an oak's wide dome, a willow's hanging dome, a cherry's low spreading dome, a ginkgo's pyramid, a pine's cone, a birch's oval.
@@ -533,7 +533,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
    list.forEach((q,i)=>{mesh.setMatrixAt(i,q.m);mesh.setColorAt(i,q.c);aS[i]=q.s;aLeaf.set([growing?.has(q.id)?q.s:-1e9,q.phase,q.depth,q.w],i*4);});
    g.setAttribute('aS',new THREE.InstancedBufferAttribute(aS,1));g.setAttribute('aLeaf',new THREE.InstancedBufferAttribute(aLeaf,4));mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=canopyDepth;mesh.frustumCulled=false;tree.add(mesh);};
   const thin=(list,most)=>{if(list.length<=most)return list;const keep=most/list.length;let acc=0;return list.filter(()=>(acc+=keep)>=1&&(acc-=1,true));},most=compact?11000:26000;
-  {const veins=leafMap(tree0.leaf);if(canopyMat.map!==veins){canopyMat.map=veins;canopyMat.color.setScalar(veins?1.12:1);canopyMat.needsUpdate=true;}}sprout(leafGeo(tree0.leaf),canopyMat,thin(foliage,most));sprout(blossomGeo,blossomMat,thin(blossom,most*.6));sprout(FRUITS[sp.fruitShape]||FRUITS.round,appleMat,apples);
+  {const veins=leafMap(tree0.leaf);if(canopyMat.map!==veins){canopyMat.map=veins;canopyMat.color.setScalar(veins?1.12:1);canopyMat.needsUpdate=true;}}sprout(leafGeo(tree0.leaf),canopyMat,thin(foliage,most));sprout(blossomGeo,blossomMat,thin(blossom,most*.6));sprout(FRUITS[sp.fruitShape]||FRUITS.round,appleMat,thin(apples,sp.fruitSize>1.5?Math.round(24+st.layout.size*2.5):400));
   const first=!bounds;bounds=box;fit(!first);
   const size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),r=Math.max(size.x,size.y)/2+2.5;
   sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,20);Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:45});sun.shadow.camera.updateProjectionMatrix();}
@@ -597,6 +597,45 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
    frameBox=box;fit(true,entering?kitDir:undefined);}}
  function leaveKit(){kitE=0;kitOff=new Map();capS=1;baseDisc.position.y=BASE_Y+.025;stem.position.y=(BASE_Y+.05)/2;baseDisc.visible=stem.visible=roots.visible=true;}
 
+ // ---- The hand the scene is painted in (app.state().scene.style). A photograph is the scene as it is drawn. Every other hand draws the scene to a picture first and then paints from it:
+ // brushwork (each stroke takes the calmest of the four patches around it), ink or pencil line where depth or tone breaks, fewer tones, a palette, paper or canvas under it, light that blooms, edges that melt.
+ const V3=(x,y,z)=>new THREE.Vector3(x,y,z),HANDS={photo:null,
+  real:{sharp:.9,sat:1.22,con:1.16,vig:.25,bloom:.22},
+  qinglu:{paint:1.5,map:1,edge:.9,gain:1.15,edgeCol:'#161c22',farEdge:'#a9812c',paper:.85,paperCol:'#e6cf9f',sat:.9,con:1.04,vig:.18,poster:8},
+  classical:{paint:2.3,sat:.8,con:1.12,shadow:V3(1,.84,.6),light:V3(1.08,1,.8),vig:.8,paper:.4,paperCol:'#d9c69c'},
+  russian:{paint:2.7,sat:.76,con:1.08,shadow:V3(.8,.9,1.02),light:V3(1.02,1,.93),vig:.35,paper:.32,paperCol:'#cfd1c9'},
+  dali:{paint:1.2,warp:1,sat:1.5,con:1.24,shadow:V3(.55,.62,1.15),light:V3(1.24,1.02,.7),vig:.5,sharp:.3},
+  anime:{paint:1,poster:9,edge:.6,edgeCol:'#262b40',farEdge:'#262b40',sat:1.3,con:1.05,bloom:.55,light:V3(1.03,1.03,1.07),gain:1.08}};
+ const post=(()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:compact?0:4,depthTexture:new THREE.DepthTexture(4,4)}),u={tColor:{value:rt.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
+    uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uWarp:{value:0},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
+  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:glsl(`uniform sampler2D tColor,tDepth;uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uWarp,uBloom,uSharp,uMap,uGain;uniform vec3 uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
+float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
+float lin(vec2 uv){float z=texture2D(tDepth,uv).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
+vec3 brush(vec2 uv){if(uPaint<.5)return texture2D(tColor,uv).rgb;vec3 best=vec3(0.);float least=1e9;
+ for(int q=0;q<4;q++){vec2 dir=vec2(q==0||q==3?-1.:1.,q<2?-1.:1.);vec3 m=vec3(0.),s=vec3(0.);
+  for(int i=0;i<4;i++)for(int j=0;j<4;j++){vec3 c=texture2D(tColor,uv+dir*vec2(float(i),float(j))*uPx*uPaint).rgb;c=c/(1.+lum(c));m+=c;s+=c*c;}
+  m/=16.;s=abs(s/16.-m*m);float v=s.r+s.g+s.b;if(v<least){least=v;best=m;}}
+ return best/(1.-min(lum(best),.97));}
+void main(){vec2 uv=vUv;if(uWarp>0.){float low=1.-uv.y;uv.x+=sin(uv.y*11.+uTime*.25)*.004*uWarp*(.4+low);uv.y+=sin(uv.x*8.-uTime*.2)*.007*uWarp*low;}
+ vec3 c=brush(uv);vec2 ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);
+ if(uSharp>0.){vec3 b=(texture2D(tColor,uv+ex).rgb+texture2D(tColor,uv-ex).rgb+texture2D(tColor,uv+ey).rgb+texture2D(tColor,uv-ey).rgb)*.25;c=max(c+(c-b)*uSharp,0.);}
+ if(uBloom>0.){vec3 g=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.785;vec2 o=vec2(cos(a),sin(a));g+=max(texture2D(tColor,uv+o*uPx*7.).rgb-.85,0.)+max(texture2D(tColor,uv+o*uPx*17.).rgb-.85,0.)*.6;}c+=g/8.*uBloom;}
+ float d=lin(uv),sky=step(uFar*.55,d),e=0.;
+ if(uEdge>0.){float gx=lin(uv+ex*1.3)-lin(uv-ex*1.3),gy=lin(uv+ey*1.3)-lin(uv-ey*1.3);e=smoothstep(.02,.1,length(vec2(gx,gy))/d);
+  float lx=lum(texture2D(tColor,uv+ex).rgb)-lum(texture2D(tColor,uv-ex).rgb),ly=lum(texture2D(tColor,uv+ey).rgb)-lum(texture2D(tColor,uv-ey).rgb);e=max(e,smoothstep(.2,.6,length(vec2(lx,ly))/(lum(c)+.12))*.55);}
+ float l=lum(c);c=mix(vec3(l),c,uSat);c=max((c-.18)*uCon+.18,0.);c*=mix(uShadow,uLight,smoothstep(0.,.55,l))*uGain;
+ if(uPoster>0.){vec3 p=sqrt(c);p=floor(p*uPoster+.5)/uPoster;c=p*p;}
+ if(uMap>.5){float t=sqrt(clamp(lum(c)*1.9,0.,1.));vec3 ink=vec3(.04,.08,.12),azure=vec3(.06,.27,.5),green=vec3(.1,.46,.36),pale=vec3(.55,.68,.42),gold=vec3(.9,.82,.6);
+  vec3 ramp=t<.3?mix(ink,azure,t/.3):t<.55?mix(azure,green,(t-.3)/.25):t<.8?mix(green,pale,(t-.55)/.25):mix(pale,gold,(t-.8)/.2);c=mix(c,ramp,.7);
+  vec3 silk=uPaperCol*(.8+.12*vn(uv*vec2(3.,8.)+2.))*mix(1.,.86,uv.y);c=mix(c,silk,sky*.93);c=mix(c,silk,(1.-sky)*smoothstep(40.,150.,d)*.55);}
+ c=mix(c,mix(uEdgeCol,uFarEdge,smoothstep(18.,60.,d)),e*uEdge*(1.-sky));
+ if(uPaper>0.){float fib=vn(uv/uPx/vec2(2.,9.))*.5+vn(uv/uPx/vec2(11.,3.))*.5;c*=1.+(fib-.5)*.3*uPaper;c=mix(c,c*uPaperCol*1.3,uPaper*.55);}
+ vec2 q=vUv-.5;c*=1.-uVig*dot(q,q)*1.5;c+=(h21(vUv/uPx+fract(uTime))-.5)*uGrain*.05;gl_FragColor=vec4(max(c,0.),1.);`)}));quad.frustumCulled=false;
+  const stage=new THREE.Scene();stage.add(quad);return {rt,u,stage,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),name:'photo',on:false};})();
+ function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;if(!h)return;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uWarp.value=calm?0:h.warp||0;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
+  u.uEdgeCol.value.set(h.edgeCol||'#000000');u.uFarEdge.value.set(h.farEdge||h.edgeCol||'#000000');u.uPaperCol.value.set(h.paperCol||'#ffffff');u.uShadow.value.copy(h.shadow||V3(1,1,1));u.uLight.value.copy(h.light||V3(1,1,1));}
  // Frame loop: runs only while the stage is visible.
  const clock=new THREE.Clock(),tmp=new THREE.Vector3(),q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0);
  let speed=0;
@@ -641,15 +680,17 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
   if(goal.t<1&&goal.from){goal.t=Math.min(1,goal.t+dt/.9);const e=1-(1-goal.t)**3;camera.position.lerpVectors(goal.from.pos,goal.pos,e);controls.target.lerpVectors(goal.from.target,goal.target,e);}
   controls.update();sky.position.copy(camera.position);
   // Haze starts just in front of the tree at any zoom, so a distant camera (a tall phone screen) does not fog it out.
-  const cd=camera.position.distanceTo(controls.target);scene.fog.near=cd-2-4*(1-env.haze);scene.fog.far=cd+2+25*env.haze;S.uFogNear.value=cd*.6;S.uFogFar.value=cd*1.8;updateHover(st);
+  const cd=camera.position.distanceTo(controls.target);/* mist is carried by the land's own haze; the tree and the grass keep their colour */{const hz=Math.max(.6,env.haze);scene.fog.near=cd-2-4*(1-hz);scene.fog.far=cd+2+25*hz;}S.uFogNear.value=cd*.6;S.uFogFar.value=cd*1.8;updateHover(st);
   placeTags(st,gd);
   // The water's mirror: the scene seen from below the surface, looking up, drawn before the real view.
   if(water.visible&&mirror&&W.uMirror.value>0){const h=water.position.y;mirrorCam.fov=Math.min(110,camera.fov*2);mirrorCam.aspect=1;mirrorCam.near=.1;mirrorCam.far=300;mirrorCam.position.set(camera.position.x,2*h-camera.position.y,camera.position.z);tmp.copy(controls.target);tmp.y=2*h-tmp.y;mirrorCam.lookAt(tmp);mirrorCam.updateProjectionMatrix();mirrorCam.updateMatrixWorld();
    W.uTex.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);clip.constant=-h-.02;water.visible=false;falling.visible=false;renderer.clippingPlanes=[clip];renderer.shadowMap.autoUpdate=false;
    renderer.setRenderTarget(mirror);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);renderer.clippingPlanes=[];renderer.shadowMap.autoUpdate=true;water.visible=true;falling.visible=!!env.fall&&!calm&&!(env.fall==='leaves'&&st.design.tree==='pine');}
-  renderer.render(scene,camera);}
+  // Make shows the printed thing plainly; everywhere else the scene is painted in its hand.
+  {const hand=document.body.dataset.mode==='print'?'photo':st.scene?.style||'photo';if(hand!==post.name)setHand(hand);}
+  if(post.on){post.u.uNear.value=camera.near;post.u.uFar.value=camera.far;renderer.setRenderTarget(post.rt);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(post.stage,post.cam);}else renderer.render(scene,camera);}
 
- function resize(){const r=host.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);const I=app.insets();camera.setViewOffset(I.w,I.h,(I.r-I.l)/2,(I.b-I.t)/2,I.w,I.h);if(bounds&&!userMoved)fit(false);}
+ function resize(){const r=host.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);{const k=renderer.getPixelRatio(),w=Math.round(r.width*k),h=Math.round(r.height*k);post.rt.setSize(w,h);post.u.uPx.value.set(1/w,1/h);}const I=app.insets();camera.setViewOffset(I.w,I.h,(I.r-I.l)/2,(I.b-I.t)/2,I.w,I.h);if(bounds&&!userMoved)fit(false);}
  new ResizeObserver(resize).observe(host);
  let running=false;
  function sync(){const on=!host.hidden;if(on===running)return;running=on;if(on){app.pulses.length=0;resize();clock.getDelta();if(bounds)fit(false);renderer.setAnimationLoop(frame);}else renderer.setAnimationLoop(null);}

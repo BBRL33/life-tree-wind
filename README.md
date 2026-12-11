@@ -65,9 +65,11 @@ A whole story (five moments or more) starts a new tree with the reader's title, 
 ## Story
 
 Type your story, speak it, or upload it as a `.txt`, `.md` or Word `.docx` file (you can also drop a file on the text box; a `.docx` is unpacked in the browser). A reader splits it into life events and picks each event's block. You choose the reader:
-- **Claude:** `claude-opus-5-5`.
-- **ChatGPT:** `gpt-5.5`.
-- **DeepSeek:** `deepseek-flash`.
+- **Sage:** the most careful AI reader.
+- **Scribe:** a second AI reader, for another view of the same story.
+- **Swift:** the quickest AI reader.
+
+  The app never names the AI service behind a reader. That is set on the server only, so it can be changed at any time: `READER_SAGE`, `READER_SCRIBE` and `READER_SWIFT` in `.env` each take `service:model` (service is `anthropic`, `openai` or `deepseek`). By default Sage is `anthropic:claude-opus-5-5`, Scribe `openai:gpt-5.5` and Swift `deepseek:deepseek-flash`. The server prints the mapping when it starts. A story read by an AI reader is sent to that outside service, and the app says so.
 - **Offline keywords:** a small reader that runs in the browser, in English and Chinese. It is a fallback: it finds feeling by keywords, gathers a long story into at most 18 moments, and grows three threads (the path, the people, the trials). An AI reader understands far more.
 
 An AI reader reads for feeling, not facts: it splits compound sentences and keeps the pressure, setbacks, people and pride behind them. It also names:

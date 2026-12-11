@@ -13,11 +13,21 @@ try { process.loadEnvFile(new URL('.env', import.meta.url)); } catch { /* no .en
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, 'dist'), PORT = Number(process.env.PORT) || 8000;
 const TYPES = ['growth', 'success', 'failure', 'conflict', 'sadness', 'friendship', 'hope', 'pause', 'leaf'];
 
-const READERS = {
-  claude: { label: 'Claude', model: process.env.CLAUDE_MODEL || 'claude-opus-5-5', ready: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) },
-  chatgpt: { label: 'ChatGPT', model: process.env.OPENAI_MODEL || 'gpt-5.5', ready: !!process.env.OPENAI_API_KEY },
-  deepseek: { label: 'DeepSeek', model: process.env.DEEPSEEK_MODEL || 'deepseek-flash', ready: !!process.env.DEEPSEEK_API_KEY },
+// The readers the app offers have names of their own. Which AI service and model stands behind each is set here (or in .env) and nowhere else, so it can be changed without the app or its users knowing a vendor's name.
+// READER_SAGE, READER_SCRIBE and READER_SWIFT take "service:model", where service is anthropic, openai or deepseek. The older CLAUDE_MODEL, OPENAI_MODEL and DEEPSEEK_MODEL still set the model.
+const SERVICES = {
+  anthropic: { ready: () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN), model: () => process.env.CLAUDE_MODEL || 'claude-opus-5-5' },
+  openai: { ready: () => !!process.env.OPENAI_API_KEY, model: () => process.env.OPENAI_MODEL || 'gpt-5.5' },
+  deepseek: { ready: () => !!process.env.DEEPSEEK_API_KEY, model: () => process.env.DEEPSEEK_MODEL || 'deepseek-flash' },
 };
+const behind = (setting, fallback) => { const [service, ...rest] = String(setting || fallback).split(':'), s = SERVICES[service] ? service : fallback; return { service: s, model: rest.join(':') || SERVICES[s].model(), ready: SERVICES[s].ready() }; };
+const READERS = {
+  sage: { label: 'Sage', about: 'The most careful reader.', ...behind(process.env.READER_SAGE, 'anthropic') },
+  scribe: { label: 'Scribe', about: 'A second reader, for another view of the same story.', ...behind(process.env.READER_SCRIBE, 'openai') },
+  swift: { label: 'Swift', about: 'The quickest reader.', ...behind(process.env.READER_SWIFT, 'deepseek') },
+};
+// Names used before the readers had their own.
+const OLD_NAMES = { claude: 'sage', chatgpt: 'scribe', deepseek: 'swift' };
 
 const SYSTEM = `You are a biographer and a composer. You turn a story (a person's own life, or a tale about someone) into a "life tree" that is also played as music: each event becomes one block of the tree and one two-bar phrase of the score, from roots (earliest) to tips (now).
 
@@ -60,10 +70,12 @@ THE MUSIC FOR THE WHOLE STORY:
 - tempo: quarter notes per minute, 50 to 140, matching the story's energy.
 - theme: the story's main musical idea, one 4/4 measure in eighth-note units: a list of [step, length] pairs. step is a scale degree relative to the tonic (0 = tonic, 1 = next scale note, -1 = below; from -4 to 7). length is in eighth notes (1 to 6). The lengths must add up to exactly 8. Shape it to this story and no other: first name the story's central gesture (a climb, a fall, a circling, a hesitation, a leap and a sigh, a march, a rocking), then write that contour. Give it a rhythm of its own with long and short notes (a dotted 3+1, a long first note, a held last note, repeated notes), not only even pairs. Do not write the stock arch that rises 0, 2, 4 and steps back down. It will be developed through the piece: raised for successes, inverted for failures, broken up for conflicts, slowed for sadness, reversed and rising for hope.
 - mood: a few words describing the music.
-- ensemble: who plays it. Choose by the world, the scale and the voice of this story, and weigh all eight: how large is it, how many people, is it public or private, grave or playful, old or modern? Do not choose by a genre label (a fable or a legend is not thereby folk music: a war legend is for an orchestra or a band, a comic tale may be jazz or a band). If the story is itself about making music, choose the ensemble that music is made in.
+- ensemble: who plays it. Choose by the world, the scale and the voice of this story, and weigh all eight: how large is it, how many people, is it public or private, grave or playful, old or modern? Do not choose by a genre label (a fable or a legend is not thereby folk music: a war legend is for an orchestra or a band, a comic tale may be jazz or a band). If the story is itself about making music, choose the ensemble that music is made in. Let the story decide, not habit: a Chinese story is for silk unless it is plainly something else; a city story is jazz or song; a story of the countryside or a village is folk; a school or a team is band or song; grief is quartet or piano. Two stories of different worlds should not get the same ensemble.
 ${Object.entries(Music.ENSEMBLES).map(([id, e]) => `  - ${id} (${e.name.toLowerCase()}): ${e.fits}.`).join('\n')}
 
 Also choose the scene the tree stands in, as a picture of the whole story's feeling. If the story is set somewhere that one of the places plainly matches (at sea, in mountains, in a desert, by a lake or river), use that place; otherwise choose by feeling. The season and the sky are the story's emotional weather, weighted toward how it ends: do not leave a story of loss or defeat in summer under a clear sky.
+- style (the hand the scene is painted in; real is the usual choice; choose another only where the story plainly calls for it by where it comes from or how it is told):
+${Object.entries(Model.STYLES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
 - place:
 ${Object.entries(Model.PLACES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
 - season:
@@ -75,7 +87,7 @@ const KEY_IDS = Object.keys(Music.KEYS), BLOOMS = ['none', 'leaves', 'flowers', 
 const SCHEMA = {
   type: 'object', additionalProperties: false, required: ['title', 'tree', 'treeReason', 'music', 'scene', 'entries'],
   properties: {
-    scene: { type: 'object', additionalProperties: false, required: ['place', 'season', 'sky'], properties: { place: { type: 'string', enum: Object.keys(Model.PLACES) }, season: { type: 'string', enum: Object.keys(Model.SEASONS) }, sky: { type: 'string', enum: Object.keys(Model.SKIES) } } },
+    scene: { type: 'object', additionalProperties: false, required: ['style', 'place', 'season', 'sky'], properties: { style: { type: 'string', enum: Object.keys(Model.STYLES) }, place: { type: 'string', enum: Object.keys(Model.PLACES) }, season: { type: 'string', enum: Object.keys(Model.SEASONS) }, sky: { type: 'string', enum: Object.keys(Model.SKIES) } } },
     title: { type: 'string' }, tree: { type: 'string', enum: Object.keys(Model.TREES) }, treeReason: { type: 'string' },
     music: { type: 'object', additionalProperties: false, required: ['key', 'tempo', 'theme', 'mood', 'ensemble'], properties: {
       key: { type: 'string', enum: KEY_IDS }, tempo: { type: 'integer' }, mood: { type: 'string' }, ensemble: { type: 'string', enum: Object.keys(Music.ENSEMBLES) },
@@ -109,25 +121,25 @@ function clean(data) {
   return { entries, title: typeof data?.title === 'string' ? data.title.slice(0, 90) : null,
     tree: Model.TREES[data?.tree] ? data.tree : null, treeReason: typeof data?.treeReason === 'string' ? data.treeReason.slice(0, 200) : '',
     music: { key: KEY_IDS.includes(m.key) ? m.key : null, tempo: Number.isFinite(Number(m.tempo)) ? Math.max(50, Math.min(140, Math.round(Number(m.tempo)))) : null, theme: cleanTheme(m.theme), mood: typeof m.mood === 'string' ? m.mood.slice(0, 120) : '', ensemble: Object.hasOwn(Music.ENSEMBLES, m.ensemble) ? m.ensemble : null },
-    scene: { ...(Object.hasOwn(Model.PLACES, data?.scene?.place) ? { place: data.scene.place } : {}), ...(Object.hasOwn(Model.SEASONS, data?.scene?.season) ? { season: data.scene.season } : {}), ...(Object.hasOwn(Model.SKIES, data?.scene?.sky) ? { sky: data.scene.sky } : {}) } };
+    scene: { ...(Object.hasOwn(Model.STYLES, data?.scene?.style) ? { style: data.scene.style } : {}), ...(Object.hasOwn(Model.PLACES, data?.scene?.place) ? { place: data.scene.place } : {}), ...(Object.hasOwn(Model.SEASONS, data?.scene?.season) ? { season: data.scene.season } : {}), ...(Object.hasOwn(Model.SKIES, data?.scene?.sky) ? { sky: data.scene.sky } : {}) } };
 }
 
-async function readWithClaude(text) {
+async function readWithAnthropic(text, reader) {
   const client = new Anthropic();
   const response = await client.beta.messages.create({
-    model: READERS.claude.model, max_tokens: 16000,
+    model: READERS[reader].model, max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     system: SYSTEM, messages: [{ role: 'user', content: text }],
     output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
   });
-  if (response.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined to read this story.'), { status: 422 });
+  if (response.stop_reason === 'refusal') throw Object.assign(new Error('The reader declined to read this story.'), { status: 422 });
   if (response.stop_reason === 'max_tokens') throw Object.assign(new Error('The story is too long to read in one go. Try a shorter part.'), { status: 413 });
   const block = response.content.find(b => b.type === 'text');
   return clean(JSON.parse(block?.text || '{}'));
 }
 
 async function readWithOpenAICompatible(text, reader) {
-  const client = reader === 'deepseek' ? new OpenAI({ apiKey: process.env.DEEPSEEK_API_KEY, baseURL: 'https://api.deepseek.com' }) : new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const client = READERS[reader].service === 'deepseek' ? new OpenAI({ apiKey: process.env.DEEPSEEK_API_KEY, baseURL: 'https://api.deepseek.com' }) : new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const response = await client.chat.completions.create({
     model: READERS[reader].model, response_format: { type: 'json_object' },
     messages: [{ role: 'system', content: `${SYSTEM}\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(SCHEMA)}` }, { role: 'user', content: text }],
@@ -137,7 +149,7 @@ async function readWithOpenAICompatible(text, reader) {
 
 function errorStatus(error) {
   if (error instanceof Anthropic.RateLimitError || error?.status === 429) return [429, 'The AI service is busy (rate limited). Try again in a minute.'];
-  if (error instanceof Anthropic.AuthenticationError || error?.status === 401) return [401, 'The API key in .env was rejected. Check it and restart the server.'];
+  if (error instanceof Anthropic.AuthenticationError || error?.status === 401) return [401, 'The reader\'s key was rejected. Whoever runs this copy should check .env and restart the server.'];
   if (error instanceof Anthropic.APIConnectionError || error instanceof OpenAI.APIConnectionError) return [502, 'Could not reach the AI service. Check your internet connection.'];
   if (error instanceof SyntaxError) return [502, 'The AI replied with something that was not valid JSON. Try again.'];
   return [error?.status && error.status < 600 ? error.status : 500, error?.message || 'Reading failed.'];
@@ -153,19 +165,19 @@ function send(res, status, body, type = 'application/json', cache = 'no-store') 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname === '/api/readers') return send(res, 200, Object.entries(READERS).map(([id, r]) => ({ id, label: `${r.label} · ${r.model}`, ready: r.ready })));
+    if (url.pathname === '/api/readers') return send(res, 200, Object.entries(READERS).map(([id, r]) => ({ id, label: r.label, about: r.about, ready: r.ready })));
     if (url.pathname === '/api/read' && req.method === 'POST') {
       let raw = '';
       for await (const chunk of req) { raw += chunk; if (raw.length > 40000) return send(res, 413, { error: 'This story is too long to send at once.' }); }
-      const { text, reader } = JSON.parse(raw || '{}');
+      const asked = JSON.parse(raw || '{}'), text = asked.text, reader = OLD_NAMES[asked.reader] || asked.reader;
       if (typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'Write a few sentences first.' });
-      if (!READERS[reader]?.ready) return send(res, 400, { error: `No API key for ${READERS[reader]?.label || reader} in .env.` });
+      if (!READERS[reader]?.ready) return send(res, 400, { error: `${READERS[reader]?.label || 'That reader'} is not set up on this copy of the app.` });
       const now = Date.now(); while (reads.length && now - reads[0] > 3600000) reads.shift();
       if (reads.length >= READS_PER_HOUR) return send(res, 429, { error: `This copy has reached its limit of ${READS_PER_HOUR} AI readings an hour.` });
       reads.push(now);
       try {
-        const result = reader === 'claude' ? await readWithClaude(text) : await readWithOpenAICompatible(text, reader);
-        return send(res, 200, { ...result, model: READERS[reader].model });
+        const result = READERS[reader].service === 'anthropic' ? await readWithAnthropic(text, reader) : await readWithOpenAICompatible(text, reader);
+        return send(res, 200, { ...result, model: READERS[reader].label });
       } catch (error) { const [status, message] = errorStatus(error); console.error(`[${reader}]`, error?.message || error); return send(res, status, { error: message }); }
     }
     const file = path.normalize(path.join(root, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
@@ -174,5 +186,6 @@ http.createServer(async (req, res) => {
   } catch (error) { send(res, error?.code === 'ENOENT' ? 404 : 500, error?.code === 'ENOENT' ? 'Not found' : 'Server error', 'text/plain'); }
 }).listen(PORT, '127.0.0.1', () => {
   console.log(`Life Tree: http://localhost:${PORT}`);
-  for (const [id, r] of Object.entries(READERS)) console.log(`  ${r.label.padEnd(8)} ${r.ready ? `ready (${r.model})` : `no key in .env`}`);
+  // Only here, for whoever runs the server, is it said what stands behind each name.
+  for (const [id, r] of Object.entries(READERS)) console.log(`  ${r.label.padEnd(8)} ${r.ready ? `ready (${r.service}: ${r.model})` : `not set up (no key for ${r.service} in .env)`}`);
 });

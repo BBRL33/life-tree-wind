@@ -1,7 +1,7 @@
 /* The sampled ensemble: SpessaSynth (vendor/spessasynth) playing cut-down MuseScore_General and FluidR3 sound banks in an audio worklet.
    It is loaded the first time music is played. app.js calls window.TreePlayer and falls back to abcjs's own synth without it. */
 import {WorkletSynthesizer,Sequencer} from './vendor/spessasynth/spessasynth.min.js';
-const BANKS={main:'vendor/soundbank/life-tree.sf3',piano:'vendor/soundbank/life-tree-piano.sf3',winds:'vendor/soundbank/life-tree-winds.sf2',rhythm:'vendor/soundbank/life-tree-rhythm.sf2',folk:'vendor/soundbank/life-tree-folk.sf2'},loaded=new Set();
+const BANKS={main:'vendor/soundbank/life-tree.sf3',piano:'vendor/soundbank/life-tree-piano.sf3',winds:'vendor/soundbank/life-tree-winds.sf2',rhythm:'vendor/soundbank/life-tree-rhythm.sf2',folk:'vendor/soundbank/life-tree-folk.sf2',silk:'vendor/soundbank/life-tree-silk.sf2',pop:'vendor/soundbank/life-tree-pop.sf2'},loaded=new Set();
 let synth=null,seq=null,ready=null,meter=null,samples=null;
 // Only the main bank is fetched at the start. The piano, the band's and the jazz combo's winds, bass and drums, and the folk band's reeds are large, so each is fetched the first time an ensemble needs it.
 async function bank(id){if(loaded.has(id))return;const res=await fetch(BANKS[id]);if(!res.ok)throw Error('The instrument sounds could not be fetched ('+res.status+').');await synth.soundBankManager.addSoundBank(await res.arrayBuffer(),id);loaded.add(id);}

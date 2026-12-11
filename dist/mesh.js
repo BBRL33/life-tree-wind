@@ -47,6 +47,27 @@ function capField(J,p){return field({id:'cap',type:'pause',size:.35,mirror:false
 // Print-ready pieces. Split halves are cut at the bore centre and laid cut-face down: -a is the lower half flipped, -b the upper half (it carries a leaf's window).
 // The cut plane is lifted off the mesh grid (o) to avoid sliver triangles; mesh() re-zeroes coordinates, so the part is unchanged.
 function printPieces(node,p,g){const f=field(node,p,g),zC=f.bounds.height/2,o=.45,b={...f.bounds,height:zC+o};if(M.printPlan(node,g)==='upright')return [{suffix:'',field:f,upright:true}];return [{suffix:'-a',field:{bounds:b,sdf:(x,y,z)=>Math.max(f.sdf(x,y,zC-z+o),o-z)}},{suffix:'-b',field:{bounds:b,sdf:(x,y,z)=>Math.max(f.sdf(x,y,zC+z-o),o-z)}}];}
+// ---- Checking a part before it is printed, from the same solid the STL is cut from.
+// measure: along the part's air channel, how clear the bore is, how thick the wall round it is (and how many places it is open, which only a Voice leaf's window should be),
+// the radius inside its socket, and the radius outside each open end. A child's socket less its parent's end is the gap the joint will have.
+function measure(node,p,g){const f=field(node,p,g),zC=f.bounds.height/2,tubes=M.tubes(node,p,g),inside=(x,y,z)=>f.sdf(x,y,z)<0;
+ const march=(x,y,z,dx,dy,dz,far=46)=>{const out=[];let was=inside(x,y,z);for(let r=.1;r<far;r+=.1){const now=inside(x+dx*r,y+dy*r,z+dz*r);if(now!==was){out.push(r-.05);was=now;if(out.length===2)break;}}return out;};
+ let clear=Infinity,wall=Infinity,openings=0;const ends=[];
+ // Where two channels part at a fork, the web between them is not an outside wall: a wall that gives onto another channel is not counted.
+ const near=(x,y,skip)=>tubes.some(o=>o!==skip&&o.points.some(q=>Math.hypot(q.x-x,q.y-y)<p.bore/2+.4));
+ for(const t of tubes){const P=t.points,S=t.s,L=S[S.length-1],to=L-(t.open?M.SPIGOT+2:7);for(let s=19;s<=to;s+=4){let i=1;while(i<P.length-1&&S[i]<s)i++;const a=P[i-1],e=P[i],l=Math.hypot(e.x-a.x,e.y-a.y)||1,u=M.clamp((s-S[i-1])/((S[i]-S[i-1])||1),0,1),b={x:a.x+(e.x-a.x)*u,y:a.y+(e.y-a.y)*u},nx=-(e.y-a.y)/l,ny=(e.x-a.x)/l;clear=Math.min(clear,f.sdf(b.x,b.y,zC));
+   for(const [dx,dy,dz]of [[nx,ny,0],[-nx,-ny,0],[0,0,1],[0,0,-1]]){const c=march(b.x,b.y,zC,dx,dy,dz);if(c.length<2){if(!dz||true)openings++;}else if(!(dz===0&&near(b.x+dx*(c[1]+1),b.y+dy*(c[1]+1),t)))wall=Math.min(wall,c[1]-c[0]);}}
+  if(t.open){const e=P[P.length-1],v=M.direction(P),c=march(e.x-v.x*3,e.y-v.y*3,zC,-v.y,v.x,0);ends.push(c.length===2?c[1]:null);}}
+ return {clear:Number.isFinite(clear)?clear:null,wall:Number.isFinite(wall)?wall:null,openings,socket:march(0,-8,zC,1,0,0)[0]??null,ends};}
+// overhangs: a printed piece as it lies on the bed, cut into layers. A cell with nothing under it, or beside what is under it, hangs in the air (steeper than 45 degrees). Returns how much of that there is (mm2)
+// and the widest stretch that must be bridged (mm): the roof of the air channel is one, and should be the widest.
+function overhangs(piece,step=2){const b=piece.field.bounds,up=piece.upright,nx=Math.ceil(b.width/step)+2,ny=Math.ceil((up?b.height:b.depth)/step)+2,nz=Math.ceil((up?b.depth:b.height)/step)+1,at=(i,j,k)=>{const u=b.minX+(i-.5)*step,v=(j-.5)*step,w=(k+.5)*step;return up?piece.field.sdf(u,b.minY+w,v)<0:piece.field.sdf(u,b.minY+v,w)<0;};
+ let below=null,area=0,span=0;for(let k=0;k<nz;k++){const layer=new Uint8Array(nx*ny);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)if(at(i,j,k))layer[i+nx*j]=1;
+  if(below&&below.some(x=>x)){const dist=new Int16Array(nx*ny).fill(-1),queue=[];for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const c=i+nx*j;if(!layer[c])continue;let held=false;for(let q=-1;q<=1&&!held;q++)for(let r=-1;r<=1;r++)if(below[c+r+nx*q]){held=true;break;}/* a wall leaning out up to about 60 degrees still prints */if(!held)for(const o of [2,-2,2*nx,-2*nx])if(below[c+o]){held=true;break;}if(held){dist[c]=0;queue.push(c);}}
+   for(let h=0;h<queue.length;h++){const c=queue[h];for(const o of [1,-1,nx,-nx]){const d=c+o;if(d>=0&&d<layer.length&&layer[d]&&dist[d]<0){dist[d]=dist[c]+1;queue.push(d);}}}
+   for(let c=0;c<layer.length;c++)if(layer[c]&&dist[c]!==0){area+=step*step;span=Math.max(span,dist[c]<0?99:dist[c]*2*step);}}
+  below=layer;}
+ return {area:Math.round(area),span:+span.toFixed(1)};}
 // Swap Y and Z so a straight part stands on its socket; the swap mirrors, so winding is reversed too.
 // A kit exported smaller than full size: the finished mesh is scaled, so the check and the STL see real millimetres.
 function scale(m,k){return k===1?m:{vertices:m.vertices.map(v=>v.map(x=>x*k)),triangles:m.triangles,bounds:m.bounds.map(x=>x*k)};}
@@ -68,5 +89,5 @@ function stl(m,name='life-tree-component'){const buffer=new ArrayBuffer(84+m.tri
 const crcTable=Array.from({length:256},(_,n)=>{for(let j=0;j<8;j++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});function crc(bytes){let c=0xffffffff;for(const b of bytes)c=crcTable[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
 function zip(files){const text=new TextEncoder(),parts=[],directory=[];let offset=0;for(const f of files){const name=text.encode(f.name),data=typeof f.data==='string'?text.encode(f.data):f.data,checksum=crc(data),header=new Uint8Array(30+name.length),h=new DataView(header.buffer);h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint32(14,checksum,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);header.set(name,30);parts.push(header,data);const cent=new Uint8Array(46+name.length),c=new DataView(cent.buffer);c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x800,true);c.setUint32(16,checksum,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,name.length,true);c.setUint32(42,offset,true);cent.set(name,46);directory.push(cent);offset+=header.length+data.length;}
 const centralSize=directory.reduce((n,p)=>n+p.length,0),end=new Uint8Array(22),ev=new DataView(end.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);parts.push(...directory,end);const out=new Uint8Array(offset+centralSize+22);let at=0;for(const p of parts){out.set(p,at);at+=p.length;}return out;}
-return {SERVO,servoMountField,flapPaddleField,field,clipField,leafClipField,sprayField,polygon,capField,printPieces,stand,scale,baseField,mesh,check,stl,zip};
+return {measure,overhangs,SERVO,servoMountField,flapPaddleField,field,clipField,leafClipField,sprayField,polygon,capField,printPieces,stand,scale,baseField,mesh,check,stl,zip};
 });

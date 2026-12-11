@@ -36,6 +36,15 @@ const SKIES={
  snow:{name:'Snow',about:'Falling snow.',fits:'stillness, cold, an ending'},
  storm:{name:'Storm',about:'Dark cloud, hard rain and lightning.',fits:'conflict, danger, rage, fear'},
  night:{name:'Night',about:'Stars and a moon.',fits:'solitude, secrecy, dreaming, despair before dawn'}};
+// The hand the scene is painted in. Hyper-real unless the story's reader, or you, choose another.
+const STYLES={
+ photo:{name:'Photograph',about:'As a camera would see it.',fits:'only where the story asks to look like a plain snapshot or a document'},
+ real:{name:'Hyper-real',about:'Sharper and richer than a photograph.',fits:'the usual choice: any story told as it happened, present-day or past'},
+ qinglu:{name:'青绿 · Blue-green landscape',about:'A Chinese blue-and-green landscape on silk: mineral blue and green, ink line, mist.',fits:'a Chinese story, or any story of mountains, rivers, family and long memory told in that tradition'},
+ classical:{name:'Classical oil',about:'An old-master landscape: warm varnish, soft brushwork, deep shade.',fits:'a story from older Europe, a myth, a fable, a grave or noble tale'},
+ russian:{name:'Russian landscape',about:'In the manner of Levitan and Shishkin: cool silver light, earth colours, broad brushwork.',fits:'a story of the north, of winter, endurance, the land and the people on it'},
+ dali:{name:'Dream · Dalí',about:'A dream: hard light, long distances, colours too strong, edges that melt.',fits:'a dream, a madness, a story where time or reality bends'},
+ anime:{name:'Anime',about:'Clean line, flat bright colour, a big summer sky.',fits:'a story of youth, school, first love, an adventure told lightly'}};
 // Each kind of tree has ground it belongs on; the story's mood can send it somewhere else.
 const GROUND={apple:['meadow','lake'],oak:['meadow','mountain'],willow:['lake','meadow'],cherry:['lake','meadow'],maple:['mountain','lake'],ginkgo:['meadow','mountain'],persimmon:['meadow','desert'],pine:['mountain','shore'],birch:['lake','mountain']},
  TURNED={maple:'autumn',ginkgo:'autumn',persimmon:'autumn',cherry:'spring'};
@@ -46,14 +55,14 @@ function mood(design){const felt=(design.nodes||[]).filter(x=>x.type!=='branch'&
 // A sad story stands in autumn, a hopeless one in winter, one that climbs out of trouble in spring, a happy one in summer. Conflict brings a storm, sorrow rain or mist, friendship evening light.
 // A hard and friendless story stands in a desert; otherwise the tree stands on the ground of its kind.
 function fitScene(design){const m=mood(design),kind=design.tree||DEFAULT_TREE;let h=2166136261;for(const c of String(design.title||'')+kind)h=Math.imul(h^c.charCodeAt(0),16777619);const pick=(h>>>0)%100/100;
- if(!m.n)return {place:(GROUND[kind]||GROUND.apple)[0],season:TURNED[kind]||'summer',sky:'clear'};
+ if(!m.n)return {place:(GROUND[kind]||GROUND.apple)[0],season:TURNED[kind]||'summer',sky:'clear',style:'real'};
  const season=m.ends<-.35&&m.dark>=.6?'winter':m.ends<-.1||m.dark>=.5?'autumn':m.begins<0&&m.ends>.25||m.hoped>=.3&&m.dark>=.2?'spring':m.dark<.25?(TURNED[kind]==='spring'?'spring':'summer'):TURNED[kind]||'summer';
  const sky=m.fight>=.3?'storm':season==='winter'?(m.sad>=.25?'snow':m.ends<-.6?'night':'snow'):m.sad>=.3?(season==='autumn'?'rain':'mist'):m.lost>=.3?'overcast':m.warm>=.22?'golden':m.dark>=.45?'mist':'clear';
  const own=GROUND[kind]||GROUND.apple,place=m.dark>=.55&&m.warm<.08&&kind!=='willow'?'desert':m.dark<.3&&m.hoped+m.won>=.4&&pick<.35?'shore':own[pick<.7?0:1];
- return {place,season,sky};}
+ return {place,season,sky,style:'real'};}
 // The scene as it stands: what was chosen (design.scene holds only that), and the fit for the rest.
-function sceneOf(design){const own=design.scene||{},fit=fitScene(design);return {place:PLACES[own.place]?own.place:fit.place,season:SEASONS[own.season]?own.season:fit.season,sky:SKIES[own.sky]?own.sky:fit.sky,fit,chosen:{place:!!PLACES[own.place],season:!!SEASONS[own.season],sky:!!SKIES[own.sky]}};}
-const cleanScene=s=>{const out={};if(s&&PLACES[s.place])out.place=s.place;if(s&&SEASONS[s.season])out.season=s.season;if(s&&SKIES[s.sky])out.sky=s.sky;return out;};
+function sceneOf(design){const own=design.scene||{},fit=fitScene(design);return {place:PLACES[own.place]?own.place:fit.place,season:SEASONS[own.season]?own.season:fit.season,sky:SKIES[own.sky]?own.sky:fit.sky,style:STYLES[own.style]?own.style:fit.style,fit,chosen:{place:!!PLACES[own.place],season:!!SEASONS[own.season],sky:!!SKIES[own.sky],style:!!STYLES[own.style]}};}
+const cleanScene=s=>{const out={};if(s&&PLACES[s.place])out.place=s.place;if(s&&SEASONS[s.season])out.season=s.season;if(s&&SKIES[s.sky])out.sky=s.sky;if(s&&STYLES[s.style])out.style=s.style;return out;};
 // ---- The kind of tree a life grows as ----
 // leaf names a leaf outline below; the 3D stage, the previews and the printed sprays all draw that same outline.
 // spread: how far from upright the kind holds its side limbs: a birch keeps them rising, an oak holds them wide. trunk: how straight the kind keeps its stem, whatever the stem's blocks are: a pine's is a mast, a willow's may lean and wind.
@@ -275,5 +284,5 @@ function printBounds(node,settings,g){const b=componentBounds(node,settings,g);r
 function bedFit(bounds,p){return (bounds.width<=p.bedX&&bounds.depth<=p.bedY||bounds.width<=p.bedY&&bounds.depth<=p.bedX||bedDiagonal(bounds,p))&&bounds.height<=p.bedZ;}
 // A long, narrow part that fits neither way round still fits turned 45 degrees, corner to corner.
 function bedDiagonal(bounds,p){return !(bounds.width<=p.bedX&&bounds.depth<=p.bedY||bounds.width<=p.bedY&&bounds.depth<=p.bedX)&&(bounds.width+bounds.depth)/Math.SQRT2<=Math.min(p.bedX,p.bedY);}
-return {PLACES,SEASONS,SKIES,mood,fitScene,sceneOf,canRetype,retype,TREES,DEFAULT_TREE,LEAVES,LEAF_MM,SPRAY,sprayKind,spray,foliagePlan,assembly,SCALES,scaleOf,printSize,TYPES,clamp,paths,length,direction,outputCount,descendants,occupied,freePorts,transform,newNode,place,plant,grow,reopen,arrange,stiffness,empty,sample,validate,layout,note,resonance,componentBounds,bedFit,bedDiagonal,BLOOMS,JOINTS,JOINT_NAMES,joint,joints,VALVES,VALVE_PERIOD,valveGate,printPlan,printBounds,SPIGOT,girth,tubes,leafSteps,EXT_MAX};
+return {PLACES,SEASONS,SKIES,STYLES,mood,fitScene,sceneOf,canRetype,retype,TREES,DEFAULT_TREE,LEAVES,LEAF_MM,SPRAY,sprayKind,spray,foliagePlan,assembly,SCALES,scaleOf,printSize,TYPES,clamp,paths,length,direction,outputCount,descendants,occupied,freePorts,transform,newNode,place,plant,grow,reopen,arrange,stiffness,empty,sample,validate,layout,note,resonance,componentBounds,bedFit,bedDiagonal,BLOOMS,JOINTS,JOINT_NAMES,joint,joints,VALVES,VALVE_PERIOD,valveGate,printPlan,printBounds,SPIGOT,girth,tubes,leafSteps,EXT_MAX};
 });

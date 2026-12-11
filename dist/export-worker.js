@@ -1,7 +1,22 @@
 'use strict';
-importScripts('music.js?v=24','model.js?v=24','mesh.js?v=24');
+importScripts('music.js?v=33','model.js?v=33','mesh.js?v=33');
 const M=TreeModel,G=TreeMesh;
-self.onmessage=function(e){try{const {design,selected,mode,assemblySvg}=e.data,d=M.validate(design),nodes=mode==='selected'?d.nodes.filter(n=>n.id===selected):d.nodes;const files=[],stats=[],step=1.2;
+// Checking the print: every part is measured from the solid its STL is cut from, and what would trouble a printer or the sound is said in plain words.
+function checkPrint(d){const P=d.print,K=M.scaleOf(d),lay=M.layout(d),rows=[],byId=new Map(),problems=[],num=n=>String(d.nodes.indexOf(n)+1).padStart(2,'0');
+ d.nodes.forEach((n,i)=>{self.postMessage({progress:`Checking ${num(n)} · ${n.label} (${i+1}/${d.nodes.length})`});const g=M.girth(d,n,P,lay),m=G.measure(n,P,g),hang=G.printPieces(n,{...P,gap:P.clearance/K},g).map(piece=>G.overhangs(piece));byId.set(n.id,m);rows.push({n,m,span:Math.max(...hang.map(h=>h.span)),area:hang.reduce((t,h)=>t+h.area,0)});});
+ let gapMin=Infinity,gapMax=-Infinity,joints=0;for(const {n,m}of rows){if(!n.parent)continue;const up=byId.get(n.parent),end=up?.ends[n.port];if(end==null||m.socket==null){problems.push(`${num(n)} · ${n.label}: its joint could not be measured.`);continue;}const gap=m.socket-end;joints++;gapMin=Math.min(gapMin,gap);gapMax=Math.max(gapMax,gap);
+   if(gap<P.clearance*.4)problems.push(`${num(n)} · ${n.label}: the socket is only ${gap.toFixed(2)} mm wider than the end it takes. It will not push on.`);else if(gap>P.clearance+.5)problems.push(`${num(n)} · ${n.label}: the joint has ${gap.toFixed(2)} mm of play and will leak air.`);}
+ const clear=Math.min(...rows.map(r=>r.m.clear??Infinity)),wall=Math.min(...rows.map(r=>r.m.wall??Infinity)),span=Math.max(...rows.map(r=>r.span)),nozzle=.4;
+ for(const {n,m,span:s}of rows){const tag=`${num(n)} · ${n.label}`;if(m.clear!==null&&m.clear<P.bore/2-.6)problems.push(`${tag}: the air channel narrows to ${(m.clear*2).toFixed(1)} mm (it should be ${P.bore} mm).`);
+  if(m.wall!==null&&m.wall<P.wall-.5)problems.push(`${tag}: the wall thins to ${m.wall.toFixed(1)} mm.`);if(n.type==='leaf'?m.openings<1:m.openings>0)problems.push(n.type==='leaf'?`${tag}: no wind window was found in this Voice leaf, so it cannot speak.`:`${tag}: there is a hole in the tube wall where there should be none.`);
+  if(s*K>30)problems.push(`${tag}: a ${(s*K).toFixed(0)} mm stretch hangs in the air. Print it with supports outside the channel, or turn it.`);}
+ const fine=[`Air channel: open through all ${rows.length} part${rows.length===1?'':'s'}, ${(clear*2*K).toFixed(1)} mm at its narrowest${K<1?' at this print size':''}.`,
+  `Walls: ${(wall*K).toFixed(1)} mm at the thinnest, which is ${Math.floor(wall*K/nozzle)} lines of a ${nozzle} mm nozzle${wall*K<1.2?'. That is too thin to be airtight: print larger or raise Wall.':wall*K<1.6?'. Use at least 3 perimeters.':'.'}`,
+  joints?`Joints: ${joints}, each socket ${gapMin.toFixed(2)}${gapMax-gapMin>.05?' to '+gapMax.toFixed(2):''} mm wider than the end it takes (clearance is set to ${P.clearance} mm). Print the socket fit test first: this is the number a printer changes most.`:'Joints: none yet.',
+  `Overhangs: the widest stretch printed over air is ${(span*K).toFixed(0)} mm (part ${rows.find(r=>r.span===span).n.label}). A printer bridges up to about 25 mm cleanly: turn bridging on and leave supports off, so nothing is left inside a channel.`,
+  `Voice leaves: ${rows.filter(r=>r.n.type==='leaf').length}, each with its wind window open.`];
+ return {problems,fine,parts:rows.map(({n,m,span,area})=>({id:n.id,number:num(n),label:n.label,type:n.type,boreMm:m.clear===null?null:+(m.clear*2).toFixed(2),wallMm:m.wall===null?null:+m.wall.toFixed(2),openings:m.openings,socketMm:m.socket,endsMm:m.ends,bridgeMm:span,hangingMm2:area}))};}
+self.onmessage=function(e){try{if(e.data.mode==='check'){self.postMessage({done:true,check:checkPrint(M.validate(e.data.design))});return;}const {design,selected,mode,assemblySvg}=e.data,d=M.validate(design),nodes=mode==='selected'?d.nodes.filter(n=>n.id===selected):d.nodes;const files=[],stats=[],step=1.2;
 // A smaller kit is meshed at full size and scaled as it is written. Its socket and slot gaps are widened first (gap), so they print at the set clearance.
 const K=M.scaleOf(d),gp={...d.print,gap:d.print.clearance/K};const jobs=mode==='fit'?[{id:'fit-a',type:'growth',size:.65,mirror:false,label:'Fit test male and socket'}]:nodes;const lay=M.layout(d),fitOf=n=>mode==='fit'?null:M.girth(d,n,d.print,lay),total0=jobs.reduce((n,j)=>n+(M.printPlan(j,fitOf(j))==='split'?2:1),mode==='all'?1:0);
 // One clip per joint and per open outlet, one bud cap per open outlet, grouped by standard joint size.
