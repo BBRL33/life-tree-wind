@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 const Music = createRequire(import.meta.url)('./dist/music.js'), Model = createRequire(import.meta.url)('./dist/model.js');
 
 try { process.loadEnvFile(new URL('.env', import.meta.url)); } catch { /* no .env: only the offline reader is offered */ }
@@ -17,7 +18,7 @@ const TYPES = ['growth', 'success', 'failure', 'conflict', 'sadness', 'friendshi
 // READER_SAGE, READER_SCRIBE and READER_SWIFT take "service:model", where service is anthropic, openai or deepseek. The older CLAUDE_MODEL, OPENAI_MODEL and DEEPSEEK_MODEL still set the model.
 const SERVICES = {
   anthropic: { ready: () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN), model: () => process.env.CLAUDE_MODEL || 'claude-opus-5-5' },
-  openai: { ready: () => !!process.env.OPENAI_API_KEY, model: () => process.env.OPENAI_MODEL || 'gpt-5.5' },
+  openai: { ready: () => !!process.env.OPENAI_API_KEY, model: () => process.env.OPENAI_MODEL || 'gpt-6.3-astra' },
   deepseek: { ready: () => !!process.env.DEEPSEEK_API_KEY, model: () => process.env.DEEPSEEK_MODEL || 'deepseek-flash' },
 };
 const behind = (setting, fallback) => { const [service, ...rest] = String(setting || fallback).split(':'), s = SERVICES[service] ? service : fallback; return { service: s, model: rest.join(':') || SERVICES[s].model(), ready: SERVICES[s].ready() }; };
@@ -81,13 +82,18 @@ ${Object.entries(Model.PLACES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\
 - season:
 ${Object.entries(Model.SEASONS).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
 - sky:
-${Object.entries(Model.SKIES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}`;
+${Object.entries(Model.SKIES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
+- set: the image this story leaves behind, built in 3D around the tree from the kit below, on the same ground and in the same light as the tree. This is a stage, not an inventory, and the picture is a work of art, not an illustration of every sentence: a designer stands one thing on the stage and the audience understands the rest. Choose the single image the story turns on, the one a reader would still see a week later (for two rowers left alone in an empty gym, a boat; for a kitchen left behind, a stove and a laid table; for a dream, a door alone in the sand), and at most one quieter echo of it, beside it or far off. One to four parts in all, in one or two positions, plus one far position only if something truly belongs in the distance. Parts given the same position stand together as one group, like the corner of a room. Leave out everything that is merely mentioned: no shelf because someone owned books, no house because someone had a home, no flag because someone won. Prefer what the ending rests on to what the beginning lists. Only when the story is itself about two worlds, give each one group, left and right, in different tones. Give each part a position (at) and a tone: the colour the story gives it, or plain. If nothing in the kit is true to the story, return an empty list: the tree, the season and the sky are enough.
+  parts:
+${Object.entries(Model.PARTS).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
+  at: ${Object.entries(Model.SPOTS).map(([id, e]) => `${id} (${e})`).join('; ')}.
+  tone: ${Model.TONES.join(', ')}, or plain.
+- picture: the same setting in words, shown to the person as a caption. Write 40 to 80 words of plain English, whatever language the story is in. Say where we are (the country, the kind of room, street, yard or land, the period), and name only the one or two things you chose for the set and where they stand; the rest is land, weather and light. Give the time of day, the weather and the light so that they agree with the season and sky you chose. End with one sentence on the manner of painting that suits how the story is written: its period, its tradition and its voice (plain and documentary, lyrical, comic, dreamlike, epic), agreeing with the style you chose. Do not describe a tree in the middle, any person's face, or any writing.`;
 
 const KEY_IDS = Object.keys(Music.KEYS), BLOOMS = ['none', 'leaves', 'flowers', 'fruit'];
 const SCHEMA = {
   type: 'object', additionalProperties: false, required: ['title', 'tree', 'treeReason', 'music', 'scene', 'entries'],
   properties: {
-    scene: { type: 'object', additionalProperties: false, required: ['style', 'place', 'season', 'sky'], properties: { style: { type: 'string', enum: Object.keys(Model.STYLES) }, place: { type: 'string', enum: Object.keys(Model.PLACES) }, season: { type: 'string', enum: Object.keys(Model.SEASONS) }, sky: { type: 'string', enum: Object.keys(Model.SKIES) } } },
     title: { type: 'string' }, tree: { type: 'string', enum: Object.keys(Model.TREES) }, treeReason: { type: 'string' },
     music: { type: 'object', additionalProperties: false, required: ['key', 'tempo', 'theme', 'mood', 'ensemble'], properties: {
       key: { type: 'string', enum: KEY_IDS }, tempo: { type: 'integer' }, mood: { type: 'string' }, ensemble: { type: 'string', enum: Object.keys(Music.ENSEMBLES) },
@@ -96,6 +102,8 @@ const SCHEMA = {
       type: 'object', additionalProperties: false, required: ['type', 'label', 'text', 'friend', 'reason', 'intensity', 'bloom', 'thread'],
       properties: { type: { type: 'string', enum: TYPES }, label: { type: 'string' }, text: { type: 'string' }, friend: { type: 'string' }, reason: { type: 'string' }, thread: { type: 'string' }, intensity: { type: 'integer', enum: [1, 2, 3] }, bloom: { type: 'string', enum: BLOOMS } },
     } },
+    // The scene comes last, so that it is written with the whole story already read.
+    scene: { type: 'object', additionalProperties: false, required: ['style', 'place', 'season', 'sky', 'set', 'picture'], properties: { picture: { type: 'string' }, set: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['part', 'at', 'tone'], properties: { part: { type: 'string', enum: Object.keys(Model.PARTS) }, at: { type: 'string', enum: Object.keys(Model.SPOTS) }, tone: { type: 'string', enum: [...Model.TONES, 'plain'] } } } }, style: { type: 'string', enum: Object.keys(Model.STYLES) }, place: { type: 'string', enum: Object.keys(Model.PLACES) }, season: { type: 'string', enum: Object.keys(Model.SEASONS) }, sky: { type: 'string', enum: Object.keys(Model.SKIES) } } },
   },
 };
 
@@ -113,6 +121,8 @@ function cleanTheme(theme) {
 }
 // Cut a long name at a word or a comma, never mid-word.
 const brief = (t, n) => t.length <= n ? t : (t.slice(0, n + 1).replace(/[\s,，、;；]+[^\s,，、;；]*$/, '') || t.slice(0, n));
+// A set is kept spare whatever the reader sends: four parts at most, in two positions near the tree and one far off.
+function spare(set) { const near = new Set(), far = new Set(), out = []; for (const p of Model.setOf(set)) { const group = p.at.startsWith('far') ? far : near; if (out.length >= 4 || (!group.has(p.at) && group.size >= (group === far ? 1 : 2))) continue; group.add(p.at); out.push(p); } return out; }
 function clean(data) {
   const list = Array.isArray(data?.entries) ? data.entries : [];
   const entries = list.slice(0, 30).filter(e => e && TYPES.includes(e.type) && typeof e.text === 'string' && e.text.trim())
@@ -121,7 +131,7 @@ function clean(data) {
   return { entries, title: typeof data?.title === 'string' ? data.title.slice(0, 90) : null,
     tree: Model.TREES[data?.tree] ? data.tree : null, treeReason: typeof data?.treeReason === 'string' ? data.treeReason.slice(0, 200) : '',
     music: { key: KEY_IDS.includes(m.key) ? m.key : null, tempo: Number.isFinite(Number(m.tempo)) ? Math.max(50, Math.min(140, Math.round(Number(m.tempo)))) : null, theme: cleanTheme(m.theme), mood: typeof m.mood === 'string' ? m.mood.slice(0, 120) : '', ensemble: Object.hasOwn(Music.ENSEMBLES, m.ensemble) ? m.ensemble : null },
-    scene: { ...(Object.hasOwn(Model.STYLES, data?.scene?.style) ? { style: data.scene.style } : {}), ...(Object.hasOwn(Model.PLACES, data?.scene?.place) ? { place: data.scene.place } : {}), ...(Object.hasOwn(Model.SEASONS, data?.scene?.season) ? { season: data.scene.season } : {}), ...(Object.hasOwn(Model.SKIES, data?.scene?.sky) ? { sky: data.scene.sky } : {}) } };
+    scene: { ...(Object.hasOwn(Model.STYLES, data?.scene?.style) ? { style: data.scene.style } : {}), ...(Object.hasOwn(Model.PLACES, data?.scene?.place) ? { place: data.scene.place } : {}), ...(Object.hasOwn(Model.SEASONS, data?.scene?.season) ? { season: data.scene.season } : {}), ...(Object.hasOwn(Model.SKIES, data?.scene?.sky) ? { sky: data.scene.sky } : {}), ...(typeof data?.scene?.picture === 'string' && data.scene.picture.trim() ? { picture: data.scene.picture.trim().slice(0, 900) } : {}), ...(spare(data?.scene?.set).length ? { set: spare(data.scene.set) } : {}) } };
 }
 
 async function readWithAnthropic(text, reader) {
@@ -155,10 +165,27 @@ function errorStatus(error) {
   return [error?.status && error.status < 600 ? error.status : 500, error?.message || 'Reading failed.'];
 }
 
+// The painter: an image service paints the setting the reader described, once for each picture, and the file is kept (dist/painted/) so the same picture is never paid for twice.
+// PAINTER takes "service:model"; only openai is known. The frame is ours and always the same: a wide stage backdrop with a low horizon and an open middle, where the 3D tree will stand.
+const PAINTER = (() => { const [service, ...rest] = String(process.env.PAINTER || 'openai').split(':'); return { service, model: rest.join(':') || 'gpt-image-2', ready: service === 'openai' && !!process.env.OPENAI_API_KEY }; })();
+const FRAME = 'A very wide backdrop for a stage, seen at eye level with a level camera. The horizon runs straight across at about two fifths of the height from the bottom; below it is open ground that comes toward the viewer. The middle third of the picture is left open, with nothing tall in it, because a real tree will be stood there in front of the backdrop: paint no tree, no person and no writing in the middle. What belongs to the story stands to the left, to the right and in the distance. No frame, no border, no caption, no lettering anywhere. ';
+const PAINTS_PER_HOUR = Number(process.env.PAINTS_PER_HOUR) || 12, paints = [], painting = new Map();
+async function paint(picture, hints, again) {
+  const prompt = FRAME + picture + (hints ? ` ${hints}` : ''), id = createHash('sha256').update(PAINTER.model + prompt + (again || '')).digest('hex').slice(0, 20), rel = `painted/${id}.jpg`, file = path.join(root, rel);
+  try { await fs.access(file); return rel; } catch { /* not painted yet */ }
+  if (painting.has(id)) return painting.get(id);
+  const now = Date.now(); while (paints.length && now - paints[0] > 3600000) paints.shift();
+  if (paints.length >= PAINTS_PER_HOUR) throw Object.assign(new Error(`This copy has reached its limit of ${PAINTS_PER_HOUR} paintings an hour.`), { status: 429 });
+  paints.push(now);
+  const job = (async () => { const out = await new OpenAI({ apiKey: process.env.OPENAI_API_KEY }).images.generate({ model: PAINTER.model, prompt, size: '1536x1024', quality: process.env.PAINT_QUALITY || 'medium', output_format: 'jpeg', n: 1 });
+    await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, Buffer.from(out.data[0].b64_json, 'base64')); return rel; })().finally(() => painting.delete(id));
+  painting.set(id, job); return job;
+}
+
 // A cap on AI readings, so a shared link (for example through ngrok) cannot run up the bill.
 const READS_PER_HOUR = Number(process.env.READS_PER_HOUR) || 20, reads = [];
 
-const TYPES_BY_EXT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
+const TYPES_BY_EXT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
 // The app's own files are never cached, so a new version is never mixed with an old one. Vendored libraries and the instrument sounds do not change, and are large, so the browser keeps them.
 function send(res, status, body, type = 'application/json', cache = 'no-store') { res.writeHead(status, { 'content-type': type, 'cache-control': cache }); res.end(typeof body === 'string' || body instanceof Buffer ? body : JSON.stringify(body)); }
 
@@ -176,9 +203,22 @@ http.createServer(async (req, res) => {
       if (reads.length >= READS_PER_HOUR) return send(res, 429, { error: `This copy has reached its limit of ${READS_PER_HOUR} AI readings an hour.` });
       reads.push(now);
       try {
-        const result = READERS[reader].service === 'anthropic' ? await readWithAnthropic(text, reader) : await readWithOpenAICompatible(text, reader);
+        // A reading that comes back without its scene (it happens now and then) is asked for once more.
+        const go = () => READERS[reader].service === 'anthropic' ? readWithAnthropic(text, reader) : readWithOpenAICompatible(text, reader), thin = r => !(r.scene?.picture?.length > 40) && !r.scene?.set;
+        let result = await go(); if (thin(result) && result.entries.length) result = await go();
         return send(res, 200, { ...result, model: READERS[reader].label });
       } catch (error) { const [status, message] = errorStatus(error); console.error(`[${reader}]`, error?.message || error); return send(res, status, { error: message }); }
+    }
+    if (url.pathname === '/api/painter') return send(res, 200, { ready: PAINTER.ready });
+    if (url.pathname === '/api/paint' && req.method === 'POST') {
+      let raw = '';
+      for await (const chunk of req) { raw += chunk; if (raw.length > 6000) return send(res, 413, { error: 'That picture is too long to paint.' }); }
+      const asked = JSON.parse(raw || '{}'), picture = typeof asked.picture === 'string' ? asked.picture.trim().slice(0, 900) : '';
+      if (!picture) return send(res, 400, { error: 'There is no picture to paint yet. Read a story first.' });
+      if (!PAINTER.ready) return send(res, 400, { error: 'The painter is not set up on this copy of the app.' });
+      const hints = [Model.SEASONS[asked.season] && `It is ${Model.SEASONS[asked.season].name.toLowerCase()}.`, Model.SKIES[asked.sky] && `The sky: ${Model.SKIES[asked.sky].about}`, Model.STYLES[asked.style] && asked.style !== 'real' && `Painted as: ${Model.STYLES[asked.style].about}`].filter(Boolean).join(' ');
+      try { return send(res, 200, { painted: await paint(picture, hints, Number.isInteger(asked.again) && asked.again > 0 ? asked.again : 0) }); }
+      catch (error) { const [status, message] = errorStatus(error); console.error('[painter]', error?.message || error); return send(res, status, { error: status === 400 ? 'The painter would not paint this picture. Change the scene or try again.' : message }); }
     }
     const file = path.normalize(path.join(root, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
     if (!file.startsWith(root + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
@@ -187,5 +227,6 @@ http.createServer(async (req, res) => {
 }).listen(PORT, '127.0.0.1', () => {
   console.log(`Life Tree: http://localhost:${PORT}`);
   // Only here, for whoever runs the server, is it said what stands behind each name.
+  console.log(`  Painter  ${PAINTER.ready ? `ready (${PAINTER.service}: ${PAINTER.model})` : 'not set up (no key for openai in .env)'}`);
   for (const [id, r] of Object.entries(READERS)) console.log(`  ${r.label.padEnd(8)} ${r.ready ? `ready (${r.service}: ${r.model})` : `not set up (no key for ${r.service} in .env)`}`);
 });

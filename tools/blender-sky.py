@@ -11,7 +11,7 @@ SKIES = {  # dir: where the app's sun stands. elev: the sun's height for the col
  'rain':     dict(dir=(-.4, .8, .45), elev=45, air=1, dust=5, cloud=1, scale=1.2, dark=.62, gain=.085, white=(.7, .74, .78), flat=.9),
  'snow':     dict(dir=(-.5, .7, .5), elev=35, air=1, dust=6, cloud=1, scale=1.0, dark=.22, gain=.17, white=(.92, .94, .97), flat=.92),
  'storm':    dict(dir=(-.4, .8, .45), elev=40, air=1, dust=5, cloud=1, scale=1.6, dark=.86, gain=.055, white=(.6, .66, .74), flat=.8),
- 'night':    dict(dir=(-.45, .55, -.5), elev=-12, air=1, dust=1, cloud=.3, scale=1.4, dark=.5, gain=1, white=(.3, .36, .5), night=True)}
+ 'night':    dict(dir=(-.3, .36, -.88), elev=-12, air=1, dust=1, cloud=.16, scale=1.4, dark=.5, gain=1, white=(.3, .36, .5), night=True)}
 bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 1; sc.cycles.device = 'CPU'
 bpy.ops.mesh.primitive_plane_add(size=2); plane = bpy.context.active_object
 
@@ -57,13 +57,24 @@ def graph(S, turn, w, h, clouds=True):
     cp = M('COSINE', ph); dx = M('MULTIPLY', cp, M('COSINE', th)); dz = M('MULTIPLY', cp, M('SINE', th)); dy = M('SINE', ph); up = M('ABSOLUTE', dy)
     sx, sy, sz = S['dir']; k = math.hypot(sx, sz); ax, az = sx / k, sz / k
     if S.get('night'):   # no sun: a deep gradient, a glow round the moon, stars
-        base = mix(M('POWER', M('SUBTRACT', 1, up, clamp=True), 3), (.006, .011, .03), (.035, .05, .095))
-        d = M('ADD', M('ADD', M('MULTIPLY', dx, sx), M('MULTIPLY', dy, sy)), M('MULTIPLY', dz, sz)); nrm = math.sqrt(sx * sx + sy * sy + sz * sz)
-        glow = M('POWER', M('MAXIMUM', M('DIVIDE', d, nrm), 0), 24); base = mix(M('MULTIPLY', glow, .5), base, (.3, .36, .5))
-        vo = node('ShaderNodeTexVoronoi', feature='F1'); L.new(V(dx, dy, dz), vo.inputs['Vector']); vo.inputs['Scale'].default_value = 140
-        tw = node('ShaderNodeTexWhiteNoise', noise_dimensions='3D'); L.new(vo.outputs['Position'], tw.inputs['Vector'])
-        star = M('MULTIPLY', M('MULTIPLY', M('SUBTRACT', 1, M('SMOOTHSTEP', .03, .09, vo.outputs['Distance'])), M('POWER', tw.outputs['Value'], 6)), M('SMOOTHSTEP', .02, .25, dy))
-        air = mix(M('MULTIPLY', star, 1.0, clamp=True), base, (1.6, 1.7, 2.0))
+        # A night worth looking at: a deep blue that lightens to the horizon, the Milky Way across it (a band of cloudy light with a dark lane and its own crowd of stars), a moon with a halo, and stars.
+        base = mix(M('POWER', M('SUBTRACT', 1, up, clamp=True), 3), (.012, .022, .06), (.07, .1, .18))
+        d = M('ADD', M('ADD', M('MULTIPLY', dx, sx), M('MULTIPLY', dy, sy)), M('MULTIPLY', dz, sz)); nrm = math.sqrt(sx * sx + sy * sy + sz * sz); cosang = M('DIVIDE', d, nrm)
+        mx, my, mz = .395 / .99, -.636 / .99, -.65 / .99; off = M('ADD', M('ADD', M('MULTIPLY', dx, mx), M('MULTIPLY', dy, my)), M('MULTIPLY', dz, mz))
+        band = M('EXPONENT', M('MULTIPLY', M('POWER', M('DIVIDE', off, .17), 2), -1)); lane = M('EXPONENT', M('MULTIPLY', M('POWER', M('DIVIDE', M('ADD', off, .02), .035), 2), -1))
+        cl = node('ShaderNodeTexNoise', noise_dimensions='3D'); L.new(V(dx, dy, dz), cl.inputs['Vector']); cl.inputs['Scale'].default_value = 7; cl.inputs['Detail'].default_value = 9; cl.inputs['Roughness'].default_value = .62
+        dust = node('ShaderNodeTexNoise', noise_dimensions='3D'); L.new(V(M('ADD', dx, 3.1), dy, dz), dust.inputs['Vector']); dust.inputs['Scale'].default_value = 11; dust.inputs['Detail'].default_value = 6
+        milk = M('MULTIPLY', M('MULTIPLY', band, M('SMOOTHSTEP', .3, .75, cl.outputs[0])), M('SUBTRACT', 1, M('MULTIPLY', M('MULTIPLY', lane, M('SMOOTHSTEP', .35, .6, dust.outputs[0])), .85)))
+        milk = M('MULTIPLY', milk, M('SMOOTHSTEP', 0.0, .2, dy)); base = mix(M('MULTIPLY', milk, .9, clamp=True), base, (.56, .58, .74)); base = mix(M('MULTIPLY', M('MULTIPLY', milk, M('SMOOTHSTEP', .55, .8, cl.outputs[0])), .3, clamp=True), base, (.8, .66, .56))
+        def stars(scale, power, gain):
+            vo = node('ShaderNodeTexVoronoi', feature='F1'); L.new(V(dx, dy, dz), vo.inputs['Vector']); vo.inputs['Scale'].default_value = scale
+            tw = node('ShaderNodeTexWhiteNoise', noise_dimensions='3D'); L.new(vo.outputs['Position'], tw.inputs['Vector'])
+            return M('MULTIPLY', M('MULTIPLY', M('SUBTRACT', 1, M('SMOOTHSTEP', .03, .1, vo.outputs['Distance'])), M('POWER', tw.outputs['Value'], power)), gain)
+        star = M('ADD', stars(120, 5, 1.0), M('MULTIPLY', stars(330, 2.5, .7), M('ADD', .12, band)))
+        air = mix(M('MULTIPLY', M('MULTIPLY', star, M('SMOOTHSTEP', .01, .2, dy)), 1.0, clamp=True), base, (1.5, 1.6, 1.9))
+        air = mix(M('MULTIPLY', M('POWER', M('MAXIMUM', cosang, 0), 30), .45), air, (.34, .42, .6)); air = mix(M('MULTIPLY', M('POWER', M('MAXIMUM', cosang, 0), 900), .8, clamp=True), air, (.8, .85, 1))
+        mare = node('ShaderNodeTexNoise', noise_dimensions='3D'); L.new(V(dx, dy, dz), mare.inputs['Vector']); mare.inputs['Scale'].default_value = 60; mare.inputs['Detail'].default_value = 3
+        air = mix(M('SMOOTHSTEP', .99915, .99935, cosang), air, mix(M('SMOOTHSTEP', .42, .62, mare.outputs[0]), (1.0, .97, .86), (.78, .78, .74)))
     else:
         sky = node('ShaderNodeTexSky', sky_type='MULTIPLE_SCATTERING', sun_disc=False); sky.sun_elevation = math.radians(S['elev']); sky.sun_rotation = turn
         sky.air_density = S['air']; sky.aerosol_density = S['dust']; sky.ozone_density = 1; L.new(V(dx, M('MULTIPLY', dz, -1), M('MAXIMUM', up, .004)), sky.inputs[0]); air = scale(sky.outputs[0], S['gain'])

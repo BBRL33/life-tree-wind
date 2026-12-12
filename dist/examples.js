@@ -2,7 +2,7 @@
    Each has the story text, the plan a reader would return (title, kind of tree, key, tempo, ensemble, one-bar theme) and its entries. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TreeExamples=api;})(typeof self!=='undefined'?self:this,function(){
 'use strict';
-return [
+const EXAMPLES=[
 {id:'rowing',name:'Come up laughing',blurb:'A rower is cut from the boat, loses her grandfather, and comes back. Bright, in D major.',
  text:"The first time I sat in a rowing shell, I flipped it within thirty seconds and came up laughing in the cold river. I started training every morning at five, learning to move with seven other people as one body. That winter my erg times barely improved, and I was cut from the varsity boat while my best friend Maya made it. I was jealous of her and we stopped talking for weeks. My coach, Mr. Ortiz, pulled me aside and told me my stroke was strong but my mind quit before my legs did. I spent the spring doing extra pieces alone, hating every minute and every split. In June my grandfather, who drove me to every regatta, passed away, and for a month I didn't want to row at all. Maya came to my house with his old team photo and asked me to come back. At the fall head race we rowed in the same boat for the first time and finished second, a minute faster than ever before. Now I coach the novice rowers on Saturday mornings, and when one of them flips a boat, I tell them to come up laughing.",
  plan:{title:'Come Up Laughing',scene:{place:'lake',season:'spring',sky:'clear'},tree:'willow',treeReason:'A life on the river: cut, grieving, and never broken.',music:{key:'D',tempo:96,ensemble:'band',theme:[[0,1],[2,1],[4,2],[3,1],[2,1],[4,2]]}},
@@ -32,7 +32,7 @@ return [
   {type:'leaf',label:'Two languages',text:'Now I write every recipe down in two languages so that neither kitchen is lost.',thread:'home',intensity:2,bloom:'leaves',reason:'her voice today'}]},
 {id:'persimmon',name:'院子里的柿子树',blurb:'中文示例：外公、二胡和一棵柿子树。五声音阶，G 大调。',
  text:'小时候，我在外婆的院子里长大，院子中间有一棵柿子树。六岁那年，外公教我拉二胡，我每天放学后练一个小时。第一次上台比赛，我紧张得拉错了好几个音，没有获奖。那年冬天外公生病住院。我很久没有碰二胡。同桌小雨拉着我加入了学校的民乐团，我们成了最好的朋友。初三那年，我们的合奏在市里得了一等奖。外公出院那天，我在柿子树下为他拉了一首《良宵》。现在我每个周末教邻居家的孩子拉琴，告诉他们拉错了也没关系。',
- plan:{title:'院子里的柿子树',scene:{place:'meadow',season:'autumn',sky:'mist'},tree:'persimmon',treeReason:'院子中间的那棵柿子树。',music:{key:'G',tempo:72,ensemble:'silk',theme:[[0,2],[1,1],[2,1],[4,2],[5,2]]}},
+ plan:{title:'院子里的柿子树',scene:{place:'courtyard',season:'autumn',sky:'golden'},tree:'persimmon',treeReason:'院子中间的那棵柿子树。',music:{key:'G',tempo:72,ensemble:'silk',theme:[[0,2],[1,1],[2,1],[4,2],[5,2]]}},
  entries:[
   {type:'growth',label:'外婆的院子',text:'小时候，我在外婆的院子里长大，院子中间有一棵柿子树。',thread:'家',intensity:2,bloom:'leaves',reason:'开始的地方'},
   {type:'growth',label:'跟外公学二胡',text:'六岁那年，外公教我拉二胡，我每天放学后练一个小时。',thread:'二胡',intensity:2,bloom:'leaves',reason:'日复一日的练习'},
@@ -49,4 +49,97 @@ return [
 {"id": "clocks", "name": "The room of soft clocks", "blurb": "A dream: a desert, a staircase that goes nowhere, and a clock that will not keep its shape. One piano.", "text": "Last night I dreamed of a door standing by itself in the desert, and I opened it. Inside was a staircase, and at the top of it a light like morning. I climbed for an hour, alone, and found I was below where I had begun. On a table lay my mother's kitchen clock, soft as cloth, sliding toward the edge. I tried to call out, and there was no sound at all. I caught the clock and it ran through my hands like water. Then I saw a window, and through it my own room, and myself asleep. I woke, and went to the kitchen, and wound the clock.", "plan": {"title": "The Room of Soft Clocks", "scene": {"style": "dali", "place": "desert", "season": "summer", "sky": "golden"}, "tree": "birch", "treeReason": "A thin pale tree alone on cleared ground, where a dream begins.", "music": {"key": "Am", "tempo": 66, "ensemble": "piano", "phrase": 4, "theme": [[0, 3], [4, 1], [3, 2], [-1, 2]]}}, "entries": [{"type": "growth", "label": "A door in the sand", "text": "Last night I dreamed of a door standing by itself in the desert, and I opened it.", "thread": "dream", "intensity": 2, "bloom": "none", "reason": "the dream begins"}, {"type": "hope", "label": "The staircase", "text": "Inside was a staircase, and at the top of it a light like morning.", "thread": "dream", "intensity": 2, "bloom": "flowers", "reason": "something promised"}, {"type": "conflict", "label": "The stairs that turn", "text": "I climbed for an hour, alone, and found I was below where I had begun.", "thread": "dream", "intensity": 2, "bloom": "none", "reason": "the dream turns on itself"}, {"type": "sadness", "label": "My mother's clock", "text": "On a table lay my mother's kitchen clock, soft as cloth, sliding toward the edge.", "thread": "dream", "intensity": 3, "bloom": "none", "reason": "time and loss"}, {"type": "pause", "label": "No sound at all", "text": "I tried to call out, and there was no sound at all.", "thread": "dream", "intensity": 2, "bloom": "none", "reason": "silence"}, {"type": "failure", "label": "It ran through my hands", "text": "I caught the clock and it ran through my hands like water.", "thread": "dream", "intensity": 2, "bloom": "none", "reason": "what cannot be held"}, {"type": "hope", "label": "The window", "text": "Then I saw a window, and through it my own room, and myself asleep.", "thread": "dream", "intensity": 2, "bloom": "none", "reason": "a way back"}, {"type": "leaf", "label": "I wound the clock", "text": "I woke, and went to the kitchen, and wound the clock.", "thread": "dream", "intensity": 2, "bloom": "leaves", "reason": "waking"}]},
 {"id": "channel", "name": "Forty-one subscribers", "blurb": "Three friends, a school project and a video nobody watched, until someone did. A song band, bright and quick.", "text": "In tenth grade I started filming science experiments on my phone, with a tripod made of textbooks. Sam did the editing and Priya did the voice, because my voice shook. Our first video got six views, and four of them were us. Someone at school posted that it was the most boring thing online, and the whole classroom saw it. We made one a week anyway, all winter, in the classroom after school. In March a teacher in Lagos wrote that she showed our video to her class of sixty. We have forty-one subscribers now, and we know most of their names. If your voice shakes, press record anyway.", "plan": {"title": "Forty-One Subscribers", "scene": {"style": "anime", "place": "meadow", "season": "spring", "sky": "clear"}, "tree": "cherry", "treeReason": "Youth, and moments that pass quickly.", "music": {"key": "A", "tempo": 116, "ensemble": "song", "theme": [[0, 1], [0, 1], [2, 2], [4, 1], [2, 1], [1, 2]]}}, "entries": [{"type": "growth", "label": "A phone and a tripod", "text": "In tenth grade I started filming science experiments on my phone, with a tripod made of textbooks.", "thread": "channel", "intensity": 1, "bloom": "leaves", "reason": "a small start"}, {"type": "friendship", "label": "Sam and Priya", "text": "Sam did the editing and Priya did the voice, because my voice shook.", "thread": "friends", "intensity": 2, "bloom": "flowers", "reason": "friends join in", "friend": "Sam"}, {"type": "failure", "label": "Six views", "text": "Our first video got six views, and four of them were us.", "thread": "channel", "intensity": 2, "bloom": "none", "reason": "nobody watches"}, {"type": "conflict", "label": "The comment", "text": "Someone at school posted that it was the most boring thing online, and the whole classroom saw it.", "thread": "school", "intensity": 2, "bloom": "none", "reason": "mockery"}, {"type": "growth", "label": "One a week anyway", "text": "We made one a week anyway, all winter, in the classroom after school.", "thread": "channel", "intensity": 2, "bloom": "leaves", "reason": "persistence"}, {"type": "success", "label": "The teacher in Lagos", "text": "In March a teacher in Lagos wrote that she showed our video to her class of sixty.", "thread": "channel", "intensity": 3, "bloom": "fruit", "reason": "it reaches someone"}, {"type": "hope", "label": "Forty-one", "text": "We have forty-one subscribers now, and we know most of their names.", "thread": "channel", "intensity": 2, "bloom": "flowers", "reason": "a small real audience"}, {"type": "leaf", "label": "Press record", "text": "If your voice shakes, press record anyway.", "thread": "channel", "intensity": 2, "bloom": "flowers", "reason": "her voice today"}]}
 ];
+// The scene of each example as the app's own reader read it from the story text: style, place, season, sky, the set (the things of the story that stand around the tree, from TreeModel.PARTS) and the setting in words.
+// Nothing here was written by hand: rerun the reader on the texts above to replace them.
+const SCENES={
+ "channel": {
+  "style": "anime",
+  "place": "meadow",
+  "season": "spring",
+  "sky": "clear",
+  "picture": "A present-day school classroom after hours, opened onto a small green yard in early spring. Near the front-left stands a blackboard on its easel, with a pile of textbooks stacked at its foot like a makeshift tripod. Late afternoon, the sky clear after winter, soft bright light coming low across the grass. Painted in a light, hopeful anime manner suited to a plain-spoken story of school friends.",
+  "set": [
+   {"part":"blackboard","at":"front-left","tone":"green"},
+   {"part":"books","at":"front-left"}
+  ]
+ },
+ "lighthouse": {
+  "style": "real",
+  "place": "shore",
+  "season": "winter",
+  "sky": "snow",
+  "picture": "A rocky northern headland above a small frozen harbour in winter, some time in the past. A white lighthouse stands far off to the right, its beam turning through the falling snow at nightfall. Snow lies deep on the slope and the sea below is dark, the only warmth the steady lamp. Painted in a sober, lyrical realist manner, plain and quiet like a remembered true account.",
+  "set": [
+   {"part":"lighthouse","at":"far-right","tone":"white"}
+  ]
+ },
+ "lasttrain": {
+  "style": "real",
+  "place": "meadow",
+  "season": "spring",
+  "sky": "night",
+  "picture": "A city street in the present day at night, between two old brick apartment buildings. To the left stands a lit window; far off, tall buildings glitter with lit windows. The air is cool and still after dusk, with warm yellow light spilling from glass onto the dark street. Painted in a realistic, intimate manner, plain and lyrical like a late-night memory told to a friend.",
+  "set": [
+   {"part":"window","at":"left","tone":"yellow"},
+   {"part":"city","at":"far"}
+  ]
+ },
+ "rowing": {
+  "style": "real",
+  "place": "lake",
+  "season": "autumn",
+  "sky": "golden",
+  "picture": "A riverbank in present-day America on a cool autumn morning. A wooden rowing boat floats at the end of a small jetty to the front-left, oars resting across it. Low golden sunlight slants over the water and the turning grass, mist lifting off the river. Painted realistically, in a warm, plain, quietly hopeful contemporary manner.",
+  "set": [
+   {"part":"boat","at":"front-left","tone":"wood"},
+   {"part":"pier","at":"front-left","tone":"wood"}
+  ]
+ },
+ "summit": {
+  "style": "real",
+  "place": "mountain",
+  "season": "winter",
+  "sky": "clear",
+  "picture": "A high Himalayan valley below a snow-white ridge, the morning after a storm. A single tent stands to the left, its poles still, with a stone cairn beside it marking the way down. The sky has cleared to a cold blue, snow lies fresh on the slopes and early sun touches the summit. Painted realistically, in a plain, quiet manner suited to a calm first-person memoir.",
+  "set": [
+   {"part":"tent","at":"left","tone":"yellow"},
+   {"part":"cairn","at":"left","tone":"grey"}
+  ]
+ },
+ "kitchens": {
+  "style": "qinglu",
+  "place": "courtyard",
+  "season": "autumn",
+  "sky": "golden",
+  "picture": "A quiet yard behind a family home in present-day Chengdu, late on an autumn afternoon. To the front-right stands a laid table with steaming bowls and two stools, and beside it a small wooden stool. Warm golden light slants low through still air, catching the steam as it rises. Painted in a soft blue-green Chinese landscape manner, lyrical and gentle, like a long family memory.",
+  "set": [
+   {"part":"meal","at":"front-right","tone":"wood"},
+   {"part":"stool","at":"front-right","tone":"wood"}
+  ]
+ },
+ "persimmon": {
+  "style": "qinglu",
+  "place": "courtyard",
+  "season": "autumn",
+  "sky": "golden",
+  "picture": "A grandmother's courtyard in a Chinese town, present day, late autumn afternoon. A small wooden stool stands to the front-left, waiting for someone to sit and play; behind on the right, a low grey house wall with a lit window. Soft golden light falls across swept brick and grey tiles, the air still and warm. Painted in the blue-green landscape tradition, gentle and lyrical, like a remembered scroll of family and home.",
+  "set": [
+   {"part":"stool","at":"front-left","tone":"wood"},
+   {"part":"window","at":"back-right","tone":"grey"}
+  ]
+ },
+ "clocks": {
+  "style": "dali",
+  "place": "desert",
+  "season": "spring",
+  "sky": "night",
+  "picture": "An empty desert of pale sand at the edge of dawn, still and windless, the sky dark blue fading at the horizon. To the left a lone wooden doorway stands ajar with soft morning light behind it; to the right a table holds a clock melting over its edge. Long cool shadows lie across the dunes. Painted as a surrealist dream, smooth and uncanny, time bending quietly.",
+  "set": [
+   {"part":"doorway","at":"left","tone":"wood"},
+   {"part":"softclock","at":"right"}
+  ]
+ }
+};
+for(const e of EXAMPLES)if(SCENES[e.id])e.plan.scene=SCENES[e.id];
+return EXAMPLES;
 });
