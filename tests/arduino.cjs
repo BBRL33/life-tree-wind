@@ -12,7 +12,7 @@ assert.equal(A.maskAt(p,p.total+5),0);
  // The printed flap parts: a mount whose pocket takes a 9 g servo and whose ring fits the leaf's tube, and a paddle wide enough to cover the window. Both are closed solids that fit any print bed.
  const G=require('../dist/mesh.js'),R=d.print.bore/2+d.print.wall,mount=G.servoMountField(R,d.print.clearance),paddle=G.flapPaddleField(d.print.bore),mm=G.mesh(mount,.8),pm=G.mesh(paddle,.8);for(const m of [mm,pm]){const c=G.check(m);assert(c.closed&&c.volumeMm3>500,'a flap part is a closed solid');assert(Math.max(...m.bounds)<60);}
  const S=G.SERVO,cx=mount.bounds.minX+S.WALL+S.W/2;assert(mount.sdf(cx,0,S.FLOOR+5)>0&&mount.sdf(cx,S.L/2-.5,S.FLOOR+5)>0,'the pocket is open for the servo body');assert(mount.sdf(cx,0,S.FLOOR/2)<0,'and has a floor');assert(mount.sdf(R+1.5,0,5)>0&&mount.sdf(0,R+1.8,5)<0,'the ring is open on one side to snap on');assert(mount.sdf(0,0,5)>0,'and the tube passes through it');assert(paddle.blade>=d.print.bore+8);}
-const files=A.kit(p);assert.deepEqual(files.map(f=>f.name),['life-tree-wind/life-tree-wind.ino','wiring.svg','README.txt']);assert.match(files[1].data,/^<svg/);
+const files=A.kit(p);assert.deepEqual(files.slice(0,3).map(f=>f.name),['life-tree-wind/life-tree-wind.ino','wiring.svg','README.txt']);assert.match(files[1].data,/^<svg/);
 // The board keeps the music's changing time: its table of bar starts is the score's own clock, and the eighth it finds at any moment is the one the app finds.
 assert.equal(p.barMs.length,s.bars+1);assert.equal(p.barMs[0],0);assert(Math.abs(p.barMs.at(-1)-Mu.seconds(s)*1000)<1);for(let b=1;b<p.barMs.length;b++)assert(p.barMs[b]>p.barMs[b-1]);
 assert(new Set(p.barMs.slice(1).map((x,b)=>x-p.barMs[b])).size>3,'bars are not all one length');for(const ms of [0,1500,p.barMs[5]+10,p.barMs[12]+700,p.barMs.at(-1)-5])assert(Math.abs(A.eighthAtMs(p,ms)-Math.floor(Mu.eighthAt(s,ms)))<=1,'the board and the app agree where the music is at '+ms+' ms');
@@ -47,7 +47,17 @@ const steps=[['t',700],['w',2],['t',3000],['w',6],['v',90],['t',9000],['s','?'],
 // Compile the generated sketch for the Nano ESP32 when arduino-cli and the board package are installed.
 let cli=true;try{cli=/arduino:esp32/.test(execFileSync('arduino-cli',['core','list'],{encoding:'utf8'}));}catch{cli=false;}
 if(cli){const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'life-tree-ino-')),sk=path.join(dir,'life-tree-wind');fs.mkdirSync(sk);fs.writeFileSync(path.join(sk,'life-tree-wind.ino'),files[0].data);
- const out=execFileSync('arduino-cli',['compile','-b','arduino:esp32:nano_nora',sk],{encoding:'utf8'});console.log('PASS sketch compiles for Nano ESP32: '+(out.match(/Sketch uses[^\n]*/)||[''])[0]);
- const empty=A.plan(M.empty(),new Map(),Mu.score(M.empty()),()=>0);fs.writeFileSync(path.join(sk,'life-tree-wind.ino'),A.sketch(empty));execFileSync('arduino-cli',['compile','-b','arduino:esp32:nano_nora',sk],{stdio:'ignore'});console.log('PASS empty-tree sketch compiles');}
+ const out=execFileSync('arduino-cli',['compile','-b','arduino:esp32:nano_nora','--build-path',path.join(dir,'build'),sk],{encoding:'utf8',env:{...process.env,ARDUINO_BUILD_CACHE_PATH:path.join(dir,'cache')}});console.log('PASS sketch compiles for Nano ESP32: '+(out.match(/Sketch uses[^\n]*/)||[''])[0]);
+ const empty=A.plan(M.empty(),new Map(),Mu.score(M.empty()),()=>0);fs.writeFileSync(path.join(sk,'life-tree-wind.ino'),A.sketch(empty));execFileSync('arduino-cli',['compile','-b','arduino:esp32:nano_nora','--build-path',path.join(dir,'build'),sk],{stdio:'ignore',env:{...process.env,ARDUINO_BUILD_CACHE_PATH:path.join(dir,'cache')}});console.log('PASS empty-tree sketch compiles');}
 else console.log('SKIP compile for the Nano ESP32: arduino-cli with the arduino:esp32 boards is not installed');
 console.log('PASS arduino plan, flap mask, kit files');
+
+// The exported kit is runnable without the app and the carrier blueprint uses the firmware's exact pin map.
+{const names=new Set(files.map(f=>f.name));for(const name of ['simulation/simulate.cjs','pcb/carrier.net','pcb/schematic.svg','pcb/placement.svg','pcb/BOM.csv'])assert(names.has(name),name);
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'life-tree-standalone-sim-'));fs.writeFileSync(path.join(dir,'simulate.cjs'),A.simulationScript(p));const out=execFileSync(process.execPath,['simulate.cjs'],{cwd:dir,encoding:'utf8'});assert.equal((out.match(/PASS /g)||[]).length,3);assert(JSON.parse(fs.readFileSync(path.join(dir,'simulation-result.json'))).results.every(r=>r.passed));
+ const b=A.pcb(p),net=name=>b.nets.find(n=>n.name===name),refs=new Set(b.components.map(c=>c.ref));const seen=new Set();for(const n of b.nets)for(const v of n.nodes){assert(refs.has(v.ref));assert(!seen.has(v.ref+'.'+v.pin),'a pin cannot belong to two nets');seen.add(v.ref+'.'+v.pin);}
+ assert(net('VANE').nodes.some(x=>x.ref==='H1'&&x.pin==='4'));assert(net('ANEMOMETER').nodes.some(x=>x.ref==='H2'&&x.pin==='11'));
+ for(const f of p.flaps)assert(net(f.pin).nodes.some(x=>x.ref==='H2'&&Number(x.pin)===13-Number(f.pin.slice(1))));
+ for(const n of b.nets.filter(n=>n.name.includes('5V')))assert(!n.nodes.some(x=>x.ref==='H1'||x.ref==='H2'),'5 V servo power never reaches Nano headers');
+ assert(b.status.includes('UNROUTED'));assert(A.pcbNetlist(b).includes('(export (version "D")'));assert(A.simulation({...p,flaps:[]}).results.every(r=>r.passed));
+ console.log('PASS standalone simulation kit and electrically consistent carrier blueprint');}

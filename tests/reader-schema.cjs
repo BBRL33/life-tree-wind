@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict');
+(async()=>{const {clean,SCHEMA}=await import('../server.mjs');
+ const source='I wanted to belong. I chose to help.',result=clean({analysis:{centralIdea:'Belonging through care',desire:'Belong',evidence:[{field:'desire',quote:'I wanted to belong.'},{field:'stakes',quote:'We would all die.'}]},music:{key:'__proto__',ensemble:'constructor',tempo:999,composition:{gesture:'rising',identity:'Care',ending:'open'}},entries:[{type:'hope',label:'A choice',text:source,role:'turn',tension:7,motivation:'Help others'},{type:'constructor',text:'Invalid'}]},source);
+ assert.equal(result.entries.length,1);assert.equal(result.entries[0].tension,1);assert.equal(result.entries[0].role,'turn');assert.equal(result.analysis.evidence.length,1);assert.equal(result.music.key,null);assert.equal(result.music.ensemble,null);assert.equal(result.music.tempo,140);assert.equal(result.music.composition.ending,'open');
+ assert.equal(clean(null,'').entries.length,0);assert.deepEqual(clean({scene:{set:[]}},'').scene.set,[],'an explicitly empty AI set must override keyword props');assert.equal(clean({tree:'toString'},'').tree,null);assert.equal(clean({analysis:{motifs:[null],arc:[null],evidence:[null]}},'').analysis.evidence.length,0);
+ const urban=clean({scene:{place:'meadow',set:[{part:'city',at:'far'},{part:'window',at:'left'},{part:'bench',at:'right'}]}},'I lived in an apartment downtown and took the subway home.');
+ assert.equal(urban.scene.place,'city');assert.deepEqual(urban.scene.set,[{part:'bench',at:'right'}]);
+ assert.equal(clean({scene:{place:'meadow'}},'Our railway town grew around the village station.').scene.place,'town');
+ assert.equal(clean({scene:{place:'mountain',picture:'A remote summit above the clouds.'}},'I left my apartment in the city and spent the next decade on a remote mountain.').scene.place,'mountain','a specific setting selected by the reader survives an incidental urban mention');
+ assert(SCHEMA.properties.scene.properties.place.enum.includes('city')&&SCHEMA.properties.scene.properties.place.enum.includes('town'));
+ const walk=s=>{if(s.type==='object'){assert.equal(s.additionalProperties,false);assert.deepEqual([...s.required].sort(),Object.keys(s.properties).sort());Object.values(s.properties).forEach(walk);}if(s.items)walk(s.items);};walk(SCHEMA);
+ console.log('PASS reader schema, untrusted narrative bounds, exact source evidence and unknown catalogue values');
+})().catch(e=>{console.error(e);process.exitCode=1;});

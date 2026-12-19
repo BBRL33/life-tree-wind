@@ -387,3 +387,16 @@ body:is([data-sky=night],[data-sky=storm],[data-sky=rain]):has(.canvas-wrap.scen
 .paint-head{font-size:.78rem;letter-spacing:.02em;color:color-mix(in srgb,var(--ink) 70%,transparent)}
 .paint-box .subtle{margin:6px 0 10px;max-height:9.5em;overflow:auto;font-size:.82rem;line-height:1.45}
 .paint-actions{display:flex;flex-wrap:wrap;gap:8px}
+
+.story-analysis{border-bottom:1px solid var(--line,#ccd5c9);padding:12px 0;margin-bottom:18px}.story-analysis .field p{font-size:13px;margin:2px 0 10px}.story-analysis textarea{width:100%;font:inherit;line-height:1.5}.tension-arc{display:flex;align-items:flex-end;gap:4px;height:70px;padding:8px 0}.tension-arc span{flex:1;background:#668477;border-radius:3px 3px 0 0}.composition-note{font-size:13px;line-height:1.6;background:#eef2e9;padding:12px;border-radius:8px}
+
+.event-drama{grid-column:1/-1;display:flex;align-items:center;gap:12px}.event-drama select{max-width:125px}.event-drama label{font-size:11px;flex:1}.event-drama input{width:100%}
+
+/* Mist over the stage while the scene first loads; scene3d.js lifts it. */
+.stage-fog{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;background:radial-gradient(120% 90% at 50% 58%,rgba(238,240,234,.9),rgba(222,229,225,.98));transition:opacity 2.2s var(--ease-out),transform 2.4s var(--ease-out),filter 2.2s;will-change:opacity,transform}
+.stage-fog i{position:absolute;inset:-35%;opacity:.85;filter:blur(28px);background:radial-gradient(28% 18% at 22% 38%,rgba(255,255,255,.95),transparent 70%),radial-gradient(32% 20% at 70% 30%,rgba(250,251,247,.9),transparent 70%),radial-gradient(36% 22% at 48% 70%,rgba(244,246,241,.95),transparent 70%),radial-gradient(24% 16% at 85% 64%,rgba(255,255,255,.85),transparent 70%);animation:fog-drift 16s ease-in-out infinite alternate}
+.stage-fog i:nth-child(2){opacity:.7;animation-duration:23s;animation-direction:alternate-reverse;transform:scale(1.3) rotate(8deg)}
+.stage-fog i:nth-child(3){opacity:.55;animation-duration:31s;filter:blur(44px);transform:scale(.9) rotate(-6deg)}
+.stage-fog.lifting{opacity:0;transform:scale(1.12) translateY(-3%);filter:blur(6px)}
+@keyframes fog-drift{from{translate:-9% 2%}to{translate:9% -3%}}
+@media(prefers-reduced-motion:reduce){.stage-fog i{animation:none}.stage-fog{transition-duration:.6s!important}}

@@ -75,13 +75,12 @@ const SCENES={
  },
  "lasttrain": {
   "style": "real",
-  "place": "meadow",
+  "place": "city",
   "season": "spring",
   "sky": "night",
-  "picture": "A city street in the present day at night, between two old brick apartment buildings. To the left stands a lit window; far off, tall buildings glitter with lit windows. The air is cool and still after dusk, with warm yellow light spilling from glass onto the dark street. Painted in a realistic, intimate manner, plain and lyrical like a late-night memory told to a friend.",
+  "picture": "A city street in the present day at night, between two old brick apartment buildings. Recessed windows glow above shopfronts, connected pavements and a small planted square; taller offices rise behind the apartment blocks. The air is cool and still after dusk, with warm yellow light spilling from glass onto the dark street. Painted in a realistic, intimate manner, plain and lyrical like a late-night memory told to a friend.",
   "set": [
-   {"part":"window","at":"left","tone":"yellow"},
-   {"part":"city","at":"far"}
+   {"part":"bench","at":"left","tone":"wood"}
   ]
  },
  "rowing": {
@@ -141,5 +140,198 @@ const SCENES={
  }
 };
 for(const e of EXAMPLES)if(SCENES[e.id])e.plan.scene=SCENES[e.id];
+// Curated whole-story readings. These are editorial interpretations of the
+// supplied texts, with exact evidence, not output attributed to an AI reader.
+const READINGS={
+ rowing:{
+  centralIdea:'Resilience becomes generous when the rower learns to return with other people and passes that welcome on to beginners.',
+  protagonist:'The rower telling the story.',
+  desire:'Earn a place in the boat and feel capable; after loss, find a reason to row again.',
+  obstacle:'Rejection becomes jealousy and isolating effort; the grandfather’s death then takes away the desire to row.',
+  stakes:'The narrator could lose both a friendship and the activity that connected them with their grandfather.',
+  turningPoint:'Maya arrives with the grandfather’s team photo and asks the narrator to return; the later shared race shows that invitation was accepted.',
+  resolution:'The narrator now coaches novices and repeats the opening invitation to come up laughing.',
+  transformation:'A beginner’s instinctive joy, narrowed by comparison and grief, returns as a deliberate way of caring for others.',
+  motifs:[{image:'Coming up laughing',meaning:'The opening accident returns as a teaching principle: mistakes can invite another attempt.'},{image:'The shared boat',meaning:'Moving as one body answers the period of jealous, solitary effort.'},{image:'The old team photo',meaning:'Memory becomes an invitation back into company.'}],
+  evidence:[['centralIdea',9],['desire',1],['obstacle',2],['obstacle',6],['stakes',3],['turningPoint',7],['resolution',9],['transformation',0]],
+  composition:{identity:'A shared rowing pulse survives rivalry and grief, then returns as an invitation for someone else to begin.',gesture:'rocking',development:'Establish a buoyant call and answer. Break its shared pulse during jealousy, thin it to a held line in grief, and let a second voice invite the theme back. Recall the opening gently in the teaching coda.',ending:'transformed'},
+  moments:[
+   ['setup',.12,'Meet a first mistake with laughter.','Joy precedes comparison and supplies the idea the ending will recover.'],
+   ['desire',.28,'Train to move with the crew as one body.','The personal ambition depends on learning a shared rhythm.'],
+   ['pressure',.68,'Continue seeking a place in the varsity boat.','Maya’s selection turns improvement into painful comparison.'],
+   ['consequence',.77,'The wish to succeed collides with loyalty to Maya.','Jealousy costs the narrator the friendship’s easy companionship.'],
+   ['pressure',.62,'Hear why strength alone has not been enough.','The coach redirects the problem toward the narrator’s response to difficulty.'],
+   ['consequence',.74,'Try to answer the setback through extra effort.','Isolated work intensifies strain without repairing the relationship.'],
+   ['pressure',.94,'Grief makes continuing to row feel impossible.','The loss threatens the meaning of rowing, beyond any race result.'],
+   ['turn',.63,'Maya asks the narrator to return with a shared memory.','A relationship offers a way back that solitary effort could not provide.'],
+   ['consequence',.37,'Row with Maya again.','Their improvement matters as something earned together.'],
+   ['resolution',.16,'Help novices begin again after mistakes.','The opening laughter becomes a gift the narrator can pass on.']
+  ]},
+ kitchens:{
+  centralIdea:'Belonging grows through sharing an inherited practice, so a new home can enlarge a cultural identity instead of replacing it.',
+  protagonist:'The child who moves from Chengdu to Ohio and learns to cook across two homes.',
+  desire:'Care for a younger brother, find acceptance at school, and keep the grandmother’s kitchen alive in a new place.',
+  obstacle:'Migration brings loneliness; mockery of the narrator’s accent makes hiding Chinese feel easier than sharing it.',
+  stakes:'Seeking acceptance could sever the narrator’s language and food from the people and memories that give them meaning.',
+  turningPoint:'Classmates come back for a second helping of the dish brought from home; what had marked the narrator as different becomes something worth sharing.',
+  resolution:'The narrator writes recipes in two languages to preserve both kitchens.',
+  transformation:'Concealment gives way to exchange: the narrator can receive Dani’s family recipes and carry their own inheritance forward.',
+  motifs:[{image:'Dumpling folds',meaning:'A learned gesture carries family memory across distance, including imperfect attempts.'},{image:'Two languages',meaning:'The ending keeps both homes in use rather than choosing one.'},{image:'A shared meal',meaning:'Food changes cultural difference from a source of shame into reciprocal care.'}],
+  evidence:[['centralIdea',8],['protagonist',0],['desire',3],['obstacle',2],['stakes',8],['turningPoint',5],['resolution',8],['transformation',6]],
+  composition:{identity:'One remembered kitchen melody learns to answer a second voice while keeping its original shape.',gesture:'circling',development:'Begin with a warm returning phrase. Leave space around it during displacement, keep a small pulse through imperfect cooking, and introduce a responding line when the food is shared. End with both lines present.',ending:'transformed'},
+  moments:[
+   ['setup',.2,'Carry the grandmother’s learned gestures into a new home.','The kitchen is a practice and relationship, not simply a location.'],
+   ['pressure',.56,'Find familiarity and companionship after the move.','The new place offers neither the old smells nor an easy social place.'],
+   ['pressure',.84,'Avoid the humiliation attached to speaking Chinese.','Belonging appears to demand hiding part of the narrator’s identity.'],
+   ['desire',.57,'Feed the younger brother while their mother works.','A family responsibility gives the remembered kitchen a new use.'],
+   ['consequence',.49,'Make dinner even when the dumplings fail.','Eating the soup allows imperfect practice to continue.'],
+   ['turn',.33,'Bring a dish from home into the classroom.','Classmates value the very inheritance the narrator had concealed.'],
+   ['consequence',.24,'Share cooking and learn Dani’s family recipes in return.','Acceptance becomes reciprocal exchange.'],
+   ['consequence',.18,'Cook for the grandmother who first taught the skill.','The return confirms a living inheritance that can change and grow.'],
+   ['resolution',.12,'Preserve the recipes in both languages.','Both homes remain part of one continuing practice.']
+  ]},
+ persimmon:{
+  centralIdea:'拉琴的意义从不出错、拿奖，转向一起演奏、陪伴亲人，并把允许犯错的勇气传给孩子。',
+  protagonist:'在外婆院子里长大、跟外公学二胡的叙述者。',
+  desire:'把二胡拉好；后来重新找到与朋友合奏、为外公演奏的意义。',
+  obstacle:'第一次比赛的紧张与失利，加上外公住院，让叙述者长时间放下二胡。',
+  stakes:'如果一直停下，跟外公学来的技艺和通过音乐维系的陪伴也会中断。',
+  turningPoint:'小雨拉着叙述者加入学校民乐团，演奏从一个人面对失误变成与朋友一起参与。',
+  resolution:'叙述者教邻居家的孩子拉琴，并告诉他们拉错也没关系。',
+  transformation:'曾因错音受挫的人，开始把音乐作为陪伴，也给下一位初学者留下犯错的空间。',
+  motifs:[{image:'柿子树下',meaning:'童年的场所后来成为为外公演奏的地方，让成长回到最初的关系中。'},{image:'错音',meaning:'从比赛里的挫败，转为教学中可以被接纳的一部分。'},{image:'二胡与合奏',meaning:'外公传下的技艺，通过朋友重新接续，最后传给孩子。'}],
+  evidence:[['centralIdea',8],['protagonist',0],['desire',1],['obstacle',2],['obstacle',4],['stakes',1],['turningPoint',5],['resolution',8],['transformation',7]],
+  composition:{identity:'一段从外公那里学来的旋律，经过停顿，被合奏接住，再传给孩子。',gesture:'leaping',development:'用清楚、留有呼吸的五声性主题开篇。比赛失利后打断乐句，住院和停琴处缩减织体；小雨出现时让回应声部进入。结尾重现主题，保留亲切的空间，不把获奖写成唯一高潮。',ending:'transformed'},
+  moments:[
+   ['setup',.12,'在熟悉的院子与家人相伴。','柿子树是后来重返的关系与场所。'],
+   ['desire',.3,'跟外公学习，把琴练好。','每天的练习建立技艺，也建立代际联系。'],
+   ['pressure',.67,'想在第一次比赛中把曲子拉好。','紧张造成错音，让努力与结果发生冲突。'],
+   ['pressure',.88,'牵挂生病住院的外公。','家庭的担忧加深了演奏之外的压力。'],
+   ['consequence',.76,'暂时没有再拿起二胡。','失利与担忧之后，音乐的联系停了下来。'],
+   ['turn',.46,'接受小雨的邀请，加入民乐团。','朋友让重新开始成为可以一起做的事。'],
+   ['consequence',.28,'与伙伴完成合奏。','成果属于共同演奏的人，而不是独自避免错音。'],
+   ['consequence',.19,'为出院的外公演奏《良宵》。','技艺回到亲人的陪伴中，回应最初的学习。'],
+   ['resolution',.1,'让孩子敢于尝试，也允许他们拉错。','从外公接过的音乐变成传给下一代的鼓励。']
+  ]},
+ lasttrain:{
+  centralIdea:'Music recovers its purpose as a conversation between people, even when the stage becomes smaller.',
+  protagonist:'The city bass player remembering a partnership with Dee.',
+  desire:'Make music with someone who answers and for people who listen.',
+  obstacle:'The band’s incompatible plans break the partnership; paid playing without an attentive audience leads to a year of silence.',
+  stakes:'Playing could become empty work, or disappear from the narrator’s life entirely.',
+  turningPoint:'A familiar trumpet tune on the last subway interrupts the year of silence; the next scene returns the narrator and Dee to playing together.',
+  resolution:'They play Thursdays in a smaller bar for listeners who came for the music, and the narrator invites a beginner to start a musical conversation.',
+  transformation:'A promising public stage yields to disconnection, then to a deliberately modest setting whose value is mutual listening.',
+  motifs:[{image:'The open window',meaning:'The simplest beginning is an offered phrase with room for another person’s answer.'},{image:'The bass in its case',meaning:'Silence is the cost of losing musical connection.'},{image:'The familiar trumpet tune',meaning:'Recognition makes the possibility of shared music audible again.'}],
+  evidence:[['centralIdea',7],['desire',1],['obstacle',3],['stakes',5],['turningPoint',6],['resolution',7],['transformation',8]],
+  composition:{identity:'A bass-and-trumpet conversation loses its answer, then returns in a smaller, more attentive room.',gesture:'hesitant',development:'Let short calls leave space for replies. Build the first public performance, interrupt that exchange at the argument, and strip the hotel passage toward silence. Bring back the recognisable call before restoring the ensemble; finish intimately.',ending:'transformed'},
+  moments:[
+   ['setup',.19,'Bring the double bass into everyday city life.','The instrument is physically demanding before a musical partnership exists.'],
+   ['desire',.22,'Answer Dee’s trumpet across the street.','Music first matters as a conversation.'],
+   ['consequence',.29,'Play together for a room that listens.','The public stage fulfils the promise of that first exchange.'],
+   ['pressure',.92,'Keep a band whose members want different futures.','Touring and staying pull the partnership apart.'],
+   ['consequence',.72,'Continue working as a musician.','Employment preserves the activity but removes the shared attention.'],
+   ['pressure',.79,'Playing has stopped; the story states no further motive for the silence.','The instrument’s closed case makes the loss of connection concrete.'],
+   ['turn',.48,'Attend to a tune recognised on the subway.','A musical answer becomes imaginable again; the trumpet player is not identified here.'],
+   ['consequence',.2,'Play with Dee for people who choose to listen.','A smaller room offers the relationship the larger career path had lost.'],
+   ['resolution',.12,'Help a beginner start by playing to another person.','The ending passes on the original window-to-window invitation.']
+  ]},
+ lighthouse:{
+  centralIdea:'Keeping the light becomes a way to carry grief into responsibility for other people, without undoing the loss.',
+  protagonist:'The lighthouse keeper’s daughter, who becomes the keeper.',
+  desire:'Stay connected with her father’s shared work; when a storm arrives, restore the light for a ship near the rocks.',
+  obstacle:'Her father’s illness and death leave her unable to climb the stairs, while isolation prevents timely medical help.',
+  stakes:'The dark lighthouse can no longer guide ships through dangerous water; continuing her father’s work also requires facing the place of their shared life.',
+  turningPoint:'Hearing a ship’s bell in the storm, she climbs the stairs and lights the lamp with her father’s matches.',
+  resolution:'She becomes the keeper and maintains the light every night.',
+  transformation:'The child who helped carry oil becomes the person who can keep the light for strangers while bearing her father’s absence.',
+  motifs:[{image:'The stairs',meaning:'An ordinary route shared with the father becomes a barrier in grief and then an action she can take.'},{image:'His matches',meaning:'The father’s material trace enables a new act of care.'},{image:'The lamp',meaning:'Its continuity answers the loss through responsibility, not through a claim that grief has ended.'}],
+  evidence:[['centralIdea',6],['desire',1],['obstacle',2],['obstacle',4],['stakes',5],['turningPoint',6],['resolution',7],['transformation',1]],
+  composition:{identity:'A descending memory becomes a sustained light: grief stays audible beneath the act of keeping watch.',gesture:'falling',development:'Give the quartet a long, quiet shared line. Widen the rests when the stairs cannot be climbed, concentrate the storm’s pressure, and let the remembered line support a renewed pulse at the lighting of the lamp. End steadily without a triumphant major-key conversion.',ending:'transformed'},
+  moments:[
+   ['setup',.17,'Learn the lighthouse world by watching ships beside her father.','The lamp first belongs to a shared childhood.'],
+   ['desire',.23,'Take part in the father’s evening work.','Carrying the oil turns affection into a repeated practical action.'],
+   ['pressure',.78,'Wait for medical help that cannot cross the ice.','Isolation makes the illness harder to answer.'],
+   ['consequence',.95,'Face the father’s death and burial.','The central loss cannot be reversed by what follows.'],
+   ['pressure',.86,'Grief makes climbing the stairs impossible.','Private loss leaves the public light unlit.'],
+   ['pressure',1,'Respond to a ship heard beyond the rocks.','Another person’s danger makes continued inaction consequential.'],
+   ['turn',.7,'Light the lamp using her father’s matches.','Memory becomes a means of acting for someone else.'],
+   ['resolution',.38,'Keep the light burning every night.','Sustained responsibility carries the grief forward without erasing it.']
+  ]},
+ summit:{
+  centralIdea:'Judgment changes the meaning of achievement: bringing everyone home becomes a greater success than reaching the summit.',
+  protagonist:'The narrator and climbing team, with Tenzing as their experienced companion.',
+  desire:'Reach the north ridge’s summit after a decade of imagining it and three seasons of preparation.',
+  obstacle:'A severe storm makes continuing dangerous, while divided ambitions make the decision to retreat difficult to voice.',
+  stakes:'The team’s safe return is set against the narrator’s long-held image of success.',
+  turningPoint:'The team turns back four hundred metres below the top.',
+  resolution:'Everyone walks out, and the narrator still keeps the photograph but values it differently.',
+  transformation:'An image of a place to conquer becomes a reminder of sound judgment and the people who returned.',
+  motifs:[{image:'The photograph',meaning:'The unchanged object frames a changed standard of success.'},{image:'The rope',meaning:'The ambition binds people whose safety must matter together.'},{image:'The clear ridge',meaning:'The mountain’s indifference leaves the human decision to supply the story’s meaning.'}],
+  evidence:[['centralIdea',8],['desire',0],['obstacle',4],['obstacle',5],['stakes',8],['turningPoint',6],['resolution',9],['transformation',9]],
+  composition:{identity:'An ascending expedition theme earns its resolution by turning back, so descent becomes purposeful rather than defeated.',gesture:'rising',development:'Build the ascending figure through preparation and altitude. Tighten the ensemble at the storm and suspend its expected arrival at the divided decision. Reverse the direction at the retreat, then recall the photograph’s theme with a calmer, grounded ending.',ending:'transformed'},
+  moments:[
+   ['desire',.28,'Reach the ridge imagined for ten years.','The photograph establishes the original standard of achievement.'],
+   ['setup',.36,'Prepare together for the expedition.','Shared effort gives the ambition weight.'],
+   ['setup',.3,'Climb roped with an experienced companion.','The goal depends on trust as well as aspiration.'],
+   ['consequence',.54,'Reach ground higher than the team has stood before.','Progress makes abandoning the summit more costly emotionally.'],
+   ['pressure',.91,'Weather the storm at altitude.','The physical conditions change the terms of the ambition.'],
+   ['pressure',1,'Decide whether the summit is worth continuing toward.','Unspoken disagreement threatens the shared decision.'],
+   ['turn',.76,'Choose to descend before reaching the top.','The team acts on a different measure of success.'],
+   ['consequence',.42,'Look back at the ridge from the valley.','Its apparent calm does not invalidate the decision made in danger.'],
+   ['consequence',.24,'Count success in the people who walked out.','Tenzing names the value their decision protected.'],
+   ['resolution',.15,'Keep the photograph with a changed understanding.','The ambition is reinterpreted rather than erased.']
+  ]},
+ clocks:{
+  centralIdea:'After a dream frustrates control over time and direction, a small waking act of care offers a foothold without explaining the dream away.',
+  protagonist:'The narrator moving through a dream and then waking in their own home.',
+  desire:'Reach the light, make a sound, and catch the familiar clock as the dream takes those possibilities away.',
+  obstacle:'The staircase reverses progress, the voice produces no sound, and the clock cannot keep its shape.',
+  stakes:'Within the dream the narrator loses orientation and the ability to hold a familiar object; the text does not establish a real-world bereavement or danger.',
+  turningPoint:'A window reveals the narrator’s own room and sleeping self, shifting attention from impossible control inside the dream toward waking.',
+  resolution:'The narrator wakes, goes to the kitchen, and winds the clock.',
+  transformation:'An impossible attempt to hold time gives way to one possible act of tending an ordinary object; the dream’s larger meaning remains open.',
+  motifs:[{image:'The soft kitchen clock',meaning:'A familiar household object becomes unstable; its association with the mother does not prove that she has died.'},{image:'Stairs and morning light',meaning:'Apparent progress fails to bring the promised arrival.'},{image:'Door and window',meaning:'The doorway admits the dream; the window allows the narrator to see a different frame around it.'}],
+  evidence:[['centralIdea',7],['protagonist',0],['desire',5],['obstacle',2],['obstacle',4],['stakes',5],['turningPoint',6],['resolution',7],['transformation',7]],
+  composition:{identity:'A piano phrase circles below its promised arrival until a simple repeated gesture becomes possible.',gesture:'circling',development:'Let an opening figure repeatedly miss its expected landing. Stretch its rhythm around the soft clock, interrupt it at the failed call, then restate a small fragment plainly after the window. Leave the harmony open enough to preserve the dream’s ambiguity.',ending:'open'},
+  moments:[
+   ['setup',.22,'Open the door found in the desert.','A chosen threshold admits a world with unstable rules.'],
+   ['desire',.34,'Move toward the light at the top of the stairs.','The dream offers a seemingly clear direction.'],
+   ['pressure',.7,'Keep climbing toward that promised arrival.','Effort reverses progress instead of completing it.'],
+   ['pressure',.79,'Attend to the familiar clock sliding toward an edge.','The instability reaches an object from ordinary family life.'],
+   ['pressure',.88,'Call out for a response.','Even the voice cannot produce an effective action.'],
+   ['pressure',.96,'Catch the clock before it falls.','Trying to hold it exposes another impossible form of control.'],
+   ['turn',.54,'Look through the window at the sleeping self.','The narrator can see a frame beyond the dream’s immediate demands.'],
+   ['resolution',.32,'Wind the kitchen clock after waking.','A limited practical action replaces the impossible dream task.']
+  ]},
+ channel:{
+  centralIdea:'The value of making something lies in reaching and helping real people, and courage can mean recording while the voice still shakes.',
+  protagonist:'The student narrator making science videos with Sam and Priya.',
+  desire:'Make science experiments into videos and find people who will watch them.',
+  obstacle:'A shaking voice, almost no outside views, and public mockery make continuing socially difficult.',
+  stakes:'The friends could stop sharing their work before discovering whom it might help.',
+  turningPoint:'The friends keep making one video a week despite the mockery; the teacher’s later response reveals the value that their persistence made possible.',
+  resolution:'Their audience remains small but personal, and the narrator encourages another hesitant maker to press record anyway.',
+  transformation:'Attention shifts from a discouraging count of views to identifiable people who use the work; confidence no longer has to precede action.',
+  motifs:[{image:'The shaking voice',meaning:'The final invitation accepts fear instead of requiring it to vanish.'},{image:'The textbook tripod',meaning:'Making begins with available means and shared effort.'},{image:'Six views, sixty students, forty-one names',meaning:'Numbers acquire meaning through actual people rather than scale alone.'}],
+  evidence:[['centralIdea',7],['protagonist',0],['desire',0],['obstacle',1],['obstacle',3],['stakes',4],['turningPoint',4],['turningPoint',5],['resolution',6],['transformation',7]],
+  composition:{identity:'A tentative repeated pickup becomes a dependable weekly groove, valued for the people who answer it.',gesture:'hesitant',development:'Start with a small, slightly interrupted hook and add complementary voices as the friends join. Keep the hook recognisable through the mockery and weekly repetition. At the teacher’s response, broaden the answer rather than simply making everything louder; end as an invitation.',ending:'transformed'},
+  moments:[
+   ['desire',.27,'Share science experiments using a phone and available books.','Making starts before ideal equipment or confidence arrives.'],
+   ['setup',.39,'Let friends contribute editing and a steadier voice.','Cooperation makes the narrator’s hesitation workable.'],
+   ['pressure',.6,'Reach people beyond the makers themselves.','The first view count offers little evidence of an audience.'],
+   ['pressure',.89,'Keep making despite public embarrassment.','Mockery turns low attention into a social cost.'],
+   ['turn',.68,'Make a video each week anyway.','The group chooses a practice before it receives reassurance.'],
+   ['consequence',.3,'Discover that a class is learning from their work.','The teacher’s response changes how the earlier effort can be valued.'],
+   ['consequence',.18,'Know the people in a modest audience.','A small count can hold meaningful relationships.'],
+   ['resolution',.14,'Invite someone else to record even with a shaking voice.','The opening vulnerability becomes permission to act.']
+  ]}
+};
+for(const e of EXAMPLES){const r=READINGS[e.id];if(!r)continue;const {moments,composition,evidence,...analysis}=r;
+ e.entries.forEach((entry,i)=>{const [role,tension,motivation]=moments[i];Object.assign(entry,{role,tension,motivation});});
+ e.plan.analysis={...analysis,method:'edited',questions:[],evidence:evidence.map(([field,index])=>({field,quote:e.entries[index].text})),arc:e.entries.map((entry,i)=>({label:entry.label,role:entry.role,tension:entry.tension,summary:moments[i][3]}))};
+ e.plan.music.composition=composition;
+}
+
 return EXAMPLES;
 });

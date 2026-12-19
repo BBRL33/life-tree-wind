@@ -2,6 +2,7 @@
    Every part is real geometry in the same world as the tree: the same sun lights it, it casts and takes the same shadows, the same haze and the same
    painting hand fall on it. Units are the stage's: 1 is about a metre beside the tree. A part is built facing +z with its feet on y = 0. */
 import * as THREE from 'three';
+import {createArchitecture} from './architecture.js?v=59';
 
 const TONES={wood:'#8a6a48',white:'#e8e2d4',red:'#a5382c',blue:'#3f6c92',green:'#4f7b5c',yellow:'#d0a640',grey:'#8c8e8b',black:'#2e2d2c'};
 // Where a part may stand, seen from the front of the stage: x to the right, z toward the viewer.
@@ -9,8 +10,8 @@ const SPOTS={left:[-5.2,.6],right:[5.2,.6],back:[0,-6.6],'back-left':[-4.9,-4.6]
 const NEAR={far:'back','far-left':'back-left','far-right':'back-right'},FAR={left:'far-left','back-left':'far-left','front-left':'far-left',right:'far-right','back-right':'far-right','front-right':'far-right',back:'far'};
 
 export function makeSet({hazed,glowTex,seeded}){
- const root=new THREE.Group(),mats=new Map();let lit=[],anim=[],slots=[],lamps=0,key='';
- const mat=(color,rough=.85,extra)=>{const k=color+rough+(extra?JSON.stringify(extra):'');if(!mats.has(k))mats.set(k,hazed(new THREE.MeshStandardMaterial({color,roughness:rough,...extra})));return mats.get(k);};
+ const root=new THREE.Group(),mats=new Map(),architecture=createArchitecture({hazed,seeded}),managed=new WeakMap();let lit=[],anim=[],slots=[],omitted=[],lamps=0,key='';
+ const mat=(color,rough=.85,extra)=>{const k=color+rough+(extra?JSON.stringify(Object.fromEntries(Object.entries(extra).map(([k,v])=>[k,v?.isTexture?v.uuid:v]))):'');if(!mats.has(k))mats.set(k,hazed(new THREE.MeshStandardMaterial({color,roughness:rough,...extra})));return mats.get(k);};
  const G=()=>new THREE.Group(),sh=m=>{m.castShadow=m.receiveShadow=true;return m;},add=(g,m,x=0,y=0,z=0)=>{m.position.set(x,y,z);g.add(m);return m;};
  const box=(g,w,h,d,m,x=0,y=0,z=0)=>add(g,sh(new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m)),x,y,z);
  const cyl=(g,r1,r2,h,m,x=0,y=0,z=0,seg=18)=>add(g,sh(new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,seg),m)),x,y,z);
@@ -35,8 +36,7 @@ export function makeSet({hazed,glowTex,seeded}){
   face:soft=>canvas(256,256,(x)=>{x.fillStyle='#b8923f';x.beginPath();x.arc(128,128,127,0,7);x.fill();x.fillStyle='#f1e9d2';x.beginPath();x.arc(128,128,112,0,7);x.fill();x.fillStyle='#2b2620';for(let i=0;i<12;i++){const a=i*Math.PI/6;x.save();x.translate(128+Math.sin(a)*92,128-Math.cos(a)*92);x.rotate(a);x.fillRect(-4,-12,8,i%3?14:24);x.restore();}
    x.lineCap='round';x.strokeStyle='#2b2620';x.lineWidth=9;x.beginPath();x.moveTo(128,128);x.lineTo(128+(soft?46:38),128-(soft?40:44));x.stroke();x.lineWidth=6;x.beginPath();x.moveTo(128,128);x.lineTo(128-58,128-52);x.stroke();x.beginPath();x.arc(128,128,8,0,7);x.fill();}),
   keys:()=>canvas(512,32,(x)=>{x.fillStyle='#f4f1e8';x.fillRect(0,0,512,32);x.fillStyle='#222';for(let i=0;i<36;i++){x.fillRect(i*14.2,0,1.2,32);if(![2,6].includes(i%7))x.fillRect(i*14.2+9.5,0,8,20);}}),
-  chalk:()=>canvas(256,160,(x)=>{x.fillStyle='#2f4a3c';x.fillRect(0,0,256,160);x.strokeStyle='rgba(240,240,230,.75)';x.lineWidth=2.5;x.lineCap='round';for(let j=0;j<4;j++){x.beginPath();for(let i=0;i<9;i++){const px=24+i*24+Math.sin(i*7+j)*5,py=34+j*30+Math.sin(i*2.3+j*4)*7;i?x.lineTo(px,py):x.moveTo(px,py);}x.stroke();}}),
-  windows:glow=>{const t=canvas(64,128,(x)=>{const r=seeded('city');x.fillStyle=glow?'#000':'#6e7a86';x.fillRect(0,0,64,128);for(let j=0;j<12;j++)for(let i=0;i<5;i++){const on=r()<.5;x.fillStyle=glow?(on?'#ffd58a':'#000'):(on?'#aab4bd':'#4f5964');x.fillRect(5+i*12,5+j*10,7,6);}},!glow);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;}};
+  chalk:()=>canvas(256,160,(x)=>{x.fillStyle='#2f4a3c';x.fillRect(0,0,256,160);x.strokeStyle='rgba(240,240,230,.75)';x.lineWidth=2.5;x.lineCap='round';for(let j=0;j<4;j++){x.beginPath();for(let i=0;i<9;i++){const px=24+i*24+Math.sin(i*7+j)*5,py=34+j*30+Math.sin(i*2.3+j*4)*7;i?x.lineTo(px,py):x.moveTo(px,py);}x.stroke();}})};
  // A pane of glass in a frame that is lit from inside at dusk.
  const pane=(g,w,h,x,y,z,frame,bars=2)=>{const glass=glowing('#9fb4bd','#ffc477',.05,1.9);add(g,new THREE.Mesh(new THREE.BoxGeometry(w,h,.03),glass),x,y,z);for(const s of [-1,1]){box(g,.07,h+.07,.09,frame,x+s*w/2,y,z);box(g,w+.07,.07,.09,frame,x,y+s*h/2,z);}for(let i=1;i<bars;i++){box(g,.04,h,.06,frame,x-w/2+i*w/bars,y,z);}box(g,w,.04,.06,frame,x,y,z);halo(g,'#ffb866',Math.max(w,h)*2.2,x,y,z+.15);};
  const books=(g,x,y,z,n,rnd,w=.24)=>{const cols=['#8c3b2f','#355c7d','#c9a24a','#4f7b5c','#6c5b7b','#d8cfb8'];let h=y;for(let i=0;i<n;i++){const t=.035+rnd()*.03,b=box(g,w*(.8+rnd()*.3),t,.17,mat(cols[Math.floor(rnd()*cols.length)],.8),x,h+t/2,z);b.rotation.y=(rnd()-.5)*.5;h+=t;}return h;};
@@ -116,41 +116,76 @@ export function makeSet({hazed,glowTex,seeded}){
   bicycle(t){const g=G(),m=mat(tone(t,'blue'),.4,{metalness:.4}),tyre=mat('#262626',.9),k=steel();for(const x of [-.52,.52]){const wh=add(g,sh(new THREE.Mesh(new THREE.TorusGeometry(.33,.022,8,36),tyre)),x,.35,0);for(let i=0;i<8;i++)rod(g,[x,.35,0],[x+Math.cos(i*.785)*.32,.35+Math.sin(i*.785)*.32,0],.004,k);}
    const A=[-.52,.35,0],B=[.52,.35,0],C=[-.1,.33,0],S=[-.22,.86,0],H=[.36,.9,0];rod(g,A,C,.016,m);rod(g,A,S,.014,m);rod(g,C,S,.018,m);rod(g,C,H,.018,m);rod(g,S,H,.018,m);rod(g,H,B,.016,m);rod(g,H,[.34,1.04,0],.014,k);rod(g,[.34,1.04,-.24],[.34,1.04,.24],.013,k);box(g,.24,.04,.12,tyre,-.25,.92,0);rod(g,S,[-.25,.92,0],.012,k);cyl(g,.09,.09,.012,k,-.1,.33,.04,14).rotation.x=Math.PI/2;
    const o=G();g.rotation.z=-.12;g.rotation.y=.5;o.add(g);rod(o,[-.15,.3,.2],[-.3,0,.32],.01,k);return{g:o,w:1.8,d:.8};},
-  house(t){const g=G(),m=mat(tone(t,'white'),.95),rf=mat('#7b4636',.9),f=mat('#f1ece0',.7);box(g,4.4,2.6,3.4,m,0,1.3,0);const s=new THREE.Shape();s.moveTo(-2.5,0);s.lineTo(0,1.7);s.lineTo(2.5,0);s.closePath();const geo=new THREE.ExtrudeGeometry(s,{depth:3.8,bevelEnabled:false});geo.translate(0,0,-1.9);add(g,sh(new THREE.Mesh(geo,rf)),0,2.6,0);
-   box(g,.5,1.3,.5,mat('#8b5a48',.95),1.2,3.7,-.5);box(g,.9,1.9,.08,mat('#6b4a3a',.6),-1.1,.95,1.71);ball(g,.04,brass(),-.8,.95,1.77);pane(g,.95,.95,.8,1.5,1.71,f);pane(g,.7,.7,0,3.2,1.9,f);box(g,1.3,.12,.5,stone(),-1.1,.06,1.95);lamp(g,'#ffc27a',.8,1.5,2.4,12);return{g,w:5,d:4,far:2};},
-  city(t){const g=G(),rnd=seeded('city'),m=hazed(new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.7,map:tex.windows(false),emissiveMap:tex.windows(true),emissive:'#ffd58a',emissiveIntensity:.15}));lit.push(k=>{m.emissiveIntensity=.15+1.9*k;});
-   for(let i=0,x=-17;x<17;i++){const w=2.2+rnd()*2.6,h=5+rnd()*12,d=2.4+rnd()*2,geo=new THREE.BoxGeometry(w,h,d),uv=geo.attributes.uv;for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)*Math.round(w/1.6),uv.getY(k)*Math.round(h/3.2));add(g,sh(new THREE.Mesh(geo,m)),x+w/2,h/2,(rnd()-.5)*5);x+=w+.3+rnd()*1.2;}return{g,w:34,d:8,far:1};}};
+  house(t,ctx){return architecture.house(t,ctx);},
+  city(t,ctx){return architecture.city(t,ctx);}};
 
  const kinds=Object.keys(P);
- // Stand the parts of one spot together: what leans on a wall in a row at the back, the rest in a row in front, and a floor under a room.
- function group(list,spot,ctx){const here=G(),built=list.map(p=>({...P[p.part](p.tone),part:p.part})),back=built.filter(b=>b.back),front=built.filter(b=>!b.back),row=(items,z,gap)=>{let w=items.reduce((s,b)=>s+b.w,0)+gap*(items.length-1),x=-w/2;for(const b of items){add(here,b.g,x+b.w/2,0,z-(b.back?0:0));x+=b.w+gap;}return w;};
-  const fd=front.reduce((m,b)=>Math.max(m,b.d),0),bd=back.reduce((m,b)=>Math.max(m,b.d),0),both=back.length&&front.length,zb=both?-(fd/2+.25):0,zf=both?bd/2+.35:0,wb=back.length?row(back,zb,.12):0,wf=front.length?row(front,zf,.45):0,W=Math.max(wb,wf),D=both?fd+bd+.6:Math.max(fd,bd);
-  if(built.filter(b=>b.indoor).length>=2&&built.filter(b=>b.indoor).length*2>=built.length&&!built.some(b=>b.wide)){const kitchen=built.some(b=>b.kitchen),t=(kitchen?tex.tiles():tex.planks()).clone();t.needsUpdate=true;t.repeat.set((W+.8)/(kitchen?.8:1.6),(D+.9)/(kitchen?.8:1.6));const f=box(here,W+.8,.06,D+.9,hazed(new THREE.MeshStandardMaterial({map:t,roughness:kitchen?.45:.75})),0,.03,both?(zb+zf)/2+.1:0);f.castShadow=false;}
-  return {g:here,W,D,built};}
+ // Bounds come from the visible solid geometry, not the nominal width in the
+ // catalogue. Open doors, chairs, oars and handles all need real elbow room.
+ function bounds(g){g.updateMatrixWorld(true);const b=new THREE.Box3(),q=new THREE.Box3();g.traverse(o=>{if(!o.isMesh||o.material?.transparent&&!o.castShadow)return;if(o.isInstancedMesh){o.computeBoundingBox();q.copy(o.boundingBox);}else{o.geometry.computeBoundingBox();q.copy(o.geometry.boundingBox);}q.applyMatrix4(o.matrixWorld);b.union(q);});return b;}
+ // Architectural batches own their instance buffers, materials and textures.
+ // Stop at that group so shared primitives are disposed once by their owner.
+ function disposeObject(g){const release=managed.get(g);if(release){release();return;}if(g.isInstancedMesh)g.dispose();if(g.geometry)g.geometry.dispose();for(const child of g.children)disposeObject(child);}
+ function build(p,ctx){const b={...P[p.part](p.tone,ctx),part:p.part};if(b.dispose)managed.set(b.g,b.dispose);if(b.dress)lit.push(k=>b.dress(k));const bb=bounds(b.g),c=bb.getCenter(new THREE.Vector3());b.g.position.set(-c.x,-bb.min.y,-c.z);const wrap=G();wrap.add(b.g);b.g=wrap;b.w=bb.max.x-bb.min.x;b.d=bb.max.z-bb.min.z;b.h=bb.max.y-bb.min.y;return b;}
+ // Furniture belongs to a small usable space: seating faces the table, books
+ // rest on it, and the back row has an aisle rather than intersecting it.
+ function group(list,ctx){const here=G(),built=list.map(p=>build(p,ctx)),placed=new Set(),table=built.find(b=>['table','meal','desk'].includes(b.part));
+  if(table){add(here,table.g);placed.add(table);const seats=built.filter(b=>['chair','stool'].includes(b.part));seats.forEach((b,i)=>{const side=i%2?-1:1;b.g.rotation.y=side>0?Math.PI:0;add(here,b.g,(i>1?.6:0),0,side*(table.d/2+b.d/2+.16));placed.add(b);});const book=built.find(b=>b.part==='books');if(book){book.g.scale.setScalar(.65);add(here,book.g,-table.w*.2,.76,-table.d*.13);placed.add(book);}}
+  const back=built.filter(b=>!placed.has(b)&&b.back),front=built.filter(b=>!placed.has(b)&&!b.back),row=(items,z,gap)=>{const w=items.reduce((a,b)=>a+b.w,0)+gap*Math.max(0,items.length-1);let x=-w/2;for(const b of items){add(here,b.g,x+b.w/2,0,z);x+=b.w+gap;}};
+  const fd=Math.max(0,...front.map(b=>b.d),table?table.d:0),bd=Math.max(0,...back.map(b=>b.d));
+  row(back,fd?-(fd/2+bd/2+.65):0,.28);row(front,table?table.d/2+Math.max(...front.map(b=>b.d),0)/2+.4:0,.38);
+  let bb=bounds(here),center=bb.getCenter(new THREE.Vector3());for(const b of built)b.g.position.sub(new THREE.Vector3(center.x,0,center.z));bb=bounds(here);
+  // A floor is a room's construction, not a pedestal for every pair of props.
+  // Single outdoor objects sit directly on the soil. Feet sit ON a room floor.
+  const room=!ctx.built&&built.filter(b=>b.indoor).length>=2&&built.every(b=>b.indoor)&&!built.some(b=>b.wide);
+  if(room){const kitchen=built.some(b=>b.kitchen),W=bb.max.x-bb.min.x+.32,D=bb.max.z-bb.min.z+.32,t=(kitchen?tex.tiles():tex.planks()).clone();t.needsUpdate=true;t.repeat.set(W/(kitchen?.8:1.6),D/(kitchen?.8:1.6));for(const b of built)b.g.position.y+=.035;const f=box(here,W,.035,D,hazed(new THREE.MeshStandardMaterial({map:t,roughness:.85})),0,.0175,0);f.castShadow=false;f.userData.roomFloor=true;bb=bounds(here);}
+  return {g:here,W:bb.max.x-bb.min.x,D:bb.max.z-bb.min.z,H:bb.max.y,built,room};}
 
  return {group:root,kinds,
-  // list: [{part, at, tone}]; ctx: {isle (radius of the islet's land, or 0), sea (true where the sea lies beyond z = -7), reach (the crown's radius)}.
-  set(list,ctx){const k=JSON.stringify([list,ctx.isle,ctx.sea,Math.round(ctx.reach*2)]);if(k===key)return;key=k;for(const c of [...root.children]){root.remove(c);c.traverse(o=>{if(o.geometry)o.geometry.dispose();});}lit=[];anim=[];slots=[];lamps=0;
+  // Terrain samples use height relative to the ground plane and land=true only
+  // where a prop can stand. The same sampler is used to build the visible land.
+  set(list,ctx={}){const k=JSON.stringify([list,ctx.isle,ctx.sea,ctx.built,ctx.terrainKey,ctx.architecture,ctx.architectureSeed,ctx.settlement,Math.round((ctx.reach||2.5)*2)]);if(k===key)return;key=k;for(const c of [...root.children]){root.remove(c);disposeObject(c);}lit=[];anim=[];slots=[];omitted=[];lamps=0;
    const by={};for(const p of list){if(!P[p.part])continue;const probe=p.part==='lighthouse'||p.part==='city'?1:p.part==='house'?2:0,water=p.part==='boat'||p.part==='pier';let at=SPOTS[p.at]?p.at:'left';if(probe===1&&FAR[at])at=FAR[at];if(!probe&&NEAR[at])at=NEAR[at];const id=water&&(ctx.isle||ctx.sea)?'~'+at+p.part:probe===2&&SPOTS[at][1]>-20?'^'+at:at;(by[id]||(by[id]={at,items:[],water:id[0]==='~',mid:id[0]==='^'})).items.push(p);}
-   const SCALE=1.45,spread=Math.max(1.15,(ctx.reach+2.6)/5.2);
+   const spread=Math.max(1,(Number(ctx.reach||2.5)+2)/5.2),ground=ctx.groundAt||(()=>({height:0,land:true}));
    for(const s of Object.values(by)){let [x,z]=SPOTS[s.at];const far=z<-20,a=Math.atan2(x,z);
-    if(s.water){const part=s.items[0].part,b=P[part](s.items[0].tone);if(ctx.isle){const r=part==='boat'?ctx.isle+2.6:ctx.isle-.5;x=Math.sin(a)*r;z=Math.cos(a)*r;b.g.rotation.y=part==='boat'?a+Math.PI/2+.3:a+Math.PI;}else{x=Math.sign(x)*5.5;z=part==='boat'?-11.5:-6.4;b.g.rotation.y=part==='boat'?.25:0;}
-     if(b.hull){b.hull.position.y=.02;const h=b.hull;anim.push(t=>{h.position.y=.02+Math.sin(t*1.1)*.03;h.rotation.x=Math.sin(t*.8)*.05;});}add(root,b.g,x,part==='boat'?-.06:0,z);slots.push({g:b.g,x,z,r:0});continue;}
-    const grp=group(s.items,s.at,ctx);
-    if(far){if(s.items.some(p=>p.part==='city')){x*=1.9;z*=1.9;}grp.g.rotation.y=Math.atan2(-x,8-z);}else if(s.mid){x*=2.1*spread;z=z*2.1*spread-3;grp.g.rotation.y=Math.atan2(-x,9-z);}
-    else{const lim=ctx.isle?Math.max(2.6,ctx.isle-1.3)/5.2:spread,push=ctx.isle?lim:Math.max(spread,(grp.D*SCALE/2+ctx.reach*.55+1.2)/Math.hypot(x,z));x*=push;z*=push;if(ctx.sea&&z<-6+grp.D*SCALE/2)z=-6+grp.D*SCALE/2;grp.g.scale.setScalar(ctx.isle?1:SCALE);grp.g.rotation.y=Math.atan2(-x,7.5-z);
-     for(const b of grp.built)if(b.hull){b.hull.position.y=.4;b.hull.rotation.x=.16;}}
-    add(root,grp.g,x,0,z);slots.push({g:grp.g,x,z,r:far||s.mid?0:Math.hypot(x,z),W:grp.W*grp.g.scale.x,D:grp.D*grp.g.scale.x,ry:grp.g.rotation.y});}
+    if(s.water){const part=s.items[0].part,b=P[part](s.items[0].tone),p=waterPlacement(part,s.at,ctx,list);b.g.rotation.y=p.ry;
+     if(b.hull){b.hull.position.y=.02;const h=b.hull;anim.push(t=>{h.position.y=.02+Math.sin(t*1.1)*.025;h.rotation.x=Math.sin(t*.8)*.025;});}add(root,b.g,p.x,p.y,p.z);slots.push({g:b.g,...p,r:0,parts:s.items.map(p=>p.part),water:true});continue;}
+    const before={lit:lit.length,anim:anim.length,lamps},grp=group(s.items,ctx);let chosen;
+    if(far||s.mid){if(s.items.some(p=>p.part==='city')){x*=1.9;z*=1.9;}else if(s.mid){x*=2.1*spread;z=z*2.1*spread-3;}
+     // A distant building belongs on the far bank, never suspended over a lake.
+     if(ctx.isle&&!ground(x,z).land){const r=Math.hypot(x,z)||1;x*=64/r;z*=64/r;}else if(ctx.sea&&!ground(x,z).land&&s.items.every(p=>p.part!=='lighthouse')){x=Math.sign(x||1)*48;z=24;}
+     const surface=ground(x,z);chosen={x,z,y:ctx.sea&&!surface.land&&s.items.some(p=>p.part==='lighthouse')?-.2:surface.height||0,ry:Math.atan2(-x,8-z)};
+    }else{const plan=placeGroup({W:grp.W,D:grp.D,x:x*spread,z:z*spread},slots,{...ctx,groundAt:ground});if(!plan){omitted.push(...s.items.map(p=>p.part));lit.length=before.lit;anim.length=before.anim;lamps=before.lamps;disposeObject(grp.g);continue;}chosen=plan;}
+    Object.assign(grp,chosen);grp.g.rotation.y=chosen.ry;add(root,grp.g,chosen.x,chosen.y,chosen.z);
+    // A boat ashore keeps its hull's lowest point on land; it is never hovered
+    // above a fictitious plinth or tilted through the ground.
+    const slot={...chosen,g:grp.g,r:far||s.mid?0:Math.hypot(chosen.x,chosen.z),W:grp.W,D:grp.D,H:grp.H,room:grp.room,parts:s.items.map(p=>p.part)};slots.push(slot);}
    root.updateMatrixWorld(true);},
   get count(){return slots.length;},
-  // How far to either side the near groups reach, for the camera to take them in.
-  get extent(){let e=0;for(const s of slots)if(s.r)e=Math.max(e,Math.abs(s.x)+s.W*.4);return e;},
-  // Whether a point of the ground lies under one of the groups: no grass or rocks grow through a floor.
-  covers(x,z){for(const s of slots){if(!s.W)continue;const dx=x-s.x,dz=z-s.z,c=Math.cos(s.ry),n=Math.sin(s.ry),lx=dx*c-dz*n,lz=dx*n+dz*c;if(Math.abs(lx)<s.W/2+.55&&Math.abs(lz)<s.D/2+.6)return true;}return false;},
+  get placement(){return slots.map(({g,...s})=>({...s}));},
+  get omitted(){return [...omitted];},
+  get extent(){let e=0;for(const s of slots)if(s.r)e=Math.max(e,...footprint(s).map(p=>Math.abs(p[0])));return e;},
+  covers(x,z){return slots.some(s=>s.W&&insideFootprint(x,z,s,.12));},
   // Glows come up as the light goes; snow and night are the stage's own doing.
   dress(sc){const k=sc.stars?1:sc.dim<.6?.6:sc.dim<.8?.25:0;for(const f of lit)f(k);},
   // A group standing between the eye and the tree is left out, so the tree is never hidden by its own setting.
-  open(p){const cr=Math.hypot(p.x,p.z)||1;for(const s of slots){if(!s.r){s.g.visible=true;continue;}s.g.visible=!((s.x*p.x+s.z*p.z)/(s.r*cr)>.9&&s.r<cr);}},
+  open(p){for(const s of slots)s.g.visible=!blocksTree(s,p);},
   tick(t){for(const f of anim)f(t);}};
 }
+// Geometry-only placement helpers are also exercised in the scene regression tests.
+export function waterPlacement(part,at,ctx={},list=[]){const [sx,sz]=SPOTS[at]||SPOTS.left,a=Math.atan2(sx,sz),paired=part==='boat'&&list.some(p=>p.part==='pier'&&p.at===at);let x,z,ry;
+ if(ctx.isle){const r=part==='boat'?ctx.isle+2.2:ctx.isle-.7;x=Math.sin(a)*r;z=Math.cos(a)*r;ry=part==='boat'?a+Math.PI/2:a+Math.PI;if(paired){x+=Math.cos(a)*3.1;z-=Math.sin(a)*3.1;}}
+ else{x=Math.sign(sx||1)*5.5;z=part==='boat'?-9.2:-6.4;ry=part==='boat'?Math.PI/2:0;if(paired)x+=Math.sign(sx||1)*3.1;}
+ return {x,z,y:part==='boat'?-.06:0,ry};}
+export function footprint(s,pad=0){const c=Math.cos(s.ry||0),n=Math.sin(s.ry||0),out=[];for(const [sx,sz] of [[-1,-1],[1,-1],[1,1],[-1,1]]){const x=sx*(s.W/2+pad),z=sz*(s.D/2+pad);out.push([s.x+x*c+z*n,s.z-x*n+z*c]);}return out;}
+export function insideFootprint(x,z,s,pad=0){const dx=x-s.x,dz=z-s.z,c=Math.cos(s.ry||0),n=Math.sin(s.ry||0);return Math.abs(dx*c-dz*n)<=s.W/2+pad&&Math.abs(dx*n+dz*c)<=s.D/2+pad;}
+export function overlaps(a,b,gap=.25){const A=footprint(a,gap/2),B=footprint(b,gap/2);for(const poly of [A,B])for(let i=0;i<2;i++){const v=poly[(i+1)%4],u=poly[i],axis=[u[1]-v[1],v[0]-u[0]],project=p=>p[0]*axis[0]+p[1]*axis[1],pa=A.map(project),pb=B.map(project);if(Math.max(...pa)<=Math.min(...pb)||Math.max(...pb)<=Math.min(...pa))return false;}return true;}
+export function placeGroup(group,placed,ctx={}){const ground=ctx.groundAt||(()=>({height:0,land:true})),a=Math.atan2(group.x,group.z),start=Math.hypot(group.x,group.z),candidates=[],clear=Math.max(1.8,Math.min(3.1,(ctx.reach||2.5)*.5+.9));
+ for(const distance of ctx.isle?[start,3.4,3,4,2.7]:[start,start+1.25,start+2.5,start+4])for(const da of [0,-.18,.18,-.36,.36,-.65,.65,-1,1,-1.35,1.35])candidates.push({x:Math.sin(a+da)*distance,z:Math.cos(a+da)*distance});
+ for(const p of candidates){const s={...group,...p,ry:Math.atan2(-p.x,7.5-p.z)},corners=footprint(s,.1),samples=[...corners,[s.x,s.z],...corners.map((v,i)=>[(v[0]+corners[(i+1)%4][0])/2,(v[1]+corners[(i+1)%4][1])/2])];
+  // The nearest point of the rectangle, not its centre, must clear the trunk.
+  const c=Math.cos(s.ry),n=Math.sin(s.ry),lx=-s.x*c+s.z*n,lz=-s.x*n-s.z*c,dx=Math.max(0,Math.abs(lx)-s.W/2),dz=Math.max(0,Math.abs(lz)-s.D/2);if(Math.hypot(dx,dz)<clear)continue;
+  if(placed.some(v=>v.W&&overlaps(s,v,.35)))continue;const surfaces=samples.map(([x,z])=>ground(x,z));if(surfaces.some(v=>!v.land||!Number.isFinite(v.height)))continue;const hi=Math.max(...surfaces.map(v=>v.height)),lo=Math.min(...surfaces.map(v=>v.height));if(hi-lo>.09)continue;
+  return {...s,y:hi+.002};}return null;}
+export function blocksTree(s,p){if(!s.r||!s.W)return false;const distance=Math.hypot(p.x,p.z);if(distance<.1)return false;const along=(s.x*p.x+s.z*p.z)/distance;if(along<=0||along>=distance)return false;const lateral=Math.abs(s.x*p.z-s.z*p.x)/distance,radius=Math.hypot(s.W,s.D)/2;if(lateral>radius+.25)return false;const sightY=1.3+(p.y-1.3)*along/distance;return (s.y||0)+(s.H||0)>sightY&&insideFootprint(p.x*along/distance,p.z*along/distance,s,.2);}
 export {TONES,SPOTS};

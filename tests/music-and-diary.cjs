@@ -170,3 +170,31 @@ assert.equal(D.chooseTree('We met at school. His hands were rough like pine bark
  {const d={title:'院子',music:{ensemble:'silk'},nodes:[{type:'growth',label:'跟外公学二胡',note:'外公教我拉二胡'}]};assert.equal(Mu.namedLead(d,'silk'),110);assert.equal(Mu.leadOf({type:'growth',strand:0},0,'silk',false,110).name,'Erhu');assert.equal(Mu.leadOf({type:'growth',strand:0},0,'silk',false,null).name,'Yangqin');assert.equal(Mu.namedLead({title:'x',nodes:[]},'silk'),null);assert.equal(D.chooseEnsemble('外公教我拉二胡，我每天练二胡。'),'silk');}
  assert.equal(D.story('I played the violin with my sister. She played the cello. Our duet won a prize. I hope to play again.').plan.music.ensemble,'trio');assert.equal(D.story('I was born in a small town. I failed my exam. I passed at last.').plan.music.ensemble,undefined);}
 console.log('PASS music: phrases of four and eight bars, tempo that breathes, a manner for each feeling, harmony, ensemble, variations, edits, tuned leaves, ABC, MIDI; story order, pauses; diary reader; eight ensembles, registers, drums, swing, how one is chosen');
+
+// A complete dramatic argument changes the composition's form and orchestration, even when the event labels are identical.
+{
+ const roles=['setup','desire','pressure','turn','consequence','resolution'],tensions=[.15,.4,.7,.98,.3,.2];
+ const make=()=>({title:'The bridge we chose to rebuild',music:{key:'D',tempo:88,ensemble:'orchestra',composition:{identity:'Trust is rebuilt through shared work',gesture:'rising',development:'A climbing wish is fragmented under pressure, then returns quietly.',ending:'transformed'}},analysis:{centralIdea:'Trust is rebuilt through shared work',desire:'To return home together',motifs:[{image:'bridge',meaning:'connection'}]},nodes:roles.map((role,i)=>({id:'event'+i,parent:i?'event'+(i-1):null,port:0,beat:i,strand:0,type:'growth',label:role,note:'We remember '+role,intensity:i===3?3:2,role,tension:tensions[i],bloom:'none'}))});
+ const d=make(),s=Mu.score(d),active=(kind,b)=>s.parts.find(p=>p.kind===kind)?.bars[b].some(e=>e.ps),count=b=>s.parts.filter(p=>p.kind!=='voice'&&p.bars[b].some(e=>e.ps)).length;
+ assert(s.dramaturgy.active);assert.equal(s.dramaturgy.peak,3);assert.equal(s.dramaturgy.centralIdea,d.analysis.centralIdea);assert.equal(s.dramaturgy.gesture,'rising');
+ assert.deepEqual(s.sections.map(x=>x.role),roles);assert.equal(s.spans[0],2);assert.equal(s.spans[3],8);assert.equal(s.spans[4],2,'a quiet consequence is concise');
+ assert.equal(count(0),0,'the theme begins alone');assert.equal(count(1),1,'the foundation enters after the theme');
+ const turn=s.sections[3],crest=turn.start+turn.bars/2;assert(count(crest)>count(s.starts[0])+2,'the dramatic turn earns a fuller orchestration');
+ assert(active('tutti',crest)&&active('timp',crest)&&active('double',crest),'the climax uses the whole orchestra');
+ assert(s.parts.find(p=>p.kind==='tutti').bars.filter(b=>b.some(e=>e.ps)).length<=2,'orchestral weight is reserved for one high point');
+ const after=s.notes.get('event4').phrase.at(-1);assert.equal(after.at(-1).p,null,'the consequence leaves a breath');
+ assert.equal(s.sections[2].motif,'fragment');assert.equal(s.sections[5].motif,'return');assert.deepEqual(s.notes.get('event5').notes.map(n=>n.len),s.theme.map(n=>n[1]),'the resolution recognizably remembers the theme');
+ for(const P of s.parts)P.bars.forEach((b,i)=>assert.equal(eighths(b),8,`${P.name}: narrative bar ${i}`));
+ const rebuilt=make();rebuilt.nodes.forEach((n,i)=>{n.id='new'+i;n.parent=i?'new'+(i-1):null;});const again=Mu.score(rebuilt);
+ assert.deepEqual([...s.notes.values()].map(x=>x.phrase),[...again.notes.values()].map(x=>x.phrase),'tree rebuilding does not randomize the composition');assert.deepEqual(s.harm,again.harm);
+ const shifted=make();shifted.nodes[1].tension=1;const other=Mu.score(shifted);assert.equal(other.dramaturgy.peak,1,'the stated dramatic pressure, not event index or loudness, places the climax');
+ const fixed=make();fixed.music.phrase=4;assert(Mu.score(fixed).spans.every(n=>n===4),'the musician can override adaptive form');
+ const edited=make();edited.nodes[0].notes=[{p:2,acc:0,len:3},{p:4,acc:0,len:1},{p:1,acc:0,len:4}];assert.deepEqual(Mu.score(edited).notes.get('event0').notes,edited.nodes[0].notes,'written notes remain authoritative');
+ const fallen=make();fallen.music.composition.gesture='falling';assert.notDeepEqual(Mu.settings(fallen).theme,Mu.settings(d).theme,'a different musical gesture changes the motif');
+ for(const gesture of ['rising','falling','circling','hesitant','leaping','rocking','marching']){const v=make();v.music.composition.gesture=gesture;assert(Mu.validTheme(Mu.settings(v).theme));}
+ const open=make();open.music.composition.ending='open';const os=Mu.score(open),last=os.parts[0].bars.at(-1)[0];assert.equal((last.ps[0].p%7+7)%7,4,'an open ending rests on the fifth');assert(!last.ferm);
+ const quartet=make();quartet.music.ensemble='quartet';quartet.nodes.forEach(n=>{n.strand=3;});const qs=Mu.score(quartet);for(let b=0;b<qs.bars;b++)for(const prog of [41,42])assert(qs.parts.filter(P=>P.prog[b]===prog&&P.bars[b].some(e=>e.ps)).length<=1,'one viola or cello player has only one independent line');
+ const junction=make();junction.nodes[3].type='branch';const js=Mu.score(junction);assert.equal(js.dramaturgy.peak,3);assert.equal(js.spans[3],8,'a narratively important turning point gets musical space');
+ assert(!Mu.abc(d,s).includes('NaN')&&!Mu.playAbc(d,s).includes('NaN'));assert(Mu.midiFile(s).length>1000);
+ console.log('PASS narrative composition: dramatic form, semantic motifs, earned climax, orchestral space, phrase breaths, stable rebuilding, musician overrides');
+}

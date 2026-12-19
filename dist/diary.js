@@ -1,6 +1,6 @@
 /* Diary → blocks. A small keyword reader that runs locally (nothing is sent anywhere): it finds the feeling each sentence's words carry,
    gathers the sentences into moments, and plans a tree and its music from the shape of the whole story. It is a fallback: an AI reader understands far more. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TreeDiary=api;})(typeof self!=='undefined'?self:this,function(){
+(function(root,factory){const common=typeof module==='object'&&module.exports,api=factory(common?require('./narrative.js'):root.TreeNarrative,()=>common?require('./model.js'):root.TreeModel);if(common)module.exports=api;else root.TreeDiary=api;})(typeof self!=='undefined'?self:this,function(Narrative,getModel){
 'use strict';
 // English terms match as whole words with the endings their spelling takes (fail, fails, failed, failing; hope, hopes, hoped), so that win does not find wind or winter; a term ending in * matches any word that starts with it; Chinese matches anywhere in the sentence.
 const LEX={
@@ -69,9 +69,14 @@ const KIT={meal:/\b(dumplings?|dinner|supper|feast|noodles?|soup|tamales?|meal|c
  stone:/\b(grave|funeral|buried|died|death|cemetery)\b|坟|墓|去世|葬礼/g,lantern:/\b(lanterns?|new year|festival)\b|灯笼|春节|过年|元宵/g,tent:/\b(tent|camp(?:ed|ing|site)?|expedition)\b|帐篷|露营/g,bridge:/\bbridges?\b|桥/g,boat:/\b(boats?|row(?:ed|ing)|oars?|shell|canoe|ferry)\b|船|划/g,pier:/\b(pier|jetty|dock|harbou?r)\b|码头/g,
  rails:/\b(trains?|railway|railroad|tracks)\b|火车|铁轨|铁路/g,platform:/\b(platform|station)\b|站台|车站/g,lighthouse:/\blighthouses?\b|灯塔/g,blackboard:/\b(school|teacher|classroom|lesson|blackboard)\b|学校|老师|教室|黑板/g,cairn:/\b(cairn|summit|ridge|peak)\b|山顶|顶峰/g,flag:/\b(flag|finish line|medal|won the)\b|旗|终点|冠军/g,
  bicycle:/\b(bicycles?|bikes?|cycl(?:ed|ing))\b|自行车|单车/g,house:/\b(home|house|cottage|farmhouse)\b|老家|房子|家里/g,city:/\b(city|skyscrapers?|downtown|skyline|subway)\b|城市|高楼|地铁/g,softclock:/\b(dream(?:ed|t|s|ing)?|melting|surreal)\b|梦/g,table:/\btable\b|桌子/g,chair:/\b(chair|empty seat)\b|椅子/g},KIT_FAR=['lighthouse','city','house'];
-function chooseSet(text){const low=String(text).toLowerCase(),found=Object.entries(KIT).map(([id,re])=>[id,(low.match(re)||[]).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),near=found.filter(x=>!KIT_FAR.includes(x[0])).slice(0,2),far=found.filter(x=>KIT_FAR.includes(x[0])&&x[1]>1).slice(0,1);
- /* a stage, not an inventory: the two things most spoken of, and one far off if the story keeps returning to it */return [...near.map(([part],i)=>({part,at:i?'right':'left'})),...far.map(([part])=>({part,at:'far-right'}))];}
-function chooseScene(text){const low=String(text).toLowerCase(),need=split(text).length>3?2:1,out={};for(const [key,table]of Object.entries(SET)){const top=Object.entries(table).map(([id,re])=>[id,(low.match(re)||[]).length]).sort((a,b)=>b[1]-a[1])[0];if(top[1]>=need)out[key]=top[0];}const set=chooseSet(text);if(set.length)out.set=set;return out;}
+// Resolve Model when reading, after its browser script has loaded. Doors and
+// windows belong to buildings; a city or railway is a whole place, not a prop.
+const BUILT_PARTS=new Set(['city','house','window','doorway','wall','rails','platform']);
+function chooseSet(text,place=getModel()?.settlementOf(text)){const low=String(text).toLowerCase(),sentences=split(text),ending=sentences.slice(-Math.max(1,Math.ceil(sentences.length/3))).join(' ').toLowerCase(),built=place==='city'||place==='town',found=Object.entries(KIT).map(([id,re])=>({id,count:(low.match(re)||[]).length,end:(ending.match(re)||[]).length})).filter(x=>x.count&&!['city','window','doorway'].includes(x.id)&&!(built&&BUILT_PARTS.has(x.id))).sort((a,b)=>(b.count+b.end)-(a.count+a.end));
+ const near=found.filter(x=>!KIT_FAR.includes(x.id)),main=near[0],related={meal:['stove','table','chair'],stove:['meal','table'],desk:['books','chair'],piano:['chair'],rails:['platform'],platform:['rails'],boat:['pier'],pier:['boat'],table:['meal','chair'],chair:['table']};
+ const companion=main&&near.find(x=>x.id!==main.id&&(related[main.id]||[]).includes(x.id)),far=found.find(x=>KIT_FAR.includes(x.id)&&x.count>1);
+ return [...(main?[{part:main.id,at:'left'}]:[]),...(companion?[{part:companion.id,at:'left'}]:[]),...(far?[{part:far.id,at:'far-right'}]:[])];}
+function chooseScene(text){const low=String(text).toLowerCase(),need=split(text).length>3?2:1,out={};for(const [key,table]of Object.entries(SET)){const top=Object.entries(table).map(([id,re])=>[id,(low.match(re)||[]).length]).sort((a,b)=>b[1]-a[1])[0];if(top[1]>=need)out[key]=top[0];}const settlement=getModel()?.settlementOf(text);if(settlement)out.place=settlement;const set=chooseSet(text,out.place);if(set.length)out.set=set;return out;}
 // A whole story read offline: its moments, and a plan for the tree and its music.
 // Threads: the path itself is the trunk, and the people and the trials each grow their own limb. Blooms follow the block's meaning.
 // Music: the key is minor when struggle outweighs brightness, counting the last third of the story twice (where it ends matters most); which key, and the tempo, follow the story's energy.
@@ -83,6 +88,6 @@ function story(text){const zh=/[\u3400-\u9fff]/.test(text),names=zh?{life:'人�
  let dark=0,bright=0,last=null;entries.forEach((e,i)=>{const w=i>=n*2/3?2:1;if(['failure','conflict','sadness','pause'].includes(e.type)){dark+=w;last='dark';}else if(['success','hope','friendship'].includes(e.type)){bright+=w;last='bright';}});
  const ratio=dark/(dark+bright||1),minor=ratio>.55||ratio>=.45&&last==='dark',lively=share('conflict','success')>=.3,grieving=share('sadness','pause')>=share('conflict','failure');
  const keys=minor?(grieving?['Dm','Gm','Bm']:['Am','Em','Cm']):(lively?['D','G','A']:['C','F','Bb','Eb']),key=keys[hash(text)%keys.length],tempo=Math.max(60,Math.min(112,Math.round((84+56*share('conflict','success')-40*share('sadness','pause')-(minor?6:0))/4)*4));
- const ensemble=chooseEnsemble(text),scene=chooseScene(text);return {entries,plan:{title:null,music:{key,tempo,theme:null,...(ensemble?{ensemble}:{})},...(Object.keys(scene).length?{scene}:{}),...chooseTree(text,entries)}};}
+ const ensemble=chooseEnsemble(text),scene=chooseScene(text),reading=Narrative.offline(text,entries);return {entries:reading.entries,plan:{analysis:reading.analysis,title:null,music:{composition:reading.composition,key,tempo,theme:null,...(ensemble?{ensemble}:{})},...(Object.keys(scene).length?{scene}:{}),...chooseTree(text,entries)}};}
 return {read,classify,split,score,chooseTree,chooseEnsemble,chooseScene,chooseSet,story};
 });

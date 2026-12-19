@@ -8,7 +8,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-const Music = createRequire(import.meta.url)('./dist/music.js'), Model = createRequire(import.meta.url)('./dist/model.js');
+const Music = createRequire(import.meta.url)('./dist/music.js'), Model = createRequire(import.meta.url)('./dist/model.js'), Narrative = createRequire(import.meta.url)('./dist/narrative.js');
 
 try { process.loadEnvFile(new URL('.env', import.meta.url)); } catch { /* no .env: only the offline reader is offered */ }
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, 'dist'), PORT = Number(process.env.PORT) || 8000;
@@ -37,6 +37,11 @@ READ FOR FEELING, NOT FACTS. A personal statement is rarely a list of steady pro
 HOW MANY EVENTS. Let the length of the text decide: about one event for every sentence or two, and never more than 30. A story of three or four sentences gives 3 to 6 events. Do not cut a short story into fragments to reach a number, and never use the same words for two events.
 
 USE ONLY WHAT IS WRITTEN. You may recognise the story, the book it retells or its author. Even so, work only from the text in front of you: do not add names, places, quotations or details that the text does not contain.
+
+READ THE WHOLE STORY BEFORE DIVIDING IT. Return analysis first: centralIdea is a specific statement about what this story discovers, never a list of moods. Identify protagonist, desire (external goal and inner need where supported), obstacle, stakes, turningPoint (a consequential choice), resolution and transformation (what belief changes or remains unresolved). Do not invent a happy ending, a motivation or a causal link. Use empty strings for missing facts and questions for the reader to clarify. Include evidence as exact short source quotes mapped to these fields. Choose at most three recurring motifs with an image and its meaning. The arc gives named dramatic phases with role, tension from 0 to 1 and a causal summary. Follow the actual story: quiet stories need not have a violent climax.
+For each entry, also return role (setup, desire, pressure, turn, consequence, resolution), tension from 0 to 1 (unresolved pressure, not loudness) and motivation (what drives this act, or empty if unstated). Distinguish an emotional label from a dramatic function. Events should show causes and consequences around the central idea.
+The music.composition object explains identity (the central idea expressed in sound), gesture (rising, falling, circling, hesitant, leaping, rocking or marching), development (how that gesture changes at the turning point and returns), and ending (resolved, open or transformed). The one-bar theme must embody that gesture. Ensemble should reflect the story's particular voice and setting, never be assigned solely by language or nationality. Leave space: entry, withdrawal and return of voices should follow the dramatic arc.
+The scene.set must express a supported motif or the decisive choice. Related objects share a position. Never supply a prop merely because its keyword appeared. An empty set is preferable when no built object carries the central idea.
 
 LANGUAGE. Write the title, labels, reasons, thread names, treeReason and mood in the language the text is written in. An English retelling of a Russian, German, French or Chinese work gets English, not the language of the original work or of its author.
 
@@ -71,10 +76,10 @@ THE MUSIC FOR THE WHOLE STORY:
 - tempo: quarter notes per minute, 50 to 140, matching the story's energy.
 - theme: the story's main musical idea, one 4/4 measure in eighth-note units: a list of [step, length] pairs. step is a scale degree relative to the tonic (0 = tonic, 1 = next scale note, -1 = below; from -4 to 7). length is in eighth notes (1 to 6). The lengths must add up to exactly 8. Shape it to this story and no other: first name the story's central gesture (a climb, a fall, a circling, a hesitation, a leap and a sigh, a march, a rocking), then write that contour. Give it a rhythm of its own with long and short notes (a dotted 3+1, a long first note, a held last note, repeated notes), not only even pairs. Do not write the stock arch that rises 0, 2, 4 and steps back down. It will be developed through the piece: raised for successes, inverted for failures, broken up for conflicts, slowed for sadness, reversed and rising for hope.
 - mood: a few words describing the music.
-- ensemble: who plays it. Choose by the world, the scale and the voice of this story, and weigh all eight: how large is it, how many people, is it public or private, grave or playful, old or modern? Do not choose by a genre label (a fable or a legend is not thereby folk music: a war legend is for an orchestra or a band, a comic tale may be jazz or a band). If the story is itself about making music, choose the ensemble that music is made in. Let the story decide, not habit: a Chinese story is for silk unless it is plainly something else; a city story is jazz or song; a story of the countryside or a village is folk; a school or a team is band or song; grief is quartet or piano. Two stories of different worlds should not get the same ensemble.
+- ensemble: who plays it. Choose by the world, the scale and the voice of this story, and weigh all eight: how large is it, how many people, is it public or private, grave or playful, old or modern? Do not choose by a genre label (a fable or a legend is not thereby folk music: a war legend is for an orchestra or a band, a comic tale may be jazz or a band). If the story is itself about making music, choose the ensemble that music is made in. Let the story decide, not habit: a city story is jazz or song; a story of the countryside or a village is folk; a school or a team is band or song; grief is quartet or piano. Two stories of different worlds should not get the same ensemble.
 ${Object.entries(Music.ENSEMBLES).map(([id, e]) => `  - ${id} (${e.name.toLowerCase()}): ${e.fits}.`).join('\n')}
 
-Also choose the scene the tree stands in, as a picture of the whole story's feeling. If the story is set somewhere that one of the places plainly matches (at sea, in mountains, in a desert, by a lake or river), use that place; otherwise choose by feeling. The season and the sky are the story's emotional weather, weighted toward how it ends: do not leave a story of loss or defeat in summer under a clear sky.
+Also choose the scene the tree stands in, as a picture of the whole story's feeling. Start with the actual setting: downtown streets, apartments and a subway belong in city; a small railway town, village station or rural rail line belongs in town. City evidence takes precedence over the mere presence of a train. City and town are complete built environments with connected streets, paving and buildings: never suggest a skyline or isolated building fragments scattered in a field. A town has two- and three-storey shops and homes beside a station and railway; a city has varied connected blocks around a planted square. If the story plainly belongs at sea, in mountains, in a desert, by a lake or river, or in a courtyard, use that place; otherwise choose by feeling. The season and the sky are the story's emotional weather, weighted toward how it ends: do not leave a story of loss or defeat in summer under a clear sky.
 - style (the hand the scene is painted in; real is the usual choice; choose another only where the story plainly calls for it by where it comes from or how it is told):
 ${Object.entries(Model.STYLES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
 - place:
@@ -83,24 +88,25 @@ ${Object.entries(Model.PLACES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\
 ${Object.entries(Model.SEASONS).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
 - sky:
 ${Object.entries(Model.SKIES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
-- set: the image this story leaves behind, built in 3D around the tree from the kit below, on the same ground and in the same light as the tree. This is a stage, not an inventory, and the picture is a work of art, not an illustration of every sentence: a designer stands one thing on the stage and the audience understands the rest. Choose the single image the story turns on, the one a reader would still see a week later (for two rowers left alone in an empty gym, a boat; for a kitchen left behind, a stove and a laid table; for a dream, a door alone in the sand), and at most one quieter echo of it, beside it or far off. One to four parts in all, in one or two positions, plus one far position only if something truly belongs in the distance. Parts given the same position stand together as one group, like the corner of a room. Leave out everything that is merely mentioned: no shelf because someone owned books, no house because someone had a home, no flag because someone won. Prefer what the ending rests on to what the beginning lists. Only when the story is itself about two worlds, give each one group, left and right, in different tones. Give each part a position (at) and a tone: the colour the story gives it, or plain. If nothing in the kit is true to the story, return an empty list: the tree, the season and the sky are enough.
+- set: choose one meaningful object and at most one quieter companion from the kit below, grounded in the chosen place. A bench or bicycle can belong beside a city pavement; luggage can wait by a town station; a boat belongs beside its shore or pier. City/town architecture already includes buildings, doors, recessed windows, street lighting and paving, and town includes rails and platforms. Do not request city, house, window, doorway, wall, rails or platform as separate parts in these built places. Do not place a skyline, a detached window or a piece of a building in a natural landscape. Choose furniture only when the story needs that deliberate room setting, not merely because the words occur. Use one to four parts in all, in one or two positions, plus one far position only if something truly belongs in the distance. Parts at the same position stand together as one group. Prefer what the ending rests on to what the beginning lists; no shelf because someone owned books, no house because someone had a home, no flag because someone won. Only when the story is itself about two worlds, give each one group, left and right, in different tones. Give each part a position (at) and a tone: the colour the story gives it, or plain. If no object adds meaning to the place, return an empty list.
   parts:
 ${Object.entries(Model.PARTS).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
   at: ${Object.entries(Model.SPOTS).map(([id, e]) => `${id} (${e})`).join('; ')}.
   tone: ${Model.TONES.join(', ')}, or plain.
-- picture: the same setting in words, shown to the person as a caption. Write 40 to 80 words of plain English, whatever language the story is in. Say where we are (the country, the kind of room, street, yard or land, the period), and name only the one or two things you chose for the set and where they stand; the rest is land, weather and light. Give the time of day, the weather and the light so that they agree with the season and sky you chose. End with one sentence on the manner of painting that suits how the story is written: its period, its tradition and its voice (plain and documentary, lyrical, comic, dreamlike, epic), agreeing with the style you chose. Do not describe a tree in the middle, any person's face, or any writing.`;
+- picture: the same setting in words, shown to the person as a caption. Write 40 to 80 words of plain English, whatever language the story is in. Say where we are (the country, street, yard or land, and period), consistent with place. For city, describe the connected neighbourhood and its architectural character; for town, describe the low-rise main street and railway station. Name only the one or two objects you chose for the set and where they belong. Give the time of day, weather and light so they agree with season and sky. End with one sentence on the manner of painting that suits how the story is written: its period, tradition and voice (plain and documentary, lyrical, comic, dreamlike, epic), agreeing with style. Do not describe a tree in the middle, any person's face, or any writing.`;
 
 const KEY_IDS = Object.keys(Music.KEYS), BLOOMS = ['none', 'leaves', 'flowers', 'fruit'];
 const SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['title', 'tree', 'treeReason', 'music', 'scene', 'entries'],
+  type: 'object', additionalProperties: false, required: ['analysis', 'title', 'tree', 'treeReason', 'music', 'scene', 'entries'],
   properties: {
+    analysis: Narrative.schema,
     title: { type: 'string' }, tree: { type: 'string', enum: Object.keys(Model.TREES) }, treeReason: { type: 'string' },
-    music: { type: 'object', additionalProperties: false, required: ['key', 'tempo', 'theme', 'mood', 'ensemble'], properties: {
+    music: { type: 'object', additionalProperties: false, required: ['key', 'tempo', 'theme', 'mood', 'ensemble', 'composition'], properties: { composition: Narrative.compositionSchema,
       key: { type: 'string', enum: KEY_IDS }, tempo: { type: 'integer' }, mood: { type: 'string' }, ensemble: { type: 'string', enum: Object.keys(Music.ENSEMBLES) },
       theme: { type: 'array', items: { type: 'array', items: { type: 'integer' } } } } },
     entries: { type: 'array', items: {
-      type: 'object', additionalProperties: false, required: ['type', 'label', 'text', 'friend', 'reason', 'intensity', 'bloom', 'thread'],
-      properties: { type: { type: 'string', enum: TYPES }, label: { type: 'string' }, text: { type: 'string' }, friend: { type: 'string' }, reason: { type: 'string' }, thread: { type: 'string' }, intensity: { type: 'integer', enum: [1, 2, 3] }, bloom: { type: 'string', enum: BLOOMS } },
+      type: 'object', additionalProperties: false, required: ['type', 'label', 'text', 'friend', 'reason', 'intensity', 'bloom', 'thread', 'role', 'tension', 'motivation'],
+      properties: { role: {type:'string',enum:Narrative.ROLES}, tension:{type:'number'}, motivation:{type:'string'}, type: { type: 'string', enum: TYPES }, label: { type: 'string' }, text: { type: 'string' }, friend: { type: 'string' }, reason: { type: 'string' }, thread: { type: 'string' }, intensity: { type: 'integer', enum: [1, 2, 3] }, bloom: { type: 'string', enum: BLOOMS } },
     } },
     // The scene comes last, so that it is written with the whole story already read.
     scene: { type: 'object', additionalProperties: false, required: ['style', 'place', 'season', 'sky', 'set', 'picture'], properties: { picture: { type: 'string' }, set: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['part', 'at', 'tone'], properties: { part: { type: 'string', enum: Object.keys(Model.PARTS) }, at: { type: 'string', enum: Object.keys(Model.SPOTS) }, tone: { type: 'string', enum: [...Model.TONES, 'plain'] } } } }, style: { type: 'string', enum: Object.keys(Model.STYLES) }, place: { type: 'string', enum: Object.keys(Model.PLACES) }, season: { type: 'string', enum: Object.keys(Model.SEASONS) }, sky: { type: 'string', enum: Object.keys(Model.SKIES) } } },
@@ -123,15 +129,20 @@ function cleanTheme(theme) {
 const brief = (t, n) => t.length <= n ? t : (t.slice(0, n + 1).replace(/[\s,，、;；]+[^\s,，、;；]*$/, '') || t.slice(0, n));
 // A set is kept spare whatever the reader sends: four parts at most, in two positions near the tree and one far off.
 function spare(set) { const near = new Set(), far = new Set(), out = []; for (const p of Model.setOf(set)) { const group = p.at.startsWith('far') ? far : near; if (out.length >= 4 || (!group.has(p.at) && group.size >= (group === far ? 1 : 2))) continue; group.add(p.at); out.push(p); } return out; }
-function clean(data) {
+function clean(data, source) {
   const list = Array.isArray(data?.entries) ? data.entries : [];
   const entries = list.slice(0, 30).filter(e => e && TYPES.includes(e.type) && typeof e.text === 'string' && e.text.trim())
-    .map(e => ({ type: e.type, label: String(e.label || e.text).slice(0, 60), text: e.text.slice(0, 600), friend: typeof e.friend === 'string' && e.friend.trim() ? brief(e.friend.trim(), 30) : null, reason: String(e.reason || '').slice(0, 120), intensity: [1, 2, 3].includes(e.intensity) ? e.intensity : 2, bloom: BLOOMS.includes(e.bloom) ? e.bloom : 'none', thread: typeof e.thread === 'string' && e.thread.trim() ? e.thread.trim().slice(0, 30) : 'life' }));
-  const m = data?.music || {};
-  return { entries, title: typeof data?.title === 'string' ? data.title.slice(0, 90) : null,
-    tree: Model.TREES[data?.tree] ? data.tree : null, treeReason: typeof data?.treeReason === 'string' ? data.treeReason.slice(0, 200) : '',
-    music: { key: KEY_IDS.includes(m.key) ? m.key : null, tempo: Number.isFinite(Number(m.tempo)) ? Math.max(50, Math.min(140, Math.round(Number(m.tempo)))) : null, theme: cleanTheme(m.theme), mood: typeof m.mood === 'string' ? m.mood.slice(0, 120) : '', ensemble: Object.hasOwn(Music.ENSEMBLES, m.ensemble) ? m.ensemble : null },
-    scene: { ...(Object.hasOwn(Model.STYLES, data?.scene?.style) ? { style: data.scene.style } : {}), ...(Object.hasOwn(Model.PLACES, data?.scene?.place) ? { place: data.scene.place } : {}), ...(Object.hasOwn(Model.SEASONS, data?.scene?.season) ? { season: data.scene.season } : {}), ...(Object.hasOwn(Model.SKIES, data?.scene?.sky) ? { sky: data.scene.sky } : {}), ...(typeof data?.scene?.picture === 'string' && data.scene.picture.trim() ? { picture: data.scene.picture.trim().slice(0, 900) } : {}), ...(spare(data?.scene?.set).length ? { set: spare(data.scene.set) } : {}) } };
+    .map(e => ({ ...Narrative.event(e), type: e.type, label: String(e.label || e.text).slice(0, 60), text: e.text.slice(0, 600), friend: typeof e.friend === 'string' && e.friend.trim() ? brief(e.friend.trim(), 30) : null, reason: String(e.reason || '').slice(0, 120), intensity: [1, 2, 3].includes(e.intensity) ? e.intensity : 2, bloom: BLOOMS.includes(e.bloom) ? e.bloom : 'none', thread: typeof e.thread === 'string' && e.thread.trim() ? e.thread.trim().slice(0, 30) : 'life' }));
+  const m = data?.music || {}, chosen = data?.scene || {}, picture = typeof chosen.picture === 'string' ? chosen.picture.trim().slice(0, 900) : '';
+  const namedPlace = Model.settlementOf(picture) || Model.settlementOf(source);
+  let place = Object.hasOwn(Model.PLACES, chosen.place) ? chosen.place : namedPlace;
+  if(chosen.style !== 'dali' && !['city','town','courtyard'].includes(place) && (Model.setOf(chosen.set).some(p=>p.part==='city') || place==='meadow' && namedPlace))place=namedPlace||'city';
+  const integrated = ['city', 'house', 'window', 'doorway', 'wall', 'rails', 'platform'], built = place === 'city' || place === 'town';
+  const set = Array.isArray(chosen.set) ? spare(Model.setOf(chosen.set).filter(p => chosen.style === 'dali' || (built ? !integrated.includes(p.part) : !['city', 'window', 'doorway', 'wall'].includes(p.part)))) : null;
+  return { entries, analysis: Narrative.normalize(data?.analysis, source), title: typeof data?.title === 'string' ? data.title.slice(0, 90) : null,
+    tree: Object.hasOwn(Model.TREES,data?.tree) ? data.tree : null, treeReason: typeof data?.treeReason === 'string' ? data.treeReason.slice(0, 200) : '',
+    music: { composition: Narrative.composition(m.composition), key: KEY_IDS.includes(m.key) ? m.key : null, tempo: Number.isFinite(Number(m.tempo)) ? Math.max(50, Math.min(140, Math.round(Number(m.tempo)))) : null, theme: cleanTheme(m.theme), mood: typeof m.mood === 'string' ? m.mood.slice(0, 120) : '', ensemble: Object.hasOwn(Music.ENSEMBLES, m.ensemble) ? m.ensemble : null },
+    scene: { ...(Object.hasOwn(Model.STYLES, chosen.style) ? { style: chosen.style } : {}), ...(place ? { place } : {}), ...(Object.hasOwn(Model.SEASONS, chosen.season) ? { season: chosen.season } : {}), ...(Object.hasOwn(Model.SKIES, chosen.sky) ? { sky: chosen.sky } : {}), ...(picture ? { picture } : {}), ...(set ? { set } : {}) } };
 }
 
 async function readWithAnthropic(text, reader) {
@@ -145,7 +156,7 @@ async function readWithAnthropic(text, reader) {
   if (response.stop_reason === 'refusal') throw Object.assign(new Error('The reader declined to read this story.'), { status: 422 });
   if (response.stop_reason === 'max_tokens') throw Object.assign(new Error('The story is too long to read in one go. Try a shorter part.'), { status: 413 });
   const block = response.content.find(b => b.type === 'text');
-  return clean(JSON.parse(block?.text || '{}'));
+  return clean(JSON.parse(block?.text || '{}'), text);
 }
 
 async function readWithOpenAICompatible(text, reader) {
@@ -154,7 +165,7 @@ async function readWithOpenAICompatible(text, reader) {
     model: READERS[reader].model, response_format: { type: 'json_object' },
     messages: [{ role: 'system', content: `${SYSTEM}\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(SCHEMA)}` }, { role: 'user', content: text }],
   });
-  return clean(JSON.parse(response.choices[0]?.message?.content || '{}'));
+  return clean(JSON.parse(response.choices[0]?.message?.content || '{}'), text);
 }
 
 function errorStatus(error) {
@@ -189,7 +200,7 @@ const TYPES_BY_EXT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascr
 // The app's own files are never cached, so a new version is never mixed with an old one. Vendored libraries and the instrument sounds do not change, and are large, so the browser keeps them.
 function send(res, status, body, type = 'application/json', cache = 'no-store') { res.writeHead(status, { 'content-type': type, 'cache-control': cache }); res.end(typeof body === 'string' || body instanceof Buffer ? body : JSON.stringify(body)); }
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (url.pathname === '/api/readers') return send(res, 200, Object.entries(READERS).map(([id, r]) => ({ id, label: r.label, about: r.about, ready: r.ready })));
@@ -224,7 +235,9 @@ http.createServer(async (req, res) => {
     if (!file.startsWith(root + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
     send(res, 200, await fs.readFile(file), TYPES_BY_EXT[path.extname(file)] || 'application/octet-stream', file.startsWith(path.join(root, 'vendor') + path.sep) ? 'public, max-age=604800' : 'no-store');
   } catch (error) { send(res, error?.code === 'ENOENT' ? 404 : 500, error?.code === 'ENOENT' ? 'Not found' : 'Server error', 'text/plain'); }
-}).listen(PORT, '127.0.0.1', () => {
+});
+export { clean, SCHEMA };
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) server.listen(PORT, '127.0.0.1', () => {
   console.log(`Life Tree: http://localhost:${PORT}`);
   // Only here, for whoever runs the server, is it said what stands behind each name.
   console.log(`  Painter  ${PAINTER.ready ? `ready (${PAINTER.service}: ${PAINTER.model})` : 'not set up (no key for openai in .env)'}`);
