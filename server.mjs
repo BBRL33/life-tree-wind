@@ -1,5 +1,5 @@
-// Local helper server: serves the app and lets an AI read a diary into Life Tree blocks.
-// API keys come only from .env (git-ignored) and never reach the browser. Listens on localhost only.
+// The app's server: serves the app, lets an AI read a diary into Life Tree blocks, and keeps residents' trees.
+// API keys come only from .env (git-ignored) or the host's settings, and never reach the browser. Listens on localhost unless HOST is set.
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { createRequire } from 'node:module';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import QRCode from 'qrcode';
 const Music = createRequire(import.meta.url)('./dist/music.js'), Model = createRequire(import.meta.url)('./dist/model.js'), Narrative = createRequire(import.meta.url)('./dist/narrative.js');
 
 try { process.loadEnvFile(new URL('.env', import.meta.url)); } catch { /* no .env: only the offline reader is offered */ }
@@ -182,7 +183,7 @@ const PAINTER = (() => { const [service, ...rest] = String(process.env.PAINTER |
 const FRAME = 'A very wide backdrop for a stage, seen at eye level with a level camera. The horizon runs straight across at about two fifths of the height from the bottom; below it is open ground that comes toward the viewer. The middle third of the picture is left open, with nothing tall in it, because a real tree will be stood there in front of the backdrop: paint no tree, no person and no writing in the middle. What belongs to the story stands to the left, to the right and in the distance. No frame, no border, no caption, no lettering anywhere. ';
 const PAINTS_PER_HOUR = Number(process.env.PAINTS_PER_HOUR) || 12, paints = [], painting = new Map();
 async function paint(picture, hints, again) {
-  const prompt = FRAME + picture + (hints ? ` ${hints}` : ''), id = createHash('sha256').update(PAINTER.model + prompt + (again || '')).digest('hex').slice(0, 20), rel = `painted/${id}.jpg`, file = path.join(root, rel);
+  const prompt = FRAME + picture + (hints ? ` ${hints}` : ''), id = createHash('sha256').update(PAINTER.model + prompt + (again || '')).digest('hex').slice(0, 20), rel = `painted/${id}.jpg`, file = path.join(PAINTED, `${id}.jpg`);
   try { await fs.access(file); return rel; } catch { /* not painted yet */ }
   if (painting.has(id)) return painting.get(id);
   const now = Date.now(); while (paints.length && now - paints[0] > 3600000) paints.shift();
@@ -191,6 +192,75 @@ async function paint(picture, hints, again) {
   const job = (async () => { const out = await new OpenAI({ apiKey: process.env.OPENAI_API_KEY }).images.generate({ model: PAINTER.model, prompt, size: '1536x1024', quality: process.env.PAINT_QUALITY || 'medium', output_format: 'jpeg', n: 1 });
     await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, Buffer.from(out.data[0].b64_json, 'base64')); return rel; })().finally(() => painting.delete(id));
   painting.set(id, job); return job;
+}
+
+// Residents' trees. A helper (Brendan) signs in with HELPER_PASSWORD and saves each resident's tree on the server.
+// Each tree gets a long random id: its private link (/?tree=id) and the QR code printed with the singing tree. The link opens that tree and its story; nobody can list the trees without signing in, and the resident's name and the helpers' note are never shown through the link.
+// Without HELPER_PASSWORD (a copy run on one's own computer) there is no sign-in and the AI readers stay open, as before.
+const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(here, 'data'), TREES_DIR = path.join(DATA, 'trees'), TRASH_DIR = path.join(DATA, 'trash');
+const PAINTED = process.env.DATA_DIR ? path.join(DATA, 'painted') : path.join(root, 'painted');
+const LOCKED = !!process.env.HELPER_PASSWORD;
+let SECRET = process.env.SESSION_SECRET;
+async function secret() {
+  if (SECRET) return SECRET;
+  const file = path.join(DATA, 'session-secret');
+  try { SECRET = (await fs.readFile(file, 'utf8')).trim(); } catch { SECRET = randomBytes(32).toString('base64url'); await fs.mkdir(DATA, { recursive: true }); await fs.writeFile(file, SECRET, { mode: 0o600 }); }
+  return SECRET;
+}
+const DAYS_SIGNED_IN = 30;
+async function sessionToken() { const until = Date.now() + DAYS_SIGNED_IN * 86400000; return `${until}.${createHmac('sha256', await secret()).update(`helper.${until}`).digest('base64url')}`; }
+async function signedIn(req) {
+  if (!LOCKED) return true;
+  const token = /(?:^|;\s*)lt_helper=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '', [until, mac] = token.split('.');
+  if (!(Number(until) > Date.now()) || !mac) return false;
+  const want = createHmac('sha256', await secret()).update(`helper.${until}`).digest();
+  const got = Buffer.from(mac, 'base64url'); return got.length === want.length && timingSafeEqual(got, want);
+}
+const samePassword = given => { const h = v => createHash('sha256').update(String(v)).digest(); return timingSafeEqual(h(given), h(process.env.HELPER_PASSWORD)); };
+const tries = []; // sign-in attempts, to slow down guessing: 10 in 15 minutes
+const secure = req => req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
+const origin = req => process.env.PUBLIC_URL?.replace(/\/$/, '') || `${secure(req) ? 'https' : 'http'}://${req.headers.host}`;
+const TREE_ID = /^[A-Za-z0-9_-]{22}$/;
+const treeFile = id => path.join(TREES_DIR, `${id}.json`);
+async function readTree(id) { if (!TREE_ID.test(id)) return null; try { return JSON.parse(await fs.readFile(treeFile(id), 'utf8')); } catch { return null; } }
+async function writeTree(tree) { await fs.mkdir(TREES_DIR, { recursive: true }); const tmp = `${treeFile(tree.id)}.${randomBytes(4).toString('hex')}.tmp`; await fs.writeFile(tmp, JSON.stringify(tree)); await fs.rename(tmp, treeFile(tree.id)); }
+async function body(req, limit) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > limit) throw Object.assign(new Error('That is too large to save.'), { status: 413 }); } try { return JSON.parse(raw || '{}'); } catch { throw Object.assign(new Error('That could not be read.'), { status: 400 }); } }
+function checkedTree(asked) {
+  let design; try { design = Model.validate(asked.design); } catch (e) { throw Object.assign(new Error(e.message), { status: 400 }); }
+  const name = typeof asked.name === 'string' ? asked.name.trim().slice(0, 80) : '';
+  if (!name) throw Object.assign(new Error('Write whose tree this is.'), { status: 400 });
+  return { name, note: typeof asked.note === 'string' ? asked.note.trim().slice(0, 300) : '', story: typeof asked.story === 'string' ? asked.story.slice(0, 60000) : '', design };
+}
+async function trees(req, res, url) {
+  const parts = url.pathname.split('/').filter(Boolean), id = parts[2], helper = await signedIn(req);
+  if (url.pathname === '/api/helper') return send(res, 200, { locked: LOCKED, signedIn: helper });
+  if (url.pathname === '/api/helper/sign-in' && req.method === 'POST') {
+    if (!LOCKED) return send(res, 200, { signedIn: true });
+    const now = Date.now(); while (tries.length && now - tries[0] > 900000) tries.shift();
+    if (tries.length >= 10) return send(res, 429, { error: 'Too many tries. Wait a few minutes.' });
+    tries.push(now);
+    const { password } = await body(req, 2000);
+    if (typeof password !== 'string' || !samePassword(password)) return send(res, 401, { error: 'That password is not right.' });
+    res.setHeader('set-cookie', `lt_helper=${await sessionToken()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${DAYS_SIGNED_IN * 86400}${secure(req) ? '; Secure' : ''}`);
+    return send(res, 200, { signedIn: true });
+  }
+  if (url.pathname === '/api/helper/sign-out' && req.method === 'POST') { res.setHeader('set-cookie', 'lt_helper=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(res, 200, { signedIn: false }); }
+  if (parts[1] !== 'trees') return false;
+  // The QR code and the tree itself open with the link alone: that is what the resident is given.
+  if (id && parts[3] === 'qr.svg') { if (!await readTree(id)) return send(res, 404, { error: 'No such tree.' }); return send(res, 200, await QRCode.toString(`${origin(req)}/?tree=${id}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), 'image/svg+xml'); }
+  if (id && req.method === 'GET') { const tree = await readTree(id); if (!tree) return send(res, 404, { error: 'This tree link is not right, or the tree was taken away.' }); return send(res, 200, helper ? { ...tree, link: `${origin(req)}/?tree=${id}` } : { id, design: tree.design, story: tree.story }); }
+  if (!helper) return send(res, 401, { error: 'Sign in first.' });
+  if (!id && req.method === 'GET') {
+    let names = []; try { names = (await fs.readdir(TREES_DIR)).filter(f => f.endsWith('.json')); } catch { /* none yet */ }
+    const list = (await Promise.all(names.map(f => readTree(f.slice(0, -5))))).filter(Boolean).map(t => ({ id: t.id, name: t.name, note: t.note, title: t.design.title, saved: t.saved, link: `${origin(req)}/?tree=${t.id}` }));
+    return send(res, 200, list.sort((a, b) => b.saved - a.saved));
+  }
+  if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Send JSON.' });
+  if (!id && req.method === 'POST') { const tree = { id: randomBytes(16).toString('base64url'), ...checkedTree(await body(req, 400000)), made: Date.now(), saved: Date.now() }; await writeTree(tree); return send(res, 201, { id: tree.id, link: `${origin(req)}/?tree=${tree.id}` }); }
+  if (id && req.method === 'PUT') { const old = await readTree(id); if (!old) return send(res, 404, { error: 'No such tree.' }); const tree = { ...old, ...checkedTree(await body(req, 400000)), id, saved: Date.now() }; await writeTree(tree); return send(res, 200, { id, link: `${origin(req)}/?tree=${id}` }); }
+  // Taking a tree away moves it to trash/ on the server, so a mistake can be undone there.
+  if (id && req.method === 'DELETE') { if (!await readTree(id)) return send(res, 404, { error: 'No such tree.' }); await fs.mkdir(TRASH_DIR, { recursive: true }); await fs.rename(treeFile(id), path.join(TRASH_DIR, `${id}.json`)); return send(res, 200, { removed: id }); }
+  return send(res, 405, { error: 'Not allowed.' });
 }
 
 // A cap on AI readings, so a shared link (for example through ngrok) cannot run up the bill.
@@ -203,7 +273,11 @@ function send(res, status, body, type = 'application/json', cache = 'no-store') 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname === '/api/readers') return send(res, 200, Object.entries(READERS).map(([id, r]) => ({ id, label: r.label, about: r.about, ready: r.ready })));
+    if (url.pathname.startsWith('/api/helper') || url.pathname.startsWith('/api/trees')) { const done = await trees(req, res, url); if (done !== false) return; }
+    // On a shared site the AI readers and the painter cost money, so they work only for a signed-in helper.
+    const open = await signedIn(req);
+    if (url.pathname === '/api/readers') return send(res, 200, Object.entries(READERS).map(([id, r]) => ({ id, label: r.label, about: r.about, ready: r.ready && open, locked: r.ready && !open })));
+    if ((url.pathname === '/api/read' || url.pathname === '/api/paint') && !open) return send(res, 401, { error: 'Only a signed-in helper can use the AI readers and the painter here.' });
     if (url.pathname === '/api/read' && req.method === 'POST') {
       let raw = '';
       for await (const chunk of req) { raw += chunk; if (raw.length > 40000) return send(res, 413, { error: 'This story is too long to send at once.' }); }
@@ -220,7 +294,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ...result, model: READERS[reader].label });
       } catch (error) { const [status, message] = errorStatus(error); console.error(`[${reader}]`, error?.message || error); return send(res, status, { error: message }); }
     }
-    if (url.pathname === '/api/painter') return send(res, 200, { ready: PAINTER.ready });
+    if (url.pathname === '/api/painter') return send(res, 200, { ready: PAINTER.ready && open });
     if (url.pathname === '/api/paint' && req.method === 'POST') {
       let raw = '';
       for await (const chunk of req) { raw += chunk; if (raw.length > 6000) return send(res, 413, { error: 'That picture is too long to paint.' }); }
@@ -231,14 +305,20 @@ const server = http.createServer(async (req, res) => {
       try { return send(res, 200, { painted: await paint(picture, hints, Number.isInteger(asked.again) && asked.again > 0 ? asked.again : 0) }); }
       catch (error) { const [status, message] = errorStatus(error); console.error('[painter]', error?.message || error); return send(res, status, { error: status === 400 ? 'The painter would not paint this picture. Change the scene or try again.' : message }); }
     }
-    const file = path.normalize(path.join(root, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
-    if (!file.startsWith(root + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
+    if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found.' });
+    const base = url.pathname.startsWith('/painted/') ? PAINTED : root, file = path.normalize(path.join(base, base === root ? (url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)) : decodeURIComponent(url.pathname.slice('/painted/'.length))));
+    if (!file.startsWith(base + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
     send(res, 200, await fs.readFile(file), TYPES_BY_EXT[path.extname(file)] || 'application/octet-stream', file.startsWith(path.join(root, 'vendor') + path.sep) ? 'public, max-age=604800' : 'no-store');
-  } catch (error) { send(res, error?.code === 'ENOENT' ? 404 : 500, error?.code === 'ENOENT' ? 'Not found' : 'Server error', 'text/plain'); }
+  } catch (error) {
+    if (error?.status && url.pathname.startsWith('/api/')) return send(res, error.status, { error: error.message });
+    if (error?.code !== 'ENOENT') console.error(error);
+    send(res, error?.code === 'ENOENT' || error?.code === 'EISDIR' ? 404 : 500, error?.code === 'ENOENT' || error?.code === 'EISDIR' ? 'Not found' : 'Server error', 'text/plain');
+  }
 });
-export { clean, SCHEMA };
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) server.listen(PORT, '127.0.0.1', () => {
+export { clean, SCHEMA, server };
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) server.listen(PORT, process.env.HOST || '127.0.0.1', () => {
   console.log(`Life Tree: http://localhost:${PORT}`);
+  console.log(`  Residents' trees ${LOCKED ? 'need a helper sign-in' : 'open (no HELPER_PASSWORD set)'}, kept in ${DATA}`);
   // Only here, for whoever runs the server, is it said what stands behind each name.
   console.log(`  Painter  ${PAINTER.ready ? `ready (${PAINTER.service}: ${PAINTER.model})` : 'not set up (no key for openai in .env)'}`);
   for (const [id, r] of Object.entries(READERS)) console.log(`  ${r.label.padEnd(8)} ${r.ready ? `ready (${r.service}: ${r.model})` : `not set up (no key for ${r.service} in .env)`}`);

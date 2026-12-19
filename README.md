@@ -386,3 +386,14 @@ Tests cover all nine block shapes, split halves and upright print pieces, the no
 - [teardown: 3D simulators you can take apart](https://github.com/elvarofficial/teardown)
 - [Prusa: First print with a slicer](https://help.prusa3d.com/article/first-print-with-prusaslicer-3-0-0_1079761)
 - [Prusa: Modeling with 3D printing in mind](https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135)
+
+## Residents' trees (a shared site)
+
+On a shared site, a helper signs in to keep each person's tree on the server. The person is given a private link and a QR card, and needs no account.
+
+- **Turn it on.** Set `HELPER_PASSWORD` (in `.env`, or in the host's settings). Without it, a copy run on your own computer has no sign-in and the AI readers stay open, as before.
+- **Save a tree.** Open **More (⋯) → Residents' trees…**, sign in, write whose tree it is and save. **Card** opens a printable card with a QR code. **Copy link** copies the private link (`/?tree=…`).
+- **What the link shows.** The link opens that one tree and its story. The person's name and the helpers' note are shown only to signed-in helpers. Nobody can list the trees without signing in. **Remove** stops the link working and moves the tree to `trash/` on the server.
+- **Who can use AI.** The AI readers and the painter work only for a signed-in helper, so a shared link cannot run up the bill.
+- **Storage.** Trees are kept in `DATA_DIR` (default `./data`, git-ignored). Paintings are kept there too once `DATA_DIR` is set. Set `HOST=0.0.0.0` to listen beyond localhost.
+- **Hosting on Render.** `render.yaml` sets up one web service with a 1 GB disk at `/var/data`. You enter `HELPER_PASSWORD`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in Render's dashboard.
