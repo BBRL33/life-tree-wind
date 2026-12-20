@@ -1,0 +1,124 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const folder=path.join(__dirname,'../dist');
+const read=file=>fs.readFileSync(path.join(folder,file),'utf8');
+const fromSource=src=>import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+
+async function rendering(){
+ const source=read('graphics.js')
+  .replace(/^import .*$/m,'const createUnderstory=null;')
+  .replace(/import\('\.\/gpu-stage\.js\?v=\d+'\)/,'loadGPU()')
+  .replace('export async function','async function');
+ const elements={};
+ const document={getElementById:id=>elements[id]??={value:'auto'}};
+ const navigator={},media=()=>({matches:false});
+ let storage='bad storage',create,opened=0;
+ const fail=()=>{throw Error('No adapter');};
+ const loadGPU=async()=>({createStage:()=>{opened++;return create();}});
+ const localStorage={getItem:()=>storage,setItem:(k,v)=>{storage=v;}};
+ const init=new Function('document','localStorage','navigator','matchMedia','loadGPU','console',source+'\nreturn initGraphics;')
+   (document,localStorage,navigator,media,loadGPU,{info(){},warn(){}});
+ class WebGLRenderer {}
+ const settings=await init({WebGLRenderer});
+ const gl=settings.renderer;
+ assert(gl instanceof WebGLRenderer);
+ assert.equal(opened,0);
+ assert.match(elements.graphicsStatus.textContent,/WebGPU unavailable/);
+ let current;
+ settings.connect(next=>current=next);
+ const select=async(e,q='auto')=>{
+  elements.graphicsEngine.value=e;elements.graphicsQuality.value=q;
+  await elements.graphicsEngine.onchange();
+ };
+ navigator.gpu={};create=fail;
+ await select('gpu');assert.equal(current,gl);
+ let released=0;
+ const device={dispose(){released++;}};
+ let resolve;
+ create=()=>new Promise(r=>{resolve=r;});
+ const previous=select('gpu');
+ await Promise.resolve();
+ await select('gl','medium');
+ resolve(device);await previous;
+ assert.equal(current,gl);assert.equal(released,1,'stale device released');
+ create=()=>device;
+ await select('auto');
+ assert.equal(current,device);
+ assert.equal(settings.info().name,'high');
+ let t=0;
+ const sample=(count,dt,busy)=>{for(let i=0;i<count;i++)settings.sample(t+=dt,busy);};
+ sample(69,80,true);assert.equal(settings.info().name,'medium');
+ sample(70,80,true);assert.equal(settings.info().name,'low');
+ sample(320,33,false);assert.equal(settings.info().name,'low','idle cap cannot promote');
+ sample(360,33,true);assert.equal(settings.info().name,'medium');
+ await select('gpu','ultra');
+ sample(320,90,true);assert.equal(settings.info().name,'ultra');
+ assert.deepEqual(JSON.parse(storage),{engine:'gpu',quality:'ultra'});
+ settings.failed(new Error('simulated loss'));
+ assert.equal(released,2);assert.equal(current,gl);
+ assert.match(elements.graphicsStatus.textContent,/WebGL 2 is active/);
+ await select('gl','high');
+ assert.match(elements.graphicsBadge.textContent,/WebGL 2.*high/);
+ assert.equal(opened,3);
+}
+
+async function assets(){
+ const T=await fromSource(read('vendor/three/three.module.min.js'));
+ const src=read('understory.js').replace('import.meta.url',JSON.stringify(pathToFileURL(path.join(folder,'understory.js')).href));
+ const {decodePatch,layers,createUnderstory}=await fromSource(src);
+ const mix={...layers('bamboo','autumn'),...layers('waterfall','spring')};
+ assert.equal(Object.keys(mix).length,9);
+ assert.equal(layers('orchard','winter').bloom,undefined);
+ assert.deepEqual(layers('city','summer'),{});
+ for(const key in mix){
+  const patches=JSON.parse(read('vendor/habitat/'+key+'.json')).map(pair=>decodePatch(T,pair));
+  assert.equal(patches.length,2);
+  assert(patches[1].index.count>patches[0].index.count,key+' gains triangles near the camera');
+  for(const g of patches){
+   for(const attr of Object.values(g.attributes))assert(attr.array.every(Number.isFinite));
+   assert(g.boundingSphere.radius>0);assert.equal(g.index.count%3,0);
+   assert(g.index.array.every(k=>k<g.attributes.position.count));
+  }
+ }
+ const land=new T.Group();
+ const rng=key=>{let s=key.length;return()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);};
+ const nature={contact:()=>new T.MeshBasicMaterial()};
+ const floor=createUnderstory(T,land,nature,-.8,rng,()=>{});
+ const options={place:'forest',season:'summer',key:'tree',quality:{density:1},snow:0,
+  soil:(x,z)=>({land:z>0,height:x*.1}),clearance:x=>x>.5};
+ const original=global.fetch;
+ let allow;
+ const ready=new Promise(r=>{allow=r;});
+ global.fetch=async url=>{await ready;return {ok:true,json:()=>JSON.parse(fs.readFileSync(url,'utf8'))};};
+ try{
+  const first=floor.build(options);
+  assert(floor.pending);
+  await floor.build({...options,place:'city'});
+  allow();await first;
+  assert(!floor.pending);assert.equal(floor.group.children.length,0,'stale ground ignored');
+  await floor.build(options);
+  const foliage=()=>floor.group.children.filter(o=>o.name==='fern');
+  assert(foliage().length>0);
+  const snapshot=()=>foliage().map(o=>Array.from(o.instanceMatrix.array));
+  const initial=snapshot();
+  for(const batch of foliage()){
+   const matrix=new T.Matrix4(),p=new T.Vector3();
+   for(let i=0;i<batch.count;i++){
+    batch.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix);
+    assert(p.x>.5&&p.z>0,'structures and water left clear');
+    assert(Math.abs(p.y-.1*p.x+.021)<.00001,'plant rests on soil');
+   }
+  }
+  const closest=foliage()[0],count=closest.geometry.index.count;
+  floor.update(closest.boundingSphere.center);
+  assert(closest.geometry.index.count>count);
+  floor.update(new T.Vector3(0,0,100));assert.equal(closest.geometry.index.count,count);
+  await floor.build(options);assert.deepEqual(snapshot(),initial,'same story, same layout');
+ }finally{global.fetch=original;}
+}
+
+(async()=>{await rendering();await assets();console.log('Graphics and ground assets passed');})()
+ .catch(e=>{console.error(e);process.exitCode=1;});

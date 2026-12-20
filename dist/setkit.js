@@ -2,7 +2,7 @@
    Every part is real geometry in the same world as the tree: the same sun lights it, it casts and takes the same shadows, the same haze and the same
    painting hand fall on it. Units are the stage's: 1 is about a metre beside the tree. A part is built facing +z with its feet on y = 0. */
 import * as THREE from 'three';
-import {createArchitecture} from './architecture.js?v=78';
+import {createArchitecture} from './architecture.js?v=79';
 
 const TONES={wood:'#8a6a48',white:'#e8e2d4',red:'#a5382c',blue:'#3f6c92',green:'#4f7b5c',yellow:'#d0a640',grey:'#8c8e8b',black:'#2e2d2c'};
 // Where a part may stand, seen from the front of the stage: x to the right, z toward the viewer.
@@ -250,6 +250,7 @@ export function fadeObstruction(group,blocked,dt=1/60,minimum=.05){
      if(minimum===0&&m.depthWrite&&!m.transparent&&m.opacity===1&&
         (m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshBasicMaterial||m.isMeshPhongMaterial)){
       const key=m.customProgramCacheKey();
+      c.userData.wallCoverage=true;
       c.customProgramCacheKey=()=>key+'-wall-coverage';
       c.onBeforeCompile=function(shader,renderer){
        m.onBeforeCompile.call(this,shader,renderer);

@@ -19,12 +19,27 @@ export function blade(T,name,outline){
    index.push(base,r,mid,mid,r,end,base,mid,left,left,mid,end);
   }
  }else if(name==='star'||name==='fan'){
-  const center=point(0,name==='star'?.36:.32,.075,1.18);
-  for(const [x,y] of outline){
-   const fold=Math.cos(Math.atan2(x,y-.29)*(name==='fan'?20:9));
-   point(x,y,y*(.18-.22*y)+x*.10+(.095+.044*fold)*Math.abs(x),.8+.18*y+.08*fold);
+  // Accentuate the five ribs of a maple. Each lobe has two small
+  // secondary teeth along each margin. Ginkgo blades instead pleat
+  // from the petiole towards the edge of the fan.
+  const maple=name==='star',cy=maple?.42:.26;
+  const center=point(0,cy,.083,1.28),edge=[];
+  for(let i=0;i<outline.length;i++){
+   const [x,y]=outline[i],tip=maple&&i>=3&&i<=11&&i%2===1;
+   const fold=maple?(tip?1:-.6):Math.cos(Math.atan2(x,y)*22.5);
+   const z=.23*y*(1-y)-.13*y**4+x*.12+.105*fold*Math.hypot(x,y-cy);
+   edge.push(point(x,y,z,.78+.21*y+.13*fold));
+   if(!maple||i<2||i>11)continue;
+   const [tx,ty]=outline[tip?i:i+1],[bx,by]=outline[tip?i+1:i];
+   for(const t of (tip?[.7,.52,.39,.22]:[.22,.39,.52,.7])){
+    const tooth=t===.7||t===.39;
+    const offset=(tip?-1:1)*(tooth?.128:-.018);
+    const px=bx+t*(tx-bx)+offset*(ty-by),py=by+t*(ty-by)-offset*(tx-bx);
+    const bend=.2*py*(1-py)-.13*py**4+px*.12+.058*t-(tooth?.037:0);
+    edge.push(point(px,py,bend,.82+.2*t+(tooth?.09:0)));
+   }
   }
-  for(let i=0;i<outline.length;i++)index.push(center,1+i,1+(i+1)%outline.length);
+  for(let i=0;i<edge.length;i++)index.push(center,edge[i],edge[(i+1)%edge.length]);
  }else{
   const base=point(0,0,0,.65),end=point(.024,1,-.12,1.15);
   let prev;

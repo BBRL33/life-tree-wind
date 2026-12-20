@@ -117,11 +117,13 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     blob(x,.25,z,.93,.45+rand(),.7,pick(stone));blob(x,.21,z+.47,1.12,.29,.82,'#758344');
    }
   }else if(['orchard','bamboo','sunflowers'].includes(id)){
-   const n=id==='bamboo'?28:id==='orchard'?36:24;
+   const n=id==='bamboo'?56:id==='orchard'?36:24;
    for(let i=0;i<n;i++){
-    const [x,z]=id==='orchard'?ring((i<12?7:i<24?12:17)+rand(),i%12+(i<12?0:.49),12):ring((i%2?12:7)+rand(),i,n);
+    const outer=id==='bamboo'&&i>=28;
+    const [x,z]=outer?ring(16+rand()*7,i-28+rand()*.45,28):id==='orchard'?ring((i<12?7:i<24?12:17)+rand(),i%12+(i<12?0:.49),12):ring((i%2?12:7)+rand(),i,id==='bamboo'?28:n);
     if(!clearance(x,z))continue;
-    cluster(x,z,3,id==='bamboo'?10:4.6);
+    if(outer)center=origin;
+    else cluster(x,z,3,id==='bamboo'?10:4.6);
     if(id==='orchard'){
      const y=soil(x,z).height,w=1.65+rand()*.65,h=3.6+rand();
      tree(x,y,z,w,h);earth(x,z,w*1.75,y);
@@ -129,10 +131,16 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     }else if(id==='bamboo'){
      for(let j=0;j<6;j++){
       const u=x+rand()*3-1.5,v=z+rand()*3-1.5,h=5+rand()*8;
-      const floor=soil(u,v).height;
+      const bed=soil(u,v);if(!bed.land||!clearance(u,v))continue;
+      const floor=bed.height;
       const thick=.067+.056*rand(),lean=.16*(rand()-.5),az=tau*rand(),pitch=.61+.43*rand();
       const dx=-Math.sin(lean)*Math.cos(az),dy=Math.cos(lean),dz=Math.sin(lean)*Math.sin(az);
       const cane=pick(['#68803c','#6c8a4d','#577048','#939549']);
+      if(outer){
+       stem(u+dx*h/2,floor+dy*h/2-.04,v+dz*h/2,thick,h+.11,thick,cane,lean,az);
+       for(let k=1+rand()*2;k<h;k+=1.21)push('bamboo',u+dx*k,floor+dy*k,v+dz*k,1.3,.94,1.38,pick(green),0,k*2.4+j);
+       continue;
+      }
       earth(u,v,1.45,floor);
       if(rand()<.62)push('grass',u,floor-.04,v,.57,.46*rand()+.22,.58,pick(green),0,az);
       stem(u+dx*h/2,floor+dy*h/2-.04,v+dz*h/2,thick,h+.11,thick,cane,lean,az);
@@ -632,12 +640,15 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
      palette[(i+j)%4],.25*random(),a]);
    }
    batch(walls[i%3],stone,rows,g);
+   // A box enclosing the whole vault also contains part of the empty room.
+   g.userData.slices=rows.map(([u,y,v,w,h,d])=>new T.Box3().setFromCenterAndSize(
+    new T.Vector3(g.position.x+u,y,g.position.z+v),new T.Vector3(2*w+.94,2*h+.9,2*d+.94)));
    const teeth=[];
    for(let n=0;n<5;n++){
     const t=a+(random()-.5)*.36,r=6.7+random()*2,H=1+random()*5;
     teeth.push([r*Math.sin(t)-12*x,15-H/2,r*Math.cos(t)-12*z,.26+random(),H,.57,palette[n%4],Math.PI]);
    }
-   batch(new T.ConeGeometry(1,1,6),stone,teeth,g);
+   batch(nature.displace(new T.ConeGeometry(1,1,10,5),i),stone,teeth,g);
    if(lime||mine)continue;
    for(let k=0;k<9;k++){
     const r=4.6+random()*3.8,t=a+(random()-.5)*.19,h=.28+random()**2*1.8;
@@ -647,7 +658,16 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   if(crystals.length){
    const gem=solid('#ffffff',{emissive:'#206b73',metalness:.24,roughness:.18,flatShading:true});
    gem.userData.gem=true;
-   batch(new T.OctahedronGeometry(.78),gem,crystals);
+   // Six-sided mineral growth with a slanted cap and hard facets.
+   const facets=new T.CylinderGeometry(.81,1.,1.1,6,4).toNonIndexed();
+   const verts=facets.attributes.position;
+   for(let i=0;i<verts.count;i++){
+    const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i);
+    const scale=y>.5?.065:y>.2?.89:1;
+    verts.setXYZ(i,scale*x+.12*y,y+(y>.5?.15:.0)+x*.075,scale*z);
+   }
+   facets.computeVertexNormals();
+   batch(facets,gem,crystals);
   }
   add(new T.PointLight(mine||lime?'#ffb86b':'#72ebfd',28,12),-4,1,-3);
   add(new T.PointLight(mine||lime?'#ffdfa3':ice?'#65c8ff':'#ba99ff',18,10),4,1.2,2);
@@ -767,13 +787,15 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
      const {bounds}=g.userData;
      // Test a fan through the trunk and crown. Include eyes inside a wall,
      // where a ray's first intersection would otherwise be its far face.
-     let blocked=bounds.containsPoint(eye);
-     for(const target of targets){
-      if(blocked)break;
-      ray.origin.copy(eye);
-      ray.direction.subVectors(target,eye).normalize();
-      blocked=!!ray.intersectBox(bounds,hit)&&eye.distanceToSquared(hit)<eye.distanceToSquared(target);
-     }
+     const blocked=(g.userData.slices||[bounds]).some(part=>{
+      if(part.containsPoint(eye))return true;
+      for(const target of targets){
+       ray.origin.copy(eye);
+       ray.direction.subVectors(target,eye).normalize();
+       if(ray.intersectBox(part,hit)&&eye.distanceToSquared(hit)<eye.distanceToSquared(target))return true;
+      }
+      return false;
+     });
      fadeObstruction(g,blocked,dt,0);continue;
     }
     const {x,z}=g.position,{width}=g.userData,d=Math.max(.01,Math.hypot(p.x,p.z));

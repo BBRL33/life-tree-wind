@@ -142,6 +142,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const walls=places.root.children.filter(o=>o.userData.wall);
   assert(walls.some(w=>w.children[0].material.opacity===0),place+' wall fully disappears');
   assert(walls.some(w=>w.children.some(child=>child.material.opacity===1)),place+' distant wall remains');
+  if(place==='cave'){
+   for(let j=0;j<35;j++)places.tick(new THREE.Vector3(0,2,1.5),.05,j);
+   assert(walls.every(w=>w.children[0].material.opacity>.99),'vault stays visible from inside the chamber');
+  }
  }
  const shared=new THREE.MeshBasicMaterial({alphaTest:.35}),obstacle=new THREE.Mesh(new THREE.BoxGeometry(),shared);
  S.fadeObstruction(obstacle,true,.02);assert(obstacle.material.opacity<1&&obstacle.material.opacity>.05);
@@ -190,6 +194,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    if(model.variationSet(place,variant).length)assert(live.props.count>0,place+' visible variant');
   }
  }
+ loadScene('forest','clearing',{season:'winter',weather:'snow',time:'day'});
+ assert(live.neighbours.children.length>0,'winter forest still has neighbours');
  // Exercise the actual scene batches so new geometry can't bypass the
  // alpha, displacement and shadow paths used by the main renderer.
  for(const id of ['bamboo','orchard','tea','paddies','vineyard','sunflowers']){
@@ -342,6 +348,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  }
  for(const [name,outline] of Object.entries(M.LEAVES)){
   const g=leafBlade(THREE,name,outline);
+  if(name==='star')assert(g.attributes.position.count>outline.length*2,'maple leaf serrations');
   g.computeBoundingBox();
   assert(g.boundingBox.max.z-g.boundingBox.min.z>.08,name+' has a folded blade');
   for(const attr of Object.values(g.attributes))assert(attr.array.every(Number.isFinite),name);

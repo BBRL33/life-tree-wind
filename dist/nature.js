@@ -67,16 +67,23 @@ export function createNature(T,compact){
   }
   function spray(base,a,w,l,rise,cell,light){
    const k=p.length/3,u=cell%2*.5,v=(cell>>1)*.5;
-   const tilt=cell===3?0:(rand()-.5)*.8,side=radial(a+Math.PI/2,w*.5,tilt*w);
-   const end=base.clone().add(radial(a,l,rise));
+   const flat=cell===3,tilt=flat?0:(rand()-.5)*.96;
+   const side=radial(a+Math.PI/2,w*.5,tilt*w);
    const c=tint('#ffffff',light),dark=c.clone().multiplyScalar(.61);
-   for(const i of [-1,0,1]){
-    const crease=i===0||cell===3?0:-.093*w;
-    const offset=side.clone().multiplyScalar(i);offset.y+=crease;
-    point(base.clone().add(offset),dark,u+.25+i*.239,v+.005);
-    point(end.clone().add(offset),c,u+.25+i*.239,v+.495);
+   const arc=flat||far?0:w*(.14+.13*rand()),twist=arc*(rand()-.5);
+   const rows=arc?2:1;
+   for(let j=0;j<=rows;j++){
+    const t=j/rows,mid=base.clone().add(radial(a,l*t,t*rise+arc*4*t*(1-t)));
+    for(const i of [-1,0,1]){
+     const crease=i===0||flat?0:-.093*w;
+     const offset=side.clone().multiplyScalar(i);offset.y+=crease+i*t*twist;
+     const tone=dark.clone().lerp(c,t).multiplyScalar(i===0?1:.9+.1*i*tilt);
+     point(mid.clone().add(offset),tone,u+.25+i*.239,v+.005+.49*t);
+     if(i===1||j===rows)continue;
+     const n=k+j*3+i+1;
+     index.push(n,n+3,n+1,n+1,n+3,n+4);
+    }
    }
-   index.push(k,k+1,k+2,k+2,k+1,k+3,k+2,k+3,k+4,k+4,k+3,k+5);
   }
   const root=new V(),buds=[];
   if(kind==='tree'){
@@ -89,9 +96,23 @@ export function createNature(T,compact){
       rise*(.45+rand()*.37),reach*.67,r*.55,depth-1);
     }
     if(depth===0)buds.push(tip.clone());
-    if(!bare&&depth<=1)for(let j=0;j<(far?3:5);j++){
-     const angle=a+j*2.4;
-     spray(tip,angle,(far?.64:.43)+rand()*.17,.24+rand()*.19,rand()*.19-.063,0,.73+tip.y*.42+rand()*.32);
+    if(bare||depth>1)return;
+    // Near trees have secondary shoots with leaves splayed on either
+    // side of the stem. Distant trees share broader, simpler sprays.
+    for(let j=0;j<(far?3:compact?3:4);j++){
+     const angle=a+j*2.4+rand()*.46;
+     if(far){
+      spray(tip,angle,.58+rand()*.17,.24+rand()*.19,rand()*.19-.063,0,.67+tip.y*.36+rand()*.29);
+      continue;
+     }
+     const shoot=tip.clone().add(radial(angle,.12+rand()*.14,rand()*.165-.052));
+     branch(tip,shoot,.006,.002,sprig);
+     const strength=.51+tip.y*.43+rand()*.22;
+     for(let b=0;b<3;b++){
+      const start=b===2?shoot:tip.clone().lerp(shoot,.32+b*.31);
+      const bearing=angle+(1-b*.12)*[1.18,-1.18,0][b];
+      spray(start,bearing,.17+rand()*.104,.116+rand()*.112,rand()*.116-.062,0,strength+.08*b);
+     }
     }
    };
    for(let i=0;i<5;i++){
@@ -116,7 +137,7 @@ export function createNature(T,compact){
      const base=new V(0,.19+t*.78+rand()*.044,0);
      const end=base.clone().add(radial(a,w*.61,-.09*w));
      branch(base,end,.019*w,.003);
-     for(let k=0;k<(far?2:4);k++)spray(base.clone().lerp(end,k*.24),a+(k%2?.52:-.48),.74*w,.64*w,(rand()-.43)*.21*w,1,.8+t*.36+rand()*.27);
+     for(let k=0;k<(far?2:7);k++)spray(base.clone().lerp(end,k*(far?.43:.15)),a+(k%2?.62:-.59),(far?.74:.38)*w,(far?.64:.46)*w,(rand()-.48)*.21*w,1,.8+t*.36+rand()*.27);
     }
    }
   }else if(kind==='flower'){
@@ -243,6 +264,7 @@ export function createNature(T,compact){
     void main(){float d=length(gl_PointCoord*2.-1.);
      float a=mix(${!hot&&!wet?'1.-smoothstep(.07,.34,abs(d-.62))':'1.-smoothstep(.25,1.,d)'},pow(max(0.,1.-d*d),3.),haze);
      gl_FragColor=vec4(mix(spark,smoke,haze),fade*a);}`});
+  m.userData.plume=type;
   const obj=new T.Points(g,m);obj.frustumCulled=false;return obj;
  }
  return {plant,leaves,rock,masonry,contact,flow,advect,plume,displace};

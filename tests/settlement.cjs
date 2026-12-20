@@ -21,6 +21,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   for(let i=0;i<rectangles.length;i++)for(let j=i+1;j<rectangles.length;j++)assert(!intersects(rectangles[i],rectangles[j]),'building footprints do not overlap');assert.equal(meta.buildings,buildingCount);assert(draws<260&&triangles<800000,'detail stays within the district draw budget');
   s.root(.58,.8,true);assert(s.pit.visible);assert(s.pit.scale.y>.5,'the tree grows from a raised planted pit');s.root(.58,.8,false);assert(!s.pit.visible,'printing can show its own base');
   s.dress({stars:true,dim:.2},1);s.open(new T.Vector3(4,5,17));assert(archGroups.some(g=>g.visible),'the district remains visible around the tree');assert(archGroups.every(g=>g.scale.x===1&&g.scale.y===1&&g.scale.z===1),'street buildings retain their actual scale');
+  const lamps=s.g.children.filter(o=>o.isSpotLight&&o.position.y>o.target.position.y);
+  assert.equal(lamps.length,4);
+  assert(lamps.every(o=>o.visible&&o.intensity>0),'warm light at night');
+  s.dress({stars:false,dim:1},0);
+  assert(lamps.every(o=>!o.visible&&!o.intensity),'streetlights off by day');
+  assert(s.g.children.some(o=>o.material?.userData.paving),'antialiased paving joints');
   // Follow a real instanced facade from inside the building back to
   // the square. Walls must still occlude the interior on every frame.
   const block=archGroups[0],inside=new T.Box3().setFromObject(block).getCenter(new T.Vector3());
@@ -34,6 +40,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   const shader={fragmentShader:T.ShaderLib.standard.fragmentShader};
   wall.material.onBeforeCompile(shader);
   assert(shader.fragmentShader.includes('coverageRank>=opacity'));
+  assert.equal(wall.material.userData.wallCoverage,true,'WebGPU coverage enabled');
   assert.notEqual(wall.material.customProgramCacheKey(),original.customProgramCacheKey());
   let opacity=0;
   for(let i=0;i<48;i++){

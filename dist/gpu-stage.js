@@ -1,0 +1,349 @@
+import {scene,field,finish} from './gpu-shaders.js?v=79';
+
+// A WebGPU backend for the existing Three scene graph. Keep the interleaved
+// layout in sync with Input and ObjectInfo in gpu-shaders.js.
+const STRIDE=40;
+const vertexSlots=[
+ {arrayStride:48,stepMode:'vertex',attributes:['float32x3','float32x3','float32x2','float32x4'].map((format,i)=>({format,shaderLocation:i,offset:[0,12,24,32][i]}))},
+ {arrayStride:96,stepMode:'instance',attributes:Array.from({length:6},(_,i)=>({format:'float32x4',shaderLocation:i+4,offset:i*16}))}
+];
+export async function createStage(T,failed){
+ const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+ if(!adapter)throw Error('No adapter');
+ const d=await adapter.requestDevice();
+ try{return await makeStage(T,d,failed);}catch(e){d.destroy();throw e;}
+}
+async function makeStage(T,d,failed){
+ const canvas=document.createElement('canvas'),context=canvas.getContext('webgpu');
+ const format=navigator.gpu.getPreferredCanvasFormat(),hdr='rgba16float',z='depth24plus';
+ context.configure({device:d,format,alphaMode:'opaque'});
+ const V=GPUShaderStage.VERTEX,F=GPUShaderStage.FRAGMENT,B=GPUBufferUsage,U=GPUTextureUsage;
+ const group=(layout,resources)=>d.createBindGroup({layout,entries:resources.map((resource,binding)=>({binding,resource}))});
+ const layout=entries=>d.createBindGroupLayout({entries:entries.map((item,binding)=>({binding,visibility:V|F,...item}))});
+ const sampler=d.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',addressModeU:'repeat',addressModeV:'repeat'});
+ const clamp=d.createSampler({minFilter:'linear',magFilter:'linear'});
+ const comparison=d.createSampler({compare:'less-equal',minFilter:'linear',magFilter:'linear'});
+ const global=layout([{buffer:{}},{buffer:{type:'read-only-storage'}},{sampler:{}},{texture:{}},{texture:{}},{texture:{}}]);
+ const perDraw=layout([{texture:{}},{texture:{}},{buffer:{hasDynamicOffset:true,minBindingSize:4}}]);
+ const light=layout([{texture:{sampleType:'depth'}},{sampler:{type:'comparison'}},{texture:{}}]);
+ const pipelineLayout=d.createPipelineLayout({bindGroupLayouts:[global,perDraw,light]});
+ const build=async(code,label)=>{
+  const module=d.createShaderModule({code,label});
+  const errors=(await module.getCompilationInfo()).messages.filter(m=>m.type==='error');
+  if(errors.length)throw Error(label+': '+errors.map(m=>m.lineNum+' '+m.message).join(' '));
+  return module;
+ };
+ const [module,flow,post]=await Promise.all([build(scene,'Grove'),build(field,'Wind and eddies'),build(finish,'Light')]);
+ const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}};
+ const pipes={};
+ const make=(name,entryPoint,fragment,transparent=false,depthWrite=true)=>{
+  const depthOnly=name==='depth';
+  return d.createRenderPipelineAsync({label:name,layout:pipelineLayout,
+   vertex:{module,entryPoint,buffers:vertexSlots},
+   fragment:{module,entryPoint:fragment,targets:depthOnly?[]:[{format:hdr,blend:transparent?blend:undefined}]},
+   primitive:{topology:'triangle-list',cullMode:'none'},
+   depthStencil:{format:z,depthWriteEnabled:depthWrite,depthCompare:'less-equal',depthBias:depthOnly?2:0,depthBiasSlopeScale:depthOnly?1.2:0}
+  }).then(p=>pipes[name]=p);
+ };
+ const [compute,final]=await Promise.all([
+  d.createComputePipelineAsync({layout:'auto',compute:{module:flow,entryPoint:'flow'}}),
+  d.createRenderPipelineAsync({layout:'auto',vertex:{module:post,entryPoint:'quad'},fragment:{module:post,entryPoint:'composite',targets:[{format},{format:'rgba8unorm'}]}}),
+  make('depth','shadowVertex','shadow'),make('mirror','reflectVertex','mirrorPaint'),
+  make('mirrorAlpha','reflectVertex','mirrorPaint',true,false),make('solid','vertex','paint'),make('alpha','vertex','paint',true,false)
+ ]);
+ function upload(data,usage){
+  const buf=d.createBuffer({size:Math.max(4,Math.ceil(data.byteLength/4)*4),usage:usage|B.COPY_DST});
+  if(data.length)d.queue.writeBuffer(buf,0,data);
+  return buf;
+ }
+ const frame=new Float32Array(220),uniforms=upload(frame,B.UNIFORM);
+ const texture=(w,h,format,usage=U.TEXTURE_BINDING|U.RENDER_ATTACHMENT)=>d.createTexture({size:[w,h],format,usage});
+ const wind=texture(256,256,'rgba8unorm',U.TEXTURE_BINDING|U.STORAGE_BINDING).createView();
+ const windGroup=group(compute.getBindGroupLayout(0),[{buffer:uniforms},wind]);
+ const white=texture(1,1,'rgba8unorm',U.TEXTURE_BINDING|U.COPY_DST);
+ d.queue.writeTexture({texture:white},new Uint8Array([255,255,255,255]),{},[1,1]);
+ const blank=white.createView();
+ const textures=new Map(),vertices=new Map(),copies=new Map();
+ let bindings=new Map(),indexBuffer,modelBuffer,models=new Float32Array(0),sequence=0;
+ // Render successively smaller mip levels on the device. This preserves
+ // the spaces in the leaf atlas and filters stone detail at the horizon.
+ const mip=await build(`
+ @group(0) @binding(0) var src:texture_2d<f32>;
+ @group(0) @binding(1) var s:sampler;
+ @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
+  return vec4f(f32((i<<1u)&2u)*2.-1.,f32(i&2u)*2.-1.,0.,1.);
+ }
+ @fragment fn fs(@builtin(position) p:vec4f)->@location(0) vec4f{
+  let size=max(vec2u(1),textureDimensions(src)/2u);
+  return textureSampleLevel(src,s,p.xy/vec2f(size),0.);
+ }`,'Mipmaps');
+ const mipPipelines=new Map();
+ for(const fmt of ['rgba8unorm','rgba8unorm-srgb'])mipPipelines.set(fmt,await d.createRenderPipelineAsync({layout:'auto',vertex:{module:mip,entryPoint:'vs'},fragment:{module:mip,entryPoint:'fs',targets:[{format:fmt}]}}));
+ function view(tex){
+  const image=tex?.image;
+  if(!image?.width||!image.height||tex.isRenderTargetTexture)return blank;
+  const prev=textures.get(tex);
+  if(prev?.version===tex.version){prev.at=sequence;return prev.view;}
+  const w=image.width,h=image.height,fmt=tex.colorSpace===T.SRGBColorSpace?'rgba8unorm-srgb':'rgba8unorm';
+  const count=1+Math.floor(Math.log2(Math.max(w,h)));
+  const img=d.createTexture({size:[w,h],format:fmt,mipLevelCount:count,usage:U.COPY_DST|U.TEXTURE_BINDING|U.RENDER_ATTACHMENT});
+  if(image.data)d.queue.writeTexture({texture:img},image.data,{bytesPerRow:w*4},[w,h]);
+  else d.queue.copyExternalImageToTexture({source:image,flipY:tex.flipY},{texture:img},[w,h]);
+  const encoder=d.createCommandEncoder(),pipe=mipPipelines.get(fmt);
+  const level=i=>img.createView({baseMipLevel:i,mipLevelCount:1});
+  for(let i=1;i<count;i++){
+   const pass=encoder.beginRenderPass({colorAttachments:[{view:level(i),loadOp:'clear',storeOp:'store'}]});
+   pass.setPipeline(pipe);pass.setBindGroup(0,group(pipe.getBindGroupLayout(0),[level(i-1),clamp]));pass.draw(3);pass.end();
+  }
+  d.queue.submit([encoder.finish()]);
+  if(prev){prev.img.destroy();bindings.clear();}
+  const data={img,view:img.createView(),at:sequence,version:tex.version};
+  textures.set(tex,data);return data.view;
+ }
+ function ensure(size){
+  if(size*STRIDE<=models.length)return;
+  const count=Math.max(256,size*2),offsets=new Uint32Array(count*64);
+  for(let i=0;i<count;i++)offsets[i*64]=i;
+  models=new Float32Array(count*STRIDE);
+  indexBuffer?.destroy();modelBuffer?.destroy();
+  indexBuffer=upload(offsets,B.UNIFORM);modelBuffer=upload(models,B.STORAGE);bindings.clear();
+ }
+ function materialGroup(a,b){
+  const va=view(a),vb=view(b);
+  const key=(a?.id??-1)+':'+(b?.id??-1)+':'+(va===blank)+':'+(vb===blank);
+  if(!bindings.has(key))bindings.set(key,group(perDraw,[va,vb,{buffer:indexBuffer,size:4}]));
+  return bindings.get(key);
+ }
+ const quad=new T.PlaneGeometry(2,2),identity=new T.Matrix4().elements;
+ function geometry(g){
+  const {position:p,normal:n,uv,color:c,aS:s}=g.attributes;
+  const cache=vertices.get(g);
+  const rev=p.version+(n?.version||0)+(c?.version||0)+(g.index?.version||0)+(uv?.version||0);
+  if(cache?.rev===rev){cache.at=sequence;return cache;}
+  const data=new Float32Array(p.count*12);
+  for(let i=0,k=0;i<p.count;i++,k+=12){
+   data[k]=p.getX(i);data[k+1]=p.getY(i);data[k+2]=p.getZ(i);
+   data[k+3]=n?.getX(i)||0;data[k+4]=n?.getY(i)??1;data[k+5]=n?.getZ(i)||0;
+   data[k+6]=uv?.getX(i)||0;data[k+7]=uv?.getY(i)||0;
+   data[k+8]=c?.getX(i)??1;data[k+9]=c?.getY(i)??1;data[k+10]=c?.getZ(i)??1;
+   data[k+11]=s&&!s.isInstancedBufferAttribute?s.getX(i):0;
+  }
+  cache?.v.destroy();cache?.indices?.destroy();
+  const record={v:upload(data,B.VERTEX),indices:g.index?upload(new Uint32Array(g.index.array),B.INDEX):null,rev,at:sequence};
+  vertices.set(g,record);return record;
+ }
+ const plain=upload(new Float32Array([...identity,1,1,1,0,0,0,0,0]),B.VERTEX);
+ function instances(o,num){
+  if(!o.isInstancedMesh&&!o.isPoints&&!o.geometry.isInstancedBufferGeometry)return plain;
+  const {position:p,aS:s,aLeaf:leaf,aSeed,seed}=o.geometry.attributes,mat=o.instanceMatrix,col=o.instanceColor;
+  const rev=(mat?.version||0)+(col?.version||0)+p.version;
+  const old=copies.get(o);
+  if(old?.rev===rev&&old.num===num){old.at=sequence;return old.buf;}
+  const data=new Float32Array(num*24);
+  for(let i=0,k=0;i<num;i++,k+=24){
+   if(mat)data.set(mat.array.subarray(16*i,16*i+16),k);
+   else{data.set(identity,k);if(o.isPoints){data[k+12]=p.getX(i);data[k+13]=p.getY(i);data[k+14]=p.getZ(i);}}
+   data[k+16]=col?.getX(i)??1;data[k+17]=col?.getY(i)??1;data[k+18]=col?.getZ(i)??1;
+   if(s?.isInstancedBufferAttribute)data[k+19]=s.getX(i);
+   const meta=leaf||aSeed||seed;
+   if(meta)data.set(meta.array.subarray(i*4,i*4+4),k+20);
+  }
+  let buf=old?.buf;
+  if(buf&&old.num===num)d.queue.writeBuffer(buf,0,data);
+  else{buf?.destroy();buf=upload(data,B.VERTEX);}
+  copies.set(o,{buf,num,rev,at:sequence});return buf;
+ }
+ let targets,ratio=1,running=false,raf=0,disposed=false,inFlight=0;
+ function allocate(q){
+  const w=canvas.width,h=canvas.height,s=q.shadow,r=q.mirror;
+  const key=[w,h,s,r].join();
+  if(targets?.key===key)return;
+  if(targets)for(const t of targets.list)t.destroy();
+  const list=[texture(w,h,hdr),texture(w,h,z),texture(s,s,z),texture(r,r,hdr),texture(r,r,z)];
+  const [image,depth,shadow,mirror,mirrorDepth]=list.map(t=>t.createView());
+  const history=[texture(w,h,'rgba8unorm'),texture(w,h,'rgba8unorm')];
+  list.push(...history);
+  const previous=history.map(t=>t.createView());
+  targets={key,list,image,depth,shadow,mirror,mirrorDepth,
+   direct:group(light,[shadow,comparison,mirror]),reflected:group(light,[shadow,comparison,blank]),
+   // The shadow pass needs an independent placeholder to avoid a read/write conflict.
+   shadowGroup:group(light,[depth,comparison,blank]),
+   previous,finish:previous.map(view=>group(final.getBindGroupLayout(0),[{buffer:uniforms},image,depth,shadow,clamp,view]))};
+ }
+ const offsets=[[-.375,-.125],[.125,-.375],[.375,.125],[-.125,.375]];
+ const vp=new T.Matrix4(),inv=new T.Matrix4(),lightVP=new T.Matrix4(),mirrorVP=new T.Matrix4();
+ const tmp=new T.Vector3(),frustum=new T.Frustum(),mirrorFrustum=new T.Frustum(),lightFrustum=new T.Frustum();
+ const xyz=(v,k=1)=>[v.r*k,v.g*k,v.b*k];
+ function draw(stage){
+  const {scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
+   patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style,snow,moss,wet,base,quality,wooded}=stage;
+  allocate(quality);sequence++;
+  scene.updateMatrixWorld(true);camera.updateMatrixWorld();
+  sun.shadow.updateMatrices(sun);
+  const sc=sun.shadow.camera;
+  vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  lightVP.multiplyMatrices(sc.projectionMatrix,sc.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(vp);lightFrustum.setFromProjectionMatrix(lightVP);
+  if(water.visible){
+   mirrorVP.multiplyMatrices(mirrorCam.projectionMatrix,mirrorCam.matrixWorldInverse);
+   mirrorFrustum.setFromProjectionMatrix(mirrorVP);
+  }
+  // Only integrate subpixel samples for a stationary camera. Geometry
+  // and lighting stay live, so the compositor rejects large local changes.
+  const historyKey=env.key+' '+style;
+  const steady=targets.historyKey===historyKey&&vp.elements.every((x,i)=>Math.abs(x-targets.vp[i])<.00001);
+  targets.historyKey=historyKey;targets.vp=vp.elements.slice();
+  const aa=steady&&quality.steps>=12&&style!=='print';
+  const parity=sequence&1;
+  if(aa){
+   const [jx,jy]=offsets[sequence%4],m=vp.elements;
+   for(let i=0;i<16;i+=4){
+    m[i]+=2*jx*m[i+3]/canvas.width;m[i+1]+=2*jy*m[i+3]/canvas.height;
+   }
+  }
+  frame.set([aa?.71:0,sequence%8,env.sc.stars?1:0,0],192);
+  frame.set(vp.elements);frame.set(inv.copy(vp).invert().elements,16);
+  frame.set(lightVP.elements,32);frame.set(mirrorVP.elements,48);
+  const draws=[],lights=[];
+  function classify(o,m){
+   if(o===sky)return 5;if(o===backdrop)return 6;if(o===water)return 8;
+   if(m===grassMat)return 3;
+   if(o===streaks)return 29;
+   if(o===falling)return 25;if(o===seeds)return 26;
+   if(o.isSprite)return 20;
+   if(o.isPoints){
+    if(m.uniforms?.smoke)return m.userData.plume==='falls'?22:m.userData.plume==='lava'?23:24;
+    return m.uniforms?.time?21:27;
+   }
+   if(m===flameMat)return 13;
+   if(m.userData.cascade)return 9;
+   if(m.isShaderMaterial)return m.uniforms?.drift?10:m.uniforms?.tint?12:7;
+   if(m.isShadowMaterial)return 14;
+   if(o.geometry.attributes.aLeaf)return 2;
+   if(m.userData.foliage)return 4;
+   if(m.userData.herb)return 28;
+   if(m.userData.paving)return 30;
+   if(m.userData.gem)return 17;
+   if(m.userData.mineral)return 11;
+   if(m.userData.finish)return 18;
+   if(o.geometry.attributes.aS)return 1;
+   if(o===ground||o===islet)return 19;
+   if(m.isMeshBasicMaterial)return 15;
+   if(o.geometry.type==='BoxGeometry')return 16;
+   return 0;
+  }
+  scene.traverseVisible(o=>{
+   if((o.isPointLight||o.isSpotLight)&&o.intensity>.01&&lights.length<8){lights.push(o);return;}
+   if(!(o.isMesh||o.isSprite||o.isPoints)||o.count===0)return;
+   const loose=!o.frustumCulled||o.isPoints||o.isSprite;
+   const visible=loose||frustum.intersectsObject(o);
+   const cast=o.castShadow&&(loose||lightFrustum.intersectsObject(o));
+   const refl=water.visible&&o!==water&&(loose||mirrorFrustum.intersectsObject(o));
+   if(!visible&&!cast&&!refl)return;
+   const g=o.isPoints||o.isSprite?quad:o.geometry;
+   const num=g.isInstancedBufferGeometry?g.instanceCount:o.isPoints?Math.min(o.geometry.attributes.position.count,o.geometry.drawRange.count):o.count??1;
+   if(!num||!g.attributes.position.count)return;
+   const materials=Array.isArray(o.material);
+   const slices=materials?g.groups:[null];
+   for(const slice of slices){
+    const m=materials?o.material[slice.materialIndex]:o.material;
+    if(!m?.visible||m.opacity<=0)continue;
+    const mode=classify(o,m),alpha=m.transparent||m.opacity<1&&!m.userData.wallCoverage||o.isSprite||o.isPoints;
+    const count=g.index?.count??g.attributes.position.count;
+    const start=Math.max(slice?.start??0,g.drawRange.start);
+    const end=Math.min(count,g.drawRange.start+g.drawRange.count,slice?slice.start+slice.count:Infinity);
+    if(end<=start)continue;
+    const center=o.boundingSphere?.center||o.geometry.boundingSphere?.center;
+    const dist=(center?tmp.copy(center).applyMatrix4(o.matrixWorld):tmp.setFromMatrixPosition(o.matrixWorld)).distanceToSquared(camera.position);
+    draws.push({o,m,g,mode,num,start,count:end-start,alpha,visible,cast,refl:refl&&(!alpha||mode===9||mode===10||mode===22),dist,order:mode===5?-4:mode===6?-3:o.renderOrder});
+   }
+  });
+  draws.sort((a,b)=>a.alpha-b.alpha||a.order-b.order||(a.alpha?b.dist-a.dist:a.dist-b.dist));
+  const styleId=({photo:0,real:1,anime:2,russian:3,qinglu:4,print:5})[style]??0;
+  frame.set([
+   ...camera.position.toArray(),U.uTime.value,...sunDir.toArray(),lights.length,
+   ...xyz(sun.color,sun.intensity),K.uFlash.value,...xyz(hemi.color,hemi.intensity*.32),wet,
+   ...xyz(hemi.groundColor,hemi.intensity*.31),hazeU.uHazeFar.value,
+   ...xyz(horizon),W.uDim.value,...xyz(K.uTop.value),K.uHasSky.value,
+   ...U.uBend.value.toArray(),U.uTurb.value,
+   F.uCur.value,F.uFoliage.value,F.uPlay.value,F.uPulse.value,
+   G.uLean.value,G.uTurb.value,G.uPhase.value,U.uSpan.value,
+   scene.fog.near,scene.fog.far,base,env.sc.cloud,...xyz(W.uDeep.value),water.position.y,
+   A.uFall.value,A.uDrift.value,A.uKind.value,A.uOpacity.value,
+   W.uFlow.value,W.uAcid.value,snow,moss,
+   canvas.width,canvas.height,quality.shadow,quality.steps,
+   styleId,wooded&&!env.sc.stars?Math.min(1,sun.intensity*.42)*Math.max(0,1-.96*env.sc.cloud):0,
+   env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:.83):0,env.sc.exp||1
+  ],64);
+  lights.forEach((l,i)=>frame.set([...l.getWorldPosition(tmp).toArray(),l.distance||24,...xyz(l.color,l.intensity),l.isSpotLight?Math.cos(l.angle):0],128+i*8));
+  const S=streaks.material.uniforms,P=seeds.material.uniforms;
+  frame.set([S.uDir.value.x,S.uDir.value.y,S.uTravel.value,S.uLen.value,
+   P.uTravel.value,A.uTop.value,A.uFloor.value,A.uRad.value,
+   A.uWide.value,A.uSize.value,A.uSlant.value,0,...xyz(A.uB.value),0,...xyz(A.uC.value),0],196);
+  d.queue.writeBuffer(uniforms,0,frame);
+  ensure(draws.length+1);
+  for(const [i,rec] of draws.entries()){
+   const {o,m,g,mode,num}=rec;
+   const u=m.uniforms;
+   const map=mode===6?BD.tMap.value:m.map;
+   const normal=mode===8?W.tRip.value:m.normalMap;
+   rec.bind=materialGroup(map,normal);
+   rec.mesh=geometry(g);rec.inst=instances(o,num);rec.offset=i*256;
+   let color=m.color||u?.tint?.value||u?.spark?.value||u?.uColor?.value;
+   if(mode===25)color=A.uA.value;
+   const rgb=mode===13?[3.4,1.1,.13]:mode===21?[1,1,.37]:color?xyz(color):[1,1,1];
+   const emissive=u?.smoke?.value?xyz(u.smoke.value):m.emissive?xyz(m.emissive,m.emissiveIntensity):[0,0,0];
+   models.set(o.matrixWorld.elements,i*STRIDE);
+   models.set([...rgb,u?.uOpacity?.value??m.opacity,...emissive,m.roughness??.89,
+    mode,mode===4?.33:m.alphaTest||0,+!!m.userData.wallCoverage,+!!m.fog,m.metalness||0,0,normal?(m.normalScale?.x??1):0,m.userData.grow?.value??1e9,
+    map?.repeat.x??1,map?.repeat.y??1,map?.offset.x??0,map?.offset.y??0,
+    (m.size??.061)*.5,0,0,0],i*STRIDE+16);
+  }
+  if(draws.length)d.queue.writeBuffer(modelBuffer,0,models,0,draws.length*STRIDE);
+  const globals=group(global,[{buffer:uniforms},{buffer:modelBuffer},sampler,wind,view(K.tSky.value),view(patina)]);
+  const cmd=d.createCommandEncoder(),work=cmd.beginComputePass();
+  work.setPipeline(compute);work.setBindGroup(0,windGroup);work.dispatchWorkgroups(32,32);work.end();
+  function render(mask,target,depth,passLight){
+   const pass=cmd.beginRenderPass({label:mask,colorAttachments:target?[{view:target,loadOp:'clear',storeOp:'store',clearValue:[...xyz(horizon),1]}]:[],
+    depthStencilAttachment:{view:depth,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
+   let last=null;
+   for(const r of draws){
+    if(!r[mask])continue;
+    const pipe=mask==='cast'?pipes.depth:mask==='refl'?(r.alpha?pipes.mirrorAlpha:pipes.mirror):r.alpha?pipes.alpha:pipes.solid;
+    if(pipe!==last){pass.setPipeline(pipe);pass.setBindGroup(0,globals);pass.setBindGroup(2,passLight);last=pipe;}
+    pass.setBindGroup(1,r.bind,[r.offset]);pass.setVertexBuffer(0,r.mesh.v);pass.setVertexBuffer(1,r.inst);
+    if(r.mesh.indices){pass.setIndexBuffer(r.mesh.indices,'uint32');pass.drawIndexed(r.count,r.num,r.start);}
+    else pass.draw(r.count,r.num,r.start);
+   }
+   pass.end();
+  }
+  render('cast',null,targets.shadow,targets.shadowGroup);
+  if(water.visible)render('refl',targets.mirror,targets.mirrorDepth,targets.reflected);
+  render('visible',targets.image,targets.depth,targets.direct);
+  const out=cmd.beginRenderPass({colorAttachments:[context.getCurrentTexture().createView(),targets.previous[1-parity]].map(view=>({view,loadOp:'clear',storeOp:'store'}))});
+  out.setPipeline(final);out.setBindGroup(0,targets.finish[parity]);out.draw(3);out.end();
+  d.queue.submit([cmd.finish()]);
+  // Slow devices should spend their time on the current view, not a
+  // backlog of camera positions. Explicit captures still draw immediately.
+  inFlight++;
+  d.queue.onSubmittedWorkDone().then(()=>inFlight--,error);
+  // An item can briefly leave both frusta. Retain its buffer for a few
+  // frames to avoid upload churn during orbit, then release it.
+  for(const [key,item] of vertices)if(sequence-item.at>5){vertices.delete(key);item.v.destroy();item.indices?.destroy();}
+  for(const [key,item] of copies)if(sequence-item.at>5){copies.delete(key);item.buf.destroy();}
+  for(const [key,item] of textures)if(sequence-item.at>12){textures.delete(key);item.img.destroy();bindings.clear();}
+ }
+ const error=e=>{if(!disposed)failed(e);};
+ d.addEventListener('uncapturederror',e=>error(e.error));
+ d.lost.then(e=>error(e.message));
+ return {draw,domElement:canvas,capabilities:{getMaxAnisotropy:()=>4},shadowMap:{},
+  setPixelRatio(value){ratio=value;},getPixelRatio(){return ratio;},
+  setSize(w,h){canvas.width=Math.max(1,Math.floor(w*ratio));canvas.height=Math.max(1,Math.floor(h*ratio));},
+  setAnimationLoop(fn){
+   cancelAnimationFrame(raf);running=!!fn;if(targets)targets.historyKey=null;
+   function tick(){if(!running)return;raf=requestAnimationFrame(tick);if(inFlight<2)fn();}
+   if(running)raf=requestAnimationFrame(tick);
+  },
+  dispose(){disposed=true;this.setAnimationLoop(null);context.unconfigure();d.destroy();}
+ };
+}
