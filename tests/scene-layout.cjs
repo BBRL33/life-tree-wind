@@ -441,6 +441,19 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert(v.getY(0)>down,kind+' responds to the vertical component of the wind');
   if(kind==='rain'){move(0,20,0);assert(v.getY(0)<0,'rain still falls under a strong updraft');}
  }
+ for(const kind of ['leaves','petals']){
+  const geo=new THREE.InstancedBufferGeometry(),step=airField(geo,1,()=>0);
+  let bud=null;
+  const release=()=>bud,move=dt=>step(kind,dt,0,0,0,-1,12,.6,3,release);
+  move(.01);
+  assert.equal(geo.attributes.aMotion.getW(0),0,'no visible particles before the crown grows');
+  bud={x:3,y:4,z:-2};
+  for(let i=0;i<5;i++)move(.04);
+  assert(Math.abs(geo.attributes.aCenter.getX(0)-bud.x)<.05);
+  assert(Math.abs(geo.attributes.aCenter.getY(0)-bud.y)<.05);
+  assert(Math.abs(geo.attributes.aCenter.getZ(0)-bud.z)<.05);
+  assert(geo.attributes.aMotion.getW(0)>0,kind+' detach from the live bud');
+ }
  console.log('PASS wind and precipitation paths');
  const scheduleGrowth=new Function(section('function scheduleGrowth(', 'function airField(')+'return scheduleGrowth;')();
  const trunk={id:'a',s0:0,s1:2,rate:.65,beat:0,grow:{}};

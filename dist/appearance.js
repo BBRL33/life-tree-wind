@@ -1,0 +1,71 @@
+// Apply the user's colours before the first paint, including on shared links.
+(() => {
+ 'use strict';
+ const root=document.documentElement, key='dodona-preferences-v1';
+ const system=matchMedia('(prefers-color-scheme: dark)');
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const accents={spruce:'Spruce',ocean:'Ocean',iris:'Iris',rose:'Rose',clay:'Clay'};
+ let prefs={};
+ function read(){
+  try{prefs=JSON.parse(localStorage.getItem(key))||{};}catch{prefs={};}
+  if(!Object.hasOwn(accents,prefs.accent))prefs.accent='spruce';
+  if(!['light','dark','system'].includes(prefs.scheme))prefs.scheme='system';
+ }
+ const reduced=()=>motion.matches||!!prefs.reduce;
+ window.DodonaUI={reduced};
+ function apply(){
+  root.dataset.theme=prefs.scheme==='system'?(system.matches?'dark':'light'):prefs.scheme;
+  root.dataset.accent=prefs.accent;
+  root.dataset.motion=reduced()?'reduce':'full';
+  const theme=document.querySelector('meta[name="theme-color"]');
+  if(theme)theme.content=root.dataset.theme==='dark'?'#162320':'#eaf0e9';
+  document.querySelectorAll('#settingsMenu [data-setting]').forEach(button=>{
+   button.setAttribute('aria-pressed',String(prefs[button.dataset.setting]===button.value));
+  });
+  const reduce=document.getElementById('reduceMotion');
+  if(reduce){reduce.checked=reduced();reduce.disabled=motion.matches;}
+  dispatchEvent(new Event('dodona-preferences'));
+ }
+ function save(){
+  try{localStorage.setItem(key,JSON.stringify(prefs));}catch{}
+  apply();
+ }
+ read();apply();
+ for(const query of [system,motion])query.addEventListener('change',apply);
+ addEventListener('storage',e=>{if(e.key===key||!e.key){read();apply();}});
+ document.addEventListener('DOMContentLoaded',()=>{
+  const host=document.createElement('div');
+  host.className='settings-anchor';
+  host.innerHTML=`
+   <button type="button" id="settingsBtn" popovertarget="settingsMenu" aria-label="Settings">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+     <path d="m9.5 4 .8-2h3.4l.8 2 2 .9 2.2-.7 2.4 2.5-.8 2.2.8 1.8 1.5.8v2.8l-2 .8-1 2 .6 2-2.5 2.2-2-.8-1.8.6-1 1.4H10l-.8-2-2-.9-2 .6-2.3-2.4.8-2-.8-2-1.6-1V10l2-.9 1-2-.5-2L6.3 3l2 .9Z"/>
+     <circle cx="12" cy="12" r="3.6"/>
+    </svg><span>Settings</span>
+   </button>
+   <section id="settingsMenu" aria-labelledby="settingsHeading" popover>
+    <header><h2 id="settingsHeading">Settings</h2><button popovertarget="settingsMenu" popovertargetaction="hide" aria-label="Close settings">×</button></header>
+    <fieldset><legend>Appearance</legend><div class="theme-switch">
+     <button data-setting="scheme" value="light">Light</button><button data-setting="scheme" value="system">System</button><button data-setting="scheme" value="dark">Dark</button>
+    </div></fieldset>
+    <fieldset><legend>Accent colour</legend><div class="swatches"></div></fieldset>
+    <label class="motion-setting"><input id="reduceMotion" type="checkbox">Reduce motion</label>
+   </section>`;
+  const menu=host.querySelector('#settingsMenu');
+  for(const [value,name] of Object.entries(accents)){
+   const button=document.createElement('button');
+   button.value=button.dataset.accent=value;button.dataset.setting='accent';
+   button.title=name;button.setAttribute('aria-label',name);
+   menu.querySelector('.swatches').append(button);
+  }
+  const extras=document.getElementById('preferencesExtras');
+  if(extras)menu.append(...extras.children);
+  (document.querySelector('.page-nav nav')||document.body).append(host);
+  menu.addEventListener('click',e=>{
+   const item=e.target.closest('[data-setting]');
+   if(item){prefs[item.dataset.setting]=item.value;save();}
+  });
+  menu.querySelector('#reduceMotion').onchange=e=>{prefs.reduce=e.target.checked;save();};
+  apply();
+ });
+})();

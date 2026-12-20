@@ -123,6 +123,9 @@ for(const preview of examples.children){
   assert.equal(button['aria-pressed'],'true');
   assert.equal(buttons.filter(b=>b['aria-pressed']==='true').length,1);
   assert.equal(child(preview,'example-title').textContent,r.ex.name);
+  const picture=child(preview,'example-preview').children[0];
+  assert.equal(picture.src,'previews/'+r.ex.id+'.webp');
+  assert(fs.statSync(path.join(__dirname,'../dist',picture.src)).size>500,r.ex.name+' needs a rendered image');
   assert.equal(child(preview,'example-summary').textContent,r.ex.blurb);
   assert.equal(child(preview,'example-music').textContent,r.band);
   assert.equal(preview.querySelector('small').textContent,r.kind+' · '+r.age);

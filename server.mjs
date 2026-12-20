@@ -271,7 +271,7 @@ async function trees(req, res, url) {
 // A cap on AI readings, so a shared link (for example through ngrok) cannot run up the bill.
 const READS_PER_HOUR = Number(process.env.READS_PER_HOUR) || 20, reads = [];
 
-const TYPES_BY_EXT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
+const TYPES_BY_EXT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
 // The app's own files are never cached, so a new version is never mixed with an old one. Vendored libraries and the instrument sounds do not change, and are large, so the browser keeps them.
 function send(res, status, body, type = 'application/json', cache = 'no-store') { res.writeHead(status, { 'content-type': type, 'cache-control': cache }); res.end(typeof body === 'string' || body instanceof Buffer ? body : JSON.stringify(body)); }
 
@@ -311,6 +311,13 @@ const server = http.createServer(async (req, res) => {
       catch (error) { const [status, message] = errorStatus(error); console.error('[painter]', error?.message || error); return send(res, status, { error: status === 400 ? 'The painter would not paint this picture. Change the scene or try again.' : message }); }
     }
     if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found.' });
+    // Keep printed and bookmarked links working, including their tree token.
+    const page = /^\/(card|woods)(\.html|\/)?$/.exec(url.pathname);
+    if (page?.[2] || url.pathname === '/index.html') {
+      res.writeHead(308, { Location: (page ? '/' + page[1] : '/') + url.search });
+      return res.end();
+    }
+    if (page) url.pathname += '.html';
     const base = url.pathname.startsWith('/painted/') ? PAINTED : root, file = path.normalize(path.join(base, base === root ? (url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)) : decodeURIComponent(url.pathname.slice('/painted/'.length))));
     if (!file.startsWith(base + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
     send(res, 200, await fs.readFile(file), TYPES_BY_EXT[path.extname(file)] || 'application/octet-stream', file.startsWith(path.join(root, 'vendor') + path.sep) ? 'public, max-age=604800' : 'no-store');

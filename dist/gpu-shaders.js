@@ -156,8 +156,9 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
    wp+=vec3f(sin(a),0.,cos(a))*life*(select(.51,1.85,mode==22)+seed.w);
    wp.y+=select(select(select(1.5,4.9,mode==22)*life*(1.-life),life*2.9,mode==23),life*2.45,mist)*(.35+seed.w);
    radius=select(select(.028,.017,mode==22),.34+.44*life,mist)*(.5+seed.z);
-   opacity*=sin(life*3.14159)*select(.94,select(.17,.052,mode==22),mist);
+   opacity*=sin(life*3.14159)*select(.94,select(.17,.085,mode==22),mist);
    color=select(obj.tint.rgb,obj.emit.rgb,mist);
+   if(mode==22){color*=f.horizon.w;}
   }
   if(mode==34){
    let life=fract(seed.y+t*.081*(.78+.41*seed.w));
@@ -266,7 +267,11 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  if((mode>=20&&mode<=27)||mode==34){
   if(mode!=20){
    let r=length(uv*2.-1.);
-   if(mode==25&&f.weather.z==0.){alpha*=1.-smoothstep(.75,1.,r);}
+   if(mode==25&&f.weather.z==0.){
+    let q=uv*2.-1.;
+    alpha*=1.-smoothstep(.81,1.02,abs(q.y+.12*(1.-q.x*q.x))+.92*pow(abs(q.x),1.53));
+    c*=.82+.18*q.y;
+   }
    else{alpha*=select(pow(sat(1.-r*r),2.),1.-smoothstep(.03,.31,abs(r-.62)),mode==24&&v.color.a>.22);}
   }
   return vec4f(c,alpha);
@@ -303,12 +308,15 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   let st=vec2f(uv.x*.43,uv.y*.78-t*.72);
   let flow=current(st);let fine=current(st*vec2f(1.72,1.15)+flow.xy*.23);
   let spray=textureSampleLevel(grain,repeatSampler,uv*vec2f(.42,1.25)-vec2f(.0,t*.84)+fine.xy*.073,1.);
-  let filament=.5+.5*sin(uv.x*55.+flow.y*7.+fine.x*4.);
+  let filament=.5+.5*sin(uv.x*35.+flow.y*10.+fine.x*6.+(uv.y-t*.82)*8.);
+  let split=smoothstep(.025,.24,abs(uv.x+.78)+.083*fine.z)*smoothstep(.03,.29,abs(uv.x-1.11)+.11*flow.y);
   let sheet=.35*fine.z+.43*spray.g+.22*filament;
+  let stream=smoothstep(.27,.69,fine.r*.41+flow.b*.59);
   let plunge=smoothstep(.02,.27,uv.y);
-  let froth=.52*smoothstep(.39,1.,uv.y)+mix(.23,.8,plunge)*smoothstep(.41,.77,sheet)+.06*flow.w;
+  let froth=.44*smoothstep(.42,1.,uv.y)+mix(.16,.69,plunge)*smoothstep(.37,.81,sheet)+.1*flow.w;
   c=mix(c,vec3f(.91,.97,1.),sat(froth))*f.horizon.w;
-  alpha*=mix(1.,smoothstep(.07,.69,sheet+.16+froth*.32),plunge)*(1.-smoothstep(1.39,1.96,abs(uv.x)+.44*(fine.z-.5)));
+  c*=.77+.23*flow.y;
+  alpha*=mix(1.,split*smoothstep(.18,.7,sheet+.14+froth*.29)*(.46+.54*stream),plunge)*(1.-smoothstep(1.39,1.96,abs(uv.x)+.44*(fine.z-.5)));
   return vec4f(c,alpha);
  }
  if(mode==10){

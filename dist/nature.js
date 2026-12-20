@@ -260,7 +260,7 @@ export function createNature(T,compact){
      haze=smoothstep(.02,.32,t);`:''}
      vec4 view=modelViewMatrix*vec4(p,1.);
      gl_Position=projectionMatrix*view;
-     fade=sin(t*3.14159)*mix(.91,${wet?'.068':hot?'.14':'.22'},haze);
+     fade=sin(t*3.14159)*mix(.91,${wet?'.09':hot?'.14':'.22'},haze);
      gl_PointSize=clamp(mix(${wet?'39.':hot?'67.':'52.'},590.+850.*t,haze)*(.5+seed.z)/max(.2,-view.z),1.,180.);
      ${ash?`fade=sin(t*3.14159)*.49;gl_PointSize=clamp((2200.+6400.*t)*(.6+seed.z)/max(.2,-view.z),1.,256.);`:''}
     }`,

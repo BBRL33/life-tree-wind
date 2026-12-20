@@ -57,6 +57,19 @@ async function checkSharedStory(call, as, id) {
   const call = (p, o = {}) => fetch(base + p, { ...o, headers: { 'content-type': 'application/json', ...o.headers } });
   const design = Model.validate({ ...Model.empty(), title: 'Spring by the river' });
   try {
+    for (const path of ['/card', '/woods']) {
+      const query = '?tree=abc%2Bxyz&from=print';
+      for (const suffix of ['.html', '/']) {
+        const redirect = await call(path + suffix + query, { redirect: 'manual' });
+        assert.equal(redirect.status, 308);
+        assert.equal(redirect.headers.get('location'), path + query);
+      }
+      const page = await call(path + query);
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /<title>Dodona · /);
+    }
+    assert.match((await call('/previews/lasttrain.webp')).headers.get('content-type'), /image\/webp/);
+    assert.match((await call('/dodona.svg')).headers.get('content-type'), /image\/svg\+xml/);
     assert.deepEqual(await (await call('/api/helper')).json(), { locked: true, signedIn: false });
     assert.equal((await call('/api/trees')).status, 401, 'the list needs a sign-in');
     assert.equal((await call('/api/trees', { method: 'POST', body: JSON.stringify({ name: 'A', design }) })).status, 401);

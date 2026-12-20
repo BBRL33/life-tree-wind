@@ -16,7 +16,9 @@ window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
 const MM=.01,BASE_Y=-.22,GROUND_Y=-.8,LEAF=1.5;
-const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,compact=matchMedia('(max-width: 820px)').matches;
+let calm=window.DodonaUI?.reduced()??matchMedia('(prefers-reduced-motion: reduce)').matches;
+window.addEventListener?.('dodona-preferences',()=>{calm=window.DodonaUI.reduced();});
+const compact=matchMedia('(max-width: 820px)').matches;
 const nature=createNature(THREE,compact);
 const C={sky:'#d9e2dc',horizon:'#ebe7da',sun:'#fbf0da',ground:'#8a9872',stone:'#e4dfd2',inset:'#d6d0c0',cream:'#ede7d7',ink:'#284c42',glow:'#f2c27a',leaf:'#7fa665',rib:'#3f6a45',streak:'#6f8a78',seed:'#e2d3ad',bark:'#6f5a48',root:'#665241',petal:'#eaa3ad',fruit:'#c4553a',bud:'#9cc47c'};
 
@@ -195,15 +197,15 @@ function airField(geometry,count,random=Math.random){
  const xyz=center.array,vel=motion.array,seed=seeds.array,age=new Float32Array(count);
  for(let i=0;i<seed.length;i++)seed[i]=random();
  geometry.instanceCount=count;
- let previous='',lastCount=0,lastHeight=0,lastFloor=0;
- return (kind,dt,time,windX,windY,bottom,top,fall=0,radius=0)=>{
+ let previous='',lastRelease,lastCount=0,lastHeight=0,lastFloor=0;
+ return (kind,dt,time,windX,windY,bottom,top,fall=0,radius=0,release=null)=>{
   const rain=kind==='rain',snow=kind==='snow',sand=kind==='sand';
   const canopy=kind==='leaves'||kind==='petals',streak=kind==='streak',drift=kind==='seed';
   const height=Math.max(.1,top-bottom),half=streak||drift?12:15,depth=streak||drift?5:12;
   const drag=rain?.88:sand?1.16:canopy?kind==='leaves'?.52:.68:drift?.8:1;
   const eddy=rain||streak?0:sand?.44:snow?.16:drift?.19:.34;
-  const reset=previous!==kind||lastCount!==geometry.instanceCount||height!==lastHeight||bottom!==lastFloor;
-  previous=kind;lastCount=geometry.instanceCount;lastHeight=height;lastFloor=bottom;
+  const reset=release!==lastRelease||previous!==kind||lastCount!==geometry.instanceCount||height!==lastHeight||bottom!==lastFloor;
+  lastRelease=release;previous=kind;lastCount=geometry.instanceCount;lastHeight=height;lastFloor=bottom;
   for(let i=0,j=0,k=0;i<lastCount;i++,j+=3,k+=4){
    const weight=seed[k+3],phase=seed[k+1]*6.283;
    const carry=drag*(.82+.36*weight);
@@ -218,12 +220,26 @@ function airField(geometry,count,random=Math.random){
     x=(random()*2-1)*half;y=bottom+random()*height;z=(random()*2-1)*depth;
     age[i]=0;
    }
+   if(canopy&&release){
+    // Stagger detachments. Sample the swaying crown only when a leaf is due.
+    if(reset)age[i]=-random()*6;
+    if(age[i]<0){
+     age[i]+=dt;xyz[j+1]=bottom;vel[k+3]=0;continue;
+    }
+   }
    if(canopy&&(reset||y<=bottom||Math.abs(x)>=half||age[i]>12)){
-    // Release foliage across the crown. Stagger ages on the first frame.
-    const a=random()*6.283,r=radius*Math.sqrt(random());
-    const h=height*(.4+.6*random());
-    age[i]=reset?random()*Math.min(9,h/-vy,10/Math.max(.1,Math.abs(vx))):0;
-    x=Math.cos(a)*r+vx*age[i];y=bottom+h+vy*age[i];z=Math.sin(a)*r+vz*age[i];
+    // A detached blade starts at a visible bud in its current wind pose.
+    // Spread the first release over several seconds without pre-ageing it.
+    if(release){
+     const point=release();
+     if(!point){age[i]=-.15-random()*.8;xyz[j+1]=bottom;vel[k+3]=0;continue;}
+     x=point.x;y=point.y;z=point.z;
+     age[i]=0;
+    }else{
+     const a=random()*6.283,r=radius*Math.sqrt(random());
+     x=Math.cos(a)*r;y=bottom+height*(.4+.6*random());z=Math.sin(a)*r;
+     age[i]=0;
+    }
    }
    x+=vx*dt;y+=vy*dt;z+=vz*dt;age[i]+=dt;
    if(!canopy){
@@ -235,7 +251,7 @@ function airField(geometry,count,random=Math.random){
     if(x<-half||x>half)x+=x<0?2*half:-2*half;
     if(z<-depth||z>depth)z+=z<0?2*depth:-2*depth;
    }
-   const edge=Math.min((half-Math.abs(x))/1.4,(y-bottom)/.55,(top-y)/.75,(depth-Math.abs(z))/.6);
+   const edge=Math.min((half-Math.abs(x))/1.4,(y-bottom)/.55,canopy?1:(top-y)/.75,(depth-Math.abs(z))/.6);
    const fade=Math.max(0,Math.min(1,edge,canopy?Math.min(age[i]*3,(12-age[i])*2):1));
    xyz[j]=x;xyz[j+1]=y;xyz[j+2]=z;
    vel[k]=vx;vel[k+1]=vy;vel[k+2]=vz;vel[k+3]=fade*fade*(3-2*fade);
@@ -1035,10 +1051,13 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   `uniform float uKind,uOpacity;varying vec3 vCol;
   void main(){
    vec2 q=vUv*2.-1.;
-   float a=uKind==0.?1.-smoothstep(.75,1.,length(q)):pow(max(0.,1.-dot(q,q)),2.);
-   a*=vFade*uOpacity;if(a<.01)discard;gl_FragColor=vec4(vCol,a);
+   float blade=abs(q.y+.12*(1.-q.x*q.x))+.92*pow(abs(q.x),1.53);
+   float a=uKind==0.?1.-smoothstep(.81,1.02,blade):pow(max(0.,1.-dot(q,q)),2.);
+   a*=vFade*uOpacity;if(a<.01)discard;gl_FragColor=vec4(vCol*(uKind==0.?(.82+.18*q.y):1.),a);
   `,3);
  falling.visible=false;scene.add(falling);
+ let releaseBlade=null;
+ const precipitation={rain:['#dfe8ee'],snow:['#ffffff'],sand:['#ffd59a','#c08960','#e0b479']};
  // Sow the grass for a place and a season: how thick, how far out, in what colours, and only where there is land.
  function sow(dens,tones,onLand,reach=12.5,clumps=false){const cols=tones.map(c=>new THREE.Color(c)),n=Math.round(count*Math.min(1,dens*quality.density)),tuft=[];let k=0;
   const random=seeded(storyKey+env.place+'grass'),near=env.rolling?.37:1.62;
@@ -1064,7 +1083,8 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  const lipX=z=>(1.7-.52*z+.54*Math.sin(z*.82)+.3*Math.sin(z*1.55))/.87;
  function waterfallEdge(cliff,offset,t,side,step){
   if(!cliff){
-   const lip=-11.35+.16*Math.sin(3*offset),height=7.06+.034*Math.sin(7*offset);
+   const lip=-11.35+.21*Math.sin(3*offset)+.12*Math.sin(6.3*offset);
+   const height=7.06+.066*Math.sin(5*offset)+.054*Math.cos(3*offset);
    const x=channel(-10)+offset*(.94+.14*Math.max(0,t))+side;
    if(t<0)return [x,GROUND_Y+height,lip+11*t];
    return [x,GROUND_Y+height-(height+.22)*t*t,lip+(2.38+step)*t];
@@ -1204,21 +1224,35 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    // droplets travel on ballistic arcs and spread into foam at the foot.
    const points=[],colors=[],uvs=[];
    if(cliff)for(let i=0;i<dropOrigins.length;i+=3)dropOrigins.set(waterfallEdge(true,1.91*Math.sin(i*13.25),0,0,0),i);
-   const velocity=u=>.19+.22*Math.sin(4*u)+.16*Math.cos(10*u)+.047*Math.sin(22*u);
-   for(let j=0;j<96;j++){
-    const strand=j>=72,width=strand?.024+rand()*.055:3.85/72;
+   // Runnels contract as they accelerate over the rim. Split two
+   // channels on the rock teeth and fan out below the ledge.
+   const velocity=u=>.17+.32*Math.sin(3*u)+.15*Math.cos(8*u)+.04*Math.sin(16*u);
+   if(!cliff){
+    for(const u of [-1.89,-.83,1.16,1.94]){
+     block(x+u,-11.54,.31+rand()*.26,.31+rand()*.23,.66,6.91);
+    }
+    for(const side of [-1,1])for(let i=0;i<8;i++){
+     const t=rand(),w=.37+rand()*.56;
+     block(x+side*(1.74+rand()*.57),-10.92+1.95*t,w,.39+rand()*.52,w,6.38-6.4*t);
+    }
+   }
+   for(let j=0;j<125;j++){
+    const strand=j>=72,width=strand?.011+rand()*.052:3.85/72;
     const offset=strand?3.71*(rand()-.5):j*width-1.925,step=velocity(offset);
-    const speed=strand?.28+.89*rand():0;
+    const speed=strand?.09+.77*rand():0;
     const edge=(t,side)=>{
-     const u=offset+width*side,fall=Math.max(0,t);
-     const gap=strand?.12*Math.sin(offset*16):.063*Math.sin(u*9);
+     const fall=Math.max(0,t);
+     const taper=strand?.69+.29*Math.sin(fall*18+offset*17):1;
+     const u=offset+width*(.5+(side-.5)*taper);
+     const gap=.12*Math.sin(u*4.2)+.24*fall*Math.sin(u*7.1)+(strand?.29*Math.sin(offset*16):0);
      return waterfallEdge(cliff,u,t,gap*fall,velocity(u)+speed);
     };
-    for(let k=strand?0:cliff?-42:-25;k<32;k++){
+    const lipBreak=strand?Math.floor(rand()*16):0;
+    for(let k=strand?lipBreak:cliff?-42:-25;k<32;k++){
      const a=k/(k<0?42:32),b=(k+1)/(k<0?42:32);
      points.push(...edge(a,0),...edge(b,0),...edge(a,1),...edge(b,0),...edge(b,1),...edge(a,1));
      uvs.push(offset,a,offset,b,offset+width,a,offset,b,offset+width,b,offset+width,a);
-     for(let l=0;l<6;l++)colors.push(...(strand?[.68,.86,.93]:[.043+step*.09,.19+step*.16,.24+step*.16]));
+     for(let l=0;l<6;l++)colors.push(...(strand?[.33,.56,.64]:[.043+step*.09,.19+step*.16,.24+step*.16]));
     }
    }
    const g=new THREE.BufferGeometry();
@@ -1239,18 +1273,21 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
      vec2 st=vec2(vRush.x*.51,t*.73);
      vec4 field=turbulence(st,uRush*.62,vec2(.016,.67));
      vec4 streaks=turbulence(st*vec2(3.1,1.4)+field.rg*.21,uRush*.83,vec2(0.,.65));
-     float filament=.5+.5*sin(vRush.x*55.+field.g*7.+streaks.r*4.);
+     float filament=.5+.5*sin(vRush.x*35.+field.g*10.+streaks.r*6.+t*8.);
+     float split=smoothstep(.025,.24,abs(vRush.x+.78)+.083*streaks.b)*smoothstep(.03,.29,abs(vRush.x-1.11)+.11*field.g);
      float sheet=.32*field.r+.46*streaks.b+.22*filament;
+     float spray=smoothstep(.27,.69,streaks.r*.41+field.b*.59);
      float plunge=smoothstep(.02,.27,vRush.y);
-     float foam=.52*smoothstep(.39,1.,vRush.y)+mix(.23,.8,plunge)*smoothstep(.41,.77,sheet)+.06*field.a;
+     float foam=.44*smoothstep(.42,1.,vRush.y)+mix(.16,.69,plunge)*smoothstep(.37,.81,sheet)+.1*field.a;
      float margin=1.-smoothstep(1.39,1.96,abs(vRush.x)+.44*(field.b-.5));
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.96,1.),min(1.,foam));
-     diffuseColor.a*=mix(1.,smoothstep(.07,.69,sheet+.16+foam*.32),plunge)*margin;
+     diffuseColor.a*=mix(1.,split*smoothstep(.18,.7,sheet+.14+foam*.29)*(.46+.54*spray),plunge)*margin;
+     diffuseColor.rgb*=.77+.23*field.g;
      if(diffuseColor.a<.035)discard;`);
    };
    const impact=[];
    for(let j=0;j<(compact?280:680);j++){
-    const point=waterfallEdge(cliff,3.85*(rand()-.5),1,0,.5*rand());
+    const point=waterfallEdge(cliff,4.3*(rand()-.5),1,.35*(rand()-.5),1.44*rand()-.4);
     point[1]=GROUND_Y-(cliff?8.68:.04);
     impact.push(point);
    }
@@ -1542,9 +1579,9 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   fire.visible=!pl.stream&&!isle&&!!sc.fire&&!pl.id&&!pl.roof&&!pl.barren&&!pl.built&&!pl.urban&&!painted&&!env.set.length;yard.visible=!!pl.built;if(pl.built){yardKit||(yardKit=buildYard());yardKit.dress(sc,snowy,open.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18));}if(settlement){settlement.g.visible=!painted;settlement.dress(sc,snowy);}scene.environmentIntensity=.3;
   // What comes down: rain or snow from the sky, else leaves in autumn and petals in spring (their colours are the tree's own, set when it is built).
   const fall=pl.cave||['moon','reef'].includes(pl.biome)?null:sc.fall||(season==='autumn'?'leaves':season==='spring'?'petals':null);env.fall=fall;falling.visible=!!fall&&!calm;
-  if(fall==='rain'){Object.assign(env,{n:sc.hard?1700:1000});A.uKind.value=2;A.uFall.value=sc.hard?13:10;A.uSize.value=sc.hard?150:120;A.uOpacity.value=sc.hard?.5:.36;for(const u of [A.uA,A.uB,A.uC])u.value.set('#dfe8ee');}
-  else if(fall==='sand'){env.n=1660;A.uKind.value=1;A.uFall.value=1.55;A.uSize.value=46;A.uOpacity.value=.52;[A.uA,A.uB,A.uC].forEach((u,i)=>u.value.set(['#ffd59a','#c08960','#e0b479'][i]));}
-  else if(fall==='snow'){env.n=1200;A.uKind.value=1;A.uFall.value=.9;A.uSize.value=30;A.uOpacity.value=.9;for(const u of [A.uA,A.uB,A.uC])u.value.set('#ffffff');}
+  if(fall==='rain'){Object.assign(env,{n:sc.hard?1700:1000});A.uKind.value=2;A.uFall.value=sc.hard?13:10;A.uSize.value=sc.hard?150:120;A.uOpacity.value=sc.hard?.5:.36;}
+  else if(fall==='sand'){env.n=1660;A.uKind.value=1;A.uFall.value=1.55;A.uSize.value=46;A.uOpacity.value=.52;}
+  else if(fall==='snow'){env.n=1200;A.uKind.value=1;A.uFall.value=.9;A.uSize.value=30;A.uOpacity.value=.9;}
   else if(fall){env.n=fall==='leaves'?70:110;A.uKind.value=0;A.uFall.value=fall==='leaves'?.6:.42;A.uSize.value=fall==='leaves'?64:40;A.uOpacity.value=1;}
   falling.geometry.instanceCount=fall?Math.min(env.n,compact?700:1700):0;
   scene.environment=null;K.uHasSky.value=0;hazeU.uHaze.value.copy(horizon);W.uSunCol.value.set(sc.light).multiplyScalar(sc.stars?.5:sc.sunI/2.6*(sc.cloud>=.9?.15:1));hazeU.uHazeFar.value=45+255*sc.haze;
@@ -1853,8 +1890,15 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i)*k/3.2,p.getZ(i)*k/3.2);
    uv.needsUpdate=true;
    mound.visible=!bare&&!form.bonsai&&!env.rolling&&!env.pl?.urban&&!env.pl?.roof&&!env.pl?.cave&&!form.stilt&&!form.cliff;plinth.visible=inset.visible=bare;lawn.visible=bare;if(!st.guide)baseDisc.visible=bare;}fire.position.set(-(1.5*k+.9),GROUND_Y,1.5*k+.35);fire.scale.setScalar(1.7);ground.position.y=GROUND_Y+lift;grass.position.y=lawn.position.y=land.position.y=far.position.y=lift;water.position.y=GROUND_Y+lift-(env.pl.cliffFalls?8.7:.06);if(settlement)settlement.root(BASE_Y-GROUND_Y-lift+.012,k,!bare&&!form.bonsai);{const cut=lawnR.findIndex(r=>r<1.5*k+.14),all=cut<0?lawnR.length:cut;lawn.count=Math.round(all*env.lawn);}
-  {const wide=env.fall==='sand'||env.fall==='rain'||env.fall==='snow',tones=env.fall==='leaves'?(AUTUMN[d.tree]||sp.tints):env.fall==='petals'?sp.blossom:null,reach=Math.max(1.6,...[.3,.5,.7,.9].map(f=>crownR(crownH*f)));A.uFloor.value=GROUND_Y+lift+(env.pl?.urban?.145:0);A.uTop.value=wide?Math.max(9,crownH+3.5):crownH*.96;A.uRad.value=reach*.9;
-   if(tones){[A.uA,A.uB,A.uC].forEach((u,i)=>u.value.set(tones[i%tones.length]));if(d.tree==='pine'&&env.fall==='leaves')falling.visible=false;}
+  {const wide=env.fall==='sand'||env.fall==='rain'||env.fall==='snow',tones=env.fall==='leaves'?(AUTUMN[d.tree]||sp.tints):env.fall==='petals'?sp.blossom:precipitation[env.fall],reach=Math.max(1.6,...[.3,.5,.7,.9].map(f=>crownR(crownH*f)));A.uFloor.value=GROUND_Y+lift+(env.pl?.urban?.145:0);A.uTop.value=wide?Math.max(9,crownH+3.5):crownH*.96;A.uRad.value=reach*.9;
+   // These translucent particles bypass the surface lighting pass.
+   // Apply the same sun and sky tint, including night and overcast light.
+   const light=hemi.color.clone().multiplyScalar(.25*hemi.intensity)
+    .add(sun.color.clone().multiplyScalar(.136*sun.intensity));
+   if(env.sc.stars)light.multiplyScalar(.43);
+   // Rebuilds can happen without a weather change. Always start with
+   // unlit colours so repeated edits cannot keep darkening the rain.
+   if(tones?.length)[A.uA,A.uB,A.uC].forEach((u,i)=>u.value.set(tones[i%tones.length]).multiply(light));
    // What has already fallen lies under the tree: leaves in autumn, petals in spring, a few brown leaves on the snow.
    const down=bare||d.tree==='pine'?null:env.season==='autumn'?[AUTUMN[d.tree]||sp.tints,compact?260:620,1]:env.season==='spring'?[sp.blossom,compact?140:320,.45]:env.season==='winter'?[['#8a6a45','#7a5a3a'],60,.9]:null,rand=seeded('litter:'+d.tree+env.key);let put=0;
    if(down)for(let i=0;i<down[1];i++){const r=(1.5*k+.1)+(reach*1.25)*rand()**1.4,a=rand()*6.28,sz=leafSize*down[2]*(.7+.6*rand()),x=Math.cos(a)*r,z=Math.sin(a)*r;const soil=setGroundAt(x,z);if(!soil.land||inlet(r,z)<-.04||env.pl?.isle&&r>isleR(a,env.pl.isle)*SHORE-.2||env.pl?.sea&&z<-6.6)continue;
@@ -2187,8 +2231,24 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    list.forEach((q,i)=>{mesh.setMatrixAt(i,q.m);mesh.setColorAt(i,q.c);aS[i]=q.s;aLeaf.set([budTime(q),q.phase,q.depth,q.w],i*4);});
    g.setAttribute('aS',new THREE.InstancedBufferAttribute(aS,1));g.setAttribute('aLeaf',new THREE.InstancedBufferAttribute(aLeaf,4));mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=canopyDepth;mesh.frustumCulled=false;tree.add(mesh);return mesh;};
   const thin=(list,most)=>{if(list.length<=most)return list;const keep=most/list.length;let acc=0;return list.filter(()=>(acc+=keep)>=1&&(acc-=1,true));},most=compact?11000:26000;
-  {const veins=leafMap(tree0.leaf);if(canopyMat.map!==veins){canopyMat.map=veins;canopyMat.bumpMap=veins;canopyMat.color.setScalar(veins?1.12:1);canopyMat.needsUpdate=true;}}sprout(leafGeo(tree0.leaf),canopyMat,thin(foliage,most));sprout(blossomGeo,blossomMat,thin(blossom,most*.6));sprout(FRUITS[sp.fruitShape]||FRUITS.round,appleMat,thin(apples,needle?Math.round(15+st.layout.size*1.9):sp.fruitSize>1.5?Math.round(24+st.layout.size*2.5):400));
+  {const veins=leafMap(tree0.leaf);if(canopyMat.map!==veins){canopyMat.map=veins;canopyMat.bumpMap=veins;canopyMat.color.setScalar(veins?1.12:1);canopyMat.needsUpdate=true;}}
+  const drawnLeaves=thin(foliage,most),drawnFlowers=thin(blossom,most*.6);
+  sprout(leafGeo(tree0.leaf),canopyMat,drawnLeaves);sprout(blossomGeo,blossomMat,drawnFlowers);sprout(FRUITS[sp.fruitShape]||FRUITS.round,appleMat,thin(apples,needle?Math.round(15+st.layout.size*1.9):sp.fruitSize>1.5?Math.round(24+st.layout.size*2.5):400));
   if(tipLeaves.length)naturalTips.push(sprout(leafGeo(tree0.leaf),canopyMat,tipLeaves));
+  const donors=env.fall==='petals'?drawnFlowers:drawnLeaves;
+  releaseBlade=null;
+  if(!bare&&donors.length&&A.uKind.value===0&&!(env.fall==='leaves'&&needle)){
+   const anchor=new THREE.Vector3(),bend=new THREE.Vector3();
+   releaseBlade=()=>{
+    for(let i=0;i<12;i++){
+     const bud=donors[Math.floor(Math.random()*donors.length)];
+     if(budTime(bud)+.28>F.uCur.value)continue;
+     anchor.setFromMatrixPosition(bud.m);
+     if(anchor.y>A.uFloor.value+.32)return anchor.add(bendOffset(bud.s,anchor,bend));
+    }
+    return null;
+   };
+  }
   const first=!bounds;bounds=box;fit(!first);
   const size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),r=env.rolling&&!built.bare?18:env.pl&&env.pl.built||env.set&&env.set.length&&!env.painted?15:Math.max(size.x,size.y)/2+2.5,back=r>14?34:20;
   sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,back);Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:back+25});sun.shadow.camera.updateProjectionMatrix();}
@@ -2427,7 +2487,8 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   const airX=c*speed*.56,airY=s*speed*.56;
   if(streaks.visible&&S.uOpacity.value>0)streaks.advance('streak',dt,now,airX,airY,-.7,7.9);
   if(seeds.visible&&P.uOpacity.value>0)seeds.advance('seed',dt,now,airX,airY,-.5,6.5);
-  if(falling.visible)falling.advance(env.fall,dt,now,airX,airY,A.uFloor.value,A.uTop.value,A.uFall.value,A.uRad.value);
+  falling.visible=!!env.fall&&!calm&&!built.bare&&(A.uKind.value!==0||!!releaseBlade);
+  if(falling.visible)falling.advance(env.fall,dt,now,airX,airY,A.uFloor.value,A.uTop.value,A.uFall.value,A.uRad.value,releaseBlade);
   F.uSunV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);F.uThru.value=env.sc.stars?0:env.sc.cloud>=.9?.12:.5*env.sc.sunI/2.6;
   {const wv=Math.min(1,speed/12),dx=c,dz=.28,l=Math.hypot(dx,dz);W.uWind.value=wv;W.uGust.value=w.gust;W.uDirW.value.set(dx/l,dz/l);const run=dt*(.006+wv*.09)*motion;W.uDriftA.value.addScaledVector(W.uDirW.value,run);W.uDriftB.value.addScaledVector(W.uDirW.value,run*.55);W.uRoll.value+=dt*(.5+wv*2.6)*motion;}
   if(fire.visible){const fl=.8+.14*Math.sin(now*11.3)+.1*Math.sin(now*17.7+1.3)+.06*Math.sin(now*29.1);fireLight.intensity=calm?34:34*fl;fireGlow.material.opacity=.38+.14*fl;flameU.uLean.value=c*Math.min(1,speed/9);}
@@ -2497,8 +2558,8 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   // The water's mirror: the scene seen from below the surface, looking up, drawn before the real view.
   if(water.visible&&mirror&&W.uMirror.value>0){const h=water.position.y;mirrorCam.fov=Math.min(110,camera.fov*2);mirrorCam.aspect=1;mirrorCam.near=.1;mirrorCam.far=300;mirrorCam.position.set(camera.position.x,2*h-camera.position.y,camera.position.z);tmp.copy(controls.target);tmp.y=2*h-tmp.y;mirrorCam.lookAt(tmp);mirrorCam.updateProjectionMatrix();mirrorCam.updateMatrixWorld();
    if(!renderer.draw){
-   W.uTex.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);clip.constant=-h-.02;water.visible=false;falling.visible=false;renderer.clippingPlanes=[clip];renderer.shadowMap.autoUpdate=false;
-   renderer.setRenderTarget(mirror);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);renderer.clippingPlanes=[];renderer.shadowMap.autoUpdate=true;water.visible=true;falling.visible=!!env.fall&&!calm&&!(env.fall==='leaves'&&st.design.tree==='pine');}
+   W.uTex.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);clip.constant=-h-.02;const hadParticles=falling.visible;water.visible=false;falling.visible=false;renderer.clippingPlanes=[clip];renderer.shadowMap.autoUpdate=false;
+   renderer.setRenderTarget(mirror);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);renderer.clippingPlanes=[];renderer.shadowMap.autoUpdate=true;water.visible=true;falling.visible=hadParticles;}
   }
   // Make shows the printed thing plainly; everywhere else the scene is painted in its hand.
   {const hand=document.body.dataset.mode==='print'?'print':st.scene?.style||'photo';if(hand!==post.name)setHand(hand);}

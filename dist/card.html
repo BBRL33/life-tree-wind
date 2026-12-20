@@ -1,44 +1,60 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#edf1eb">
 <title>Dodona · Tree card</title>
-<style>
-  @page { size: A6 landscape; margin: 8mm; }
-  body { margin: 0; font-family: Georgia, 'Times New Roman', serif; color: #1f2b24; background: #eef1ec; }
-  .card { box-sizing: border-box; width: 148mm; height: 105mm; margin: 12mm auto; padding: 9mm 10mm; background: #fbfaf5; border-radius: 4mm; display: grid; grid-template-columns: 1fr 52mm; gap: 8mm; align-items: center; box-shadow: 0 2px 12px #0002; }
-  h1 { font-size: 21pt; font-weight: normal; margin: 0 0 3mm; line-height: 1.15; }
-  .for { font-size: 13pt; margin: 0 0 6mm; }
-  .how { font-size: 11pt; line-height: 1.45; margin: 0; color: #3d4b42; }
-  .qr img { width: 52mm; height: 52mm; display: block; }
-  .link { font: 7pt ui-monospace, Menlo, monospace; word-break: break-all; color: #66736a; margin-top: 2mm; }
-  .tools { text-align: center; font: 14px system-ui, sans-serif; }
-  .tools button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 1px solid #9aa79e; background: #fff; cursor: pointer; }
-  .tools label { margin-left: 14px; }
-  @media print { body { background: none; } .card { margin: 0; box-shadow: none; } .tools { display: none; } }
-</style>
+<link rel="icon" type="image/svg+xml" href="/dodona.svg">
+<script src="appearance.js?v=80"></script>
+<link rel="stylesheet" href="pages.css?v=80">
+<link rel="stylesheet" href="appearance.css?v=80">
 </head>
-<body>
-<div class="tools"><p><button onclick="print()">Print this card</button><label><input id="showName" type="checkbox" checked> Show the resident's name</label></p></div>
-<div class="card">
-  <div>
-    <h1 id="title">Your tree</h1>
-    <p class="for" id="for"></p>
-    <p class="how">Scan the code with a phone camera to see your tree grow and hear its music. Your story is kept private: only people you give this card to can open it.</p>
-  </div>
-  <div class="qr"><img id="qr" alt="QR code for this tree"><div class="link" id="link"></div></div>
-</div>
-<script>
-const id = new URLSearchParams(location.search).get('tree') || '';
-document.getElementById('qr').src = `/api/trees/${encodeURIComponent(id)}/qr.svg`;
-fetch(`/api/trees/${encodeURIComponent(id)}`).then(r => r.ok ? r.json() : Promise.reject()).then(t => {
-  document.getElementById('title').textContent = t.design.title || 'Your tree';
-  const name = t.name ? `For ${t.name}` : '';
-  const forEl = document.getElementById('for'); forEl.textContent = name;
-  document.getElementById('showName').onchange = e => { forEl.textContent = e.target.checked ? name : ''; };
-  document.getElementById('link').textContent = t.link || `${location.origin}/?tree=${id}`;
-}).catch(() => { document.getElementById('title').textContent = 'This tree could not be found.'; });
-</script>
+<body class="card-page">
+<header class="page-nav">
+ <a class="wordmark" href="/"><img src="/dodona.svg" alt="" width="36" height="36">Dodona</a>
+ <nav><a href="/">Tree studio</a><a href="/woods">Woods</a></nav>
+</header>
+<main>
+ <section class="intro">
+  <span class="eyebrow">Share a story</span>
+  <h1>Tree card</h1>
+  <p id="status" role="status">Preparing your card…</p>
+ </section>
+ <div class="card-layout" id="preview" hidden>
+  <article class="keepsake">
+   <div class="engraving">
+    <div class="wordmark"><img src="/dodona.svg" width="24" height="24" alt="">Dodona</div>
+    <svg viewBox="-130 -183 260 199" aria-hidden="true">
+     <circle cx="0" cy="-88" r="86" fill="#e3ead8"/>
+     <circle cx="48" cy="-137" r="21" fill="#f2cb84"/>
+     <g id="illustration"></g>
+    </svg>
+    <h2 id="title"></h2>
+    <p id="dedication" hidden></p>
+   </div>
+   <div class="qr">
+    <img id="qr" alt="QR code to open this tree">
+    <p>Scan to watch the tree grow and hear its music.</p>
+    <a id="link"></a>
+   </div>
+  </article>
+  <aside class="surface controls">
+   <h2>Print or share</h2>
+   <p>Use A6 landscape for a single card, or choose Save as PDF in the print window.</p>
+   <label class="check" id="nameOption" hidden><input id="showName" type="checkbox" checked>Include the resident’s name</label>
+   <button class="primary-action" id="printCard" disabled>Print card</button>
+   <button id="copyLink">Copy tree link</button>
+   <a class="text-link" id="openTree">Open this tree ↗</a>
+   <p class="footnote">Anyone with the link or QR code can open the tree and read its story.</p>
+  </aside>
+ </div>
+ <p class="recovery" id="help" hidden><a class="text-link" href="/">Return to the tree studio →</a></p>
+</main>
+<script src="music.js?v=80"></script>
+<script src="narrative.js?v=80"></script>
+<script src="model.js?v=80"></script>
+<script src="tree-art.js?v=80"></script>
+<script src="card.js?v=80"></script>
 </body>
 </html>

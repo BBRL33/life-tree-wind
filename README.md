@@ -4,7 +4,7 @@ Tell your life story and watch it grow into a tree, hear it as music, read it as
 
 ## Browser rendering on tree-v1
 
-Start the local app with `npm start` and open [localhost](http://localhost:8000). Use **Scene → Graphics** to see the active renderer and quality level. Automatic tries WebGPU on supported browsers at localhost or HTTPS and switches to WebGL 2 if the device is unavailable. You can select either renderer directly. Preferences stay in this browser and **Reset graphics** restores automatic selection.
+Start the local app with `npm start` and open [localhost](http://localhost:8000). Use **Settings → Graphics** to see the active renderer and quality level. Automatic tries WebGPU on supported browsers at localhost or HTTPS and switches to WebGL 2 if the device is unavailable. You can select either renderer directly. Preferences stay in this browser and **Reset graphics** restores automatic selection.
 
 **Adaptive** adjusts render resolution, shadow maps, reflections, atmospheric sampling and ground cover using measured frame times. Pick Low, Medium, High or Ultra for a fixed budget. Low targets 30 fps and Ultra increases the pixel budget, shadow resolution and ground cover. Quality and renderer changes preserve the active story, camera and growth progress.
 
@@ -21,7 +21,7 @@ This revision connects whole-story interpretation to composition, improves the p
 - **Scene** lets you browse 54 places in six groups, then pick a variation. Use the Forest campsite for a tent and lantern, find a mineshaft under Cave, or explore the Backrooms under Liminal spaces. Season controls foliage. Time of day and weather are independent, so you can set a rainy dawn or a snowy night. Weather choices depend on the location and season.
 - **Make:** upright parts that exceed build height become accessible hollow shells. The planner counts every physical copy, preserves print orientation, reserves bed margins and gaps, and supports in-plane rotation. **Preview print plates** shows conservative bounds; the exported `print-plates.svg` and `print-plan.json` use measured STL dimensions. Oversized parts stop export. This does not slice or automatically cut every oversized object into arbitrary segments; use a larger bed or a smaller complete kit when shells still cannot fit.
 - **Electronics:** **Simulation + PCB kit** includes the sketch, standalone simulation runner and traces, wiring, BOM, connectivity schematic, carrier placement proposal and KiCad netlist. The simulator is checked against compiled firmware. The PCB is an unrouted prototype: routing, ERC/DRC, component footprints, power/servo loading and bench measurements remain work for a board revision.
-- **Woods:** use **More → Connect trees · Woods**, or open `/woods.html`. Import up to 12 trees, connect pairs with the meaning of their relationship, and export one portable woods file. Playback traverses the connected group once, in a common key and tempo while preserving each tree’s ensemble and motif. The digital transposition never retunes saved trees or printed pipes. This preview is local to the browser; multi-user editing and networked board synchronisation are not implemented.
+- **Woods:** use **More → Connect trees · Woods**, or open `/woods`. Import up to 12 trees, connect pairs with the meaning of their relationship, and export one portable woods file. Playback traverses the connected group once, in a common key and tempo while preserving each tree’s ensemble and motif. The digital transposition never retunes saved trees or printed pipes. This preview is local to the browser; multi-user editing and networked board synchronisation are not implemented.
 
 Woods also exports a **docking prototype** for open chains of trees at the same print size. The kit contains 110 mm square tiles that cradle each root base, two removable bridges per connection, exact quantities and plate layouts. The underside has captive M3 nut pockets. Print two tiles and two bridges first; check M3 × 8 mm bolts against your actual washer stack, fit, stability and load. There is no air or electrical connection through a dock. Tall trees require a supporting board. No physical print, acoustic calibration or PCB fabrication has been performed.
 
@@ -31,10 +31,12 @@ Additional regressions: `tests/narrative-and-woods.cjs`, `tests/reader-schema.cj
 
 The tree and its meadow fill the whole window, and the controls float above them on frosted glass. The stage keeps the tree centred in the space the panels leave free.
 
-- **Top:** the tree's name (click to rename), the Story · Build · Music · Make switch, the 3D / Plan / Print switch, Fit, Undo, Save, and a menu for design files, New tree and the example.
-- **Left:** the block palette. Each block's icon is its real shape. The line above the list says where the next block will grow. In Make it lists the parts.
-- **Right:** the panel for the current step: your story, the selected block and its notes, the music and Arduino, or printing.
-- **Bottom:** **Play story** and **Score** control the composition in 3D and Plan. Print has its own **Hear wind** button and Still, Breeze and Gusts presets.
+- **New tree** starts a story, opens examples, lets you build by hand or imports a design. Click the title to rename it.
+- Use **3D**, **Plan** and **Print** above the tree. **Scene** changes the location and weather. **Labels** toggles the annotations.
+- The right panel has **Story**, **Build**, **Music** and **Make**. Build shows the block palette on the left. Make lists the parts there.
+- **Play story** and **Score** control the composition in 3D and Plan. Print has **Hear wind** with Still, Breeze and Gusts presets.
+- **Settings** at bottom left controls the theme, accent colour, motion, graphics, speech language and wind test volume. Appearance preferences carry over to Woods and Card in this browser.
+- **More → Residents’ trees → Card** opens a saved tree’s QR card at `/card?tree=…`. Print it in A6 landscape, save it as a PDF or copy the link. Anyone with the QR code or link can open the tree and read its story.
 
 On a phone or narrow window the stage sits on top and the panels follow below it.
 
@@ -61,7 +63,7 @@ The motion is slowed and exaggerated so it reads clearly. It is a visualisation,
 
 ## Examples
 
-**Story → Browse examples** opens a searchable library with 116 stories across 54 places in six regions. Choose **Location** and a region, then open a card’s **Scene** menu. Each option pairs a scene with its own story, tree and generated score. For example, the crystal cavern opens *The Third Echo*, while the mineshaft opens *Number Forty-One*. **Instrument** lists ensembles and lead instruments separately. **Weather** and **Season** cover seven weather options and all four seasons. The first visit opens *The Last Train* with a jazz combo in a city square at night. A saved design takes priority on your next visit.
+**Story → Browse examples** opens a searchable library with 116 stories across 54 places in six regions. Choose **Location** and a region, then open a card’s **Scene** menu. Each option shows a rendered preview of its own story, tree and setting. Opening it loads the corresponding generated score. For example, the crystal cavern opens *The Third Echo*, while the mineshaft opens *Number Forty-One*. **Instrument** lists ensembles and lead instruments separately. **Weather** and **Season** cover seven weather options and all four seasons. The first visit opens *The Last Train* with a jazz combo in a city square at night. A saved design takes priority on your next visit.
 
 Try *Tea at Platform Two* for solo piano in a snowy railway town, *Above the Rain* for a violin and piano duet under jungle vines, or *The Room of Soft Clocks* for two pianos. All examples run offline.
 
@@ -69,7 +71,7 @@ The stories focus on the people and their choices. The library supplies the artw
 
 Reading the unchanged text of any example with **Read my story** uses the same saved interpretation locally, even with an AI reader selected. Leave **Start a new tree** checked and the settings unchanged to reproduce the tree, sheet music and playback. Extra whitespace and smart quotes are fine. Edit the wording to get a new interpretation from the selected reader.
 
-**New tree** (in the ⋯ menu) asks which kind of tree to plant, then starts with a sapling on the lawn with one bud, so there is always something to grow from.
+Choose **New tree → Write a story** for a blank draft. The current tree remains until you grow a replacement. **Build by hand** lets you choose a species and starts with a single growth block.
 
 ### New settings to explore
 
@@ -401,7 +403,7 @@ ngrok http 8000
 
 The link works while this computer and `npm start` are running. Keys stay on this computer, but anyone with the link can use the AI readers, so the server allows 20 AI readings an hour in total (`READS_PER_HOUR` in `.env`). A static host such as GitHub Pages can serve `dist/` for the examples and the offline reader only.
 
-Without AI (offline reader only), with Python 3:
+For a simple offline preview with Python 3, use the HTML filenames directly. Clean URLs, redirects from old links, and QR sharing are available with the Node server.
 
 ```sh
 python3 -m http.server 8000 --directory dist
@@ -415,7 +417,7 @@ Open http://localhost:8000. Browsers start audio only after a click, so press **
 - `dist/player.js`: the sampled ensemble (ES module): loads SpessaSynth and the main sound bank on first Play, and an ensemble's own sounds when it first plays.
 - `dist/diary.js`: offline sentence → block reader.
 - `dist/examples.js` contains the example stories, symbolic settings and editorial notes. It calls the local reader to generate each musical plan.
-- `dist/example-picker.js` groups the stories and previews their settings and instruments.
+- `dist/example-picker.js` groups the stories and previews their settings and instruments. Each image in `dist/previews/` is named for its example ID.
 - `dist/arduino.js`: flap timing, Nano ESP32 sketch, wiring diagram and parts list.
 - `server.mjs`: local server for the AI readers (keys from `.env`).
 - `dist/model.js`: graph validation, life-event paths, connection layout, dimensions, pitch estimates, the kinds of tree with their leaf outlines, the layout of the printed leaf sprays, and the assembly steps.
