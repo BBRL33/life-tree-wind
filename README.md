@@ -368,7 +368,7 @@ No direct printer connection or G-code generation is implemented. Open the STLs 
 
 ## Save and privacy
 
-**Save** stores the design in the current browser. Download a JSON design for a portable backup and use **Open** to load it again. **Residents' trees** stores the design and story on the server. Anyone with a shared link or QR card can read that story. The earlier wind-study storage key is preserved. AI readers, painting and voice typing can send content to external services.
+**Save** stores the design in the current browser. Download a JSON design for a portable backup and use **Open** to load it again. A tree started for a person under **People** is also kept on the server with its story. Anyone with that tree's link, QR card or code can read the story. The earlier wind-study storage key is preserved. AI readers, painting and voice typing can send content to external services.
 
 ## Run locally
 
@@ -436,13 +436,17 @@ Tests cover all nine block shapes, split halves and upright print pieces, the no
 - [Prusa: First print with a slicer](https://help.prusa3d.com/article/first-print-with-prusaslicer-3-0-0_1079761)
 - [Prusa: Modeling with 3D printing in mind](https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135)
 
-## Residents' trees (a shared site)
+## People and their trees (a shared site)
 
-On a shared site, a helper signs in to keep each person's tree on the server. The person is given a private link and a QR card, and needs no account.
+On a shared site, a helper signs in and starts a tree for each person who shares a story. The person is given a card with a QR code and a short code, and needs no account.
 
-- **Before sharing the site**, set `HELPER_PASSWORD` in `.env` or the host's settings. Without it, anyone who can reach the server has helper access, including the list of residents, names, notes, edits, removal and AI features.
-- **Save a tree.** Open **More (⋯) → Residents' trees…**, sign in, write whose tree it is and save. **Card** opens a printable card with a QR code. **Copy link** copies the private link (`/?tree=…`).
-- **What the link shows.** The link opens that one tree and its story. The person's name and the helpers' note are shown only to signed-in helpers. Nobody can list the trees without signing in. **Remove** stops the link working and moves the tree to `trash/` on the server.
+- **Before sharing the site**, set `HELPER_PASSWORD` in `.env` or the host's settings. Without it, anyone who can reach the server has helper access, including the list of people, what is written about them, edits, removal and AI features.
+- **Sign in.** Open **More (⋯) → Open a tree with a code…**, then **For helpers**. Or go straight to `/?people`. A **People** button then appears in the top bar.
+- **Start a tree.** Press **People → Start a tree for someone new**. Everything about the person is optional: a name or nickname, where they are from, a few words about them, a favourite colour, the picture style and music they like, an email, a phone number and a note for helpers. **Start their story** clears the screen for their story.
+- **It saves itself.** While a person's tree is open, every change is saved on the server a moment later. The top bar shows whose tree is open and whether it is saved. **Finish** puts the tree away and clears the screen for the next person. Loading an example also puts the person's tree away first, so an example is never saved over it.
+- **What the choices do.** The picture style and the music become the starting choices when the story is read, and can still be changed before growing. Where the person is from and the few words about them go to the AI reader with the story, to help it choose the scene and music. The colour is shown beside their name and on their card.
+- **The card.** **Card** opens a printable card with the QR code and the short code (like `ABCD-2345`). Scanning the QR code opens the tree. So does typing the code under **More (⋯) → Open a tree with a code…**, or the link `/?tree=…`.
+- **What stays private.** The link, QR code and short code open that one tree and its story. Everything written about the person is shown only to signed-in helpers. Nobody can list the trees without signing in. After 12 wrong codes from one address, codes stop working from that address for 15 minutes. **Remove** stops the card working and moves the tree to `trash/` on the server.
 - **Who can use AI.** The AI readers and the painter work only for a signed-in helper, so a shared link cannot run up the bill.
 - **Storage.** Trees are kept in `DATA_DIR` (default `./data`, git-ignored). Paintings are kept there too once `DATA_DIR` is set. Set `HOST=0.0.0.0` to listen beyond localhost.
 - **Hosting on Render.** `render.yaml` sets up one web service with a 1 GB disk at `/var/data`. You enter `HELPER_PASSWORD`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in Render's dashboard.

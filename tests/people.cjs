@@ -1,6 +1,6 @@
-// Residents' trees: sign-in, private links, nothing listed or changed without the helper, AI kept for helpers.
+// People and their trees: sign-in, private links and codes, optional details kept for helpers, nothing listed or changed without the helper, AI kept for helpers.
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const data = fs.mkdtempSync(path.join(os.tmpdir(), 'life-tree-residents-'));
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'life-tree-people-'));
 process.env.DATA_DIR = data; process.env.HELPER_PASSWORD = 'test-helper-pass'; process.env.SESSION_SECRET = 'test-secret';
 const Model = require('../dist/model.js');
 // Exercise the integration between the shared link and the current editor.
@@ -11,10 +11,10 @@ async function checkSharedStory(call, as, id) {
   const tree = Model.plant(example.plan);
   Model.grow(tree, example.entries, { node: null, port: 0 });
   const saved = await call('/api/trees/' + id, { ...as, method: 'PUT',
-    body: JSON.stringify({ name: 'Test reader', design: tree, story: example.text }) });
+    body: JSON.stringify({ person: { name: 'Test reader' }, design: tree, story: example.text }) });
   assert.equal(saved.status, 200);
   const page = await (await call('/?tree=' + id)).text();
-  assert(page.includes('src="app.js?') && page.indexOf('src="residents.js?') > page.indexOf('src="app.js?'));
+  assert(page.includes('src="app.js?') && page.indexOf('src="people.js?') > page.indexOf('src="app.js?'));
   const source = await (await call('/app.js')).text();
   const noop = () => {}, input = { value: 'Old draft' };
   const editor = { window: {}, M: Model, structuredClone, $: () => input, checkpoint: noop,
@@ -24,18 +24,18 @@ async function checkSharedStory(call, as, id) {
     diaryEntries: [{ text: 'Previous reading' }], storyPlan: {}, design: Model.empty() };
   require('node:vm').runInNewContext(source.slice(source.indexOf('window.LifeTree={'), source.indexOf('// First visit:')), editor);
   const api = editor.window.LifeTree, requests = [];
-  const residents = await (await call('/residents.js')).text();
-  const menu = { prepend() {} };
+  const people = await (await call('/people.js')).text();
+  const menu = { prepend() {}, lastChild: {} };
   const visitor = {
     window: editor.window, URLSearchParams, location: { search: '?tree=' + id },
-    document: { getElementById: () => menu, createElement: () => ({setAttribute(){}}), body: {appendChild(){}} },
+    document: { getElementById: () => menu, querySelector: () => null, createElement: () => ({setAttribute(){}}), body: {appendChild(){}} },
     fetch: (url, options) => { requests.push(url); return call(url, options); }
   };
   visitor.window.history = { replaceState() {} };
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error('Shared link did not open')), 5000);
     api.toast = message => { clearTimeout(timer); editor.mode === 'listen' ? resolve() : reject(Error(message)); };
-    require('node:vm').runInNewContext(residents, visitor);
+    require('node:vm').runInNewContext(people, visitor);
   });
   assert.deepEqual(requests, ['/api/trees/' + id], 'opening a QR link only requests the linked tree');
   const loaded = api.current();
@@ -56,10 +56,14 @@ async function checkSharedStory(call, as, id) {
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = (p, o = {}) => fetch(base + p, { ...o, headers: { 'content-type': 'application/json', ...o.headers } });
   const design = Model.validate({ ...Model.empty(), title: 'Spring by the river' });
+  // A tree saved before people had codes or details: it is given a code and keeps its name and note.
+  const early = 'EARLYEARLYEARLYEARLY00';
+  fs.mkdirSync(path.join(data, 'trees'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'trees', `${early}.json`), JSON.stringify({ id: early, name: 'An early friend', note: 'first visit', story: 'Before.', design, made: 1, saved: 1 }));
   try {
     assert.deepEqual(await (await call('/api/helper')).json(), { locked: true, signedIn: false });
     assert.equal((await call('/api/trees')).status, 401, 'the list needs a sign-in');
-    assert.equal((await call('/api/trees', { method: 'POST', body: JSON.stringify({ name: 'A', design }) })).status, 401);
+    assert.equal((await call('/api/trees', { method: 'POST', body: JSON.stringify({ design }) })).status, 401);
     assert.equal((await call('/api/read', { method: 'POST', body: '{}' })).status, 401, 'AI readings need a sign-in');
     assert.equal((await call('/api/helper/sign-in', { method: 'POST', body: JSON.stringify({ password: 'wrong' }) })).status, 401);
     const ok = await call('/api/helper/sign-in', { method: 'POST', body: JSON.stringify({ password: 'test-helper-pass' }) });
@@ -67,31 +71,50 @@ async function checkSharedStory(call, as, id) {
     const cookie = ok.headers.get('set-cookie').split(';')[0], as = { headers: { cookie } };
     assert.match(ok.headers.get('set-cookie'), /HttpOnly/);
     assert.equal((await (await call('/api/helper', as)).json()).signedIn, true);
-    assert.equal((await call('/api/trees', { ...as, method: 'POST', body: JSON.stringify({ name: '', design }) })).status, 400, 'a tree needs a name');
-    assert.equal((await call('/api/trees', { ...as, method: 'POST', headers: { cookie, 'content-type': 'text/plain' }, body: JSON.stringify({ name: 'A', design }) })).status, 415);
-    const made = await call('/api/trees', { ...as, method: 'POST', body: JSON.stringify({ name: 'Margaret L., room 12', note: 'likes the river', story: 'I grew up by a river.', design }) });
+    assert.equal((await call('/api/trees', { ...as, method: 'POST', headers: { cookie, 'content-type': 'text/plain' }, body: JSON.stringify({ design }) })).status, 415);
+    assert.equal((await call('/api/trees', { ...as, method: 'POST', body: JSON.stringify({ person: { email: 'not an email' } }) })).status, 400, 'an email that cannot be one is caught');
+    const person = { name: 'Margaret L.', from: 'Cork, Ireland', background: 'Taught school for forty years.', color: '#3f73c4', style: 'russian', music: 'folk', email: 'margaret@example.org', phone: '555 0100', note: 'room 12' };
+    const made = await call('/api/trees', { ...as, method: 'POST', body: JSON.stringify({ person: { ...person, style: 'no-such-style', extra: 'dropped' }, story: 'I grew up by a river.', design }) });
     assert.equal(made.status, 201);
-    const { id, link } = await made.json();
-    assert.match(id, /^[A-Za-z0-9_-]{22}$/); assert.ok(link.endsWith(`/?tree=${id}`));
-    // The link alone opens the tree and its story, but not the resident's name or the helpers' note.
+    const { id, code, link } = await made.json();
+    assert.match(id, /^[A-Za-z0-9_-]{22}$/); assert.match(code, /^[2-9A-HJ-NP-Z]{8}$/); assert.ok(link.endsWith(`/?tree=${id}`));
+    // The link alone opens the tree and its story, but nothing about the person.
     const open = await (await call(`/api/trees/${id}`)).json();
-    assert.deepEqual(Object.keys(open).sort(), ['design', 'id', 'story']); assert.equal(open.story, 'I grew up by a river.'); assert.equal(open.design.title, 'Spring by the river');
+    assert.deepEqual(Object.keys(open).sort(), ['code', 'design', 'id', 'story']); assert.equal(open.story, 'I grew up by a river.'); assert.equal(open.design.title, 'Spring by the river');
+    // So does the code from the card, however it is typed.
+    for (const typed of [code, code.toLowerCase(), `${code.slice(0, 4)}-${code.slice(4)}`, ` ${code.slice(0, 4)} ${code.slice(4)} `]) assert.equal((await (await call(`/api/trees/${encodeURIComponent(typed)}`)).json()).id, id, `the code opens the tree when typed as "${typed}"`);
     const full = await (await call(`/api/trees/${id}`, as)).json();
-    assert.equal(full.name, 'Margaret L., room 12'); assert.equal(full.story, 'I grew up by a river.');
+    assert.deepEqual(full.person, { ...person, style: '' }, 'helpers see the person; an unknown choice is dropped'); assert.equal(full.story, 'I grew up by a river.');
     assert.match(await (await call(`/api/trees/${id}/qr.svg`)).text(), /^<svg/);
     assert.equal((await call('/api/trees/AAAAAAAAAAAAAAAAAAAAAA')).status, 404);
     assert.equal((await call('/api/trees/..%2F..%2Fsession-secret')).status, 404);
-    assert.equal((await call(`/api/trees/${id}`, { method: 'PUT', body: JSON.stringify({ name: 'X', design }) })).status, 401, 'nobody else can change it');
+    assert.equal((await call(`/api/trees/${id}`, { method: 'PUT', body: JSON.stringify({ person: { name: 'X' }, design }) })).status, 401, 'nobody else can change it');
     await checkSharedStory(call, as, id);
-    assert.equal((await call(`/api/trees/${id}`, { ...as, method: 'PUT', body: JSON.stringify({ name: 'Margaret Lee', design }) })).status, 200);
+    // Saving the tree again without the person keeps what was known about them.
+    assert.equal((await call(`/api/trees/${id}`, { ...as, method: 'PUT', body: JSON.stringify({ design, story: 'More.' }) })).status, 200);
+    assert.equal((await (await call(`/api/trees/${id}`, as)).json()).person.name, 'Test reader');
+    assert.equal((await call(`/api/trees/${id}`, { ...as, method: 'PUT', body: JSON.stringify({ person: { ...person, name: 'Margaret Lee' }, design }) })).status, 200);
+    // Nobody has to give a name: a tree can be started with nothing, before there is a story.
+    const quiet = await call('/api/trees', { ...as, method: 'POST', body: '{}' });
+    assert.equal(quiet.status, 201);
+    const nameless = await quiet.json(), bare = await (await call(`/api/trees/${nameless.code}`, as)).json();
+    assert.notEqual(nameless.code, code); assert.equal(bare.person.name, ''); assert.equal(bare.design.nodes.length, 0); assert.equal(bare.story, '');
     const list = await (await call('/api/trees', as)).json();
-    assert.equal(list.length, 1); assert.equal(list[0].name, 'Margaret Lee');
+    assert.equal(list.length, 3); assert.equal(list.find(t => t.id === id).person.name, 'Margaret Lee'); assert.equal(list.find(t => t.id === id).code, code); assert.equal(list.find(t => t.id === nameless.id).blocks, 0);
+    const kept = list.find(t => t.id === early);
+    assert.match(kept.code, /^[2-9A-HJ-NP-Z]{8}$/); assert.equal(kept.person.name, 'An early friend'); assert.equal(kept.person.note, 'first visit');
+    assert.equal((await (await call(`/api/trees/${kept.code}`)).json()).story, 'Before.');
     assert.equal((await call(`/api/trees/${id}`, { method: 'DELETE' })).status, 401);
     assert.equal((await call(`/api/trees/${id}`, { ...as, method: 'DELETE' })).status, 200);
     assert.equal((await call(`/api/trees/${id}`)).status, 404, 'a removed tree no longer opens');
+    assert.equal((await call(`/api/trees/${code}`)).status, 404, 'nor does its code');
     assert.ok(fs.existsSync(path.join(data, 'trash', `${id}.json`)), 'but it is kept in trash');
+    // Codes cannot be found by trying them: after a dozen wrong ones the address has to wait, even for a right one.
+    let status = 404; for (let i = 0; i < 11 && status === 404; i++) status = (await call('/api/trees/ZZZZ-ZZZ' + '23456789ABCD'[i])).status;
+    assert.equal(status, 404); assert.equal((await call(`/api/trees/${nameless.code}`)).status, 429, 'guessing is slowed down');
+    assert.equal((await call(`/api/trees/${nameless.id}`)).status, 200, 'the link on the card still opens');
     assert.equal((await (await call('/api/helper', { headers: { cookie: 'lt_helper=99999999999999.forged' } })).json()).signedIn, false, 'a forged cookie is refused');
     assert.notEqual((await fetch(base + '/painted/%2E%2E%2F%2E%2E%2Fserver.mjs')).status, 200, 'nothing outside the folders is served');
-    console.log('PASS residents: sign-in, private links, helpers-only list and AI, removal to trash');
+    console.log('PASS people: sign-in, private links and codes, optional details for helpers only, helpers-only list and AI, removal to trash, slowed guessing');
   } finally { server.close(); fs.rmSync(data, { recursive: true, force: true }); }
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1,4 +1,4 @@
-// The app's server: serves the app, lets an AI read a diary into Life Tree blocks, and keeps residents' trees.
+// The app's server: serves the app, lets an AI read a diary into Life Tree blocks, and keeps each person's tree.
 // API keys come only from .env (git-ignored) or the host's settings, and never reach the browser. Listens on localhost unless HOST is set.
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -148,12 +148,14 @@ function clean(data, source) {
     scene: { ...Model.sceneDetails(place,source,chosen.sky), ...(Object.hasOwn(Model.STYLES, chosen.style) ? { style: chosen.style } : {}), ...(place ? { place } : {}), ...(Object.hasOwn(Model.SEASONS, chosen.season) ? { season: chosen.season } : {}), ...(Object.hasOwn(Model.SKIES, chosen.sky) ? { sky: chosen.sky } : {}), ...(picture ? { picture } : {}), ...(set ? { set } : {}) } };
 }
 
-async function readWithAnthropic(text, reader) {
+// What a helper wrote about the person telling the story. It may tip a choice the story leaves open; it is never part of the story.
+const teller = about => about ? `\n\nABOUT THE TELLER (written by a helper; it is not part of the story). Never quote it as evidence, never turn it into events, and never let it override what the story itself says. Where the story leaves the music, the painting style or the scene open, let it guide the choice:\n${about}` : '';
+async function readWithAnthropic(text, reader, about) {
   const client = new Anthropic();
   const response = await client.beta.messages.create({
     model: READERS[reader].model, max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-    system: SYSTEM, messages: [{ role: 'user', content: text }],
+    system: SYSTEM + teller(about), messages: [{ role: 'user', content: text }],
     output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
   });
   if (response.stop_reason === 'refusal') throw Object.assign(new Error('The reader declined to read this story.'), { status: 422 });
@@ -162,11 +164,11 @@ async function readWithAnthropic(text, reader) {
   return clean(JSON.parse(block?.text || '{}'), text);
 }
 
-async function readWithOpenAICompatible(text, reader) {
+async function readWithOpenAICompatible(text, reader, about) {
   const client = READERS[reader].service === 'deepseek' ? new OpenAI({ apiKey: process.env.DEEPSEEK_API_KEY, baseURL: 'https://api.deepseek.com' }) : new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const response = await client.chat.completions.create({
     model: READERS[reader].model, response_format: { type: 'json_object' },
-    messages: [{ role: 'system', content: `${SYSTEM}\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(SCHEMA)}` }, { role: 'user', content: text }],
+    messages: [{ role: 'system', content: `${SYSTEM}${teller(about)}\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(SCHEMA)}` }, { role: 'user', content: text }],
   });
   return clean(JSON.parse(response.choices[0]?.message?.content || '{}'), text);
 }
@@ -196,8 +198,9 @@ async function paint(picture, hints, again) {
   painting.set(id, job); return job;
 }
 
-// Residents' trees. A helper (Brendan) signs in with HELPER_PASSWORD and saves each resident's tree on the server.
-// Each tree gets a long random id: its private link (/?tree=id) and the QR code printed with the singing tree. The link opens that tree and its story; nobody can list the trees without signing in, and the resident's name and the helpers' note are never shown through the link.
+// People and their trees. A helper (Brendan) signs in with HELPER_PASSWORD and starts a tree for each person who shares a story.
+// What is kept about the person is all optional: a name or nickname, where they are from, a few words about them, a favourite colour, the picture style and music they like, an email and a phone number. Only signed-in helpers ever see it.
+// Each tree gets a long random id (its private link /?tree=id, the QR code on the card) and a short code to type (ABCD-2345). Either opens that one tree and its story; nobody can list the trees without signing in.
 // Without HELPER_PASSWORD (a copy run on one's own computer) there is no sign-in and the AI readers stay open, as before.
 const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(here, 'data'), TREES_DIR = path.join(DATA, 'trees'), TRASH_DIR = path.join(DATA, 'trash');
 const PAINTED = process.env.DATA_DIR ? path.join(DATA, 'painted') : path.join(root, 'painted');
@@ -222,19 +225,49 @@ const samePassword = given => { const h = v => createHash('sha256').update(Strin
 const tries = []; // sign-in attempts, to slow down guessing: 10 in 15 minutes
 const secure = req => req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
 const origin = req => process.env.PUBLIC_URL?.replace(/\/$/, '') || `${secure(req) ? 'https' : 'http'}://${req.headers.host}`;
-const TREE_ID = /^[A-Za-z0-9_-]{22}$/;
+const TREE_ID = /^[A-Za-z0-9_-]{22}$/, CODE_LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', CODE = /^[2-9A-HJ-NP-Z]{8}$/; // no 0, 1, I or O: they are misread on a printed card
 const treeFile = id => path.join(TREES_DIR, `${id}.json`);
-async function readTree(id) { if (!TREE_ID.test(id)) return null; try { return JSON.parse(await fs.readFile(treeFile(id), 'utf8')); } catch { return null; } }
+// A tree saved before people had more than a name keeps that name and note.
+async function readTree(id) { if (!TREE_ID.test(id)) return null; try { const t = JSON.parse(await fs.readFile(treeFile(id), 'utf8')); if (!t.person) { t.person = checkedPerson({ name: t.name, note: t.note }); delete t.name; delete t.note; } return t; } catch { return null; } }
 async function writeTree(tree) { await fs.mkdir(TREES_DIR, { recursive: true }); const tmp = `${treeFile(tree.id)}.${randomBytes(4).toString('hex')}.tmp`; await fs.writeFile(tmp, JSON.stringify(tree)); await fs.rename(tmp, treeFile(tree.id)); }
-async function body(req, limit) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > limit) throw Object.assign(new Error('That is too large to save.'), { status: 413 }); } try { return JSON.parse(raw || '{}'); } catch { throw Object.assign(new Error('That could not be read.'), { status: 400 }); } }
-function checkedTree(asked) {
-  let design; try { design = Model.validate(asked.design); } catch (e) { throw Object.assign(new Error(e.message), { status: 400 }); }
-  const name = typeof asked.name === 'string' ? asked.name.trim().slice(0, 80) : '';
-  if (!name) throw Object.assign(new Error('Write whose tree this is.'), { status: 400 });
-  return { name, note: typeof asked.note === 'string' ? asked.note.trim().slice(0, 300) : '', story: typeof asked.story === 'string' ? asked.story.slice(0, 60000) : '', design };
+// The short codes, read once from the saved trees. A tree saved before codes existed is given one.
+let codes = null;
+async function codeIndex() {
+  if (codes) return codes;
+  const found = new Map(); let names = []; try { names = (await fs.readdir(TREES_DIR)).filter(f => f.endsWith('.json')); } catch { /* none yet */ }
+  for (const f of names) { const t = await readTree(f.slice(0, -5)); if (!t) continue; if (!CODE.test(t.code || '') || found.has(t.code)) { t.code = newCode(found); await writeTree(t); } found.set(t.code, t.id); }
+  return codes = found;
 }
+function newCode(taken) { for (;;) { const code = [...randomBytes(8)].map(b => CODE_LETTERS[b & 31]).join(''); if (!taken.has(code)) return code; } }
+// Wrong codes from one address: 12 in 15 minutes, so the codes cannot be guessed by trying them all.
+const guesses = new Map();
+function guesser(req) {
+  const who = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?', now = Date.now();
+  if (guesses.size > 5000) guesses.clear();
+  const list = (guesses.get(who) || []).filter(t => now - t < 900000); guesses.set(who, list);
+  return { blocked: list.length >= 12, wrong: () => list.push(now) };
+}
+// The id for what was asked: an id as it is, or a typed code (any case, with or without its dash).
+async function treeId(key, req) {
+  if (TREE_ID.test(key)) return key;
+  const code = String(key).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!CODE.test(code)) return null;
+  const g = guesser(req); if (g.blocked) throw Object.assign(new Error('Too many tries. Wait a few minutes.'), { status: 429 });
+  const id = (await codeIndex()).get(code); if (!id) g.wrong(); return id || null;
+}
+async function body(req, limit) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > limit) throw Object.assign(new Error('That is too large to save.'), { status: 413 }); } try { return JSON.parse(raw || '{}'); } catch { throw Object.assign(new Error('That could not be read.'), { status: 400 }); } }
+const bad = message => Object.assign(new Error(message), { status: 400 });
+// Everything about a person is optional. Unknown choices are dropped; an email that cannot be one is refused, so a typing slip is caught while the person is still there.
+function checkedPerson(p) {
+  const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '', email = text(p?.email, 120);
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('That email address does not look right.');
+  return { name: text(p?.name, 80), from: text(p?.from, 80), background: text(p?.background, 600), color: /^#[0-9a-f]{6}$/.test(p?.color) ? p.color : '',
+    style: Object.hasOwn(Model.STYLES, p?.style) ? p.style : '', music: p?.music === 'solo' || Object.hasOwn(Music.ENSEMBLES, p?.music) ? p.music : '',
+    email, phone: text(p?.phone, 40), note: text(p?.note, 300) };
+}
+function checkedDesign(given) { try { return Model.validate(given); } catch (e) { throw bad(e.message); } }
+const checkedStory = story => typeof story === 'string' ? story.slice(0, 60000) : '';
 async function trees(req, res, url) {
-  const parts = url.pathname.split('/').filter(Boolean), id = parts[2], helper = await signedIn(req);
+  const parts = url.pathname.split('/').filter(Boolean), key = parts[2], helper = await signedIn(req);
   if (url.pathname === '/api/helper') return send(res, 200, { locked: LOCKED, signedIn: helper });
   if (url.pathname === '/api/helper/sign-in' && req.method === 'POST') {
     if (!LOCKED) return send(res, 200, { signedIn: true });
@@ -248,20 +281,23 @@ async function trees(req, res, url) {
   }
   if (url.pathname === '/api/helper/sign-out' && req.method === 'POST') { res.setHeader('set-cookie', 'lt_helper=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(res, 200, { signedIn: false }); }
   if (parts[1] !== 'trees') return false;
-  // The QR code and the tree itself open with the link alone: that is what the resident is given.
-  if (id && parts[3] === 'qr.svg') { if (!await readTree(id)) return send(res, 404, { error: 'No such tree.' }); return send(res, 200, await QRCode.toString(`${origin(req)}/?tree=${id}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), 'image/svg+xml'); }
-  if (id && req.method === 'GET') { const tree = await readTree(id); if (!tree) return send(res, 404, { error: 'This tree link is not right, or the tree was taken away.' }); return send(res, 200, helper ? { ...tree, link: `${origin(req)}/?tree=${id}` } : { id, design: tree.design, story: tree.story }); }
+  let asked = key || ''; try { asked = decodeURIComponent(asked); } catch { /* not a link or a code */ }
+  const id = key ? await treeId(asked, req) : null, link = `${origin(req)}/?tree=${id}`;
+  // The QR code and the tree itself open with the link or the code alone: that is what the person is given.
+  if (key && parts[3] === 'qr.svg') { if (!id || !await readTree(id)) return send(res, 404, { error: 'No such tree.' }); return send(res, 200, await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), 'image/svg+xml'); }
+  if (key && req.method === 'GET') { const tree = id && await readTree(id); if (!tree) return send(res, 404, { error: TREE_ID.test(asked) ? 'This tree link is not right, or the tree was taken away.' : 'No tree has that code. Check the card and try again.' }); return send(res, 200, helper ? { ...tree, link } : { id, code: tree.code, design: tree.design, story: tree.story }); }
   if (!helper) return send(res, 401, { error: 'Sign in first.' });
-  if (!id && req.method === 'GET') {
-    let names = []; try { names = (await fs.readdir(TREES_DIR)).filter(f => f.endsWith('.json')); } catch { /* none yet */ }
-    const list = (await Promise.all(names.map(f => readTree(f.slice(0, -5))))).filter(Boolean).map(t => ({ id: t.id, name: t.name, note: t.note, title: t.design.title, saved: t.saved, link: `${origin(req)}/?tree=${t.id}` }));
+  if (!key && req.method === 'GET') {
+    const list = (await Promise.all([...(await codeIndex()).values()].map(readTree))).filter(Boolean).map(t => ({ id: t.id, code: t.code, person: t.person, title: t.design.title, blocks: t.design.nodes.length, saved: t.saved, link: `${origin(req)}/?tree=${t.id}` }));
     return send(res, 200, list.sort((a, b) => b.saved - a.saved));
   }
   if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Send JSON.' });
-  if (!id && req.method === 'POST') { const tree = { id: randomBytes(16).toString('base64url'), ...checkedTree(await body(req, 400000)), made: Date.now(), saved: Date.now() }; await writeTree(tree); return send(res, 201, { id: tree.id, link: `${origin(req)}/?tree=${tree.id}` }); }
-  if (id && req.method === 'PUT') { const old = await readTree(id); if (!old) return send(res, 404, { error: 'No such tree.' }); const tree = { ...old, ...checkedTree(await body(req, 400000)), id, saved: Date.now() }; await writeTree(tree); return send(res, 200, { id, link: `${origin(req)}/?tree=${id}` }); }
+  // A person's tree can be started before there is a story: it is saved empty and grows from there.
+  if (!key && req.method === 'POST') { const asked = await body(req, 400000), index = await codeIndex(), tree = { id: randomBytes(16).toString('base64url'), code: newCode(index), person: checkedPerson(asked.person), story: checkedStory(asked.story), design: checkedDesign(asked.design ?? Model.empty()), made: Date.now(), saved: Date.now() }; await writeTree(tree); index.set(tree.code, tree.id); return send(res, 201, { id: tree.id, code: tree.code, link: `${origin(req)}/?tree=${tree.id}` }); }
+  const old = id && await readTree(id); if (!old) return send(res, 404, { error: 'No such tree.' });
+  if (req.method === 'PUT') { const asked = await body(req, 400000), tree = { ...old, person: asked.person === undefined ? old.person : checkedPerson(asked.person), story: checkedStory(asked.story), design: checkedDesign(asked.design), saved: Date.now() }; await writeTree(tree); return send(res, 200, { id, code: tree.code, link }); }
   // Taking a tree away moves it to trash/ on the server, so a mistake can be undone there.
-  if (id && req.method === 'DELETE') { if (!await readTree(id)) return send(res, 404, { error: 'No such tree.' }); await fs.mkdir(TRASH_DIR, { recursive: true }); await fs.rename(treeFile(id), path.join(TRASH_DIR, `${id}.json`)); return send(res, 200, { removed: id }); }
+  if (req.method === 'DELETE') { await fs.mkdir(TRASH_DIR, { recursive: true }); await fs.rename(treeFile(id), path.join(TRASH_DIR, `${id}.json`)); (await codeIndex()).delete(old.code); return send(res, 200, { removed: id }); }
   return send(res, 405, { error: 'Not allowed.' });
 }
 
@@ -283,7 +319,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/read' && req.method === 'POST') {
       let raw = '';
       for await (const chunk of req) { raw += chunk; if (raw.length > 40000) return send(res, 413, { error: 'This story is too long to send at once.' }); }
-      const asked = JSON.parse(raw || '{}'), text = asked.text, reader = OLD_NAMES[asked.reader] || asked.reader;
+      const asked = JSON.parse(raw || '{}'), text = asked.text, reader = OLD_NAMES[asked.reader] || asked.reader, about = typeof asked.about === 'string' ? asked.about.trim().slice(0, 700) : '';
       if (typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'Write a few sentences first.' });
       if (!READERS[reader]?.ready) return send(res, 400, { error: `${READERS[reader]?.label || 'That reader'} is not set up on this copy of the app.` });
       const now = Date.now(); while (reads.length && now - reads[0] > 3600000) reads.shift();
@@ -291,7 +327,7 @@ const server = http.createServer(async (req, res) => {
       reads.push(now);
       try {
         // A reading that comes back without its scene (it happens now and then) is asked for once more.
-        const go = () => READERS[reader].service === 'anthropic' ? readWithAnthropic(text, reader) : readWithOpenAICompatible(text, reader), thin = r => !(r.scene?.picture?.length > 40) && !r.scene?.set;
+        const go = () => READERS[reader].service === 'anthropic' ? readWithAnthropic(text, reader, about) : readWithOpenAICompatible(text, reader, about), thin = r => !(r.scene?.picture?.length > 40) && !r.scene?.set;
         let result = await go(); if (thin(result) && result.entries.length) result = await go();
         return send(res, 200, { ...result, model: READERS[reader].label });
       } catch (error) { const [status, message] = errorStatus(error); console.error(`[${reader}]`, error?.message || error); return send(res, status, { error: message }); }
@@ -320,7 +356,7 @@ const server = http.createServer(async (req, res) => {
 export { clean, SCHEMA, server };
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) server.listen(PORT, process.env.HOST || '127.0.0.1', () => {
   console.log(`Life Tree: http://localhost:${PORT}`);
-  console.log(`  Residents' trees ${LOCKED ? 'need a helper sign-in' : 'open (no HELPER_PASSWORD set)'}, kept in ${DATA}`);
+  console.log(`  People's trees ${LOCKED ? 'need a helper sign-in' : 'open (no HELPER_PASSWORD set)'}, kept in ${DATA}`);
   // Only here, for whoever runs the server, is it said what stands behind each name.
   console.log(`  Painter  ${PAINTER.ready ? `ready (${PAINTER.service}: ${PAINTER.model})` : 'not set up (no key for openai in .env)'}`);
   for (const [id, r] of Object.entries(READERS)) console.log(`  ${r.label.padEnd(8)} ${r.ready ? `ready (${r.service}: ${r.model})` : `not set up (no key for ${r.service} in .env)`}`);

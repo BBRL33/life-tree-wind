@@ -7,12 +7,12 @@
 <style>
   @page { size: A6 landscape; margin: 8mm; }
   body { margin: 0; font-family: Georgia, 'Times New Roman', serif; color: #1f2b24; background: #eef1ec; }
-  .card { box-sizing: border-box; width: 148mm; height: 105mm; margin: 12mm auto; padding: 9mm 10mm; background: #fbfaf5; border-radius: 4mm; display: grid; grid-template-columns: 1fr 52mm; gap: 8mm; align-items: center; box-shadow: 0 2px 12px #0002; }
-  h1 { font-size: 21pt; font-weight: normal; margin: 0 0 3mm; line-height: 1.15; }
-  .for { font-size: 13pt; margin: 0 0 6mm; }
-  .how { font-size: 11pt; line-height: 1.45; margin: 0; color: #3d4b42; }
-  .qr img { width: 52mm; height: 52mm; display: block; }
-  .link { font: 7pt ui-monospace, Menlo, monospace; word-break: break-all; color: #66736a; margin-top: 2mm; }
+  .card { --accent: #7f9a86; box-sizing: border-box; width: 148mm; height: 105mm; margin: 12mm auto; padding: 9mm 10mm; background: #fbfaf5; border-radius: 4mm; border-left: 5mm solid var(--accent); display: grid; grid-template-columns: 1fr 50mm; gap: 7mm; align-items: center; box-shadow: 0 2px 12px #0002; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  h1 { font-size: 20pt; font-weight: normal; margin: 0 0 3mm; line-height: 1.15; }
+  .for { font-size: 13pt; margin: 0 0 5mm; }
+  .how { font-size: 10.5pt; line-height: 1.45; margin: 0 0 3mm; color: #3d4b42; }
+  .code { font: 600 15pt ui-monospace, Menlo, monospace; letter-spacing: .08em; color: #1f2b24; }
+  .qr img { width: 50mm; height: 50mm; display: block; }
   .tools { text-align: center; font: 14px system-ui, sans-serif; }
   .tools button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 1px solid #9aa79e; background: #fff; cursor: pointer; }
   .tools label { margin-left: 14px; }
@@ -20,25 +20,29 @@
 </style>
 </head>
 <body>
-<div class="tools"><p><button onclick="print()">Print this card</button><label><input id="showName" type="checkbox" checked> Show the resident's name</label></p></div>
-<div class="card">
+<div class="tools"><p><button onclick="print()">Print this card</button><label id="nameChoice" hidden><input id="showName" type="checkbox" checked> Show the name</label></p></div>
+<div class="card" id="card">
   <div>
     <h1 id="title">Your Life Tree</h1>
     <p class="for" id="for"></p>
-    <p class="how">Scan the code with a phone camera to see your tree grow and hear its music. Your story is kept private: only people you give this card to can open it.</p>
+    <p class="how">Scan the code with a phone camera to see your tree grow and hear its music.</p>
+    <p class="how" id="typed" hidden>Or visit <span id="site"></span>, open <b>More (⋯)</b>, choose <b>Open a tree with a code</b> and type<br><span class="code" id="code"></span></p>
+    <p class="how">Your story is private: only people you show this card to can open it.</p>
   </div>
-  <div class="qr"><img id="qr" alt="QR code for this tree"><div class="link" id="link"></div></div>
+  <div class="qr"><img id="qr" alt="QR code for this tree"></div>
 </div>
 <script>
-const id = new URLSearchParams(location.search).get('tree') || '';
-document.getElementById('qr').src = `/api/trees/${encodeURIComponent(id)}/qr.svg`;
+// The card for one tree. A signed-in helper is also sent the person, so the card can carry their name and favourite colour.
+const id = new URLSearchParams(location.search).get('tree') || '', $ = x => document.getElementById(x);
+$('qr').src = `/api/trees/${encodeURIComponent(id)}/qr.svg`;
 fetch(`/api/trees/${encodeURIComponent(id)}`).then(r => r.ok ? r.json() : Promise.reject()).then(t => {
-  document.getElementById('title').textContent = t.design.title || 'Your Life Tree';
-  const name = t.name ? `For ${t.name}` : '';
-  const forEl = document.getElementById('for'); forEl.textContent = name;
-  document.getElementById('showName').onchange = e => { forEl.textContent = e.target.checked ? name : ''; };
-  document.getElementById('link').textContent = t.link || `${location.origin}/?tree=${id}`;
-}).catch(() => { document.getElementById('title').textContent = 'This tree could not be found.'; });
+  $('title').textContent = t.design.nodes.length && t.design.title !== 'My life tree' && t.design.title || 'Your Life Tree';
+  const name = t.person?.name ? `For ${t.person.name}` : '';
+  $('for').textContent = name; $('nameChoice').hidden = !name;
+  $('showName').onchange = e => { $('for').textContent = e.target.checked ? name : ''; };
+  if (/^#[0-9a-f]{6}$/.test(t.person?.color || '')) $('card').style.setProperty('--accent', t.person.color);
+  if (t.code) { $('site').textContent = location.host; $('code').textContent = `${t.code.slice(0, 4)}-${t.code.slice(4)}`; $('typed').hidden = false; }
+}).catch(() => { $('title').textContent = 'This tree could not be found.'; });
 </script>
 </body>
 </html>
