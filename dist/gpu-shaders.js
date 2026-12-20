@@ -9,7 +9,7 @@ struct Frame {
  lights:array<vec4f,16>, atmosphere:vec4f,
  petalB:vec4f, petalC:vec4f, wake:array<vec4f,8>,
  waterState:vec4f, cones:array<vec4f,8>,
- shading:vec4f, // direct shadow strength and sky light reduction
+ shading:vec4f, // direct strength, sky reduction, depth bias, normal bias
 }
 @group(0) @binding(0) var<uniform> f:Frame;
 fn project(p:vec4f)->vec4f{return vec4f(p.xy,(p.z+p.w)*.5,p.w);}
@@ -210,11 +210,11 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  if(v.path>o.params.w||textureSampleLevel(baseTex,repeatSampler,v.uv,0.).a<o.flags.y){discard;}
 }
 fn occlusion(p:vec3f,n:vec3f)->f32{
- let q=f.lightVP*vec4f(p+n*.016,1.);
+ let q=f.lightVP*vec4f(p+n*f.shading.w,1.);
  let coverage=shadowCoverage(q);
  if(coverage<=0.){return 0.;}
  let uv=screen(q);
- let pix=1./f.size.z;let depth=q.z/q.w*.5+.49948;
+ let pix=1./f.size.z;let depth=q.z/q.w*.5+.5+f.shading.z;
  var total=0.;
  for(var i=0;i<4;i++){
   let off=vec2f(f32(i%2)-.5,f32(i/2)-.5)*pix*1.48;
@@ -271,7 +271,8 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  let normalTex=textureSample(bumpTex,repeatSampler,uv).xyz*2.-1.;
  let dx=dpdx(p);let dy=dpdy(p);let du=dpdx(uv);let dv=dpdy(uv);
  let view=normalize(f.eye.xyz-p);let dist=length(f.eye.xyz-p);
- var n=normalize(v.normal)*select(-1.,1.,front);
+ let surfaceNormal=normalize(v.normal)*select(-1.,1.,front);
+ var n=surfaceNormal;
  if(mode==5||mode==6){
   if(mode==6){
    let d=normalize(p-o.world[3].xyz);
@@ -354,8 +355,7 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   let refl=mix(sky(r),textureSampleLevel(reflectionTex,repeatSampler,coord,0.).rgb,.89);
   let fresnel=.21+.78*pow(1.-sat(dot(norm,view)),4.);
   c=mix(f.water.rgb*f.horizon.w,refl,fresnel);
-  var sunlit=1.;
-  if(f.atmosphere.w>.5){sunlit=lighting(p,vec3f(0.,1.,0.));}
+  let sunlit=lighting(p,vec3f(0.,1.,0.));
   c+=sunlit*f.sunshine.rgb*pow(sat(dot(r,f.sun.xyz)),175.);
   if(f.system.y>.5){
    let film=textureSampleLevel(grain,repeatSampler,p.xz*.53+flow.xy*.24+vec2f(.0,t*.042),0.).rgb;
@@ -465,7 +465,7 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  let soaked=f.ambient.w*(1.-coat)*sat(.46+.61*abs(n.y)+.65*(detail.x-.5));
  c*=1.-.23*soaked;
  let rough=clamp(o.emit.w*(1.-.68*soaked),.13,1.);let metal=o.params.x;
- let d=sat(dot(n,l));let blocked=occlusion(p,n);
+ let d=sat(dot(n,l));let blocked=occlusion(p,surfaceNormal);
  let visibility=1.-f.shading.x*blocked;
  let f0=mix(vec3f(.036),c,metal);
  let fresnel=f0+(1.-f0)*pow(1.-sat(dot(halfDir,view)),5.);

@@ -52,7 +52,7 @@ export function createUnderstory(T,land,nature,floor,seeded,dress){
  let generation=0,pending=false;
  function load(key){
   if(!library.has(key)){
-   const request=fetch(new URL('./vendor/habitat/'+key+'.json?v=91',import.meta.url))
+   const request=fetch(new URL('./vendor/habitat/'+key+'.json?v=92',import.meta.url))
     .then(response=>{if(!response.ok)throw Error(response.statusText);return response.json();})
     .then(data=>data.map(pair=>decodePatch(T,pair)))
     .catch(e=>{library.delete(key);console.warn('Could not load '+key,e);return null;});
@@ -126,9 +126,10 @@ export function createUnderstory(T,land,nature,floor,seeded,dress){
      if(stone&&['west','desert','mesa','badlands','canyon'].includes(place))tint.multiply(new T.Color('#ffa361'));
      rows.push([matrix.clone(),tint]);count++;
      if(!debris){
-      center.y=y+.012;
+      center.y=y+.003;
       scale.set(size*(log?2.61:stone?2.8:.85),1,size*(stone?2.42:.72));
-      shadows.push(new T.Matrix4().compose(center,orient,scale));
+      matrix.compose(center,orient,scale);
+      if(nature.fitsContact(soil,matrix))shadows.push(matrix.clone());
      }
     }
     for(const rows of tiles.values()){

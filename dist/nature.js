@@ -208,6 +208,17 @@ export function createNature(T,compact){
  const masonry=()=>displace(new T.BoxGeometry(1,1,1,4,4,4),1,true);
  // Small, slope-aligned ambient contact patches remain under the stems in
  // indirect light, even beyond the directional light's shadow frustum.
+ // A soft contact patch only belongs on a continuous surface. Check
+ // its visible area in world space, including rotated logs and stones.
+ function fitsContact(soil,matrix){
+  const m=matrix.elements;
+  for(let i=0;i<8;i++){
+   const u=.36*Math.cos(i*Math.PI/4),v=.36*Math.sin(i*Math.PI/4);
+   const ground=soil(m[12]+m[0]*u+m[8]*v,m[14]+m[2]*u+m[10]*v);
+   if(!ground.land||Math.abs(m[13]+m[1]*u+m[9]*v-ground.height)>.028)return false;
+  }
+  return true;
+ }
  function contact(){
   return new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
    uniforms:{opacity:{value:1}},side:T.DoubleSide,
@@ -301,5 +312,5 @@ export function createNature(T,compact){
    return h+(bank-h)*reach*(1-ease(u,1.16,2.1));
   }
  };
- return {plant,leaves,rock,masonry,contact,flow,advect,plume,displace,vent};
+ return {plant,leaves,rock,masonry,contact,fitsContact,flow,advect,plume,displace,vent};
 }

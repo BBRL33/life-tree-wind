@@ -118,7 +118,12 @@ async function assets(){
  }
  const land=new T.Group();
  const rng=key=>{let s=key.length;return()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);};
- const nature={contact:()=>new T.MeshBasicMaterial()};
+ const {createNature}=await fromSource(read('nature.js'));
+ const nature=createNature(T,true);
+ const pad=new T.Matrix4().makeTranslation(0,.003,0);
+ assert(nature.fitsContact(()=>({height:0,land:true}),pad));
+ assert(!nature.fitsContact(x=>({height:x<.18?0:-1,land:true}),pad),'a contact shadow must not span a drop');
+ assert(!nature.fitsContact((x,z)=>({height:0,land:z<=.2}),pad),'no shadow patches over the bank');
  const floor=createUnderstory(T,land,nature,-.8,rng,()=>{});
  const options={place:'forest',season:'summer',key:'tree',quality:{density:1},snow:0,
   soil:(x,z)=>({land:z>0,height:x*.1}),clearance:x=>x>.5};

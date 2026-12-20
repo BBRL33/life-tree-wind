@@ -319,10 +319,15 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   const box=(...v)=>push('box',...v),blob=(...v)=>push('blob',...v),stem=(...v)=>push('pole',...v);
   const stone=['#80796e','#b09e85','#a38766','#aea999'],green=['#557740','#689048','#8c9c46','#476e39'];
   const foliage=['tree','shrub','leaf','grass','bamboo','flower'];
+  const patch=new T.Object3D();
   const earth=(x,z,w,y)=>{
    const slopeX=(soil(x+w*.25,z).height-soil(x-w*.25,z).height)*2/w;
    const slopeZ=(soil(x,z+w*.25).height-soil(x,z-w*.25).height)*2/w;
-   push('shade',x,y+.014,z,w,1,w,'#ffffff',Math.atan(slopeX),0,-Math.atan(slopeZ));
+   patch.position.set(x,y+.003,z);patch.scale.set(w,1,w);
+   patch.rotation.set(-Math.atan(slopeZ),0,Math.atan(slopeX));patch.updateMatrix();
+   if(nature.fitsContact(soil,patch.matrix)){
+    push('shade',x,patch.position.y,z,w,1,w,'#ffffff',patch.rotation.z,0,patch.rotation.x);
+   }
   };
   const tree=(x,y,z,w,h)=>{
    const tint=.8+.29*rand();

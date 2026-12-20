@@ -105,9 +105,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const section=(start,end)=>stage.slice(stage.indexOf(start),stage.indexOf(end,stage.indexOf(start)));
  const {createNature}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/nature.js'),'utf8')));
  const nature=createNature(THREE,true);
+ const terrainShadows=section(' const terrainDepth=', ' // Ground, plinth');
  const far=new THREE.Group(),landscape=new Function('THREE','seeded','far','nature',
   'const env={place:"lakeside",pl:{}},compact=true,GROUND_Y=-.8,storyKey="test",hazed=m=>m,farMat=new THREE.MeshLambertMaterial();let terrainHeight;'+
-  section(' const hash2=', ' // The islet in the lake')+
+  terrainShadows+section(' const hash2=', ' // The islet in the lake')+
   section(' let groveMat;', ' // A campfire')+'return horizonLine;')(THREE,seeded,far,nature);
  landscape('hills','#554433',{},'autumn',false,true,new THREE.Color('#67835a'));
  assert.equal(far.children.length,2);
@@ -184,7 +185,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const sceneField=new Function('THREE','seeded','fadeObstruction','clearFade','locations','nature',
   'const compact=true,GROUND_Y=-.8,storyKey="test",hazed=m=>m,GT={},env={rolling:true},land=new THREE.Group(),far=new THREE.Group(),farMat=new THREE.MeshLambertMaterial(),islet={},water={geometry:new THREE.BufferGeometry()};let terrainHeight;'+
   section(' const PLACE=', '  TURF=').trim().slice(0,-1)+';'+
-  section(' const hash2=', ' // The islet in the lake')+
+  terrainShadows+section(' const hash2=', ' // The islet in the lake')+
   section(' function buildTerrain(', ' // A campfire')+
   section(' function setGroundAt(', ' function placeSet(')+
   section(' const neighbours=', ' const habitat=createHabitats')+
@@ -302,11 +303,30 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()}),insets:()=>({w:1100,h:800,l:0,r:0,t:60,b:80})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
-  'return {walk,scene,tree,frame,streaks,setCalm(v){calm=v},setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+  'return {walk,scene,tree,frame,streaks,ground,islet,mound,moundHeight,setCalm(v){calm=v},setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
  const chunk=THREE.ShaderChunk.shadowmap_pars_fragment;
  assert(chunk.includes('shadowIntensity/.75)*coverage'),'WebGL shadow edge feathering');
  assert(THREE.ShaderChunk.lights_fragment_end.includes('indirectDiffuse*=dodonaFill'));
  assert(!chunk.slice(chunk.indexOf('float getPointShadow(')).includes('dodonaNDC'));
+ function terrainCaster(mesh){
+  assert(mesh.castShadow&&mesh.receiveShadow,'terrain casts and receives directional light');
+  assert.equal(mesh.material.shadowSide,THREE.DoubleSide,'an open ridge can shade either side');
+  assert(mesh.customDepthMaterial.polygonOffset&&mesh.customDepthMaterial.polygonOffsetFactor>0);
+ }
+ // Exercise points inside the actual triangles, including both diagonals.
+ function checkSurface(mesh,sample){
+  terrainCaster(mesh);
+  const {attributes:{position},index}=mesh.geometry;
+  const p=new THREE.Vector3(),q=new THREE.Vector3();
+  for(let j=1;j<index.count/3;j+=Math.max(1,Math.floor(index.count/3/83))){
+   p.set(0,0,0);
+   for(let k=0;k<3;k++)p.addScaledVector(q.fromBufferAttribute(position,index.getX(3*j+k)),[.2,.31,.49][k]);
+   const y=sample(p.x,p.z);
+   assert(Math.abs(y-.8-p.y)<.0002,mesh.name+' surface height '+y+' vs '+(p.y+.8));
+  }
+ }
+ terrainCaster(live.ground);
+ checkSurface(live.mound,live.moundHeight);
  function loadScene(place,variant,settings={}){
   const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
   live.setScene(s);live.dressSurfaces(live.scene);
@@ -332,6 +352,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  for(const [place,ids] of Object.entries(model.VARIANTS)){
   for(const variant of Object.keys(ids)){
    loadScene(place,variant);
+   if(live.islet.visible)checkSurface(live.islet,live.state.nearHeight);
+   if(live.state.outerHeight)checkSurface(live.scene.getObjectByName('Outer terrain'),live.state.outerHeight);
    if(variant==='original')continue;
    const find=name=>live.habitat.root.getObjectByName(name);
    if(variant==='suburbs'){
@@ -380,7 +402,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(live.neighbours.children.length>0,'winter forest still has neighbours');
  assert(collectWalkShapes(THREE,live.scene).some(s=>s.kind==='trunk'&&Math.hypot(s.x,s.z)>45),
   'outer woodland trunks stay solid past the old limit');
- const outer=live.scene.getObjectByName('Outer terrain').geometry.attributes.position;
+ const outerMesh=live.scene.getObjectByName('Outer terrain');
+ const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+ for(const r of [1.7,5.1,27,31,36.8,39.1,40.5,41.4,49.7,92.4]){
+  const x=r*Math.cos(.3*r),z=r*Math.sin(.3*r);
+  ray.ray.origin.set(x,80,z);
+  const hit=ray.intersectObjects([live.islet,outerMesh],false)[0];
+  assert(hit&&Math.abs(live.setGroundAt(x,z).height-.8-hit.point.y)<.001,
+   'feet and props meet the top triangle in the overlap at radius '+r);
+ }
+ const outer=outerMesh.geometry.attributes.position;
  for(let k=0;k<outer.count;k+=197){
   const x=outer.getX(k),z=outer.getZ(k),r=Math.hypot(x,z);
   if(r<42||r>115)continue;
@@ -555,6 +586,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(walker.visible&&coat.castShadow&&!coat.material.colorWrite);
  assert(keyLight.target.position.distanceTo(walker.position)<2,'the light tracks the walker');
  assert.equal(keyLight.shadow.camera.right,12);
+ const {camera:sc,mapSize,normalBias,bias}=keyLight.shadow;
+ const texel=(sc.right-sc.left)/mapSize.width;
+ assert(normalBias>0&&normalBias<texel&&bias<0&&-bias*(sc.far-sc.near)<texel,
+  'Walk shadow offsets stay below a texel at the ground');
  live.walk.pause();stageArgs.window.DodonaUI={walkBody:()=>true};live.frame();
  assert(coat.material.colorWrite&&!walker.getObjectByName('Head').material.colorWrite,'body toggle works while paused');
  live.walk.exit();

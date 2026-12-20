@@ -4,17 +4,17 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=91';
-import {createWalker,collectWalkShapes} from './walk.js?v=91';
-import {createWalkBody} from './walk-body.js?v=91';
+import {createDrift,createWake} from './water-drift.js?v=92';
+import {createWalker,collectWalkShapes} from './walk.js?v=92';
+import {createWalkBody} from './walk-body.js?v=92';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=91';
-import {createHabitats} from './habitats.js?v=91';
-import {createNature} from './nature.js?v=91';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=91';
-import {createArchitecture} from './architecture.js?v=91';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=92';
+import {createHabitats} from './habitats.js?v=92';
+import {createNature} from './nature.js?v=92';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=92';
+import {createArchitecture} from './architecture.js?v=92';
 
-import {initGraphics} from './graphics.js?v=91';
+import {initGraphics} from './graphics.js?v=92';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -307,7 +307,7 @@ function start(){
 
  // Light: soft sky fill and a low warm sun with soft shadows.
  scene.add(new THREE.HemisphereLight('#f8f5ec','#8a977a',1.15));
- const sun=new THREE.DirectionalLight('#fff0d8',2.6);sun.castShadow=true;sun.shadow.mapSize.set(quality.shadow,quality.shadow);sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;scene.add(sun,sun.target);
+ const sun=new THREE.DirectionalLight('#fff0d8',2.6);sun.castShadow=true;sun.shadow.mapSize.set(quality.shadow,quality.shadow);scene.add(sun,sun.target);
  const sunDir=new THREE.Vector3(-.5,.62,.6).normalize();
  // Moonlight catches the leaf edges and separates the wood from the dunes.
  const rim=new THREE.DirectionalLight('#bcd9ff',0);rim.position.set(2,4,-3);scene.add(rim);
@@ -340,8 +340,66 @@ void main(){vec3 d=normalize(vDir);vec3 c=mix(uHorizon,uTop,pow(smoothstep(-.02,
  c+=uFlash*vec3(.55,.6,.7);gl_FragColor=vec4(c,1.);`)}));
  sky.renderOrder=-10;sky.frustumCulled=false;scene.add(sky);
 
+ // The landscape is an open sheet. Render both sides into the sun map
+ // even when the ridge itself lies outside the camera view. Match the
+ // WebGPU slope offset on WebGL to avoid stripes at grazing angles.
+ const terrainDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,
+  polygonOffset:true,polygonOffsetFactor:1.2,polygonOffsetUnits:2});
+ function terrainShadow(mesh){
+  mesh.castShadow=mesh.receiveShadow=true;
+  mesh.material.shadowSide=THREE.DoubleSide;
+  mesh.customDepthMaterial=terrainDepth;
+ }
+ // The landscape grids use the diagonal between the second and third
+ // corners. Interpolate the same two triangles for feet, props and plants.
+ function gridSurface(g,n){
+  const p=g.attributes.position.array,stride=n+1;
+  function interval(value){
+   let lo=0,hi=n;
+   while(hi-lo>1){
+    const mid=(lo+hi)>>1;
+    if(p[3*mid]>value)hi=mid;else lo=mid;
+   }
+   return lo;
+  }
+  return (x,z)=>{
+   if(Math.max(Math.abs(x),Math.abs(z))>p[3*n])return -Infinity;
+   const i=interval(x),j=interval(z),k=3*(j*stride+i)+1,l=k+3*stride;
+   const u=(x-p[k-1])/(p[k+2]-p[k-1]),v=(z-p[k+1])/(p[l+1]-p[k+1]);
+   return (u+v<=1?p[k]*(1-u-v)+p[k+3]*u+p[l]*v:
+    p[l+3]*(u+v-1)+p[k+3]*(1-v)+p[l]*(1-u))-GROUND_Y;
+  };
+ }
+ // Island shorelines and root mounds have uneven radial rings. Resolve
+ // the query along the two adjacent spokes, then find the enclosing ring.
+ function radialSurface(g,spokes,rings,lathe=false){
+  const p=g.attributes.position,step=2*Math.PI/spokes,sin=Math.sin(step);
+  const radii=new Float64Array(p.count);
+  for(let i=0;i<p.count;i++)radii[i]=Math.hypot(p.getX(i),p.getZ(i));
+  const da=lathe?rings+1:1,dr=lathe?1:spokes+1;
+  return (x,z)=>{
+   const a=((lathe?Math.atan2(x,z):Math.atan2(z,x))+2*Math.PI)/step%spokes;
+   const j=Math.floor(a),start=j*da,r=Math.hypot(x,z);
+   const u=r*Math.sin((1-a+j)*step)/sin,v=r*Math.sin((a-j)*step)/sin;
+   if(radii[start]&&u/radii[start]+v/radii[start+da]<.999999)return -Infinity;
+   let lo=0,hi=rings;
+   while(hi-lo>1){
+    const mid=(lo+hi)>>1,k=start+mid*dr;
+    if(u/radii[k]+v/radii[k+da]>1)lo=mid;else hi=mid;
+   }
+   const k=start+lo*dr,l=k+dr;
+   const b=u/radii[l];
+   if(b+v/radii[l+da]>1.000001)return -Infinity;
+   if(radii[k+da]&&b+v/radii[k+da]<=1){
+    const w=v/radii[k+da],t=(u-(1-w)*radii[k])/(radii[l]-radii[k]);
+    return p.getY(k)*(1-w-t)+p.getY(k+da)*w+p.getY(l)*t-GROUND_Y;
+   }
+   const t=(v-(1-b)*radii[k+da])/(radii[l+da]-radii[k+da]);
+   return p.getY(k+da)*(1-b-t)+p.getY(l)*b+p.getY(l+da)*t-GROUND_Y;
+  };
+ }
  // Ground, plinth and the printed root base.
- const ground=new THREE.Mesh(new THREE.CircleGeometry(80,96).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:C.ground,roughness:1,metalness:0}));ground.position.y=GROUND_Y;ground.receiveShadow=true;
+ const ground=new THREE.Mesh(new THREE.CircleGeometry(80,96).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:C.ground,roughness:1,metalness:0}));ground.position.y=GROUND_Y;terrainShadow(ground);
  const top=BASE_Y,bottom=GROUND_Y-.02,profile=[[0,bottom],[1.52,bottom],[1.5,bottom+.03],[1.46,top-.05],[1.44,top-.015],[1.4,top],[0,top]].map(([x,y])=>new THREE.Vector2(x,y));
  const stone=new THREE.MeshStandardMaterial({color:C.stone,roughness:.9}),plinth=new THREE.Mesh(new THREE.LatheGeometry(profile,120),stone);
  const inset=new THREE.Mesh(new THREE.CylinderGeometry(1.28,1.28,.006,96),new THREE.MeshStandardMaterial({color:C.inset,roughness:.95}));inset.position.y=top+.003;
@@ -357,7 +415,8 @@ void main(){vec3 d=normalize(vDir);vec3 c=mix(uHorizon,uTop,pow(smoothstep(-.02,
    uv.setXY(i,p.getX(i)/3.2,p.getZ(i)/3.2);
   }
   g.computeVertexNormals();
-  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:C.ground,roughness:1,side:THREE.DoubleSide}));m.receiveShadow=true;m.visible=false;return m;})();mound.name='Root soil';scene.add(mound);
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:C.ground,roughness:1,side:THREE.DoubleSide}));terrainShadow(m);m.visible=false;return m;})();mound.name='Root soil';scene.add(mound);
+ const moundHeight=radialSurface(mound.geometry,96,6,true);
  const BARKS={furrow:barkTexture('furrow'),band:barkTexture('band'),plate:barkTexture('plate')},bark=BARKS.furrow,cutTex=ringTexture();for(const t of Object.values(BARKS))t.anisotropy=renderer.capabilities.getMaxAnisotropy();
  // Bark with real depth: colour and normal maps baked in Blender from procedural nodes (tools/blender-bark.py), tiling along and around a limb. Until they load, or if they do not, the drawn bark above is used.
  const RELIEF={},relief=skin=>{const k=Object.keys(BARKS).find(id=>BARKS[id]===skin),n=RELIEF[k];return n?{normalMap:n,normalScale:new THREE.Vector2(1.5,1.5),bumpMap:null}:{bumpMap:skin,bumpScale:1.5};};
@@ -484,7 +543,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  const hemi=scene.children.find(o=>o.isHemisphereLight),K=sky.material.uniforms,now0=performance.now();
  // Water: a lake around the tree's islet, or the sea beyond the shore. It takes the sky's colour, mirrors what stands over it (a second, upside-down view of the scene, drawn first), and breaks in foam along the land.
  const wake=createWake();
- const W={uSunShadow:{value:1},uIce:{value:0},uRain:{value:0},uSunSpace:{value:sun.shadow.matrix},uShadeMap:{value:null},uShadePixel:{value:0},
+ const W={uSunShadow:{value:1},uIce:{value:0},uRain:{value:0},uSunSpace:{value:sun.shadow.matrix},uShadeMap:{value:null},uShadePixel:{value:0},uShadeBias:{value:0},
   uWake:{value:wake.data},uWakeOn:{value:0},drift:{value:nature.flow},uAcid:{value:0},uFlow:{value:0},uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uMirror:{value:0},uWave:{value:1},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({uniforms:W,vertexColors:true,
   vertexShader:'uniform mat4 uTex;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;void main(){vBank=color;vOut=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
@@ -492,7 +551,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
 #include <packing>
 uniform mat4 uSunSpace;
 uniform sampler2D uShadeMap;
-uniform float uShadePixel,uIce,uRain,uSunShadow;
+uniform float uShadePixel,uShadeBias,uIce,uRain,uSunShadow;
 float waterHash(vec2 p){
  vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
  v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);
@@ -531,7 +590,7 @@ float surfaceSun(){
   vec2 w=max(vec2(0.),1.5-abs(p-texel));
   w*=w;
   float k=w.x*w.y;
-  shade+=k*step(unpackRGBAToDepth(texture2D(uShadeMap,p*uShadePixel)),q.z-.0006);
+  shade+=k*step(unpackRGBAToDepth(texture2D(uShadeMap,p*uShadePixel)),q.z+uShadeBias);
   total+=k;
  }
  return 1.-uSunShadow*coverage*shade/total;
@@ -620,7 +679,7 @@ void main(){
  water.visible=false;water.frustumCulled=false;scene.add(water);
  water.onBeforeRender=()=>{
   W.uShadeMap.value=sun.shadow.map?.texture||null;
-  W.uShadePixel.value=(walk.active||env.frozen)&&W.uShadeMap.value?1/sun.shadow.mapSize.width:0;
+  W.uShadePixel.value=W.uShadeMap.value?1/sun.shadow.mapSize.width:0;
  };
  const mirrorSize=quality.mirror,mirror=new THREE.WebGLRenderTarget(mirrorSize,mirrorSize),mirrorCam=new THREE.PerspectiveCamera(),clip=new THREE.Plane(new THREE.Vector3(0,1,0),0);if(mirror)W.tRefl.value=mirror.texture;
  // Baked in Blender (tools/blender-sky.py, tools/blender-ground.py): the sky as a panorama for each kind of sky, tiling ground (sand, snow, earth, rock), and the water's ripples.
@@ -802,12 +861,14 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
   const delta=rough*(.36*(fbm(.78*x,.78*z,4)-.47)+.115*(fbm(3.4*x,3.4*z,3)-.44));
   return isleH(q+delta)+inlet(r,z)+rough*(.04*(fbm(1.53*x,1.53*z,3)-.46));
  };
- const islet=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));islet.receiveShadow=true;islet.visible=false;islet.frustumCulled=false;
+ const islet=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));terrainShadow(islet);islet.visible=false;islet.frustumCulled=false;
  function buildIsle(R,grassCol,snowy){const NA=compact?208:328,NR=compact?55:88,pos=[],cols=[],uvs=[],idx=[],sand=new THREE.Color(snowy===1?'#e9eef0':'#cfc09a'),deep=new THREE.Color('#56675c'),c=new THREE.Color();
   for(let i=0;i<=NR;i++){const q=i/NR*1.4;for(let j=0;j<=NA;j++){const a=j/NA*Math.PI*2,r=q*isleR(a,R),x=Math.cos(a)*r,z=Math.sin(a)*r,h=isleSurface(x,z,q,r);pos.push(x,GROUND_Y+h,z);uvs.push(x/3.2,z/3.2);
     c.copy(grassCol).lerp(sand,ss(-h,.015,.05)).lerp(deep,ss(-h,.1,.3));cols.push(c.r,c.g,c.b);}}
   for(let i=0;i<NR;i++)for(let j=0;j<NA;j++){const k=i*(NA+1)+j;idx.push(k,k+1,k+NA+1,k+1,k+NA+2,k+NA+1);}
-  const g=islet.geometry;g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.setIndex(idx);g.computeVertexNormals();}
+  const g=islet.geometry;g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.setIndex(idx);g.computeVertexNormals();
+  env.nearHeight=radialSurface(g,NA,NR);
+ }
  // What lies beyond: real land out to the horizon, lit by the same sun and fading into the air. Mountains with snow on the heights, rolling wooded hills, or dunes. By the sea it sinks under the water on the seaward side; by a lake it rises from the far shore.
  const far=new THREE.Group();scene.add(far);let terrainHeight=()=>0;const hazeU={uHaze:{value:new THREE.Color(C.horizon)},uHazeFar:{value:230}};
  const farMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,fog:false}),hazed=m=>{m.fog=false;m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,hazeU);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vFar;').replace('#include <project_vertex>','#include <project_vertex>\nvFar=length(mvPosition.xyz);');
@@ -847,6 +908,7 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+  env.nearHeight=gridSurface(g,N);
  }
  let groveMat;
  function woodlandMaterial(){
@@ -904,20 +966,7 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
     const blend=ss(r,106,170);return (reliefAt(origX,coastZ,r,env.pl,h)+.05)*(1-blend)+h*blend;};terrainHeight=height;
   for(let i=0;i<=NR;i++){const r=r0*(r1/r0)**(i/NR);for(let j=0;j<=NA;j++){const a=j/NA*Math.PI*2,x=Math.cos(a)*r,z=Math.sin(a)*r,h=env.rolling?height(x,z,r)-.62*(1-ss(r,32,41)):i?height(x,z,r):-.3;pos.push(x,GROUND_Y-.05+h,z);hs.push(h);}}
   for(let i=0;i<NR;i++)for(let j=0;j<NA;j++){const k=i*(NA+1)+j;idx.push(k,k+1,k+NA+1,k+1,k+NA+2,k+NA+1);}
-  // Beyond the dense central patch, walk on the rendered triangle, not
-  // the noise function that was sampled at its three distant vertices.
   env.mapRadius=r1;
-  const step=2*Math.PI/NA,ratio=(r1/r0)**(1/NR);
-  env.outerHeight=(x,z,r)=>{
-   const angle=(Math.atan2(z,x)+Math.PI*2)/step%NA,j=Math.floor(angle);
-   const v=r*Math.sin((angle-j)*step)/Math.sin(step);
-   const span=v+r*Math.sin((j+1-angle)*step)/Math.sin(step);
-   const i=Math.min(NR-1,Math.max(0,Math.floor(Math.log(span/r0)/Math.log(ratio))));
-   const inner=r0*ratio**i,outer=inner*ratio,t=Math.max(0,Math.min(1,(span-inner)/(outer-inner)));
-   const k=i*(NA+1)+j,l=k+NA+1;
-   const a=Math.min(1-t,v/inner),b=Math.max(0,(v-inner*(1-t))/outer);
-   return hs[k]*(1-t-a)+hs[k+1]*a+hs[l]*(t-b)+hs[l+1]*b-.05;
-  };
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();const nor=g.attributes.normal,cols=new Float32Array(pos.length),c=new THREE.Color();
   // Carry world-space UVs through the overlap, including the outer rings.
   // Mipmaps then soften the very same material instead of cutting it off.
@@ -936,7 +985,8 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
    }
    cols[k*3]=c.r;cols[k*3+1]=c.g;cols[k*3+2]=c.b;}
   g.setAttribute('color',new THREE.BufferAttribute(cols,3));
-  const terrain=new THREE.Mesh(g,farMat);terrain.name='Outer terrain';terrain.receiveShadow=true;terrain.frustumCulled=false;far.add(terrain);
+  env.outerHeight=radialSurface(g,NA,NR);
+  const terrain=new THREE.Mesh(g,farMat);terrain.name='Outer terrain';terrainShadow(terrain);terrain.frustumCulled=false;far.add(terrain);
   if(kind==='dunes'||env.pl?.urban||env.pl?.barren)return;
   // Group trees by elevation and moisture. Keep a separate mesh so terrain
   // normals are never reused for the forest. All stands share one draw call.
@@ -946,7 +996,7 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
    const a=rand()*Math.PI*2,r=43+rand()**1.35*96;
    for(let j=0;j<6;j++){
     const x=r*Math.cos(a)+rand()*8-4,z=r*Math.sin(a)+rand()*8-4,
-     h=height(x,z,Math.hypot(x,z)),cover=fbm(x*.067,z*.067,3);
+     h=env.outerHeight(x,z)+.05,cover=fbm(x*.067,z*.067,3);
     if(h<.16||h>19||cover<.42||landOnly&&z<-8)continue;
     const y=GROUND_Y+h-.32,H=(1.18+rand()*2.82)*(1-h*.026),
      pine=kind==='peaks'||cover>.53||rand()<.42,w=H*(pine?.35:.45)*(.75+.5*rand()),
@@ -958,7 +1008,10 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
    }
   }
   const forest=ridge.finish();
-  if(forest)far.add(new THREE.Mesh(forest,woodlandMaterial()));
+  if(forest){
+   const stand=new THREE.Mesh(forest,woodlandMaterial());
+   stand.receiveShadow=stand.castShadow=true;far.add(stand);
+  }
  }
  // A campfire for the night: the moon lights the tree from behind, so a fire in front of it gives it warm light, a face, and something alive on the ground. Logs in a ring of stones, flames that lick and lean with the wind, and a light that flickers.
  const fire=new THREE.Group();fire.visible=false;
@@ -1115,12 +1168,17 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  function setGroundAt(x,z){const pl=env.pl||{},r=Math.hypot(x,z);
   if(pl.roof)return {height:r<1.64?.31:0,land:Math.abs(x)<8.45&&Math.abs(z)<7.5&&r>1.85};
   if(pl.cave)return {height:0,land:r<8.4};
+  // Where the near grid skirts below the outer rings, the upper
+  // triangle is the one that receives the shadow. The procedural
+  // profile is only needed while preparing the terrain for this scene.
+  const outer=r>=30&&env.outerHeight?env.outerHeight(x,z):-Infinity;
+  const surface=env.nearHeight?Math.max(env.nearHeight(x,z),outer):outer;
   if(pl.id==='volcano'){
    const v=nature.vent,clear=z<v.summit.z||z>v.basin.z||Math.abs(x-v.path(z))>v.width(z)*1.55;
-   return {height:terrainHeight(x,z,r)-.05,land:clear&&Math.hypot(x-v.summit.x,z-v.summit.z)>5&&Math.hypot(x-v.basin.x,z-v.basin.z)>5.3};
+   return {height:Number.isFinite(surface)?surface:terrainHeight(x,z,r)-.05,land:clear&&Math.hypot(x-v.summit.x,z-v.summit.z)>5&&Math.hypot(x-v.basin.x,z-v.basin.z)>5.3};
   }
   if(env.rolling){
-   const height=terrainHeight(x,z,r)-.05;
+   const height=Number.isFinite(surface)?surface:terrainHeight(x,z,r)-.05;
    return {height,land:(!pl.id||pl.id!=='skyland'||r<5)&&(!(pl.stream||pl.water)||height>-.035)&&(!pl.precipice||cliffRim(x,z)<-.32||cliffRim(x,z)>1.7)&&(!pl.falls||z>-10||z<-13)};
   }
   if(pl.urban){
@@ -1131,15 +1189,17 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    if(!court&&Math.abs(edge-4.2)<.42&&Math.abs(z-2.9)<.9)return {height:.14,land:false};
    const road=settlement?.g.userData.settlement.kind===pl.urban&&settlement.g.userData.settlement.roads.some(r=>Math.abs(x-r.x)<r.w*.5&&Math.abs(z-r.z)<r.d*.5);
    return {height:road?.0735:.14,land:Math.abs(x)<105&&Math.abs(z)<105&&!road};
-  }if(pl.isle&&r<30){const q=r/isleR(Math.atan2(z,x),pl.isle),height=isleSurface(x,z,q,r);return {height,land:q<1.4&&height>-.045};}
-  const flat=!pl.isle&&Math.hypot(x,z-(pl.sea?72:0))<80,h=r>=30?terrainHeight(x,z,r)-.05:-1.6,height=flat?Math.max(0,h):h;return {height,land:height>-.045};}
+  }if(pl.isle&&r<30){const q=r/isleR(Math.atan2(z,x),pl.isle),height=Number.isFinite(surface)?surface:isleSurface(x,z,q,r);return {height,land:q<1.4&&height>-.045};}
+  const flat=!pl.isle&&Math.hypot(x,z-(pl.sea?72:0))<80,h=Number.isFinite(surface)?surface:r>=30?terrainHeight(x,z,r)-.05:-1.6,height=flat?Math.max(0,h):h;return {height,land:height>-.045};}
  function placeSet(){
   const pl=env.pl||{},list=env.painted?[]:env.set||[];
   terrainHeight=env.originalHeight;
   if(!list.length&&!stageSet){app.reportPlacement?.([]);return;}
+  const previousHeight=env.nearHeight;env.nearHeight=null;
   setKit().set(list,{frozen:env.frozen,isle:pl.isle?pl.isle*SHORE:0,sea:!!pl.sea,built:!!pl.built,industrial:!!pl.acid,reach:env.reach||2.5,
    terrainKey:[env.place,env.variant,storyKey].join(':'),enclosed:!!(pl.roof||pl.cave),canGrade:env.rolling,openWater:!!pl.water,
    channel:pl.stream?channel:null,bank,architecture:env.architecture,architectureSeed:env.picture,groundAt:setGroundAt});
+  env.nearHeight=previousHeight;
   stageSet.dress(env.sc);app.reportPlacement?.(stageSet.omitted);
   const pads=stageSet.placement.filter(p=>p.grade);
   if(!pads.length)return;
@@ -1492,7 +1552,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
      transform.position.set(X,y,Z);transform.rotation.y=spin;transform.scale.set(w,H,w);transform.updateMatrix();
      trees.setMatrixAt(k,transform.matrix);trees.setColorAt(k,tint);
     });
-    trees.castShadow=r<27;trees.receiveShadow=true;
+    trees.castShadow=trees.receiveShadow=true;
     guard(trees,x,z,2.6+tallest*.37,tallest,base);
    }
   }
@@ -1702,22 +1762,22 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   env.pl=pl;env.rolling=!!(pl.far&&!isle&&!pl.built&&!pl.urban&&!painted&&(!pl.dry||pl.sea));
   // Establish the current road plan before testing the space for props.
   const districtKey=pl.urban?pl.urban+':'+env.architecture+':'+env.variant:'';if(districtKey!==settlementKey){if(settlement){land.remove(settlement.g);settlement.dispose();settlement=null;}settlementKey=districtKey;if(districtKey){settlement=buildSettlement(pl.urban,env.architecture,{hazed,seeded,glowTex,groundTextures:GT,compact,variant:env.variant});settlement.g.position.y=GROUND_Y;land.add(settlement.g);}}
-  env.mapRadius=80;env.outerHeight=null;
+  env.mapRadius=80;env.nearHeight=env.outerHeight=null;
   if(!painted&&pl.far)horizonLine(pl.far,pl.farCol,sc,season,sea,!!isle,groundCol);else terrainHeight=()=>0;env.originalHeight=terrainHeight;env.terrainColor=groundCol.clone().multiplyScalar(1.12);placeSet();const clear=(x,z)=>{
    if(s.place==='liminal'&&s.variant==='highway'&&Math.abs(x+6)<3.28)return false;
    if(pl.cliffFalls&&x<lipX(z)&&x>-14&&Math.abs(z+4)<2.5)return false;
    return !stageSet||!stageSet.covers(x,z);
   };
-  const onLand0=isle?(x,z)=>Math.hypot(x,z)<isleR(Math.atan2(z,x),isle)*SHORE-.3:sea?(x,z)=>setGroundAt(x,z).height>0:()=>true,onLand=(x,z)=>onLand0(x,z)&&(!env.rolling||setGroundAt(x,z).land)&&inlet(Math.hypot(x,z),z)>-.04&&clear(x,z),tones=pl.cosmic?['#59b7ab','#85dcdf','#ab7bdf']:pl.cave?['#476150','#668572']:snowy===1?TURF.winter:pl.dry?TURF.dry:TURF[season]||TURF.summer;env.lawn=pl.urban?0:painted?.2:snowy===1?.3:pl.dry?.25:pl.built?.55:1;
-  env.sow=[painted||pl.urban?0:pl.dry?Math.max(pl.grass,.1):pl.grass*(tidal?.37:snowy===1?.2:season==='autumn'?.85:1),tones,onLand,isle?isle*.8:pl.built?5.6:painted?6.5:env.rolling?23:12.5,tidal||!!pl.dry||snowy===1||!!pl.built];sow(...env.sow);grassMat.color.set(sc.stars?'#c9d4f0':sc.dim<.6?'#b4c2ba':sc.dim<.8?'#cfd8d2':'#ffffff');canopyMat.color.set(sc.stars?'#ffffff':sc.dim<.6?'#d0d8d3':sc.dim<.8?'#e4e9e5':'#ffffff');env.tint=sc.dim<.8;
-  {const rand=seeded('rocks:'+s.place+storyKey),tone=new THREE.Color(pl.rock||'#888');let k=0;for(let i=0;i<(pl.rocks||0);i++){const r=isle?isle*(SHORE-.12)+rand()*isle*.1:2.4+rand()**1.3*13,a=rand()*6.28,x=Math.cos(a)*r,z=Math.sin(a)*r,sz=(.12+rand()**2*.55)*(isle?.6:1);if(!onLand(x,z))continue;
-    e.set(rand()*.5,rand()*6.28,rand()*.5);m4.compose(new THREE.Vector3(x,GROUND_Y+setGroundAt(x,z).height+sz*.12,z),q.setFromEuler(e),new THREE.Vector3(sz*(.8+rand()*.7),sz*(.5+rand()*.5),sz*(.8+rand()*.6)));rocks.setMatrixAt(k,m4);rocks.setColorAt(k,col.copy(tone).multiplyScalar(.8+rand()*.35).lerp(new THREE.Color('#f2f4f4'),snowy===1?.45:0));k++;}
-   rocks.count=k;rocks.instanceMatrix.needsUpdate=true;if(rocks.instanceColor)rocks.instanceColor.needsUpdate=true;}
   // The islet, and the ground's texture.
   islet.visible=!!isle||env.rolling;
   if(islet.visible){islet.geometry.dispose();islet.geometry=new THREE.BufferGeometry();}
   if(isle)buildIsle(isle,groundCol.clone().multiplyScalar(1.18),snowy);
   if(env.rolling){ground.visible=false;buildTerrain(env.terrainColor,pl);}
+  const onLand0=isle?(x,z)=>Math.hypot(x,z)<isleR(Math.atan2(z,x),isle)*SHORE-.3:sea?(x,z)=>setGroundAt(x,z).height>0:()=>true,onLand=(x,z)=>onLand0(x,z)&&(!env.rolling||setGroundAt(x,z).land)&&inlet(Math.hypot(x,z),z)>-.04&&clear(x,z),tones=pl.cosmic?['#59b7ab','#85dcdf','#ab7bdf']:pl.cave?['#476150','#668572']:snowy===1?TURF.winter:pl.dry?TURF.dry:TURF[season]||TURF.summer;env.lawn=pl.urban?0:painted?.2:snowy===1?.3:pl.dry?.25:pl.built?.55:1;
+  env.sow=[painted||pl.urban?0:pl.dry?Math.max(pl.grass,.1):pl.grass*(tidal?.37:snowy===1?.2:season==='autumn'?.85:1),tones,onLand,isle?isle*.8:pl.built?5.6:painted?6.5:env.rolling?23:12.5,tidal||!!pl.dry||snowy===1||!!pl.built];sow(...env.sow);grassMat.color.set(sc.stars?'#c9d4f0':sc.dim<.6?'#b4c2ba':sc.dim<.8?'#cfd8d2':'#ffffff');canopyMat.color.set(sc.stars?'#ffffff':sc.dim<.6?'#d0d8d3':sc.dim<.8?'#e4e9e5':'#ffffff');env.tint=sc.dim<.8;
+  {const rand=seeded('rocks:'+s.place+storyKey),tone=new THREE.Color(pl.rock||'#888');let k=0;for(let i=0;i<(pl.rocks||0);i++){const r=isle?isle*(SHORE-.12)+rand()*isle*.1:2.4+rand()**1.3*13,a=rand()*6.28,x=Math.cos(a)*r,z=Math.sin(a)*r,sz=(.12+rand()**2*.55)*(isle?.6:1);if(!onLand(x,z))continue;
+    e.set(rand()*.5,rand()*6.28,rand()*.5);m4.compose(new THREE.Vector3(x,GROUND_Y+setGroundAt(x,z).height+sz*.12,z),q.setFromEuler(e),new THREE.Vector3(sz*(.8+rand()*.7),sz*(.5+rand()*.5),sz*(.8+rand()*.6)));rocks.setMatrixAt(k,m4);rocks.setColorAt(k,col.copy(tone).multiplyScalar(.8+rand()*.35).lerp(new THREE.Color('#f2f4f4'),snowy===1?.45:0));k++;}
+   rocks.count=k;rocks.instanceMatrix.needsUpdate=true;if(rocks.instanceColor)rocks.instanceColor.needsUpdate=true;}
   dressGround();populate(pl,season,snowy,clear);
   habitat.build(painted?'':s.place,storyKey,s.time==='night'||!!sc.stars,setGroundAt,clear,s);
   env.groundDetails={place:painted?'':s.place,season,variant:s.variant,soil:setGroundAt,clearance:clear,
@@ -1941,8 +2001,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
     const soil=floorY+setGroundAt(x,z).height;
     if(env.pl?.urban)return BASE_Y+.012;
     if(!mound.visible)return soil;
-    const r=Math.hypot(x,z)/mound.scale.x;
-    return Math.max(soil,BASE_Y+.012-.64*THREE.MathUtils.smoothstep(r,1.15,4.3));
+    return Math.max(soil,GROUND_Y+moundHeight(x/mound.scale.x,z/mound.scale.z));
    };
    part(rootWood(THREE,R,form,soilAt,rand,kind),wood);
    if(form.cliff&&!env.pl?.precipice){
@@ -2423,6 +2482,9 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   if(!walk.active)aimSun(c,r,back);
  }
  function aimSun(c,r,back){
+  // At sunrise a ridge can interrupt a ray from well outside the field
+  // of view. Extend the depth towards the sun without widening the map.
+  if(env.outerHeight&&!built.bare)back=Math.max(back,Math.min(110,26/Math.max(.2,sunDir.y)));
   sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,back);
   const sc=sun.shadow.camera;
   if(sc.right===r&&sc.far===back+25)return;
@@ -2461,13 +2523,9 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   splash:(...v)=>{if(!env.frozen)wake.splash(...v);},
   colliders:range=>collectWalkShapes(THREE,scene,range),
   surface(x,z){
-   const r=Math.hypot(x,z),pl=env.pl;
-   let soil;
-   if(env.outerHeight&&r>41&&!pl.urban){
-    const h=env.outerHeight(x,z,r);
-    soil={height:env.rolling||pl.isle?h:Math.max(0,h),land:!pl.acid||h>-.035};
-   }else soil=setGroundAt(x,z);
-   if(env.variant==='backrooms')soil.land=r<17.5;
+   const soil=setGroundAt(x,z);
+   if(mound.visible)soil.height=Math.max(soil.height,moundHeight(x/mound.scale.x,z/mound.scale.z)-land.position.y);
+   if(env.variant==='backrooms')soil.land=Math.hypot(x,z)<17.5;
    const swimmable=water.visible&&!env.pl.acid&&!env.pl.cliffFalls;
    return {height:soil.height+land.position.y,land:soil.land,water:swimmable?water.position.y-GROUND_Y:null};
   },
@@ -3011,6 +3069,12 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
    reef.x>0?reef.x:env.sc.stars?(wooded?.28:.09):
    Math.min(1.38,sun.intensity*.65)*(wooded?1.3:env.pl.water||env.pl.stream||env.pl.falls?1.05:.89)*
    (1-.78*env.sc.cloud)*(st.scene?.weather==='mist'?2:1);
+  // Keep the offset below one shadow texel, even as Walk recentres the
+  // map, the sun drops or the user changes shadow resolution.
+  const shadow=sun.shadow,sc=shadow.camera,texel=(sc.right-sc.left)/shadow.mapSize.width;
+  shadow.normalBias=Math.min(.02,.72*texel);
+  shadow.bias=-Math.min(.018,.6*texel)/(sc.far-sc.near);
+  W.uShadeBias.value=shadow.bias-shadow.normalBias*sunDir.y/(sc.far-sc.near);
   const lampCount=measureFixtures();
   if(renderer.draw){
    try{
