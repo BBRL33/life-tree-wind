@@ -4,16 +4,17 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=86';
-import {createWalker,collectWalkShapes} from './walk.js?v=86';
+import {createDrift,createWake} from './water-drift.js?v=87';
+import {createWalker,collectWalkShapes} from './walk.js?v=87';
+import {createWalkBody} from './walk-body.js?v=87';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=86';
-import {createHabitats} from './habitats.js?v=86';
-import {createNature} from './nature.js?v=86';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=86';
-import {createArchitecture} from './architecture.js?v=86';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=87';
+import {createHabitats} from './habitats.js?v=87';
+import {createNature} from './nature.js?v=87';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=87';
+import {createArchitecture} from './architecture.js?v=87';
 
-import {initGraphics} from './graphics.js?v=86';
+import {initGraphics} from './graphics.js?v=87';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -489,10 +490,34 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  const hemi=scene.children.find(o=>o.isHemisphereLight),K=sky.material.uniforms,now0=performance.now();
  // Water: a lake around the tree's islet, or the sea beyond the shore. It takes the sky's colour, mirrors what stands over it (a second, upside-down view of the scene, drawn first), and breaks in foam along the land.
  const wake=createWake();
- const W={uWake:{value:wake.data},uWakeOn:{value:0},drift:{value:nature.flow},uAcid:{value:0},uFlow:{value:0},uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uMirror:{value:0},uWave:{value:1},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
+ const W={uSunSpace:{value:sun.shadow.matrix},uShadeMap:{value:null},uShadePixel:{value:0},
+  uWake:{value:wake.data},uWakeOn:{value:0},drift:{value:nature.flow},uAcid:{value:0},uFlow:{value:0},uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uMirror:{value:0},uWave:{value:1},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({uniforms:W,vertexColors:true,
   vertexShader:'uniform mat4 uTex;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;void main(){vBank=color;vOut=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader:glsl(nature.advect+`uniform vec4 uWake[8];uniform float uWakeOn,uAcid;uniform sampler2D tRefl,tRip,tSky;uniform vec3 uDeep,uSky,uHorizon,uSunDir,uSunCol;uniform float uTime,uFlow,uMirror,uWave,uDim,uHasSky,uWind,uGust,uRoll,uPhase;uniform vec2 uDirW,uDriftA,uDriftB;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;
+#include <packing>
+uniform mat4 uSunSpace;
+uniform sampler2D uShadeMap;
+uniform float uShadePixel;
+float surfaceSun(){
+ if(uShadePixel<=0.)return 1.;
+ vec3 q=(uSunSpace*vec4(vW,1.)).xyz;
+ vec3 ndc=q*2.-1.;
+ float coverage=(1.-smoothstep(.71,.987,length(ndc.xy)))*(1.-smoothstep(.8,.987,abs(ndc.z)));
+ if(coverage<=0.)return 1.;
+ // Reconstruct a soft edge between texels, even at arm's length.
+ vec2 texel=q.xy/uShadePixel,centre=floor(texel)+.5;
+ float shade=0.,total=0.;
+ for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+  vec2 p=centre+vec2(float(i),float(j));
+  vec2 w=max(vec2(0.),1.5-abs(p-texel));
+  w*=w;
+  float k=w.x*w.y;
+  shade+=k*step(unpackRGBAToDepth(texture2D(uShadeMap,p*uShadePixel)),q.z-.0006);
+  total+=k;
+ }
+ return 1.-coverage*shade/total;
+}
 // The wind on the water. Still air leaves it nearly a mirror. A breeze brings ripples that run downwind. Gusts cross it in darker patches where the ripples are sharper, and a strong wind raises waves that roll with it.
 void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),across=dot(p,side);
  float paw=(sin(along*.3-uPhase*2.+sin(across*.22)*1.6)*.5+.5)*(sin(along*.11-uPhase*1.2+across*.07)*.5+.5),lively=(.1+1.5*uWind)*(1.+2.2*uGust*paw);
@@ -532,7 +557,7 @@ void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),ac
  float F=.03+.97*pow(1.-max(dot(N,V),0.),5.);vec3 R=reflect(-V,N);R.y=abs(R.y);
  vec3 skyc=uHasSky>.5?texture2D(tSky,vec2(atan(R.z,R.x)/6.2831853+.5,asin(clamp(R.y,0.,1.))/3.14159265+.5)).rgb:uSky,refl=skyc;
  if(uMirror>0.){vec2 uv=vR.xy/vR.w+n*.03*soft;refl=mix(skyc,texture2D(tRefl,clamp(uv,.002,.998)).rgb,uMirror);}
- vec3 c=mix(uDeep*uDim,refl,clamp(F+.1,0.,1.));c*=1.-.16*uGust*paw*min(1.,uWind*3.);c+=vec3(.9)*uDim*smoothstep(.55,1.,big)*pow(max(0.,sin(w1)),18.)*.35;c+=uSunCol*pow(max(dot(R,uSunDir),0.),260.)*1.6;
+ vec3 c=mix(uDeep*uDim,refl,clamp(F+.1,0.,1.));c*=1.-.16*uGust*paw*min(1.,uWind*3.);c+=vec3(.9)*uDim*smoothstep(.55,1.,big)*pow(max(0.,sin(w1)),18.)*.35;float sunlit=surfaceSun();c+=sunlit*uSunCol*pow(max(dot(R,uSunDir),0.),260.)*1.6;
  if(uAcid>.5){
   vec4 detail=turbulence(p*.29+eddies.rg*.27,uTime*.41,vec2(.18,.17));
   float scum=smoothstep(.44,.82,.59*eddies.b+.41*detail.b);
@@ -545,8 +570,12 @@ void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),ac
  float foam=vBank.b*(1.-smoothstep(.015,.16+.48*crest,d))*(.31+.69*smoothstep(.29,.7,eddies.b));
  c*=1.+wakeShade;
  foam+=vBank.g*(.34+1.13*eddies.b)+spray;
- c=mix(c,vec3(.97,.98,.96)*uDim,clamp(foam,0.,1.));c=mix(c,uHorizon,smoothstep(40.,230.,dist));gl_FragColor=vec4(c,1.);`)}));
+ c=mix(c,vec3(.97,.98,.96)*uDim,clamp(foam,0.,1.));c*=1.-.37*(1.-sunlit)*(1.-F);c=mix(c,uHorizon,smoothstep(40.,230.,dist));gl_FragColor=vec4(c,1.);`)}));
  water.visible=false;water.frustumCulled=false;scene.add(water);
+ water.onBeforeRender=()=>{
+  W.uShadeMap.value=sun.shadow.map?.texture||null;
+  W.uShadePixel.value=walk.active&&W.uShadeMap.value?1/sun.shadow.mapSize.width:0;
+ };
  const mirrorSize=quality.mirror,mirror=new THREE.WebGLRenderTarget(mirrorSize,mirrorSize),mirrorCam=new THREE.PerspectiveCamera(),clip=new THREE.Plane(new THREE.Vector3(0,1,0),0);if(mirror)W.tRefl.value=mirror.texture;
  // Baked in Blender (tools/blender-sky.py, tools/blender-ground.py): the sky as a panorama for each kind of sky, tiling ground (sand, snow, earth, rock), and the water's ripples.
  // Each loads once. Until it has, the scene uses plain colour.
@@ -2315,7 +2344,32 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   }
   const first=!bounds;bounds=box;fit(!first);
   const size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),r=env.rolling&&!built.bare?18:env.pl&&env.pl.built||env.set&&env.set.length&&!env.painted?15:Math.max(size.x,size.y)/2+2.5,back=r>14?34:20;
-  sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,back);Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:back+25});sun.shadow.camera.updateProjectionMatrix();}
+  treeLight={c,r,back};
+  if(!walk.active)aimSun(c,r,back);
+ }
+ function aimSun(c,r,back){
+  sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,back);
+  const sc=sun.shadow.camera;
+  if(sc.right===r&&sc.far===back+25)return;
+  Object.assign(sc,{left:-r,right:r,top:r,bottom:-r,near:1,far:back+25});
+  sc.updateProjectionMatrix();
+ }
+ // Walk can go well beyond the tree's shadow map. Keep the light centred
+ // locally, snapping in light space so stationary shadows don't crawl.
+ let treeLight,walkerBody;
+ const lightX=new THREE.Vector3(),lightY=new THREE.Vector3(),focus=new THREE.Vector3();
+ function walkLight(){
+  const r=12,step=2*r/sun.shadow.mapSize.width;
+  lightX.set(sunDir.z,0,-sunDir.x);
+  if(lightX.lengthSq()<1e-10)lightX.set(1,0,0);
+  lightX.normalize();lightY.crossVectors(sunDir,lightX);
+  focus.copy(camera.position);
+  for(const axis of [lightX,lightY,sunDir]){
+   const n=focus.dot(axis);
+   focus.addScaledVector(axis,Math.round(n/step)*step-n);
+  }
+  aimSun(focus,r,32);
+ }
 
  // Camera framing keeps the current viewing direction and eases toward the new target.
  const goal={pos:null,target:null,t:1},defaultDir=new THREE.Vector3(.32,.1,1).normalize();
@@ -2343,8 +2397,16 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    return {height:soil.height+land.position.y,land:soil.land,water:swimmable?water.position.y-GROUND_Y:null};
   },
   blocked:(x,z)=>(env.pl.precipice&&cliffRim(x,z)>-.32)||(env.pl.urban&&settlement?.blocked(x,z)),
-  activate(){scene.traverse(clearFade);goal.t=1;userMoved=true;hideHint();camera.clearViewOffset();},
-  deactivate(){alignCamera(false);}
+  activate(){
+   scene.traverse(clearFade);goal.t=1;userMoved=true;hideHint();camera.clearViewOffset();
+   if(!walkerBody){walkerBody=createWalkBody(THREE);scene.add(walkerBody.root);}
+  },
+  pose:state=>walkerBody.pose(state),
+  deactivate(){
+   walkerBody.exit();
+   if(treeLight)aimSun(treeLight.c,treeLight.r,treeLight.back);
+   alignCamera(false);
+  }
  });
  app.refit=()=>{if(!walk?.active){userMoved=false;fit(true);}};
 
@@ -2681,7 +2743,11 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   for(const r of rings){if(!r.mesh.visible)continue;r.age+=dt;const k=r.age/r.life;if(k>=1){r.mesh.visible=false;continue;}
    r.mesh.scale.setScalar(.1+(1-(1-k)**3)*.8);r.mesh.material.opacity=.36*r.vel*(1-k)**1.8;r.mesh.quaternion.copy(camera.quaternion);}
   if(goal.t<1&&goal.from){goal.t=Math.min(1,goal.t+dt/.9);const e=1-(1-goal.t)**3;camera.position.lerpVectors(goal.from.pos,goal.pos,e);controls.target.lerpVectors(goal.from.target,goal.target,e);}
-  if(walk.active)walk.move(elapsed);else controls.update();
+  if(walk.active){
+   walk.move(elapsed);
+   walkerBody.show(window.DodonaUI?.walkBody?.()===true);
+   walkLight();
+  }else controls.update();
   W.uWakeOn.value=+wake.advance(Math.min(.12,elapsed),!!env.pl.stream);
   understory?.update(camera.position);
   habitat.tick(camera.position,dt,calm?0:now,walk.active);
@@ -2712,7 +2778,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   if(renderer.draw){
    try{
     renderer.draw({scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
-     patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style:post.name,snow:frost.value,moss:moss.value,wet:wetSurface.value,base:GROUND_Y+land.position.y,quality,rayStrength:rays});
+     patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style:post.name,snow:frost.value,moss:moss.value,wet:wetSurface.value,base:GROUND_Y+land.position.y,quality,walking:walk.active,rayStrength:rays});
    }catch(error){graphics.failed(error);return;}
   }else if(post.on){
    post.u.uBase.value=GROUND_Y+land.position.y;

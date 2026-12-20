@@ -93,6 +93,52 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
 (async()=>{
  const THREE=await import(moduleURL(read('vendor/three/three.module.min.js')));
  const {createWalker,collectWalkShapes}=await import(moduleURL(read('walk.js')));
+ const {createWalkBody}=await import(moduleURL(read('walk-body.js')));
+ const body=createWalkBody(THREE),root=body.root,mesh=name=>root.getObjectByName(name);
+ const pose={dt:0,x:0,z:0,feet:0,eye:1.62,yaw:0,pitch:0,dx:0,dz:0,vy:0,grounded:true,depth:0,footing:()=>0};
+ const animate=(changes={},count=1)=>{
+  for(let i=0;i<count;i++)body.pose({...pose,dt:1/60,...changes});
+  root.updateMatrixWorld(true);
+ };
+ const left=mesh('Left walking boot'),right=mesh('Right walking boot'),coat=mesh('Field jacket'),head=mesh('Head');
+ assert(!root.visible);
+ animate({dt:0});assert(root.visible);
+ const limbs=[];root.traverse(o=>{if(o.isMesh)limbs.push(o);});
+ assert(limbs.length>=14&&limbs.every(o=>o.castShadow&&!o.material.colorWrite&&!o.material.depthWrite));
+ const stance=right.position.clone();
+ animate({yaw:1,pitch:-.7},30);
+ assert(Math.abs(root.rotation.y)<1e-6&&Math.abs(coat.rotation.y)<1e-6&&head.rotation.y===1);
+ assert(stance.distanceTo(right.position)<1e-6,'a glance does not rotate the hips or shuffle the feet');
+ animate({yaw:1.92});
+ assert(root.rotation.y>0&&Math.abs(head.rotation.y-coat.rotation.y)<=1.151,'the shoulders follow beyond neck range');
+ animate({yaw:1.92},60);assert(root.rotation.y>1.4&&root.rotation.y<1.92,'a pivot eases to rest');
+ body.show(true);
+ assert(!head.material.colorWrite&&!mesh('Neck').material.depthWrite&&coat.material.colorWrite&&right.material.depthWrite);
+ assert(limbs.every(o=>o.castShadow));
+ animate({dt:0,footing:x=>x<0?.11:0});
+ assert(Math.abs(left.position.y-right.position.y-.11)<1e-6,'feet on separate levels');
+ const arm=mesh('Left sleeve'),poses=new Set();
+ for(let i=0;i<75;i++){
+  animate({dz:-7.35/60});
+  poses.add(arm.rotation.x.toFixed(2));
+  assert(limbs.every(o=>o.matrixWorld.elements.every(Number.isFinite)));
+ }
+ assert(poses.size>12&&mesh('Right forearm').rotation.x>1,'sprint swings the arms and tucks the elbows');
+ animate({dx:4.25/60},30);
+ assert(left.position.x<right.position.x,'strafe without crossing boots');
+ animate({grounded:false,vy:3},10);
+ assert(left.position.y>.16&&right.position.y>.16,'knees lift on takeoff');
+ animate({grounded:false,vy:-4},10);
+ animate({},4);assert(mesh('Hips').position.y<.90,'knees absorb the landing');
+ animate({depth:1.04},45);
+ const reach=mesh('Right glove').getWorldPosition(new THREE.Vector3());
+ animate({depth:1.04},35);
+ assert(coat.rotation.x<-.4&&mesh('Right glove').getWorldPosition(new THREE.Vector3()).distanceTo(reach)>.1,'swimming stroke');
+ body.show(false);body.exit();assert(!root.visible);
+ animate({dt:0,yaw:-2.91});assert(root.rotation.y===-2.91);
+ animate({yaw:3.05});assert(root.rotation.y===-2.91,'angle wrapping does not force a pivot');
+ body.exit();
+ console.log('PASS full shadow, optional body, head turning, steps, jumping, landing and swimming');
  const inputs={},listeners={};
  const listen=(key,fn)=>{listeners[key]=fn;};
  global.document={getElementById:id=>inputs[id]??={setAttribute(){},addEventListener:listen,showModal(){this.open=true;},close(){this.open=false;}},

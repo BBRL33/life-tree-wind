@@ -93,6 +93,8 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
 .look-setting{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center;margin:14px 0;font-size:13px;font-weight:500}
 .look-setting output{color:var(--brand);font-variant-numeric:tabular-nums}
 .look-setting input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--brand);margin:0;cursor:pointer}
+.walk-body-setting small{display:block;font-size:12px;color:var(--ink-2);font-weight:400;margin-top:3px;line-height:1.35}
+#pauseSettings .walk-body-setting{order:-1}
 #pauseSettings .look-setting{order:-1;margin:2px 0}
 #settingsMenu .field,#settingsMenu .control{margin:12px 0 0}
 #settingsMenu .graphics-settings{background:var(--well);border-color:var(--line)}

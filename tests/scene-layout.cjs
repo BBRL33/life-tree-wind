@@ -232,14 +232,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const model=require('../dist/model.js');
  const {createDrift,createWake}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/water-drift.js'),'utf8')));
  const {collectWalkShapes}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8')));
- const walkButton={},walkDoc={...mockDoc,addEventListener(){},
+ const walkButton={},pauseMenu={setAttribute(){},showModal(){this.open=true;},close(){this.open=false;}},walkDoc={...mockDoc,addEventListener(){},
   body:{classList:{add(){},remove(){},toggle(){}}},
-  getElementById:id=>id==='walk'?walkButton:dummy};
+  getElementById:id=>id==='walk'?walkButton:id==='pauseMenu'?pauseMenu:dummy};
  walkButton.setAttribute=()=>{};
  const createWalker=new Function('document','window','setTimeout',
   fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8').replaceAll('export function','function')+';return createWalker;'
  )(walkDoc,{addEventListener(){}},()=>0);
- const stageArgs={createDrift,createWake,collectWalkShapes,createWalker,THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
+ const {createWalkBody}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/walk-body.js'),'utf8')));
+ const stageArgs={createWalkBody,createDrift,createWake,collectWalkShapes,createWalker,THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
   rootWood,leafBlade,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()}),insets:()=>({w:1100,h:800,l:0,r:0,t:60,b:80})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
@@ -471,6 +472,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const sunRays=live.post.u.uRays.value;
  assert(sunRays>0&&live.post.u.uLightWidth.value===keyLight.shadow.camera.right-keyLight.shadow.camera.left);
  assert.equal(live.post.volume.texture.format,THREE.RGFormat);
+ const treeTarget=keyLight.target.position.clone(),treeRadius=keyLight.shadow.camera.right;
+ walkButton.onclick();live.frame();
+ const walker=live.scene.getObjectByName('Walker'),coat=walker.getObjectByName('Field jacket');
+ assert(walker.visible&&coat.castShadow&&!coat.material.colorWrite);
+ assert(keyLight.target.position.distanceTo(walker.position)<2,'the light tracks the walker');
+ assert.equal(keyLight.shadow.camera.right,12);
+ live.walk.pause();stageArgs.window.DodonaUI={walkBody:()=>true};live.frame();
+ assert(coat.material.colorWrite&&!walker.getObjectByName('Head').material.colorWrite,'body toggle works while paused');
+ live.walk.exit();
+ assert(!walker.visible&&treeTarget.equals(keyLight.target.position)&&keyLight.shadow.camera.right===treeRadius,
+  'leaving Walk restores the tree shadow and removes the player');
  design.scene={...design.scene,time:'night'};live.frame();
  assert(live.post.u.uRays.value<sunRays,'moonlight is subtler than direct sun');
  design.scene={place:'cave',variant:'crystal',time:'day',style:'anime'};

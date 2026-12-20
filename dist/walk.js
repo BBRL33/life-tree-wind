@@ -68,14 +68,25 @@ function indexShapes(shapes){
 // A standing jump rises about 54 cm in a quarter second. A swimmer needs
 // a higher boost to clear the edge of a pier from below the waterline.
 const standing=1.62,gravity=17.6,jumpSpeed=4.35,swimJumpSpeed=7.6;
-export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},colliders=()=>[],splash=()=>{}}){
+export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},pose=()=>{},colliders=()=>[],splash=()=>{}}){
  const get=id=>document.getElementById(id);
  const button=get('walk'),hints=get('walkHints'),menu=get('pauseMenu'),keys=new Set();
  const keyboard='WASD to move · Shift to sprint · Space to jump · Esc to pause';
  const mobile='Drag left to move, right to look · Double-tap to jump';
  let orbit=null,paused=false,shapes=new Map(),yaw=0,pitch=0,previousLock=false;
  let vx=0,vz=0,vy=0,feet=0,grounded=true,water=false,phase=0,bob=0,jump=0;
- let stepLag=0,landing=0,landingTime=0;
+ let stepLag=0,landing=0,landingTime=0,depth=0,onDeck=false;
+ // Use the resolved ground, including steps and piers. Sample nearby ground
+ // separately under each boot so a planted sole can follow uneven terrain.
+ function footing(x,z){
+  if(onDeck||!grounded||depth>.45)return feet;
+  const f=level(x,z);
+  return f?clamp(f.y,feet-.18,feet+.22):feet;
+ }
+ function animate(dt,dx,dz){
+  pose({dt,x:camera.position.x,z:camera.position.z,eye:camera.position.y,feet,
+   yaw,pitch,dx,dz,vy,grounded,depth,footing});
+ }
  let drag=null,stick=null,lastTap=0,timer,hadLock=false,lockRequest=0,wakeDistance=0;
  function limit(){
   const {pl,painted,variant,mapRadius=230}=site();
@@ -220,9 +231,9 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   activate();reset();
   orbit={position:camera.position.clone(),target:controls.target.clone(),fov:camera.fov,near:camera.near};
   controls.enabled=false;camera.fov=68;camera.near=.045;
-  feet=entry.y;water=entry.wet;grounded=true;vy=phase=bob=stepLag=landing=landingTime=0;
+  feet=entry.y;water=entry.wet;depth=water?entry.line-feet:0;onDeck=false;grounded=true;vy=phase=bob=stepLag=landing=landingTime=0;
   camera.position.set(entry.x,feet+standing,entry.z);yaw=entry.angle;pitch=.19;
-  look();camera.updateProjectionMatrix();
+  look();animate(0,0,0);camera.updateProjectionMatrix();
   button.setAttribute('aria-pressed','true');button.textContent='Pause';
   document.body.classList.add('walking');lock();
  }
@@ -283,6 +294,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   grounded=feet<=floor.y||(wasGrounded&&feet-floor.y<.16);
   if(grounded){feet=floor.y;vy=0;}
   water=floor.wet&&grounded;
+  depth=water?floor.line-feet:0;onDeck=!!floor.deck;
   // Smooth steps and curbs only. In flight the eye follows the ballistic arc.
   if(grounded&&wasGrounded)stepLag+=oldFeet-feet;
   stepLag*=Math.exp(-21*dt);
@@ -314,9 +326,10 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  }
  function move(dt){
   if(!orbit||paused||dt<=0)return;
+  const {x,z}=camera.position;
   const elapsed=Math.min(dt,.12),steps=Math.ceil(elapsed*90);
   for(let i=0;i<steps;i++)advance(elapsed/steps);
-  look();
+  look();animate(elapsed,camera.position.x-x,camera.position.z-z);
  }
  button.disabled=false;button.onclick=()=>orbit?pause():start();
  document.addEventListener('pointerlockchange',()=>{

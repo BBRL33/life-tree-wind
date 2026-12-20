@@ -310,7 +310,9 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   let refl=mix(sky(r),textureSampleLevel(reflectionTex,repeatSampler,coord,0.).rgb,.89);
   let fresnel=.21+.78*pow(1.-sat(dot(norm,view)),4.);
   c=mix(f.water.rgb*f.horizon.w,refl,fresnel);
-  c+=f.sunshine.rgb*pow(sat(dot(r,f.sun.xyz)),175.);
+  var sunlit=1.;
+  if(f.atmosphere.w>.5){sunlit=lighting(p,vec3f(0.,1.,0.));}
+  c+=sunlit*f.sunshine.rgb*pow(sat(dot(r,f.sun.xyz)),175.);
   if(f.system.y>.5){
    let film=textureSampleLevel(grain,repeatSampler,p.xz*.53+flow.xy*.24+vec2f(.0,t*.042),0.).rgb;
    let scum=smoothstep(.48,.81,.47*flow.z+.53*film.g);
@@ -321,6 +323,7 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   c*=1.+wakeShade;
   let foam=bank.b*(1.-smoothstep(.015,.16+.48*crest,bank.r))*(.31+.69*smoothstep(.29,.7,flow.z));
   c=mix(c,vec3f(.94,.97,.91)*f.horizon.w,sat(foam+spray+bank.g*(.34+1.13*flow.z)));
+  c*=1.-.37*(1.-sunlit)*(1.-fresnel);
   return vec4f(mix(c,f.horizon.rgb,smoothstep(38.,186.,dist)),1.);
  }
  if(mode==9){

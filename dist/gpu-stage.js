@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=86';
+import {scene,field,finish} from './gpu-shaders.js?v=87';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -203,7 +203,7 @@ async function makeStage(T,d,failed){
   }
   // Project exactly the camera used for picking and DOM labels on every
   // frame. Edge smoothing is spatial, even while the camera is at rest.
-  frame.set([sc.right-sc.left,W.uWakeOn.value,env.sc.stars?1:0,0],192);
+  frame.set([sc.right-sc.left,W.uWakeOn.value,env.sc.stars?1:0,stage.walking?1:0],192);
   frame.set(W.uWake.value,204);
   frame.set(vp.elements);frame.set(inv.copy(vp).invert().elements,16);
   frame.set(lightVP.elements,32);frame.set(mirrorVP.elements,48);
@@ -256,8 +256,11 @@ async function makeStage(T,d,failed){
     const m=materials?o.material[slice.materialIndex]:o.material;
     if(!m?.visible)continue;
     // A wall can be fully cut away for the viewer while still blocking sunlight.
-    const hidden=m.opacity<=0;
-    if(hidden&&!(cast&&m.userData.viewFade))continue;
+    // First-person shadow casters, including the head, never write colour,
+    // camera depth or reflection pixels. Keep their light-space depth.
+    const shadowOnly=m.colorWrite===false&&m.depthWrite===false;
+    const hidden=m.opacity<=0||shadowOnly;
+    if(hidden&&!(cast&&(shadowOnly||m.userData.viewFade)))continue;
     const mode=classify(o,m),alpha=m.transparent||m.opacity<1&&!m.userData.wallCoverage||o.isSprite||o.isPoints;
     const count=g.index?.count??g.attributes.position.count;
     const start=Math.max(slice?.start??0,g.drawRange.start);

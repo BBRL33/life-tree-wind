@@ -32,7 +32,7 @@
  }
  const reduced=()=>motion.matches||!!prefs.reduce;
  const sensitivity=()=>Number.isFinite(prefs.sensitivity)?Math.max(.2,Math.min(2.5,prefs.sensitivity)):1;
- window.DodonaUI={reduced,bobbing:()=>prefs.bobbing!==false,sensitivity};
+ window.DodonaUI={reduced,bobbing:()=>prefs.bobbing!==false,walkBody:()=>prefs.walkBody===true,sensitivity};
  function apply(){
   root.dataset.theme=prefs.scheme==='system'?(system.matches?'dark':'light'):prefs.scheme;
   root.dataset.accent=prefs.accent;
@@ -50,6 +50,8 @@
   }
   const bob=document.getElementById('viewBobbing');
   if(bob)bob.checked=prefs.bobbing!==false;
+  const body=document.getElementById('walkBody');
+  if(body)body.checked=prefs.walkBody===true;
   const reduce=document.getElementById('reduceMotion');
   if(reduce){reduce.checked=reduced();reduce.disabled=motion.matches;}
   dispatchEvent(new Event('dodona-preferences'));
@@ -83,6 +85,7 @@
      <input id="cameraSensitivity" type="range" min="20" max="250" step="5" value="100">
     </label>
     <label class="motion-setting"><input id="viewBobbing" type="checkbox" checked>View bobbing when walking</label>
+    <label class="motion-setting walk-body-setting"><input id="walkBody" type="checkbox"><span>Show body in Walk<small>Your shadow stays visible either way.</small></span></label>
     <label class="motion-setting"><input id="reduceMotion" type="checkbox">Reduce motion</label>
    </section>`;
   const menu=host.querySelector('#settingsMenu');
@@ -100,6 +103,7 @@
    if(item){prefs[item.dataset.setting]=item.value;save();}
   });
   menu.querySelector('#cameraSensitivity').oninput=e=>{prefs.sensitivity=e.target.valueAsNumber/100;save();};
+  menu.querySelector('#walkBody').onchange=e=>{prefs.walkBody=e.target.checked;save();};
   menu.querySelector('#viewBobbing').onchange=e=>{prefs.bobbing=e.target.checked;save();};
   // Move the same settings panel so changing the renderer keeps its live bindings.
   const pause=document.getElementById('pauseSettings');

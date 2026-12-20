@@ -33,6 +33,11 @@ async function rendering(){
  wall.material.userData={};
  assert.equal(gather(wall,true,true,true).length,0,'a non-fade invisible object stays hidden');
  wall.material.opacity=1;
+ wall.material.colorWrite=wall.material.depthWrite=false;
+ const [body]=gather(wall,true,true,true);
+ assert(body.cast&&!body.visible&&!body.refl,'the hidden walker and head cast without blocking the camera');
+ assert.equal(gather(wall,true,false,true).length,0);
+ wall.material.colorWrite=wall.material.depthWrite=true;
  const [tree]=gather(wall,false,true,false);
  assert(tree.cast&&!tree.visible,'camera visibility does not limit light visibility');
 
