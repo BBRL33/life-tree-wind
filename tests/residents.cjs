@@ -22,7 +22,7 @@ async function checkSharedStory(call, as, id) {
   const noop = () => {}, inputs = {}, requests = [];
   const editor = { window: {}, M: Model, structuredClone, checkpoint: noop,
     $: key => inputs[key] ??= { value: 'Old draft', classList: {remove:noop}, close:noop, showModal:noop },
-    viewer:true, sharedId:id, resident:null, choose:noop, showKinds:true, syncKinds:noop, history:[], document:{},
+    viewer:true, sharedId:id, resident:null, markSaved:noop, choose:noop, showKinds:true, syncKinds:noop, history:[], document:{},
     requestAnimationFrame:noop, frame:noop, fillRanges:noop, syncSegs:noop,
     fetch: (url, options) => { requests.push(url); return call(url, options); },
     reportPlacement: noop, budStates: new Map(), look: noop, windAt: noop, leafLevel: new Map(),

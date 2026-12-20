@@ -20,7 +20,23 @@ function checkpoint(){history.push(JSON.stringify(design));if(history.length>40)
 addEventListener('beforeunload',event=>{
  if(saveDirty){event.preventDefault();event.returnValue=true;}
 });
-function dirty(){if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}$('readyDownload').hidden=true;saveDirty=true;$('saveExit').classList.add('dirty');}
+let baseline=null;
+function markSaved(){
+ baseline={design:JSON.stringify(design),story:$('storyText').value};
+ syncExit();
+}
+function syncExit(){
+ const canWrite=sharedId===null||!!resident;
+ saveDirty=!!baseline&&canWrite&&($('storyText').value!==baseline.story||JSON.stringify(design)!==baseline.design);
+ const label=saveDirty?'Save & exit':'Exit';
+ $('exitLabel').textContent=$('pauseExit').textContent=label;
+ $('saveExit').querySelector('svg').toggleAttribute('hidden',!saveDirty);
+ $('saveExit').title=saveDirty?(resident?'Update resident’s tree and return to Home':'Save this tree and return to Home'):'Return to Home';
+}
+function dirty(){
+ if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}
+ $('readyDownload').hidden=true;syncExit();
+}
 // A tree whose kind nobody has chosen (built by hand, or saved before there were kinds) takes the kind that fits what it holds: a tree its notes keep naming, else the feeling that fills most of its blocks.
 let kindToast=false;function fitKind(quiet){
  if(design.treeBy==='you')return;
@@ -260,7 +276,7 @@ function rank(n,g){let p=design.nodes.find(v=>v.id===n.parent);while(p&&M.output
 function look(item,withDeco=true){const n=item.node,gi=M.girth(design,n,design.print,layout),ord=rank(n,gi),tb=M.tubes(n,design.print,gi),deco=[];if(withDeco){decorate(n,item,tb,null,true,ord,deco);decorate(n,item,tb,null,false,ord,deco);}return {gi,ord,tb,deco,bark:mix(BARK[ord],M.TYPES[n.type].bark,n.type==='failure'||n.type==='sadness'?.45:.18)};}
 /* Space the floating panels take from each edge of the stage. Both views centre the tree in what is left. */
 function insets(){const s=document.querySelector('.canvas-wrap').getBoundingClientRect(),o={l:0,r:0,t:0,b:0};
- for(const e of document.querySelectorAll('[data-inset]')){if(e.dataset.open==='false')continue;const r=e.getBoundingClientRect();if(!r.width||r.bottom<=s.top||r.top>=s.bottom||r.right<=s.left||r.left>=s.right)continue;const k=e.dataset.inset;o[k]=Math.max(o[k],k==='l'?r.right-s.left:k==='r'?s.right-r.left:k==='t'?r.bottom-s.top:s.bottom-r.top);}
+ for(const e of document.querySelectorAll('[data-inset]')){if(e.dataset.open==='false'||viewer&&e.closest('.bar'))continue;const r=e.getBoundingClientRect();if(!r.width||r.bottom<=s.top||r.top>=s.bottom||r.right<=s.left||r.left>=s.right)continue;const k=e.dataset.inset;o[k]=Math.max(o[k],k==='l'?r.right-s.left:k==='r'?s.right-r.left:k==='t'?r.bottom-s.top:s.bottom-r.top);}
  return {...o,w:s.width,h:s.height};}
 // Project the same growth field as the living tree. Keep the physical
 // layout in millimetres for export, the Build drawing, and all tuning.
@@ -342,7 +358,7 @@ for(const item of entries){const n=item.node,meta=M.TYPES[n.type],g=svg('g',{cla
 for(const f of M.freePorts(design)){const item=projection.get(f.node),out=item.outputs[f.port],g=svg('g',{class:'port'+(attachment?.node===f.node&&attachment.port===f.port?' active':''),role:'button',tabindex:0,'aria-label':`Attach to ${item.node.label}, outlet ${f.port+1}`},scene);const x=out.point.x,y=out.point.y,dx=-Math.sin(out.angle),dy=Math.cos(out.angle);svg('circle',{cx:x+dx*14,cy:-(y+dy*14),r:20,class:'port-hit'},g);svg('path',{d:'M0 3C-7 0 -8 -10 0 -19C8 -10 7 0 0 3Z',class:'bud',transform:`translate(${x.toFixed(2)},${(-y).toFixed(2)}) rotate(${(-out.angle*180/Math.PI).toFixed(1)})`},g);svg('circle',{cx:x+dx*29,cy:-(y+dy*29),r:8,class:'badge'},g);const t=svg('text',{x:x+dx*29,y:-(y+dy*29)},g);t.textContent='+';g.onclick=e=>{e.stopPropagation();choose(f.node,f.port);};g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(f.node,f.port);}};}
 {const from=attachment&&layout.get(attachment.node)?.node,n=node();$('attachmentHint').textContent=!design.nodes.length?'Plant your first block':attachment?.insert?`Inserting after ${from.label}`:from?`Growing from ${from.label}${M.outputCount(from)>1?', bud '+(attachment.port+1):''}`:n&&M.outputCount(n)?`Inserting after ${n.label}`:M.freePorts(design).length?'Growing from the first open bud':'Select a block to insert after it';}}
 // ---- What kind each block is: shown on the tree, listed in order, and yours to change ----
-let showKinds=true;try{showKinds=localStorage.getItem('life-tree-kinds')!=='off';}catch{}
+let showKinds=false;try{showKinds=localStorage.getItem('life-tree-kinds')==='on';}catch{}
 function syncKinds(){document.body.classList.toggle('kinds-on',showKinds);$('kindsToggle').setAttribute('aria-pressed',showKinds);$('kindsToggle').classList.toggle('chosen',showKinds);}
 $('kindsToggle').onclick=()=>{showKinds=!showKinds;try{localStorage.setItem('life-tree-kinds',showKinds?'on':'off');}catch{}syncKinds();};syncKinds();
 for(const [k,v]of Object.entries(M.TYPES)){const o=document.createElement('option');o.value=k;o.textContent=v.label;$('blockKind').appendChild(o);}
@@ -360,7 +376,7 @@ $('blockSize').addEventListener('pointerdown',()=>{if(node())checkpoint();});$('
 $('blockShape').onclick=()=>{const n=node();if(!n)return;checkpoint();n.variant=((n.variant||0)+1)%3;dirty();updateAll(false);};
 for(const [id,key]of [['blockIntensity','intensity'],['blockBloom','bloom']])$(id).onchange=()=>{const n=node();if(!n)return;checkpoint();n[key]=key==='intensity'?Number($(id).value):$(id).value;dirty();updateAll(false);};
 $('remove').onclick=()=>{if(!node())return;checkpoint();const n=node(),parent=n.parent,ids=M.descendants(design,n.id);design.nodes=design.nodes.filter(v=>!ids.has(v.id));selected=null;attachment=null;dirty();updateAll();toast(`Removed ${ids.size} block${ids.size===1?'':'s'}. Undo restores them.`);};
-$('undo').onclick=()=>{if(!history.length)return;design=M.validate(JSON.parse(history.pop()));$('undo').disabled=!history.length;selected=null;attachment=null;dirty();updateAll();};
+$('undo').onclick=()=>{if(!history.length)return;design=JSON.parse(history.pop());$('undo').disabled=!history.length;selected=null;attachment=null;updateAll();dirty();};
 $('treeTitle').addEventListener('focus',()=>typingCheckpoint=null);$('treeTitle').oninput=()=>{if(typingCheckpoint!=='title'){checkpoint();typingCheckpoint='title';}design.title=$('treeTitle').value;dirty();};
 // A new tree starts as a twig with one bud, so there is always something to grow from.
 // ---- The kind of tree: chosen when planting, changed from the dock, or suggested by the story reader ----
@@ -385,29 +401,36 @@ function seedTree(){
  const seed=M.newNode('growth');seed.size=.65;seed.label='Beginning';design.nodes.push(seed);
 }
 $('fitView').onclick=()=>refit();
+function reportSaveIssue(message){
+ if($('pauseMenu').open)$('pauseHint').textContent=message;
+ else toast(message);
+}
 async function saveTree(){
- if(viewer||saving)return;
+ if(saving)return;
+ syncExit();
+ const home=resident?'/home?residents=1':'/home';
+ if(!saveDirty){location.assign(home);return;}
  saving=true;
- $('viewMode').disabled=$('saveExit').disabled=true;
+ $('editMode').disabled=$('pauseExit').disabled=$('viewMode').disabled=$('saveExit').disabled=true;
  const payload={design:structuredClone(design),story:$('storyText').value};
  try{
   if(resident){
    const r=await fetch('/api/trees/'+encodeURIComponent(sharedId),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({...payload,...resident})});
    if(!r.ok)throw Error((await r.json()).error||'Could not save the resident’s tree.');
    if(JSON.stringify(design)!==JSON.stringify(payload.design)||payload.story!==$('storyText').value){
-    toast('You made more changes while saving. Save again before leaving.');return;
+    reportSaveIssue('You made more changes while saving. Save again before leaving.');return;
    }
   }else{
    const id=savedId||library.fresh();
    library.save({id,...payload,example:sourceExample});
-   savedId=id;window.history.replaceState(null,'','/editor?id='+id);
+   savedId=id;window.history.replaceState(null,'',(viewer?'/viewer':'/editor')+'?id='+id);
   }
-  saveDirty=false;$('saveExit').classList.remove('dirty');
-  location.assign(resident?'/home?residents=1':'/home');
- }catch(e){toast(resident?e.message:'Couldn’t save in this browser. Check storage or download a design file.');}
- finally{saving=false;$('viewMode').disabled=$('saveExit').disabled=false;}
+  markSaved();
+  location.assign(home);
+ }catch(e){reportSaveIssue(resident?e.message:'Couldn’t save in this browser. Check storage or download a design file.');}
+ finally{saving=false;$('editMode').disabled=$('pauseExit').disabled=$('viewMode').disabled=$('saveExit').disabled=false;}
 }
-$('saveExit').onclick=saveTree;
+$('pauseExit').onclick=$('saveExit').onclick=saveTree;
 function download(bytes,name,type){const blob=new Blob([bytes],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 $('downloadDesign').onclick=()=>download(JSON.stringify(design,null,2),'life-tree-design.json','application/json');$('load').onclick=()=>$('designFile').click();$('designFile').onchange=async()=>{const f=$('designFile').files[0];if(!f)return;try{if(f.size>300000)throw Error('This design file is too large.');const imported=M.validate(JSON.parse(await f.text()));checkpoint();design=imported;selected=null;attachment=null;sourceExample=null;
  if(!resident){savedId=null;window.history.replaceState(null,'','/editor');}
@@ -442,12 +465,12 @@ $('printer').onchange=()=>{
 };
 for(const k of ['bore','wall','clearance','bedX','bedY','bedZ']){const input=$(k);let editing=false;input.onfocus=()=>{editing=false;};input.oninput=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)||value===design.print[k])return;if(!editing){checkpoint();editing=true;}if(k.startsWith('bed'))delete design.print.printer;design.print[k]=value;dirty();updateAll(false);};input.onchange=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)){input.value=design.print[k];toast('Use a value within the displayed range.');}};}
 function assemblySvg(){const src=$('tree').cloneNode(true);src.querySelectorAll('.port,.highlight,.voice-branch').forEach(e=>e.remove());src.setAttribute('xmlns',NS);src.setAttribute('width','1000');src.setAttribute('height','1200');const style=document.createElementNS(NS,'style');style.textContent='.tube{fill:none;stroke-linecap:round;stroke-linejoin:round}.seam{fill:none;stroke:#eee;stroke-width:1}.node-label{font-size:7px;fill:#344}.node-number{font-size:6px;fill:white}';src.prepend(style);return new XMLSerializer().serializeToString(src);}
-function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=85');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
+function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=86');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
 for(const s of M.SCALES)$('printScale').appendChild(Object.assign(document.createElement('option'),{value:s.k,textContent:s.k===1?s.name:`${s.name} · ${s.k*100}%`}));
 $('printScale').onchange=()=>{checkpoint();design.print.scale=Number($('printScale').value);dirty();updateAll(false);};
 $('foliage').onchange=()=>{checkpoint();design.print.foliage=$('foliage').checked;dirty();updateAll(false);};
 // Check the print: the worker measures every part (air channel, walls, joints, overhangs) and says what it found.
-$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=85');
+$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=86');
  w.onmessage=e=>{const data=e.data;if(data.progress){box.textContent=data.progress;return;}busy=false;w.terminate();if(data.error){box.textContent='The check failed: '+data.error;return;}const c=data.check,list=(items,cls)=>{const ul=document.createElement('ul');if(cls)ul.className=cls;for(const t of items)ul.appendChild(Object.assign(document.createElement('li'),{textContent:t}));return ul;},head=t=>Object.assign(document.createElement('h4'),{textContent:t});
   box.replaceChildren(...(c.problems.length?[head(`${c.problems.length} thing${c.problems.length===1?'':'s'} to fix before printing`),list(c.problems,'bad')]:[head('Nothing found that would stop a print')]),head('What was measured'),list(c.fine),Object.assign(document.createElement('p'),{className:'hint',textContent:'Measured from the same solids the STL files are cut from. It cannot tell how your printer and filament behave: print the socket fit test before the kit.'+(JSON.stringify(design)!==asked?' The tree has changed since this check.':'')}));};
  w.postMessage({design,mode:'check'});};
@@ -908,7 +931,7 @@ function loadExample(ex,first=false){
  diaryEntries=reading.entries;
  renderEntries(true);
  diaryEntries=[];
- if(first){history.length=0;$('undo').disabled=true;saveDirty=false;$('saveExit').classList.remove('dirty');}
+ if(first){history.length=0;$('undo').disabled=true;markSaved();}
 }
 $('storyText').addEventListener('input',dirty);
 // ---- Arduino: live wind in over Web Serial, flap commands out while the score plays ----
@@ -1076,6 +1099,8 @@ function switchWorkspace(next){
   $('reading').hidePopover?.();
  }
  viewer=next;
+ $('treeTitle').readOnly=viewer;
+ syncExit();
  document.documentElement.dataset.page=viewer?'viewer':'editor';
  const query=location.search||(!viewer&&!savedId&&exampleId===null&&sourceExample?'?example='+encodeURIComponent(sourceExample):'');
  window.history.replaceState(null,'',(viewer?'/viewer':'/editor')+query);
@@ -1106,9 +1131,6 @@ $('resumeWalk').onclick=()=>{
  else $('pauseMenu').close();
 };
 $('exitWalk').onclick=()=>window.LifeTree.walker?.exit();
-$('pauseMenu').addEventListener('cancel',e=>{
- if(window.LifeTree.walker?.active)e.preventDefault();
-});
 window.LifeTree={reportPlacement,budStates,state:()=>({design,layout,selected,attachment,listening,score,kinds:showKinds,scene:sceneNow,flaps:sim?flapOpen:null,playing:playback?playingMeasure:-1,guide:guide.on?guide:null}),look,wind:windAt,levels:leafLevel,pulses,select:choose,get viewer(){return viewer;},setView,insets,refit:null,sceneError:null,
   // Server links must replace the current reading as well as the visible tree.
   open:(saved,story)=>{
@@ -1125,7 +1147,7 @@ window.LifeTree={reportPlacement,budStates,state:()=>({design,layout,selected,at
 async function startWorkspace(){
  try{
   if(viewer){
-   showKinds=false;syncKinds();$('tree').inert=true;
+   showKinds=false;syncKinds();$('tree').inert=true;$('treeTitle').readOnly=true;
    $('viewerTools').hidden=false;
    document.title='Dodona · Viewer';
   }
@@ -1138,7 +1160,6 @@ async function startWorkspace(){
    if(item.name){
     resident={name:item.name,note:item.note};
     $('saveNotice').textContent='Saving updates the resident’s shared tree and story. Anyone with their link or card can open it.';
-    $('saveExit').title='Update resident’s tree and return to Home';
    }
    window.LifeTree.open(item.design,item.story);
   }else if(savedId!==null){
@@ -1164,7 +1185,7 @@ async function startWorkspace(){
    $('viewerStory').textContent=$('storyText').value||design.analysis?.centralIdea||'';
    $('viewReading').hidden=!$('viewerStory').textContent;
   }
-  history.length=0;$('undo').disabled=true;saveDirty=false;$('saveExit').classList.remove('dirty');
+  history.length=0;$('undo').disabled=true;markSaved();
   storyNote();mode=null;setMode('story');fillRanges();syncSegs();requestAnimationFrame(frame);
   return true;
  }catch(e){

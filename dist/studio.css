@@ -89,15 +89,18 @@
 }
 html[data-page=editor] #viewerTools{display:none}
 html[data-page=viewer],html[data-page=viewer] body{height:100%;overflow:hidden}
-[data-page=viewer] :is(.bar,.inspector,.dock,#stageHint,#stageTip,#stageLabels,#scoreToggle,#scoreWrap,.now-playing,#guide,.settings-anchor,#windTransport){display:none!important}
+[data-page=viewer] .bar{visibility:hidden}
+[data-page=viewer] body:not(.mouse-locked) .bar .workspace-name{visibility:visible}
+[data-page=viewer] #treeTitle{pointer-events:none}
+[data-page=viewer] .bar .identity{pointer-events:none}
+[data-page=viewer] :is(.inspector,.dock,#stageHint,#stageTip,#stageLabels,#scoreToggle,#scoreWrap,.now-playing,#guide,.settings-anchor,#windTransport){display:none!important}
 [data-page=viewer] .canvas-wrap{position:fixed;inset:0;height:100dvh}
 [data-page=viewer] .transport{position:fixed;left:50%;top:auto;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px}
 [data-page=viewer] .transport .play{width:auto;padding:0 15px;height:41px}
 [data-page=viewer] .play-label{display:inline}
-#viewerTools{position:fixed;z-index:13;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;display:flex;gap:8px;pointer-events:none}
+#viewerTools{position:fixed;z-index:13;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;display:flex;justify-content:flex-end;gap:8px;pointer-events:none}
 #viewerTools>*{pointer-events:auto}
-#viewerTools>a,#viewerTools>button{display:flex;align-items:center;gap:8px;border-radius:25px;padding:0 17px;height:43px;text-decoration:none;color:var(--ink);font-weight:500}
-#viewerTools>a{margin-right:auto;padding-left:7px}
+#viewerTools>button{display:flex;align-items:center;gap:8px;border-radius:25px;padding:0 17px;height:43px;text-decoration:none;color:var(--ink);font-weight:500}
 #viewerTools>button:hover,#viewerTools #walk[aria-pressed=true]{background:var(--brand);color:var(--paper)}
 #reading{color:var(--ink);background:var(--surface);inset:72px 16px auto auto;width:min(375px,90vw);border:1px solid var(--line);box-shadow:var(--float);border-radius:20px;padding:20px;max-height:72dvh;overflow:auto}
 #viewerStory{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:15px;line-height:1.65}
@@ -141,15 +144,18 @@ html[data-page=viewer],html[data-page=viewer] body{height:100%;overflow:hidden}
  .bar #viewMode{width:36px;height:36px;padding:0;justify-content:center}
  .bar #viewMode span{display:none}
 }
+@media(max-width:900px){
+ #viewerTools{top:max(70px,calc(54px + env(safe-area-inset-top)))}
+ #reading{inset:120px 12px auto auto;max-height:calc(100dvh - 140px)}
+}
 @media(max-width:610px){
  #walkHints{font-size:12px}
  #viewerTools{left:10px;right:10px;gap:5px}
- #viewerTools>a,#viewerTools>button,#viewerTools #editMode{height:39px;padding-inline:10px;font-size:13px}
+ #viewerTools>button,#viewerTools #editMode{height:39px;padding-inline:10px;font-size:13px}
  #viewerTools #viewerSettings{width:39px}
- #viewerTools>a{padding-inline:6px;font-size:0;gap:0}
  #pauseMenu{padding:18px}
 }
 @media(max-width:380px){
- #viewerTools>a,#viewerTools>button,#viewerTools #editMode{padding-inline:6px}
+ #viewerTools>button,#viewerTools #editMode{padding-inline:6px}
  #viewerTools #viewerSettings{width:34px}
 }

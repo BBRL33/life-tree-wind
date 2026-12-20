@@ -1932,9 +1932,10 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     g.userData.bounds=new T.Box3().setFromObject(g).translate(root.getWorldPosition(new T.Vector3()).negate()).expandByScalar(.52);
    }
   },
-  tick(p,dt,t){
+  tick(p,dt,t,walking=false){
    if(hasWalls||animate.length)root.worldToLocal(eye.copy(p));
    for(const update of animate)update(t,eye);
+   if(walking)return;
    for(const g of obstacles){
     if(g.userData.wall){
      const {bounds}=g.userData;

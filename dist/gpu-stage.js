@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=85';
+import {scene,field,finish} from './gpu-shaders.js?v=86';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -57,7 +57,7 @@ async function makeStage(T,d,failed){
   if(data.length)d.queue.writeBuffer(buf,0,data);
   return buf;
  }
- const frame=new Float32Array(204),uniforms=upload(frame,B.UNIFORM);
+ const frame=new Float32Array(236),uniforms=upload(frame,B.UNIFORM);
  const texture=(w,h,format,usage=U.TEXTURE_BINDING|U.RENDER_ATTACHMENT)=>d.createTexture({size:[w,h],format,usage});
  const wind=texture(256,256,'rgba8unorm',U.TEXTURE_BINDING|U.STORAGE_BINDING).createView();
  const windGroup=group(compute.getBindGroupLayout(0),[{buffer:uniforms},wind]);
@@ -203,7 +203,8 @@ async function makeStage(T,d,failed){
   }
   // Project exactly the camera used for picking and DOM labels on every
   // frame. Edge smoothing is spatial, even while the camera is at rest.
-  frame.set([sc.right-sc.left,0,env.sc.stars?1:0,0],192);
+  frame.set([sc.right-sc.left,W.uWakeOn.value,env.sc.stars?1:0,0],192);
+  frame.set(W.uWake.value,204);
   frame.set(vp.elements);frame.set(inv.copy(vp).invert().elements,16);
   frame.set(lightVP.elements,32);frame.set(mirrorVP.elements,48);
   const draws=[],lights=[];

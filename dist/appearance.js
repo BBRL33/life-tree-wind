@@ -31,7 +31,8 @@
   if(!['light','dark','system'].includes(prefs.scheme))prefs.scheme='system';
  }
  const reduced=()=>motion.matches||!!prefs.reduce;
- window.DodonaUI={reduced,bobbing:()=>prefs.bobbing!==false};
+ const sensitivity=()=>Number.isFinite(prefs.sensitivity)?Math.max(.2,Math.min(2.5,prefs.sensitivity)):1;
+ window.DodonaUI={reduced,bobbing:()=>prefs.bobbing!==false,sensitivity};
  function apply(){
   root.dataset.theme=prefs.scheme==='system'?(system.matches?'dark':'light'):prefs.scheme;
   root.dataset.accent=prefs.accent;
@@ -42,6 +43,11 @@
   document.querySelectorAll('#settingsMenu [data-setting]').forEach(button=>{
    button.setAttribute('aria-pressed',String(prefs[button.dataset.setting]===button.value));
   });
+  const range=document.getElementById('cameraSensitivity');
+  if(range){
+   range.value=Math.round(sensitivity()*100);
+   document.getElementById('sensitivityValue').textContent=range.value+'%';
+  }
   const bob=document.getElementById('viewBobbing');
   if(bob)bob.checked=prefs.bobbing!==false;
   const reduce=document.getElementById('reduceMotion');
@@ -73,6 +79,9 @@
      <button data-setting="scheme" value="light">Light</button><button data-setting="scheme" value="system">System</button><button data-setting="scheme" value="dark">Dark</button>
     </div></fieldset>
     <fieldset><legend>Accent colour</legend><div class="swatches"></div></fieldset>
+    <label class="look-setting" for="cameraSensitivity">Camera sensitivity<output id="sensitivityValue" for="cameraSensitivity">100%</output>
+     <input id="cameraSensitivity" type="range" min="20" max="250" step="5" value="100">
+    </label>
     <label class="motion-setting"><input id="viewBobbing" type="checkbox" checked>View bobbing when walking</label>
     <label class="motion-setting"><input id="reduceMotion" type="checkbox">Reduce motion</label>
    </section>`;
@@ -90,6 +99,7 @@
    const item=e.target.closest('[data-setting]');
    if(item){prefs[item.dataset.setting]=item.value;save();}
   });
+  menu.querySelector('#cameraSensitivity').oninput=e=>{prefs.sensitivity=e.target.valueAsNumber/100;save();};
   menu.querySelector('#viewBobbing').onchange=e=>{prefs.bobbing=e.target.checked;save();};
   // Move the same settings panel so changing the renderer keeps its live bindings.
   const pause=document.getElementById('pauseSettings');

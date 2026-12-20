@@ -7,7 +7,7 @@ struct Frame {
  horizon:vec4f, zenith:vec4f, wind:vec4f, growth:vec4f, grass:vec4f,
  fog:vec4f, water:vec4f, weather:vec4f, system:vec4f, size:vec4f, effects:vec4f,
  lights:array<vec4f,16>, atmosphere:vec4f,
- petalB:vec4f, petalC:vec4f,
+ petalB:vec4f, petalC:vec4f, wake:array<vec4f,8>,
 }
 @group(0) @binding(0) var<uniform> f:Frame;
 fn project(p:vec4f)->vec4f{return vec4f(p.xy,(p.z+p.w)*.5,p.w);}
@@ -287,6 +287,24 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   w-=uv*dot(w,uv)*nearBank;
   w*=(.21+.79*smoothstep(.04,1.45,bank.r))*(1.-.75*smoothstep(9.,47.,dist));
   w+=uv*(crest-.5)*nearBank*.087+(flow.xy-.5)*bank.g*.23;
+  var spray=0.;var wakeShade=0.;
+  if(f.atmosphere.y>.5){
+   let chop=sin(p.x*8.7+p.z*4.3+t*2.)+.63*sin(p.z*13.-p.x*5.5-t);
+   for(var i=0;i<8;i++){
+    let pulse=f.wake[i];
+    if(pulse.w<=0.){continue;}
+    let radial=p.xz-pulse.xy;
+    let r=length(radial);let age=pulse.z;
+    let offset=r-(.15+age*1.64);
+    if(abs(offset)>.72){continue;}
+    let strength=pulse.w*(1.-smoothstep(.14,2.25,age))*exp(-11.*offset*offset);
+    let curve=offset*28.+age*3.+chop*(.45+.24*age);
+    w+=radial/max(.06,r)*sin(curve)*strength*.2;
+    let crestLight=max(0.,cos(curve));
+    spray+=crestLight*crestLight*crestLight*strength*.055*(1.+chop*.45);
+    wakeShade+=strength*sin(curve)*.27;
+   }
+  }
   let norm=normalize(vec3f(w.x,1.,w.y));let r=reflect(-view,norm);
   let coord=clamp(screen(f.reflection*vec4f(p,1.))+w*.082,vec2f(.002),vec2f(.998));
   let refl=mix(sky(r),textureSampleLevel(reflectionTex,repeatSampler,coord,0.).rgb,.89);
@@ -300,8 +318,9 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   }
   let shoal=(1.-smoothstep(.04,1.36,bank.r))*(.38+.55*flow.z);
   c=mix(c,mix(vec3f(.24,.36,.27),vec3f(.4,.51,.08),f.system.y)*f.horizon.w,shoal*.48);
+  c*=1.+wakeShade;
   let foam=bank.b*(1.-smoothstep(.015,.16+.48*crest,bank.r))*(.31+.69*smoothstep(.29,.7,flow.z));
-  c=mix(c,vec3f(.94,.97,.91)*f.horizon.w,sat(foam+bank.g*(.34+1.13*flow.z)));
+  c=mix(c,vec3f(.94,.97,.91)*f.horizon.w,sat(foam+spray+bank.g*(.34+1.13*flow.z)));
   return vec4f(mix(c,f.horizon.rgb,smoothstep(38.,186.,dist)),1.);
  }
  if(mode==9){

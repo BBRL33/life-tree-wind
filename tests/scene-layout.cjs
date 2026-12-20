@@ -230,7 +230,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  let fontsLoaded;
  const mockDoc={fonts:{ready:new Promise(resolve=>{fontsLoaded=resolve;})},getElementById:id=>id==='startup'?startup:dummy,createElement:()=>({getContext:()=>fakeContext,appendChild(){},style:{setProperty(){}},classList:{add(){},toggle(){}}}),body:{dataset:{mode:'story'}}};
  const model=require('../dist/model.js');
- const {createDrift}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/water-drift.js'),'utf8')));
+ const {createDrift,createWake}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/water-drift.js'),'utf8')));
  const {collectWalkShapes}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8')));
  const walkButton={},walkDoc={...mockDoc,addEventListener(){},
   body:{classList:{add(){},remove(){},toggle(){}}},
@@ -239,9 +239,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const createWalker=new Function('document','window','setTimeout',
   fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8').replaceAll('export function','function')+';return createWalker;'
  )(walkDoc,{addEventListener(){}},()=>0);
- const stageArgs={createDrift,collectWalkShapes,createWalker,THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
+ const stageArgs={createDrift,createWake,collectWalkShapes,createWalker,THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
   rootWood,leafBlade,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
-  window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()})}},
+  window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()}),insets:()=>({w:1100,h:800,l:0,r:0,t:60,b:80})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
   'return {walk,scene,tree,frame,setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
@@ -278,7 +278,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
     assert(!find('Gallery 4')&&find('Damask wallpaper').material.map.isDataTexture);
     assert(find('Failing ballast'));
    }
-   if(place==='rooftop')assert(find('Curtain wall')&&find('Rooftop access'));
+   if(place==='rooftop'){
+    assert(find('Curtain wall')&&find('Rooftop access'));
+    const shapes=collectWalkShapes(THREE,live.scene);
+    assert(shapes.some(s=>s.kind==='box'&&Math.abs(s.x+5.98)<.01&&Math.abs(s.z+5.09)<.01&&s.top-s.bottom>3),
+     'the roof access hut blocks the walker');
+    assert(shapes.some(s=>s.kind==='box'&&Math.abs(s.x-6.99)<.01&&s.top-s.bottom>1),
+     'rooftop HVAC also has collision');
+   }
    if(place==='town')assert(find('Platform café')&&find('Catenary'));
    if(place==='volcano')assert(find('Volcano monitoring station'));
    if(place==='apocalypse')assert(find('Fractured tenement'));
@@ -293,6 +300,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  }
  loadScene('forest','clearing',{season:'winter',weather:'snow',time:'day'});
  assert(live.neighbours.children.length>0,'winter forest still has neighbours');
+ assert(collectWalkShapes(THREE,live.scene).some(s=>s.kind==='trunk'&&Math.hypot(s.x,s.z)>45),
+  'outer woodland trunks stay solid past the old limit');
+ const outer=live.scene.getObjectByName('Outer terrain').geometry.attributes.position;
+ for(let k=0;k<outer.count;k+=197){
+  const x=outer.getX(k),z=outer.getZ(k),r=Math.hypot(x,z);
+  if(r<42||r>115)continue;
+  assert(Math.abs(live.state.outerHeight(x,z,r)-.8-outer.getY(k))<.002,'walk surface follows distant triangles');
+ }
  // Exercise the actual scene batches so new geometry can't bypass the
  // alpha, displacement and shadow paths used by the main renderer.
  for(const id of ['bamboo','orchard','tea','paddies','vineyard','sunflowers']){

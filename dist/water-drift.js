@@ -71,3 +71,26 @@ export function createDrift(T,{depth,channel,bank,random=Math.random}){
  return {group,drop,wet,advance};
 }
 const clampWind=v=>Math.max(-4,Math.min(4,v));
+
+// Eight recent footfalls packed as world x, z, age and impulse. The shaders
+// use each wave's slope to bend the reflection and catch light at its crest.
+export function createWake(){
+ const data=new Float32Array(8*4);
+ let head=0;
+ function splash(x,z,strength){
+  data[head]=x;data[head+1]=z;data[head+2]=0;data[head+3]=strength;
+  head=(head+4)%data.length;
+ }
+ function advance(dt,flow){
+  let active=false;
+  for(let i=0;i<data.length;i+=4){
+   if(!data[i+3])continue;
+   data[i+2]+=dt;
+   if(data[i+2]>=2.25){data[i+3]=0;continue;}
+   if(flow)data[i+1]+=dt*.38;
+   active=true;
+  }
+  return active;
+ }
+ return {data,splash,advance,clear(){data.fill(0);head=0;}};
+}

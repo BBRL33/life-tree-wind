@@ -38,6 +38,28 @@ assert.equal(skipped,1);
 
 // Both blank editor routes start from the same neutral "Beginning" block.
 const D=require('../dist/diary'),app=read('app.js');
+// The same control follows real edits, including undo and reverting story text.
+const controlsById={storyText:{value:'Draft'},exitLabel:{},pauseExit:{},undo:{},readyDownload:{},
+ saveExit:{querySelector:()=>({toggleAttribute(){}})}};
+const editor={$:id=>controlsById[id],sharedId:null,resident:null,saveDirty:false,exportUrl:null,
+ design:{title:'Draft',nodes:[]},history:[],updateAll(){}};
+vm.runInNewContext(app.slice(app.indexOf('function checkpoint()'),app.indexOf("addEventListener('beforeunload'"))+
+ app.slice(app.indexOf('let baseline=null;'),app.indexOf('let kindToast'))+
+ app.slice(app.indexOf("$('undo').onclick="),app.indexOf("$('treeTitle').addEventListener")),editor);
+function checkExit(dirty){
+ assert.equal(editor.saveDirty,dirty);
+ assert.equal(controlsById.exitLabel.textContent,dirty?'Save & exit':'Exit');
+ assert.equal(controlsById.pauseExit.textContent,controlsById.exitLabel.textContent);
+}
+editor.markSaved();checkExit(false);
+editor.checkpoint();editor.design.title='Rename';editor.dirty();checkExit(true);
+controlsById.undo.onclick();checkExit(false);
+controlsById.storyText.value='New story';editor.dirty();checkExit(true);
+controlsById.storyText.value='Draft';editor.dirty();checkExit(false);
+editor.sharedId='read-only';editor.design.title='Visitor';editor.dirty();checkExit(false);
+editor.resident={};editor.dirty();checkExit(true);
+editor.markSaved();checkExit(false);
+
 const startup={M,D,localStorage:storage,design:null};
 vm.runInNewContext(app.slice(app.indexOf('let kindToast'),app.indexOf('// ---- The scene:'))+
  app.slice(app.indexOf('function seedTree()'),app.indexOf("$('fitView').onclick")),startup);
@@ -73,11 +95,11 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  const {createWalker,collectWalkShapes}=await import(moduleURL(read('walk.js')));
  const inputs={},listeners={};
  const listen=(key,fn)=>{listeners[key]=fn;};
- global.document={getElementById:id=>inputs[id]??={setAttribute(){},showModal(){this.open=true;},close(){this.open=false;}},
+ global.document={getElementById:id=>inputs[id]??={setAttribute(){},addEventListener:listen,showModal(){this.open=true;},close(){this.open=false;}},
   body:{classList:{toggle(){},add(){},remove(){}}},addEventListener:listen,
   exitPointerLock(){this.pointerLockElement=null;listeners.pointerlockchange();}};
- let bobbing=false;
- global.window={addEventListener:listen,DodonaUI:{bobbing:()=>bobbing}};
+ let bobbing=false,sensitivity=1,reduced=false;
+ global.window={addEventListener:listen,DodonaUI:{bobbing:()=>bobbing,sensitivity:()=>sensitivity,reduced:()=>reduced}};
  const camera=new THREE.PerspectiveCamera(42,1,.2,100);
  camera.position.set(4,7,12);
  const controls={enabled:true,target:new THREE.Vector3(0,2,0),update(){}};
@@ -97,9 +119,9 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  const shapes=collectWalkShapes(THREE,world);
  assert.deepEqual(shapes.map(s=>s.kind),['rock','pier','boat']);
  assert(Math.abs(shapes[1].top+.355)<1e-6);
- let barrier=false,shore=Infinity,objects=[];
- const walker=createWalker({camera,controls,site:()=>place,ground:-.8,activate(){},host,colliders:()=>objects,
-  surface:(x,z)=>({land:z<shore,height:z<shore?.2:z<shore+.3?-.05:-3,water:-.06}),
+ let barrier=false,shore=Infinity,objects=[],slope=0,splashes=[];
+ const walker=createWalker({camera,controls,site:()=>place,ground:-.8,activate(){},host,colliders:()=>objects,splash:(...args)=>splashes.push(args),
+  surface:(x,z)=>({land:z<shore,height:z<shore?.2+slope*Math.max(0,z-7):z<shore+.3?-.05:-3,water:-.06}),
   blocked:(x,z)=>barrier&&z>9});
  const distance=()=>Math.hypot(camera.position.x,camera.position.z);
  const key=(key,on=true)=>listeners[on?'keydown':'keyup']({key,preventDefault(){}});
@@ -111,15 +133,28 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  assert(Math.abs(camera.position.y-1.02)<1e-6);
  barrier=true;move('s',150);
  assert(camera.position.z<=9&&camera.position.z>8.8);
- barrier=false;move('ArrowDown',500);
- assert(distance()<=30.00001&&distance()>29.8);
- key('Escape');
+ barrier=false;move('ArrowDown',780);
+ assert(distance()<=104.00001&&distance()>103.8);
+ key('Escape');key('Escape');
  assert(walker.paused&&inputs.pauseMenu.open&&!document.pointerLockElement);
+ let cancelled=false;
+ listeners.cancel({preventDefault(){cancelled=true;}});
+ assert(cancelled,'prevent the browser dismissing a paused walk');
+ inputs.pauseMenu.close();listeners.close();
+ assert(inputs.pauseMenu.open,'recover if repeated Escape still closes the dialog');
  const held=camera.position.clone();move('w',5);
  assert(camera.position.equals(held));
- walker.resume();assert(!walker.paused&&!inputs.pauseMenu.open);
+ const requestLock=host.requestPointerLock;
+ host.requestPointerLock=()=>Promise.reject(new Error('Browser is still releasing the pointer'));
+ walker.resume();await Promise.resolve();
+ assert(walker.paused&&inputs.pauseMenu.open&&!document.pointerLockElement,'retry a denied relock from the pause menu');
+ host.requestPointerLock=requestLock;
+ walker.resume();assert(!walker.paused&&!inputs.pauseMenu.open&&document.pointerLockElement===host);
  const rotation=camera.rotation.y;listeners.mousemove({movementX:22,movementY:-5});
  assert.notEqual(camera.rotation.y,rotation);
+ const turn=rotation-camera.rotation.y;sensitivity=2;
+ listeners.mousemove({movementX:22,movementY:0});
+ assert(Math.abs(rotation-camera.rotation.y-turn*3)<1e-5);sensitivity=1;
  document.exitPointerLock();assert(walker.paused);
  walker.exit();
  assert(!walker.active&&controls.enabled&&!inputs.pauseMenu.open);
@@ -127,12 +162,37 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  assert.deepEqual(camera.position.toArray(),[4,7,12]);
  assert.deepEqual(controls.target.toArray(),[0,2,0]);
  place.pl={cave:true};start();move('s',200);
- assert(distance()<=7.50001&&distance()>7.3);
- walker.exit();place.pl={};start();
+ assert(distance()<=8.35001&&distance()>8.2);
+ walker.exit();place.pl={};place.mapRadius=230;start();move('s',750);
+ assert(distance()>114.8&&distance()<=115.00001,'open terrain reaches half its rendered radius');
+ walker.exit();start();
  move('s',1);const once=distance();assert(once>6.2&&once<6.28);
  tick(1);assert(distance()>once,'coasting after release');
- move(' ',7);assert(camera.position.y>1.85,'jump above ground');
- tick(30);assert(Math.abs(camera.position.y-1.02)<1e-5,'land from jump');
+ walker.exit();
+ function jumpArc(fps){
+  start();key(' ');
+  const arc=[camera.position.y];
+  for(let i=0;i<fps;i++){
+   walker.move(1/fps);key(' ',false);
+   arc.push(camera.position.y);
+  }
+  walker.exit();
+  return arc;
+ }
+ const flat=jumpArc(60);
+ assert(Math.min(...flat)>1.01999,'no landing bounce with view bobbing off');
+ bobbing=true;
+ for(const fps of [30,60,144]){
+  const arc=jumpArc(fps),at=t=>arc[Math.round(t*fps)]-arc[0];
+  assert(at(.25)>.51&&at(.25)<.56,'standing jump height');
+  assert(at(.1)>.31&&at(.1)-at(0)>at(.2)-at(.1),'decelerate during ascent');
+  assert(at(.3)-at(.4)<at(.4)-at(.5),'accelerate during fall');
+  assert(at(.55)<-.045&&at(.55)>-.09,'catch the landing');
+  assert(at(.74)>0&&at(.74)<.015,'subtle rebound');
+  assert(Math.abs(at(1))<.001,'settle at standing height');
+ }
+ reduced=true;assert(Math.min(...jumpArc(60))>1.01999,'reduced motion skips landing bounce');
+ reduced=false;bobbing=false;
  walker.exit();start();move('s',25);
  assert(distance()>10&&distance()<10.3);
  assert(Math.abs(camera.position.y-1.02)<1e-6);
@@ -147,7 +207,17 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
   tick(1);assert(Math.hypot(camera.position.x-9*x,camera.position.z-9*z)>.739,'solid rock');
  }
  assert(distance()>10,'glance around a rock');
- walker.exit();objects=[];shore=7;start();move('s',65);
+ walker.exit();objects=[];slope=3;start();move('s',60);
+ assert(camera.position.z<=7.01,'a steep slope cannot be climbed with tiny steps');
+ key(' ');move('s',35);assert(camera.position.z<=7.01,'jumping cannot ratchet up the slope');
+ walker.exit();slope=.4;start();move('s',46);
+ assert(camera.position.z>11,'walk up a gentle hill');
+ walker.exit();slope=0;shore=7;start();move('s',65);
+ assert(splashes.length>=4,'entry and movement disturb water');
+ const {createWake}=await import(moduleURL(read('water-drift.js')));
+ const wake=createWake();wake.splash(...splashes[0]);
+ assert(wake.advance(.3,true)&&wake.data[1]>splashes[0][1],'current carries ripples');
+ assert(!wake.advance(2.3,false),'wake subsides');
  assert(camera.position.z>10&&Math.abs(camera.position.y+.28)<.001,'swim with head above the water');
  move('w',76);assert(camera.position.z<7&&camera.position.y>.9,'return to shore');
  walker.exit();
@@ -164,5 +234,5 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  objects=collectWalkShapes(THREE,world).filter(s=>s.kind==='boat');
  start();move('s',38);assert(distance()<9.2,'cannot swim through the hull');
  walker.exit();
- console.log('PASS library, walking physics, pointer lock, pause, wet shores, hull, pier and rocks');
+ console.log('PASS library, exit state, jump and landing, pointer lock recovery, sensitivity, slopes, wakes and collisions');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -101,7 +101,7 @@
   ['Start with a story','Choose New tree to write, build by hand, open a file or browse examples. If you’re writing, select Read my story, check the Breakdown, then choose Grow my tree.','lasttrain'],
   ['Shape a branch','Pick a path on the left to extend your tree. Select a branch in 3D or Plan to edit its details. Select it again or click the ground to return to Paths.','forest-camp'],
   ['Make it sound like you','Press Play story to listen. Open Score and choose Music to change the ensemble, key or tempo. Build holds the printable parts and assembly guide.','falls'],
-  ['Save and explore','Save & exit returns here. Choose View on a saved tree, then Walk. Move with WASD, sprint with Shift and jump with Space. Press Esc to pause. On touchscreens, drag on the left to move and on the right to look around.','aurora-detail']
+  ['Save and explore','Exit returns here. After an edit, choose Save & exit to keep your changes. Choose View on a saved tree, then Walk. Move with WASD, sprint with Shift and jump with Space. Press Esc to pause. On touchscreens, drag on the left to move and on the right to look around.','aurora-detail']
  ];
  let lesson=0;
  function showLesson(n){

@@ -160,6 +160,7 @@ export function createNature(T,compact){
   }
   const g=new T.BufferGeometry();
   for(const [name,array,n] of [['position',p,3],['uv',uv,2],['color',col,3]])g.setAttribute(name,new T.Float32BufferAttribute(array,n));
+  if(kind==='tree'||kind==='pine')g.userData.walkTree=true;
   if(buds.length)g.userData.buds=buds;
   g.setIndex(index);g.computeVertexNormals();return g;
  }
