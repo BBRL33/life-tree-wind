@@ -368,7 +368,30 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  design.scene.architecture='european';
  live.frame();assert.equal(live.state.architecture,'european');
  console.log('PASS scene variations, atmosphere, live scene rebuilds and snow material bindings');
- const scheduleGrowth=new Function(section('function scheduleGrowth(', 'function start(){')+'return scheduleGrowth;')();
+ // Each renderer uses aMotion for the rain trail. Check that it agrees
+ // with the actual per-frame displacement, including mid-flight reversals.
+ const airField=new Function('THREE',section('function airField(', 'function start(){')+'return airField;')(THREE);
+ for(const [kind,gravity] of Object.entries({rain:10,snow:.9,sand:1.55,leaves:.6,petals:.42,seed:0,streak:0})){
+  const geo=new THREE.InstancedBufferGeometry(),step=airField(geo,1,()=>.5);
+  const {aCenter:p,aMotion:v}=geo.attributes;
+  const move=(x,y,dt)=>step(kind,dt,2,x,y,0,10,gravity,2);
+  move(0,0,0);
+  if(kind==='rain')assert.deepEqual([...v.array],[0,-10,0,1],'rain is vertical in still air');
+  for(const wind of [3,-3]){
+   const before=Array.from(p.array);
+   move(wind,0,0);
+   assert.deepEqual([...p.array],before,kind+' stays in place when the wind changes');
+   move(wind,0,1/30);
+   assert(v.getX(0)*wind>0,kind+' moves downwind');
+   for(let j=0;j<3;j++)assert(Math.abs(p.array[j]-before[j]-v.array[j]/30)<1e-6,kind+' moves along its velocity');
+   assert(v.getW(0)>0,kind+' remains visible');
+  }
+  move(0,-2,0);const down=v.getY(0);move(0,2,0);
+  assert(v.getY(0)>down,kind+' responds to the vertical component of the wind');
+  if(kind==='rain'){move(0,20,0);assert(v.getY(0)<0,'rain still falls under a strong updraft');}
+ }
+ console.log('PASS wind and precipitation paths');
+ const scheduleGrowth=new Function(section('function scheduleGrowth(', 'function airField(')+'return scheduleGrowth;')();
  const trunk={id:'a',s0:0,s1:2,rate:.65,beat:0,grow:{}};
  const limb={id:'b',parent:'a',s0:1,s1:6,rate:1.28,beat:1,grow:{}};
  const bud={id:'b',phase:5,s:6},end={id:'b'};

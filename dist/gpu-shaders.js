@@ -7,7 +7,7 @@ struct Frame {
  horizon:vec4f, zenith:vec4f, wind:vec4f, growth:vec4f, grass:vec4f,
  fog:vec4f, water:vec4f, weather:vec4f, system:vec4f, size:vec4f, effects:vec4f,
  lights:array<vec4f,16>, atmosphere:vec4f,
- air:vec4f, span:vec4f, drops:vec4f, petalB:vec4f, petalC:vec4f,
+ petalB:vec4f, petalC:vec4f,
 }
 @group(0) @binding(0) var<uniform> f:Frame;
 fn project(p:vec4f)->vec4f{return vec4f(p.xy,(p.z+p.w)*.5,p.w);}
@@ -113,14 +113,20 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  if(mode==9){let d=gust(vec2f(v.uv.x*.6,h-t*.56));wp+=vec3f(d.x-.5,0.,d.y-.5)*(.024+.21*sat(h));}
  if(mode==12){wp.y+=sin(v.uv.x*18.85+t)*3.+2.*sin(v.uv.x*44.-.5*t);}
  if(mode==13){wp.x+=sin(t*7.+h*5.)*.085*h*h;}
+ if(mode==29||mode==25||mode==26){
+  color=obj.tint.rgb;
+  opacity*=v.colorS.w;
+ }
  if(mode==29){
-  let dir=vec3f(f.air.xy,0.);let side=vec3f(-dir.y,dir.x,0.);
-  let u=fract(seed.x+f.air.z*(.65+.7*seed.w)/24.);
-  let x=24.*(u-.5)+v.p.x*f.air.w*(.6+.8*seed.w);
-  let wob=sin(x*.8+seed.y*12.+t*.7)*.16+sin(x*.33+seed.z*9.)*.24;
-  wp=vec3f(0.,3.6,(seed.z-.5)*10.)+dir*x+side*((seed.y-.5)*8.6+wob);
-  wp+=normalize(cross(dir,normalize(f.eye.xyz-wp)))*v.p.y*.009*(.6+.8*seed.z);
-  opacity*=smoothstep(0.,.12,u)*(1.-smoothstep(.85,1.,u))*(.3+.7*seed.w);
+  let dir=v.colorS.xyz/max(.001,length(v.colorS.xyz));
+  let x=v.p.x*f.weather.y*(.6+.8*seed.w);
+  let wave=sin(x*2.3+seed.y*12.+t*1.1)*.047;
+  wp=v.col3.xyz+dir*x+vec3f(-dir.y,dir.x,0.)*wave;
+  let width=cross(dir,f.eye.xyz-wp);
+  let thin=.009*(.6+.8*seed.z);
+  let span=max(thin,1.25*f.weather.w*distance(v.col3.xyz,f.eye.xyz));
+  wp+=width/max(.001,length(width))*v.p.y*span;
+  opacity*=(.3+.7*seed.w)*sqrt(thin/span);
  }
  if(mode>=20&&mode<=27){
   wp=m[3].xyz;
@@ -143,26 +149,23 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
    color=select(obj.tint.rgb,obj.emit.rgb,mist);
   }
   if(mode==25){
-   let wide=f.drops.x;
-   let height=max(.1,(f.span.y-f.span.z)*mix(.4+.6*seed.y,1.,wide));
-   let a=fract(seed.x*17.+t*f.weather.x*(.7+.6*seed.w)/height);
-   let ring=vec2f(cos(seed.y*37.7),sin(seed.y*37.7))*f.span.w*sqrt(seed.z);
-   let xz=mix(ring,(vec2f(fract(seed.z*7.3),seed.y)-.5)*vec2f(30.,24.),wide);
-   let sway=sin(t*(.9+seed.w)+seed.x*40.)*.3*(1.-.8*wide);
-   wp=vec3f(xz.x+sway+f.weather.y*a*height*(.6+.8*seed.w),f.span.z+height*(1.-a),xz.y);
    color=select(select(f.petalC.rgb,f.petalB.rgb,seed.x<.67),color,seed.x<.34);
-   radius=f.drops.y*select(.00085,.000079,f.weather.z==2.)*(.6+.8*seed.w);
-   opacity*=smoothstep(0.,.08,a)*(1.-smoothstep(.93,1.,a));
+   radius=f.weather.x*(.6+.8*seed.w)*.00085;
+   opacity*=smoothstep(.45,2.4,distance(wp,f.eye.xyz));
   }
-  if(mode==26){
-   let u=fract(seed.x+f.span.x*(.5+seed.w)/24.);
-   let dir=vec3f(f.air.xy,0.);let side=vec3f(-dir.y,dir.x,0.);
-   wp=dir*(u-.5)*24.+side*((seed.y-.5)*7.+sin(t*.9+seed.z*20.)*.35)+vec3f(0.,3.,(seed.z-.5)*10.);
-   opacity*=smoothstep(.0,.1,u)*(1.-smoothstep(.9,1.,u));radius=.026;
-  }
+  if(mode==26){radius=.022+.029*seed.w;}
   let right=normalize(vec3f(vp[0].x,vp[1].x,vp[2].x));let up=normalize(vec3f(vp[0].y,vp[1].y,vp[2].y));
   var corner=v.p.xy;
-  if(mode==25&&f.weather.z==2.){corner.y*=12.;corner.x-=corner.y*f.drops.z;}
+  if(mode==25&&f.weather.z==2.){
+   // Use the same world-space velocity that advanced the center. The
+   // camera determines only the stroke width, never the direction of fall.
+   let across=cross(v.colorS.xyz,f.eye.xyz-wp);
+   let thin=f.weather.x*(.6+.8*seed.w)*.000079;
+   let span=max(thin,.95*f.weather.w*distance(wp,f.eye.xyz));
+   opacity*=sqrt(thin/span);
+   wp+=v.colorS.xyz*(corner.y*.012)+across/max(.001,length(across))*corner.x*span;
+   corner=vec2f(0.);
+  }
   if(mode==25&&f.weather.z==0.){
    let phase=seed.x*6.28+t*(1.5+2.*seed.z);
    corner.y*=.28+.5*abs(sin(phase*.7));
@@ -172,7 +175,6 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  }
  var out:Fragment;
  out.pos=project(vp*vec4f(wp,1.));out.world=wp;out.normal=n;out.uv=v.uv*obj.st.xy+obj.st.zw;
- if(mode==29){out.uv=v.p.xy;}
  // Material coordinates precede the model transform, wind and sway.
  out.restNormal=v.n;
  out.rest=v.p*vec3f(length(m[0].xyz),length(m[1].xyz),length(m[2].xyz))+v.col3.xyz;
@@ -244,7 +246,8 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  if(mode>=20&&mode<=27){
   if(mode!=20){
    let r=length(uv*2.-1.);
-   alpha*=select(pow(sat(1.-r*r),2.),1.-smoothstep(.03,.31,abs(r-.62)),mode==24&&v.color.a>.22);
+   if(mode==25&&f.weather.z==0.){alpha*=1.-smoothstep(.75,1.,r);}
+   else{alpha*=select(pow(sat(1.-r*r),2.),1.-smoothstep(.03,.31,abs(r-.62)),mode==24&&v.color.a>.22);}
   }
   return vec4f(c,alpha);
  }

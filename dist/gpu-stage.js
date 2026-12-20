@@ -56,7 +56,7 @@ async function makeStage(T,d,failed){
   if(data.length)d.queue.writeBuffer(buf,0,data);
   return buf;
  }
- const frame=new Float32Array(220),uniforms=upload(frame,B.UNIFORM);
+ const frame=new Float32Array(204),uniforms=upload(frame,B.UNIFORM);
  const texture=(w,h,format,usage=U.TEXTURE_BINDING|U.RENDER_ATTACHMENT)=>d.createTexture({size:[w,h],format,usage});
  const wind=texture(256,256,'rgba8unorm',U.TEXTURE_BINDING|U.STORAGE_BINDING).createView();
  const windGroup=group(compute.getBindGroupLayout(0),[{buffer:uniforms},wind]);
@@ -135,12 +135,24 @@ async function makeStage(T,d,failed){
  const plain=upload(new Float32Array([...identity,1,1,1,0,0,0,0,0]),B.VERTEX);
  function instances(o,num){
   if(!o.isInstancedMesh&&!o.isPoints&&!o.geometry.isInstancedBufferGeometry)return plain;
-  const {position:p,aS:s,aLeaf:leaf,aSeed,seed}=o.geometry.attributes,mat=o.instanceMatrix,col=o.instanceColor;
-  const rev=(mat?.version||0)+(col?.version||0)+p.version;
+  const {position:p,aS:s,aLeaf:leaf,aSeed,seed,aCenter,aMotion}=o.geometry.attributes,mat=o.instanceMatrix,col=o.instanceColor;
+  const rev=(mat?.version||0)+(col?.version||0)+p.version+(aCenter?.version||0);
   const old=copies.get(o);
   if(old?.rev===rev&&old.num===num){old.at=sequence;return old.buf;}
-  const data=new Float32Array(num*24);
+  // Airborne particles update in place. Put the center in the matrix's
+  // translation and use the colour slot for velocity and edge fade.
+  const reuse=aCenter&&old?.num===num;
+  const data=reuse?old.data:new Float32Array(num*24);
   for(let i=0,k=0;i<num;i++,k+=24){
+   if(aCenter){
+    if(!reuse){
+     data.set(identity,k);
+     for(let j=0;j<4;j++)data[k+20+j]=aSeed.array[4*i+j];
+    }
+    for(let j=0;j<3;j++)data[k+12+j]=aCenter.array[3*i+j];
+    for(let j=0;j<4;j++)data[k+16+j]=aMotion.array[4*i+j];
+    continue;
+   }
    if(mat)data.set(mat.array.subarray(16*i,16*i+16),k);
    else{data.set(identity,k);if(o.isPoints){data[k+12]=p.getX(i);data[k+13]=p.getY(i);data[k+14]=p.getZ(i);}}
    data[k+16]=col?.getX(i)??1;data[k+17]=col?.getY(i)??1;data[k+18]=col?.getZ(i)??1;
@@ -151,7 +163,7 @@ async function makeStage(T,d,failed){
   let buf=old?.buf;
   if(buf&&old.num===num)d.queue.writeBuffer(buf,0,data);
   else{buf?.destroy();buf=upload(data,B.VERTEX);}
-  copies.set(o,{buf,num,rev,at:sequence});return buf;
+  copies.set(o,{buf,num,rev,at:sequence,data:aCenter?data:null});return buf;
  }
  let targets,ratio=1,running=false,raf=0,disposed=false,inFlight=0;
  function allocate(q){
@@ -258,17 +270,14 @@ async function makeStage(T,d,failed){
    F.uCur.value,F.uFoliage.value,F.uPlay.value,F.uPulse.value,
    G.uLean.value,G.uTurb.value,G.uPhase.value,U.uSpan.value,
    scene.fog.near,scene.fog.far,base,env.sc.cloud,...xyz(W.uDeep.value),water.position.y,
-   A.uFall.value,A.uDrift.value,A.uKind.value,A.uOpacity.value,
+   A.uSize.value,streaks.material.uniforms.uLen.value,A.uKind.value,A.uFootprint.value,
    W.uFlow.value,W.uAcid.value,snow,moss,
    canvas.width,canvas.height,quality.shadow,quality.steps,
    styleId,rayStrength,
    env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:.83):0,env.sc.exp||1
   ],64);
   lights.forEach((l,i)=>frame.set([...l.getWorldPosition(tmp).toArray(),l.distance||24,...xyz(l.color,l.intensity),l.isSpotLight?Math.cos(l.angle):0],128+i*8));
-  const S=streaks.material.uniforms,P=seeds.material.uniforms;
-  frame.set([S.uDir.value.x,S.uDir.value.y,S.uTravel.value,S.uLen.value,
-   P.uTravel.value,A.uTop.value,A.uFloor.value,A.uRad.value,
-   A.uWide.value,A.uSize.value,A.uSlant.value,0,...xyz(A.uB.value),0,...xyz(A.uC.value),0],196);
+  frame.set([...xyz(A.uB.value),0,...xyz(A.uC.value),0],196);
   d.queue.writeBuffer(uniforms,0,frame);
   ensure(draws.length+1);
   for(const [i,rec] of draws.entries()){

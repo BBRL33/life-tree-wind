@@ -180,6 +180,70 @@ function scheduleGrowth(list,ends,groups){
  return {finish,budTime};
 }
 
+// One particle simulation serves both renderers. The wind vane and wind
+// lines use the tree's front elevation (+X right, +Y up). Gravity is -Y.
+// Keep positions between frames so a change in the vane or a gust changes
+// velocity without also moving the particle's entire flight path.
+function airField(geometry,count,random=Math.random){
+ const make=(name,width)=>{
+  const a=new THREE.InstancedBufferAttribute(new Float32Array(count*width),width);
+  geometry.setAttribute(name,a);
+  return a;
+ };
+ const center=make('aCenter',3),motion=make('aMotion',4),seeds=make('aSeed',4);
+ center.setUsage(THREE.DynamicDrawUsage);motion.setUsage(THREE.DynamicDrawUsage);
+ const xyz=center.array,vel=motion.array,seed=seeds.array,age=new Float32Array(count);
+ for(let i=0;i<seed.length;i++)seed[i]=random();
+ geometry.instanceCount=count;
+ let previous='',lastCount=0,lastHeight=0,lastFloor=0;
+ return (kind,dt,time,windX,windY,bottom,top,fall=0,radius=0)=>{
+  const rain=kind==='rain',snow=kind==='snow',sand=kind==='sand';
+  const canopy=kind==='leaves'||kind==='petals',streak=kind==='streak',drift=kind==='seed';
+  const height=Math.max(.1,top-bottom),half=streak||drift?12:15,depth=streak||drift?5:12;
+  const drag=rain?.88:sand?1.16:canopy?kind==='leaves'?.52:.68:drift?.8:1;
+  const eddy=rain||streak?0:sand?.44:snow?.16:drift?.19:.34;
+  const reset=previous!==kind||lastCount!==geometry.instanceCount||height!==lastHeight||bottom!==lastFloor;
+  previous=kind;lastCount=geometry.instanceCount;lastHeight=height;lastFloor=bottom;
+  for(let i=0,j=0,k=0;i<lastCount;i++,j+=3,k+=4){
+   const weight=seed[k+3],phase=seed[k+1]*6.283;
+   const carry=drag*(.82+.36*weight);
+   const sway=eddy?eddy*Math.sin(phase+time*(.84+seed[k+2])):0;
+   const vx=windX*carry+sway,vz=eddy?eddy*.72*Math.cos(phase*3+time*(.7+weight)):0;
+   let vy=windY*carry-fall*(.76+.48*weight);
+   if(rain)vy=Math.min(-2,vy);
+   else if(canopy)vy=Math.min(-.12,vy+sway*.58);
+   else if(eddy)vy+=sway*(sand?1.35:.5);
+   let x=xyz[j],y=xyz[j+1],z=xyz[j+2];
+   if(reset){
+    x=(random()*2-1)*half;y=bottom+random()*height;z=(random()*2-1)*depth;
+    age[i]=0;
+   }
+   if(canopy&&(reset||y<=bottom||Math.abs(x)>=half||age[i]>12)){
+    // Release foliage across the crown. Stagger ages on the first frame.
+    const a=random()*6.283,r=radius*Math.sqrt(random());
+    const h=height*(.4+.6*random());
+    age[i]=reset?random()*Math.min(9,h/-vy,10/Math.max(.1,Math.abs(vx))):0;
+    x=Math.cos(a)*r+vx*age[i];y=bottom+h+vy*age[i];z=Math.sin(a)*r+vz*age[i];
+   }
+   x+=vx*dt;y+=vy*dt;z+=vz*dt;age[i]+=dt;
+   if(!canopy){
+    if(y<bottom||y>top){
+     y+=y<bottom?height:-height;
+     // Vary the next drop's source to avoid fixed columns of rain.
+     if(fall){x=(random()*2-1)*half;z=(random()*2-1)*depth;}
+    }
+    if(x<-half||x>half)x+=x<0?2*half:-2*half;
+    if(z<-depth||z>depth)z+=z<0?2*depth:-2*depth;
+   }
+   const edge=Math.min((half-Math.abs(x))/1.4,(y-bottom)/.55,(top-y)/.75,(depth-Math.abs(z))/.6);
+   const fade=Math.max(0,Math.min(1,edge,canopy?Math.min(age[i]*3,(12-age[i])*2):1));
+   xyz[j]=x;xyz[j+1]=y;xyz[j+2]=z;
+   vel[k]=vx;vel[k+1]=vy;vel[k+2]=vz;vel[k+3]=fade*fade*(3-2*fade);
+  }
+  center.needsUpdate=motion.needsUpdate=true;
+ };
+}
+
 function start(){
  let quality=graphics?.info()||{ratio:1.5,pixels:2200000,shadow:2048,mirror:768,density:1,fps:60};
  let canvas;
@@ -280,29 +344,54 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  lawnR.forEach((r,i)=>{const a=Math.random()*Math.PI*2;e.set((Math.random()-.5)*.35,Math.random()*Math.PI,(Math.random()-.5)*.35);m4.compose(new THREE.Vector3(Math.cos(a)*r,GROUND_Y,Math.sin(a)*r),q.setFromEuler(e),new THREE.Vector3(.035+Math.random()*.03,(.1+Math.random()**1.4*.28)*.55,1));lawn.setMatrixAt(i,m4);lawn.setColorAt(i,col.copy(greens[i%greens.length]).multiplyScalar(.85+Math.random()*.3));});
  lawn.receiveShadow=true;lawn.frustumCulled=false;scene.add(lawn);
 
- // Air: thin streaklines and drifting seeds carried along the wind direction.
- const S={uTime:U.uTime,uTravel:{value:0},uDir:{value:new THREE.Vector3(1,0,0)},uLen:{value:.6},uWidth:{value:.009},uOpacity:{value:0},uColor:{value:new THREE.Color(C.streak)},
-  uBox:{value:new THREE.Vector3(24,8.6,10)},uCenter:{value:new THREE.Vector3(0,3.6,0)},uFogNear:{value:10},uFogFar:{value:30}};
- const streaks=(()=>{const n=compact?110:240,g=new THREE.InstancedBufferGeometry(),base=new THREE.PlaneGeometry(1,1,14,1).translate(.5,0,0);g.index=base.index;g.setAttribute('position',base.attributes.position);g.instanceCount=n;
-  g.setAttribute('aSeed',new THREE.InstancedBufferAttribute(Float32Array.from({length:n*4},Math.random),4));
-  const mesh=new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:S,transparent:true,depthWrite:false,side:THREE.DoubleSide,
-   vertexShader:`attribute vec4 aSeed;uniform float uTravel,uLen,uWidth,uTime;uniform vec3 uDir,uBox,uCenter;varying float vU,vFade,vDepth;
-void main(){vec3 d=normalize(uDir),side=vec3(-d.y,d.x,0.);float along=mod(uTravel*(.65+.7*aSeed.w)+aSeed.x*uBox.x,uBox.x),u=along/uBox.x;
- float x=along-uBox.x*.5+position.x*uLen*(.6+.8*aSeed.w),wob=sin(x*.8+aSeed.y*12.+uTime*.7)*.16+sin(x*.33+aSeed.z*9.)*.24;
- vec3 p=uCenter+d*x+side*((aSeed.y-.5)*uBox.y+wob)+vec3(0.,0.,(aSeed.z-.5)*uBox.z);p+=normalize(cross(d,normalize(cameraPosition-p)))*position.y*uWidth*(.6+.8*aSeed.z);
- vU=position.x;vFade=smoothstep(0.,.12,u)*(1.-smoothstep(.85,1.,u))*(.3+.7*aSeed.w);vec4 mv=modelViewMatrix*vec4(p,1.);vDepth=-mv.z;gl_Position=projectionMatrix*mv;}`,
-   fragmentShader:glsl('uniform vec3 uColor;uniform float uOpacity,uFogNear,uFogFar;varying float vU,vFade,vDepth;void main(){float a=pow(max(0.,sin(3.14159*clamp(vU,0.,1.))),1.6)*vFade*uOpacity*(1.-smoothstep(uFogNear,uFogFar,vDepth));if(a<.003)discard;gl_FragColor=vec4(uColor,a);')}));
-  mesh.frustumCulled=false;mesh.renderOrder=2;return mesh;})();
- const P={uTime:U.uTime,uTravel:{value:0},uDir:S.uDir,uBox:{value:new THREE.Vector3(24,7,10)},uCenter:{value:new THREE.Vector3(0,3,0)},uSize:{value:150},uPixel:{value:renderer.getPixelRatio()},uOpacity:{value:0},uColor:{value:new THREE.Color(C.seed)},uFogNear:S.uFogNear,uFogFar:S.uFogFar};
- const seeds=(()=>{const n=compact?60:130,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(n*3),3));g.setAttribute('aSeed',new THREE.Float32BufferAttribute(Float32Array.from({length:n*4},Math.random),4));
-  const pts=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:P,transparent:true,depthWrite:false,
-   vertexShader:`attribute vec4 aSeed;uniform float uTravel,uTime,uSize,uPixel;uniform vec3 uDir,uBox,uCenter;varying float vFade,vDepth,vSpin;
-void main(){vec3 d=normalize(uDir),side=vec3(-d.y,d.x,0.);float along=mod(uTravel*(.5+aSeed.w)+aSeed.x*uBox.x,uBox.x),u=along/uBox.x;
- vec3 p=uCenter+d*(along-uBox.x*.5)+side*((aSeed.y-.5)*uBox.y+sin(uTime*.9+aSeed.z*20.)*.35)+vec3(sin(uTime*1.3+aSeed.y*30.)*.2,0.,(aSeed.z-.5)*uBox.z+cos(uTime*1.1+aSeed.x*25.)*.2);
- vec4 mv=modelViewMatrix*vec4(p,1.);vDepth=-mv.z;gl_Position=projectionMatrix*mv;gl_PointSize=uSize*uPixel*(.45+.55*aSeed.w)/vDepth;
- vFade=smoothstep(0.,.1,u)*smoothstep(1.,.9,u);vSpin=aSeed.y*6.28+uTime*(.6+aSeed.z);}`,
-   fragmentShader:glsl('uniform vec3 uColor;uniform float uOpacity,uFogNear,uFogFar;varying float vFade,vDepth,vSpin;void main(){vec2 q=gl_PointCoord*2.-1.;float r=length(q),core=smoothstep(.3,.05,r),ang=atan(q.y,q.x)+vSpin;float fluff=smoothstep(1.,.3,r)*(.25+.75*pow(abs(sin(ang*5.)),8.))*.6;float a=max(core,fluff)*vFade*uOpacity*(1.-smoothstep(uFogNear,uFogFar,vDepth));if(a<.01)discard;gl_FragColor=vec4(mix(uColor,vec3(1.),fluff*.35),a);')}));
-  pts.frustumCulled=false;pts.renderOrder=3;return pts;})();
+ // Wind lines, drifting seeds and precipitation share world-space motion.
+ function airborne(base,n,uniforms,vertexShader,fragmentShader,order){
+  const g=new THREE.InstancedBufferGeometry();
+  g.index=base.index;g.setAttribute('position',base.attributes.position);g.setAttribute('uv',base.attributes.uv);
+  const m=new THREE.ShaderMaterial({uniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,
+   vertexShader:'attribute vec3 aCenter;attribute vec4 aSeed,aMotion;varying vec2 vUv;varying float vFade;\n'+vertexShader,
+   fragmentShader:glsl('varying vec2 vUv;varying float vFade;\n'+fragmentShader)});
+  const mesh=new THREE.Mesh(g,m);
+  mesh.frustumCulled=false;mesh.renderOrder=order;
+  mesh.advance=airField(g,n);
+  return mesh;
+ }
+ const S={uTime:U.uTime,uFootprint:{value:0},uLen:{value:.6},uOpacity:{value:0},uColor:{value:new THREE.Color(C.streak)},
+  uFogNear:{value:10},uFogFar:{value:30}};
+ const streaks=airborne(new THREE.PlaneGeometry(1,1,14,1),compact?110:240,S,
+  `uniform float uLen,uTime,uFootprint;
+  void main(){
+   vec3 d=aMotion.xyz/max(.001,length(aMotion.xyz));
+   float x=position.x*uLen*(.6+.8*aSeed.w);
+   float wave=sin(x*2.3+aSeed.y*12.+uTime*1.1)*.047;
+   vec3 p=aCenter+d*x+vec3(-d.y,d.x,0.)*wave;
+   vec3 width=cross(d,cameraPosition-p);
+   float thin=.009*(.6+.8*aSeed.z),span=max(thin,1.25*uFootprint*distance(aCenter,cameraPosition));
+   p+=width/max(.001,length(width))*position.y*span;
+   vUv=uv;vFade=aMotion.w*(.3+.7*aSeed.w)*sqrt(thin/span);
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  }`,
+  `uniform vec3 uColor;uniform float uOpacity,uFogNear,uFogFar;
+  void main(){
+   float a=pow(max(0.,sin(3.14159*vUv.x)),1.6)*vFade*uOpacity*(1.-smoothstep(uFogNear,uFogFar,1./gl_FragCoord.w));
+   if(a<.003)discard;gl_FragColor=vec4(uColor,a);
+  `,2);
+ const P={uTime:U.uTime,uOpacity:{value:0},uColor:{value:new THREE.Color(C.seed)},uFogNear:S.uFogNear,uFogFar:S.uFogFar};
+ const seeds=airborne(new THREE.PlaneGeometry(2,2),compact?60:130,P,
+  `uniform float uTime;varying float vSpin;
+  void main(){
+   vec4 mv=modelViewMatrix*vec4(aCenter,1.);
+   mv.xy+=position.xy*(.022+.029*aSeed.w);
+   gl_Position=projectionMatrix*mv;
+   vUv=uv;vFade=aMotion.w;vSpin=aSeed.y*6.28+uTime*(.6+aSeed.z);
+  }`,
+  `uniform vec3 uColor;uniform float uOpacity,uFogNear,uFogFar;varying float vSpin;
+  void main(){
+   vec2 q=vUv*2.-1.;float r=length(q),core=1.-smoothstep(.05,.3,r),ang=atan(q.y,q.x)+vSpin;
+   float fluff=(1.-smoothstep(.3,1.,r))*(.25+.75*pow(abs(sin(ang*5.)),8.))*.6;
+   float a=max(core,fluff)*vFade*uOpacity*(1.-smoothstep(uFogNear,uFogFar,1./gl_FragCoord.w));
+   if(a<.01)discard;gl_FragColor=vec4(mix(uColor,vec3(1.),fluff*.35),a);
+  `,3);
  scene.add(streaks,seeds);
 
  // Shared parts: the Voice leaf blade, foliage, blossom, fruit, bud, glow texture and the ring pool used when a voice speaks.
@@ -849,19 +938,41 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  const rockGeo=nature.rock(8);
  const rocks=new THREE.InstancedMesh(rockGeo,new THREE.MeshStandardMaterial({roughness:.95}),48);rocks.material.userData.mineral=true;weather(rocks.material,'masonry');rocks.castShadow=rocks.receiveShadow=true;rocks.frustumCulled=false;land.add(rocks);
  const litter=new THREE.InstancedMesh(foliageGeo,new THREE.MeshLambertMaterial({side:THREE.DoubleSide}),700);litter.receiveShadow=true;litter.frustumCulled=false;litter.count=0;land.add(litter);
- const A={uTime:U.uTime,uFall:{value:1},uDrift:{value:0},uSize:{value:40},uPixel:P.uPixel,uTop:{value:6},uFloor:{value:GROUND_Y},uRad:{value:3},uWide:{value:0},uKind:{value:0},uOpacity:{value:1},uSlant:{value:0},uA:{value:new THREE.Color()},uB:{value:new THREE.Color()},uC:{value:new THREE.Color()}};
- const falling=(()=>{const n=compact?700:1700,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(n*3),3));g.setAttribute('aSeed',new THREE.Float32BufferAttribute(Float32Array.from({length:n*4},Math.random),4));
-  const pts=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:A,transparent:true,depthWrite:false,
-   vertexShader:`attribute vec4 aSeed;uniform float uTime,uFall,uDrift,uSize,uPixel,uTop,uFloor,uRad,uWide;uniform vec3 uA,uB,uC;varying float vFade,vSpin;varying vec3 vCol;
-void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y0-uFloor,t=fract(uTime*uFall*(.7+.6*aSeed.w)/span+aSeed.x*17.),fallen=t*span,ang=aSeed.y*37.7;
- vec2 xz=mix(vec2(cos(ang),sin(ang))*uRad*sqrt(aSeed.z),(vec2(fract(aSeed.z*7.3),aSeed.y)-.5)*vec2(30.,24.),uWide);
- xz.x+=uDrift*fallen*(.6+.8*aSeed.w)+sin(uTime*(.9+aSeed.w)+aSeed.x*40.)*.3*(1.-.8*uWide);xz.y+=cos(uTime*(.7+aSeed.z)+aSeed.y*30.)*.25*(1.-.8*uWide);
- vec4 mv=modelViewMatrix*vec4(xz.x,y0-fallen,xz.y,1.);gl_Position=projectionMatrix*mv;gl_PointSize=uSize*uPixel*(.6+.8*aSeed.w)/max(.5,-mv.z);
- vFade=smoothstep(0.,.08,t)*smoothstep(1.,.93,t);vSpin=aSeed.x*6.28+uTime*(1.5+2.*aSeed.z);vCol=aSeed.x<.34?uA:aSeed.x<.67?uB:uC;}`,
-   fragmentShader:glsl(`uniform float uKind,uOpacity,uSlant;varying float vFade,vSpin;varying vec3 vCol;void main(){vec2 q=gl_PointCoord*2.-1.;float a;
- if(uKind<.5){float c=cos(vSpin),s=sin(vSpin);vec2 r=vec2(c*q.x-s*q.y,s*q.x+c*q.y);r.y/=.28+.5*abs(sin(vSpin*.7));a=smoothstep(1.,.75,length(r));}
- else if(uKind<1.5)a=smoothstep(1.,.1,length(q))*.9;else a=smoothstep(.1,0.,abs(q.x+q.y*uSlant))*smoothstep(1.,.2,abs(q.y));
- a*=vFade*uOpacity;if(a<.02)discard;gl_FragColor=vec4(vCol,a);`)}));pts.frustumCulled=false;pts.renderOrder=3;pts.visible=false;return pts;})();scene.add(falling);
+ const A={uTime:U.uTime,uFootprint:S.uFootprint,uFall:{value:1},uSize:{value:40},uTop:{value:6},uFloor:{value:GROUND_Y},uRad:{value:3},
+  uKind:{value:0},uOpacity:{value:1},uA:{value:new THREE.Color()},uB:{value:new THREE.Color()},uC:{value:new THREE.Color()}};
+ const falling=airborne(new THREE.PlaneGeometry(2,2),compact?700:1700,A,
+  `uniform float uTime,uSize,uKind,uFootprint;uniform vec3 uA,uB,uC;varying vec3 vCol;
+  void main(){
+   float size=uSize*(.6+.8*aSeed.w),coverage=1.;
+   vec4 mv=modelViewMatrix*vec4(aCenter,1.);
+   if(uKind==2.){
+    // Stretch along the displacement over a short exposure. Only the
+    // width faces the eye, so the rain still tracks its path after orbiting.
+    vec3 across=cross(aMotion.xyz,cameraPosition-aCenter);
+    float thin=size*.000079,span=max(thin,.95*uFootprint*distance(aCenter,cameraPosition));
+    coverage=sqrt(thin/span);
+    vec3 p=aCenter+aMotion.xyz*(position.y*.012)+across/max(.001,length(across))*position.x*span;
+    mv=modelViewMatrix*vec4(p,1.);
+   }else{
+    vec2 q=position.xy;
+    if(uKind==0.){
+     float phase=aSeed.x*6.28+uTime*(1.5+2.*aSeed.z);
+     q.y*=.28+.5*abs(sin(phase*.7));
+     q=mat2(cos(phase),sin(phase),-sin(phase),cos(phase))*q;
+    }
+    mv.xy+=q*size*.00085;
+   }
+   gl_Position=projectionMatrix*mv;
+   vUv=uv;vFade=aMotion.w*coverage*smoothstep(.45,2.4,distance(aCenter,cameraPosition));
+   vCol=aSeed.x<.34?uA:aSeed.x<.67?uB:uC;
+  }`,
+  `uniform float uKind,uOpacity;varying vec3 vCol;
+  void main(){
+   vec2 q=vUv*2.-1.;
+   float a=uKind==0.?1.-smoothstep(.75,1.,length(q)):pow(max(0.,1.-dot(q,q)),2.);
+   a*=vFade*uOpacity;if(a<.01)discard;gl_FragColor=vec4(vCol,a);
+  `,3);
+ falling.visible=false;scene.add(falling);
  // Sow the grass for a place and a season: how thick, how far out, in what colours, and only where there is land.
  function sow(dens,tones,onLand,reach=12.5,clumps=false){const cols=tones.map(c=>new THREE.Color(c)),n=Math.round(count*Math.min(1,dens*quality.density)),tuft=[];let k=0;
   const random=seeded(storyKey+env.place+'grass'),near=env.rolling?.37:1.62;
@@ -1272,11 +1383,11 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
   fire.visible=!pl.stream&&!isle&&!!sc.fire&&!pl.id&&!pl.roof&&!pl.barren&&!pl.built&&!pl.urban&&!painted&&!env.set.length;yard.visible=!!pl.built;if(pl.built){yardKit||(yardKit=buildYard());yardKit.dress(sc,snowy,open.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18));}if(settlement){settlement.g.visible=!painted;settlement.dress(sc,snowy);}scene.environmentIntensity=.3;
   // What comes down: rain or snow from the sky, else leaves in autumn and petals in spring (their colours are the tree's own, set when it is built).
   const fall=pl.cave||['moon','reef'].includes(pl.biome)?null:sc.fall||(season==='autumn'?'leaves':season==='spring'?'petals':null);env.fall=fall;falling.visible=!!fall&&!calm;
-  if(fall==='rain'){Object.assign(env,{n:sc.hard?1700:1000});A.uKind.value=2;A.uFall.value=sc.hard?13:10;A.uSize.value=sc.hard?150:120;A.uWide.value=1;A.uOpacity.value=sc.hard?.5:.36;for(const u of [A.uA,A.uB,A.uC])u.value.set('#dfe8ee');}
-  else if(fall==='sand'){env.n=1660;A.uKind.value=1;A.uFall.value=1.55;A.uSize.value=46;A.uWide.value=1;A.uOpacity.value=.52;[A.uA,A.uB,A.uC].forEach((u,i)=>u.value.set(['#ffd59a','#c08960','#e0b479'][i]));}
-  else if(fall==='snow'){env.n=1200;A.uKind.value=1;A.uFall.value=.9;A.uSize.value=30;A.uWide.value=1;A.uOpacity.value=.9;for(const u of [A.uA,A.uB,A.uC])u.value.set('#ffffff');}
-  else if(fall){env.n=fall==='leaves'?70:110;A.uKind.value=0;A.uFall.value=fall==='leaves'?.6:.42;A.uSize.value=fall==='leaves'?64:40;A.uWide.value=0;A.uOpacity.value=1;}
-  falling.geometry.setDrawRange(0,Math.min(env.n||0,compact?700:1700));
+  if(fall==='rain'){Object.assign(env,{n:sc.hard?1700:1000});A.uKind.value=2;A.uFall.value=sc.hard?13:10;A.uSize.value=sc.hard?150:120;A.uOpacity.value=sc.hard?.5:.36;for(const u of [A.uA,A.uB,A.uC])u.value.set('#dfe8ee');}
+  else if(fall==='sand'){env.n=1660;A.uKind.value=1;A.uFall.value=1.55;A.uSize.value=46;A.uOpacity.value=.52;[A.uA,A.uB,A.uC].forEach((u,i)=>u.value.set(['#ffd59a','#c08960','#e0b479'][i]));}
+  else if(fall==='snow'){env.n=1200;A.uKind.value=1;A.uFall.value=.9;A.uSize.value=30;A.uOpacity.value=.9;for(const u of [A.uA,A.uB,A.uC])u.value.set('#ffffff');}
+  else if(fall){env.n=fall==='leaves'?70:110;A.uKind.value=0;A.uFall.value=fall==='leaves'?.6:.42;A.uSize.value=fall==='leaves'?64:40;A.uOpacity.value=1;}
+  falling.geometry.instanceCount=fall?Math.min(env.n,compact?700:1700):0;
   scene.environment=null;K.uHasSky.value=0;hazeU.uHaze.value.copy(horizon);W.uSunCol.value.set(sc.light).multiplyScalar(sc.stars?.5:sc.sunI/2.6*(sc.cloud>=.9?.15:1));hazeU.uHazeFar.value=45+255*sc.haze;
   if(painted)backdropFor(painted,k=>{if(env.sc!==sc||env.painted!==painted)return;BD.tMap.value=k.tex;BD.uHorizon.value=k.horizonAt;backdrop.visible=true;horizon.copy(k.horizon);hazeU.uHaze.value.copy(k.horizon);scene.fog.color.copy(k.horizon);scene.environment=k.env;scene.environmentIntensity=sc.stars?1.2:.6;
    hemi.color.copy(k.top).lerp(new THREE.Color('#ffffff'),.45);hemi.groundColor.copy(k.ground);
@@ -2094,13 +2205,18 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   const w=app.wind(now);speed+=(w.speed-speed)*Math.min(1,dt*2.5);const n=Math.min(1,speed/14),c=Math.cos(w.angle),s=Math.sin(w.angle);
   U.uTime.value=now;const lean=n**1.3*.7*motion*(1-asm);U.uBend.value.set(lean*c,lean*s*.18,0);U.uTurb.value=Math.min(1,speed/10)*(.35+.65*w.gust)*motion*(1-asm);
   G.uLean.value=n**1.2*.9*c*motion;G.uTurb.value=Math.min(1,speed/9)*(.3+.7*w.gust)*motion;G.uPhase.value+=dt*(.25+speed*.3*c)*motion;
-  S.uDir.value.set(c,s,0);S.uTravel.value+=dt*(.4+speed*.45)*motion;S.uLen.value=.35+speed*.11;S.uOpacity.value=calm?0:Math.min(1,speed/5)*.42;
-  P.uTravel.value+=dt*(.25+speed*.3)*motion;P.uOpacity.value=calm?0:Math.min(1,Math.max(0,(speed-.6)/4))*.95*env.seeds;
-  // What falls goes with the wind; in a storm, lightning now and then.
+  S.uLen.value=.35+speed*.11;S.uOpacity.value=calm?0:Math.min(1,speed/5)*.42;
+  P.uOpacity.value=calm?0:Math.min(1,Math.max(0,(speed-.6)/4))*.95*env.seeds;
+  // Widen subpixel strokes at distance and attenuate their opacity so
+  // they don't break into flashing dots at lower rendering resolutions.
+  S.uFootprint.value=2/Math.max(1,(canvas.height||1)*camera.projectionMatrix.elements[5]);
+  const airX=c*speed*.56,airY=s*speed*.56;
+  if(streaks.visible&&S.uOpacity.value>0)streaks.advance('streak',dt,now,airX,airY,-.7,7.9);
+  if(seeds.visible&&P.uOpacity.value>0)seeds.advance('seed',dt,now,airX,airY,-.5,6.5);
+  if(falling.visible)falling.advance(env.fall,dt,now,airX,airY,A.uFloor.value,A.uTop.value,A.uFall.value,A.uRad.value);
   F.uSunV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);F.uThru.value=env.sc.stars?0:env.sc.cloud>=.9?.12:.5*env.sc.sunI/2.6;
   {const wv=Math.min(1,speed/12),dx=c,dz=.28,l=Math.hypot(dx,dz);W.uWind.value=wv;W.uGust.value=w.gust;W.uDirW.value.set(dx/l,dz/l);const run=dt*(.006+wv*.09)*motion;W.uDriftA.value.addScaledVector(W.uDirW.value,run);W.uDriftB.value.addScaledVector(W.uDirW.value,run*.55);W.uRoll.value+=dt*(.5+wv*2.6)*motion;}
   if(fire.visible){const fl=.8+.14*Math.sin(now*11.3)+.1*Math.sin(now*17.7+1.3)+.06*Math.sin(now*29.1);fireLight.intensity=calm?34:34*fl;fireGlow.material.opacity=.38+.14*fl;flameU.uLean.value=c*Math.min(1,speed/9);}
-  A.uDrift.value=env.fall==='sand'?1.48:c*speed*(env.fall==='rain'?.012:env.fall==='snow'?.16:.1);A.uSlant.value=-c*Math.min(.5,speed*.04);
   if(env.sc.hard&&!calm){env.nextFlash-=dt;if(env.nextFlash<0){env.flash=1;env.nextFlash=5+Math.random()*9;}}env.flash*=Math.exp(-dt*(env.flash>.6?22:5));if(env.flash>.55&&Math.random()<.3)env.flash=1;K.uFlash.value=env.flash;hemi.intensity=env.sc.hemi+env.flash*3.2;
   if(reveal){
    if(!startup?.open)reveal.t+=dt;
@@ -2196,7 +2312,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  function sizeSurface(){
   const r=host.getBoundingClientRect();if(!renderer||!r.width||!r.height)return false;
   const ratio=Math.min(devicePixelRatio,quality.ratio,Math.sqrt(quality.pixels/(r.width*r.height)));
-  renderer.setPixelRatio(ratio);P.uPixel.value=ratio;
+  renderer.setPixelRatio(ratio);
   renderer.setSize(r.width,r.height,false);{const k=renderer.getPixelRatio(),w=Math.round(r.width*k),h=Math.round(r.height*k);post.rt.setSize(w,h);post.u.uPx.value.set(1/w,1/h);/* the brush works at the size of the page, not of the screen's pixels */{const pw=Math.round(r.width),ph=Math.round(r.height);post.paint.setSize(pw,ph);post.u.uPxA.value.set(1/pw,1/ph);}}
   return true;
  }
