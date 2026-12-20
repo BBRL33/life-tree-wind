@@ -1399,6 +1399,16 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    const g=merge(parts).scale(MM,MM,MM);for(const q of parts)q.dispose();shared.add(g);sprayGeos.set(kind.name,g);}return sprayGeos.get(kind.name);};
  const Zax=new THREE.Vector3(0,0,1),seeded=text=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=Math.imul(h^h>>>15,2246822507);h=Math.imul(h^h>>>13,3266489909);return((h^=h>>>16)>>>0)/4294967296;};};
  const around=(d,angle,out)=>{const e1=new THREE.Vector3().crossVectors(d,Math.abs(d.z)<.9?Zax:UP).normalize(),e2=new THREE.Vector3().crossVectors(d,e1);return out.copy(e1).multiplyScalar(Math.cos(angle)).addScaledVector(e2,Math.sin(angle));};
+ const branchBuffer=()=>({pos:[],nor:[],uv:[],s:[],idx:[]});
+ function branchGeometry(buf){
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(buf.pos,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(buf.nor,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(buf.uv,2));
+  g.setAttribute('aS',new THREE.Float32BufferAttribute(buf.s,1));
+  g.setIndex(buf.idx);
+  return g;
+ }
  // A bough or twig: a wandering, tapering limb written into one shared buffer per block. Returns its points, for twigs and leaves to sit on.
  function limb(buf,from,dir,len,r0,s0,segs,sides,lift,wander,rand,ceiling=Infinity){const pts=[],p=from.clone(),d=dir.clone().normalize(),e=new THREE.Vector3(),base=buf.pos.length/3,step=len/segs;
   // Transport the cross-section along the tangent to avoid twisting
@@ -1547,7 +1557,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   if(!bare){top=.3;reach=0;for(const it of st.layout.values())for(const path of it.paths)for(const v of path){const p=v3(v);top=Math.max(top,p.y);reach=Math.max(reach,Math.hypot(p.x,p.z));}}
   const sm=THREE.MathUtils.smoothstep,age=Math.min(1,Math.max(0,(total-.8)/3)),slim=.58+.42*Math.min(1,Math.max(0,(total-.5)/2.2)),fat=s=>{if(bare)return 1;const h=Math.min(1,s/total);return slim*sp.girth*(1+age*(.8*(1-Math.min(1,h/.5))**1.7-.3*sm(h,.55,1)));};
   // The crown is as tall as the tree and a little more; crownR(y) is how far it reaches from the stem at height y, by the outline of this kind of tree.
-  const crownH=Math.max(1.3,top*1.1+.4),crownR=y=>CROWN[sp.crown](Math.min(1.06,Math.max(0,y/crownH)))*crownH*sp.reach,leafSize=Math.min(.23,Math.max(.13,.125+.016*total))*sp.size,dense=(compact?.6:1)*sp.dens*Math.min(1,Math.sqrt(22/Math.max(1,st.layout.size))),foliage=[],blossom=[],apples=[],leafCol=new THREE.Color();
+  const crownH=Math.max(1.3,top*1.1+.4),crownR=y=>CROWN[sp.crown](Math.min(1.06,Math.max(0,y/crownH)))*crownH*sp.reach,leafSize=Math.min(.23,Math.max(.13,.125+.016*total))*sp.size,dense=(compact?.6:1)*sp.dens*Math.min(1,Math.sqrt(22/Math.max(1,st.layout.size))),foliage=[],tipLeaves=[],naturalTips=[],blossom=[],apples=[],leafCol=new THREE.Color();
   // Reservoir sampling keeps the same instance budget on every rebuild
   // without storing hundreds of thousands of surplus needle transforms.
   const leafBudget=compact?11000:26000,sampleLeaf=seeded(storyKey+' foliage');
@@ -1643,11 +1653,12 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
     curve.getSpacedPoints(segs).forEach((p,i)=>pickPoints.push({id:n.id,p,s:(s0+i/segs*len)*MM,r:radiusAt(i/segs)}));
     for(const p of pts)box.expandByPoint(p);span=Math.max(span,s1*MM);
     // Canopy on this limb.
-    const hab=HABIT[n.type]||HABIT.growth;if(hab.dens&&!bare){const lift=Math.max(-1.4,Math.min(.9,hab.lift+sp.lift+traits.lift)),mood=MOOD[n.type],kindly=['growth','success','friendship','hope','branch'].includes(n.type),moodCol=mood&&new THREE.Color(mood[0]),strandCol=new THREE.Color(traits.tint);const rand=seeded([storyKey,n.note||n.label,n.type,rec.depth,n.strand,k].join('|')),buf={pos:[],nor:[],uv:[],s:[],idx:[]},side=new THREE.Vector3(),basis=new THREE.Matrix4(),X=new THREE.Vector3(),Nn=new THREE.Vector3(),lush=(n.bloom==='leaves'?1.25:1)*(.8+.1*(n.intensity||2)),depthOf=rec.depth;
-     const leafOn=(pt,angle,scale=1)=>{for(let t=0;t<sp.tuft;t++)leaf1(pt,angle+t*6.28/sp.tuft+(t?rand():0),scale);},leaf1=(pt,angle,scale)=>{
+    const hab=HABIT[n.type]||HABIT.growth;if(hab.dens&&!bare){const lift=Math.max(-1.4,Math.min(.9,hab.lift+sp.lift+traits.lift)),mood=MOOD[n.type],kindly=['growth','success','friendship','hope','branch'].includes(n.type),moodCol=mood&&new THREE.Color(mood[0]),strandCol=new THREE.Color(traits.tint);const rand=seeded([storyKey,n.note||n.label,n.type,rec.depth,n.strand,k].join('|')),buf=branchBuffer(),side=new THREE.Vector3(),basis=new THREE.Matrix4(),X=new THREE.Vector3(),Nn=new THREE.Vector3(),lush=(n.bloom==='leaves'?1.25:1)*(.8+.1*(n.intensity||2)),depthOf=rec.depth;
+     const leafOn=(pt,angle,scale=1)=>{for(let t=0;t<sp.tuft;t++)leaf1(pt,angle+t*6.28/sp.tuft+(t?rand():0),scale);},leaf1=(pt,angle,scale,terminal=false)=>{
       if(rand()>hab.leaves*lush*sp.leaves)return;
-      const slot=seenLeaves<leafBudget?seenLeaves:Math.floor(sampleLeaf()*(seenLeaves+1));
-      seenLeaves++;
+      // Keep the optional tips out of the main canopy's reservoir.
+      const slot=terminal?tipLeaves.length:seenLeaves<leafBudget?seenLeaves:Math.floor(sampleLeaf()*(seenLeaves+1));
+      if(!terminal)seenLeaves++;
       const leanX=rand()-.5,leanZ=rand()-.5,variation=rand(),tint=rand(),light=rand(),phase=rand()*6.28;
       if(slot>=leafBudget)return;
       around(pt.d,angle,side);
@@ -1665,7 +1676,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
       if(n.strand!=null&&env.season!=='winter')leafCol.lerp(strandCol,env.season==='autumn'?.06:.08);
       if(mood)leafCol.lerp(moodCol,mood[1]*sp.mood);
       leafCol.r*=.81+.28*exposure+.12*sun;leafCol.b*=1.14-.27*exposure;
-      foliage[slot]={
+      (terminal?tipLeaves:foliage)[slot]={
        m:basis.makeBasis(X,dl,Nn).scale(new THREE.Vector3(l*width,l,l*fold)).setPosition(pt.p).clone(),
        c:leafCol.multiplyScalar((.75+.36*light)*(.43+.32*tip+.42*exposure+.23*sun)).clone(),
        s:pt.s,id:n.id,depth:depthOf,phase,w:1
@@ -1783,7 +1794,33 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
        }
       }
       for(let i=0;i<(n.type==='leaf'?2:4);i++){around(tg,phi+i*1.7+rand(),side);const B=limb(buf,c.clone().addScaledVector(side,rl*.5),tg.clone().multiplyScalar(n.type==='leaf'?.5:.9).addScaledVector(side,.75),L*(.7+.6*rand()),Math.max(.01,rl*.3),sAt,5,4,lift*.6,.5,rand);dress(B,1,3);box.expandByPoint(B[B.length-1].p);}}
-     if(buf.idx.length){for(const s of buf.s)rec.s1=Math.max(rec.s1,s);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(buf.pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(buf.nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(buf.uv,2));g.setAttribute('aS',new THREE.Float32BufferAttribute(buf.s,1));g.setIndex(buf.idx);boughs.push(add(g,mat,n.id,depth));}}
+     if(buf.idx.length){
+      for(const s of buf.s)rec.s1=Math.max(rec.s1,s);
+      boughs.push(add(branchGeometry(buf),mat,n.id,depth));
+     }
+     if(n.type==='leaf'){
+      // Continue the actual limb, with the same bark, growth clock and wind.
+      // Build both endings once so toggling Labels never regenerates the tree.
+      const twig=branchBuffer(),r=radiusAt(1),s=s1*MM;
+      const axis=curve.getTangentAt(1),start=pts.at(-1).clone().addScaledVector(axis,-r*.28);
+      const length=Math.max(r*3.2,.4*n.size*(.93+.26*rand()));
+      const bend=sp.weep?-.95:layered?.16:lift*.62;
+      const shoot=limb(twig,start,axis,length,r*.76,s,9,12,bend,.14,rand);
+      const dressTip=path=>{
+       for(let j=2;j<path.length;j++)leaf1(path[j],phi+2.4*j,.78,true);
+      };
+      dressTip(shoot);
+      for(const j of [3,6]){
+       const joint=shoot[j],out=around(joint.d,phi+2.4*j,new THREE.Vector3());
+       const fork=joint.d.clone().addScaledVector(out,.94).normalize();
+       dressTip(limb(twig,joint.p,fork,length*(j===3?.61:.36),joint.r*.51,joint.s,5,7,bend,.18,rand));
+      }
+      rec.s1=Math.max(rec.s1,shoot.at(-1).s);
+      const tip=add(branchGeometry(twig),mat,n.id,depth);
+      tip.name='Voice branch';naturalTips.push(tip);
+      box.expandByPoint(shoot.at(-1).p);
+     }
+    }
     const end=pts[pts.length-1],dir=end.clone().sub(pts[pts.length-2]).normalize(),re=radiusAt(1),open=k<M.outputCount(n),cap=()=>add(withS(align(new THREE.SphereGeometry(re,22,8,0,Math.PI*2,0,Math.PI/2),end,dir),s1*MM),mat,n.id,depth);
     if(n.type==='pause'){const cut=bendable(new THREE.MeshStandardMaterial({color:'#f1e4cc',map:cutTex,roughness:.85}),grow);add(withS(align(new THREE.CircleGeometry(re,32).rotateX(-Math.PI/2),end,dir),s1*MM),cut,n.id,depth);}
     else if(open&&!M.occupied(d,n.id,k)){cap();const bud=new THREE.Mesh(budGeo,budMat.clone()),tip=end.clone().addScaledVector(dir,re*.55),sc=Math.max(re*1.2,.1);bud.castShadow=true;tree.add(bud);pickPoints.push({id:n.id,port:k,p:tip.clone().addScaledVector(dir,re*1.2),s:s1*MM,r:re*1.6});
@@ -1818,16 +1855,17 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
     for(const path of item.paths)for(const q of path)part.box.expandByPoint(v3(q));part.box.expandByScalar(Rc+.04);kitParts.set(n.id,part);}}
   // How far each part moves in the exploded view: one gap per joint, added up along the way from the root.
   {const far=q=>q.ex||(q.ex=kitParts.has(q.parent)?far(kitParts.get(q.parent)).clone().addScaledVector(q.dir,GAP):new THREE.Vector3());for(const q of kitParts.values())far(q);}
-  U.uSpan.value=span;built={layout:st.layout,bore:P.bore,wall:P.wall,bare,kit,ids};
+  U.uSpan.value=span;built={layout:st.layout,bore:P.bore,wall:P.wall,bare,kit,ids,naturalTips};
   const growing=calm||bare||!fresh.length?null:new Set(all?ids:fresh);
   const list=items.filter(r=>growing?.has(r.id));
-  const {finish,budTime}=scheduleGrowth(list,ends,[foliage,blossom,apples]);
+  const {finish,budTime}=scheduleGrowth(list,ends,[foliage,tipLeaves,blossom,apples]);
   reveal=list.length?{ids:growing,to:finish,t:0,dur:all?Math.min(6,2+list.length*.16):1.35}:null;
   const sprout=(geo,material,list)=>{if(!list.length)return;const g=geo.clone(),mesh=new THREE.InstancedMesh(g,material,list.length),aS=new Float32Array(list.length),aLeaf=new Float32Array(list.length*4);
    list.forEach((q,i)=>{mesh.setMatrixAt(i,q.m);mesh.setColorAt(i,q.c);aS[i]=q.s;aLeaf.set([budTime(q),q.phase,q.depth,q.w],i*4);});
-   g.setAttribute('aS',new THREE.InstancedBufferAttribute(aS,1));g.setAttribute('aLeaf',new THREE.InstancedBufferAttribute(aLeaf,4));mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=canopyDepth;mesh.frustumCulled=false;tree.add(mesh);};
+   g.setAttribute('aS',new THREE.InstancedBufferAttribute(aS,1));g.setAttribute('aLeaf',new THREE.InstancedBufferAttribute(aLeaf,4));mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=canopyDepth;mesh.frustumCulled=false;tree.add(mesh);return mesh;};
   const thin=(list,most)=>{if(list.length<=most)return list;const keep=most/list.length;let acc=0;return list.filter(()=>(acc+=keep)>=1&&(acc-=1,true));},most=compact?11000:26000;
   {const veins=leafMap(tree0.leaf);if(canopyMat.map!==veins){canopyMat.map=veins;canopyMat.bumpMap=veins;canopyMat.color.setScalar(veins?1.12:1);canopyMat.needsUpdate=true;}}sprout(leafGeo(tree0.leaf),canopyMat,thin(foliage,most));sprout(blossomGeo,blossomMat,thin(blossom,most*.6));sprout(FRUITS[sp.fruitShape]||FRUITS.round,appleMat,thin(apples,needle?Math.round(15+st.layout.size*1.9):sp.fruitSize>1.5?Math.round(24+st.layout.size*2.5):400));
+  if(tipLeaves.length)naturalTips.push(sprout(leafGeo(tree0.leaf),canopyMat,tipLeaves));
   const first=!bounds;bounds=box;fit(!first);
   const size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),r=env.rolling&&!built.bare?18:env.pl&&env.pl.built||env.set&&env.set.length&&!env.painted?15:Math.max(size.x,size.y)/2+2.5,back=r>14?34:20;
   sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,back);Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:back+25});sun.shadow.camera.updateProjectionMatrix();}
@@ -2071,15 +2109,33 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
    reveal.cur=cur;
    if(k>=1)reveal=null;
   }
-  // The canopy thins while building (so buds and limbs stay easy to reach) and is put away for making; it stirs with the music.
-  {const modeNow=document.body.dataset.mode,want=modeNow==='print'?0:modeNow==='build'?.62:1;F.uFoliage.value+=(want-F.uFoliage.value)*Math.min(1,dt*4);F.uCur.value=reveal?.cur??1e9;
-   const loud=st.playing>=0?.5+Math.min(.5,(window.TreePlayer?.level()||0)*5):0;F.uPlay.value=st.playing;F.uPulse.value+=(loud-F.uPulse.value)*Math.min(1,dt*6);
-   const twigs=F.uFoliage.value>.04,clips=modeNow==='build'||modeNow==='print';for(const m of boughs)m.visible=twigs;for(const m of clipRings)m.visible=clips;}
+  // Labels controls the living tree only. Keep the physical parts and
+  // assembly cues intact in Make, independently of the stored preference.
+  const natural=!built.bare&&!st.kinds;
+  const playingDepth=natural?-1:st.playing;
+  const modeNow=document.body.dataset.mode,want=built.bare?0:!natural&&modeNow==='build'?.62:1;
+  F.uFoliage.value+=(want-F.uFoliage.value)*Math.min(1,dt*4);
+  F.uCur.value=reveal?.cur??1e9;
+  const loud=playingDepth>=0?.5+Math.min(.5,(window.TreePlayer?.level()||0)*5):0;
+  F.uPlay.value=playingDepth;
+  F.uPulse.value=natural?0:F.uPulse.value+(loud-F.uPulse.value)*Math.min(1,dt*6);
+  for(const m of boughs)m.visible=F.uFoliage.value>.04;
+  for(const m of clipRings)m.visible=built.bare||!natural&&modeNow==='build';
+  for(const m of built.naturalTips)m.visible=natural;
   if(gd)poseKit(gd,dt);
-  // The block the music is playing glows gold; the selected block glows in its own colour.
-  for(const r of items){const playing=st.playing>=0&&r.depth===st.playing,target=gd?(r.id===gd.focus?.3:0):playing?.38:r.id===st.selected?.3:0;r.glow+=(target-r.glow)*Math.min(1,dt*9);r.mat.emissive.copy(playing?gold:r.base);r.mat.emissiveIntensity=r.glow;}
+  for(const r of items){
+   const playing=playingDepth>=0&&r.depth===playingDepth;
+   const target=gd?(r.id===gd.focus?.3:0):playing?.38:r.id===st.selected?.3:0;
+   r.glow=natural?0:r.glow+(target-r.glow)*Math.min(1,dt*9);
+   r.mat.emissive.copy(playing?gold:r.base);r.mat.emissiveIntensity=r.glow;
+  }
   for(const L of ends){const grown=reveal&&L.clock?smoothedGrowth(L.clock.grow.value-L.s):1,g=grown*grown*(3-2*grown);
    L.mesh.position.copy(L.tip).add(bendOffset(L.s,L.tip,tmp));L.mesh.visible=g>.001;L.mesh.scale.copy(L.sv).multiplyScalar(g);
+   if(L.kind==='voice'){
+    L.halo.visible=!natural;
+    if(natural){L.mesh.visible=false;L.level=L.material.emissiveIntensity=L.halo.material.opacity=0;continue;}
+   }
+   if(natural&&L.kind==='bud'){L.mesh.visible=false;continue;}
    // In the guide a Voice leaf rides on its part, bud caps go on in the last step, and unprinted adornments are put away.
    if(gd){const o=kitOff.get(L.id);if(!o||L.kind!=='voice'&&L.kind!=='bud')L.mesh.visible=false;else if(L.kind==='voice'){L.mesh.position.add(o.body);L.mesh.visible=o.on;}
     else{L.mesh.position.add(o.base).addScaledVector(tmp.set(0,1,0).applyQuaternion(L.base),(1-capS)*.3+kitE*.14);L.mesh.visible=capS>0;}}
@@ -2089,6 +2145,11 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
    L.mesh.quaternion.copy(L.base).multiply(q1.setFromAxisAngle(Y,flutter)).multiply(q2.setFromAxisAngle(X,tilt));
    if(L.kind==='bud'){const on=st.attachment?.node===L.id&&st.attachment.port===L.port;L.mesh.material.emissive.set(C.glow);L.mesh.material.emissiveIntensity=on?.35+.25*Math.sin(now*3):0;}
    if(voice){const fl=st.flaps,fi=gd?gd.steps.findIndex(s=>s.kind==='flap'&&s.at===L.id):-1;L.pivot.visible=L.servo.visible=!!fl&&!gd||fi>=0&&gd.pos>fi+.4;L.pivot.rotation.y=fl&&!gd?-(fl.get(L.id)||0)*1.35:0;L.material.emissiveIntensity=level*.55+(L.id===st.selected?.12:0);L.halo.position.copy(L.mesh.position).addScaledVector(L.dir,.2*L.size);L.halo.material.opacity=level*.55*g;}}
+  if(natural){
+   // A toggle in the middle of a note must also clear rings already in flight.
+   app.pulses.length=0;
+   for(const ring of rings)ring.mesh.visible=false;
+  }
   while(app.pulses.length){const p=app.pulses.shift(),L=leaves.find(v=>v.id===p.id),ring=rings.find(r=>!r.mesh.visible)||rings[0];if(!L)continue;
    Object.assign(ring,{age:0,vel:p.vel});ring.mesh.visible=true;ring.mesh.position.copy(L.halo.position);}
   for(const r of rings){if(!r.mesh.visible)continue;r.age+=dt;const k=r.age/r.life;if(k>=1){r.mesh.visible=false;continue;}

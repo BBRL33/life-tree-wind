@@ -74,7 +74,7 @@ h2{font:400 var(--text-xl)/1.15 var(--font-display);font-variation-settings:'ops
 .tree-node .foliage,.tree-node .knot,.tree-node .cut-face,.tree-node .cut-ring,.tree-node .dead-stub,.tree-node .flower,.tree-node .fruit,.tree-node .fruit-stem{pointer-events:none}
 .tree-node .highlight{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity var(--dur-2)}
 .tree-node.selected .highlight{opacity:.3}.tree-node:hover .highlight,.tree-node:focus-visible .highlight{opacity:.18}
-.tree-node.playing .highlight{opacity:.7!important;stroke:var(--play)}.tree-node.playing .tube{filter:brightness(1.25)}
+.kinds-on .tree-node.playing .highlight{opacity:.7!important;stroke:var(--play)}.kinds-on .tree-node.playing .tube{filter:brightness(1.25)}
 .foliage .vein{fill:none;stroke:var(--vein);stroke-width:.6}
 .knot{fill:var(--knot);stroke:var(--knot-rim);stroke-width:.8}
 .cut-face{fill:var(--cut);stroke:var(--cut-rim);stroke-width:1.5}.cut-ring{fill:none;stroke:var(--cut-ring);stroke-width:.7}
@@ -477,8 +477,10 @@ body.guiding .stage-hint{display:none}
 .kind-tag.hot span,.kind-tag.on span{text-shadow:none;color:inherit}
 .kind-tag.on{background:var(--ink);color:var(--paper)}
 body:not(.kinds-on) .stage-labels,body.guiding .stage-labels,body[data-mode=print] .stage-labels{display:none}
-body:not(.kinds-on) .node-label{display:none}
-.tree-node.selected .node-label{display:block!important;font-weight:600}
+body:not(.kinds-on) :is(.node-label,.node-number,.node-id-dot,.stage-tip,.voice-leaf),
+body.kinds-on .voice-branch{display:none}
+body:not(.kinds-on) .tree-node:not(:focus-visible) .highlight{opacity:0;transition:none}
+.kinds-on .tree-node.selected .node-label{font-weight:600}
 .now-playing{position:fixed;z-index:9;left:calc(50% + (var(--dock-w) - var(--insp-w))/2);top:68px;transform:translateX(-50%);max-width:min(560px,calc(100vw - var(--dock-w) - var(--insp-w) - 48px));padding:10px 18px;border-radius:var(--r-ctl);background:var(--glass-solid);box-shadow:0 1px 2px var(--shadow-near),0 10px 28px -10px var(--shadow-far);text-align:center;pointer-events:none}
 .now-playing strong{font:400 var(--text-lg)/1.2 var(--font-display);box-shadow:inset 0 -2px 0 var(--block-color)}
 .now-playing span{margin-left:8px;font-size:var(--text-sm)}

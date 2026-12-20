@@ -174,7 +174,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  // Assemble the actual scene, stubbing just the browser and GPU interfaces.
  // This also checks lighting/material changes between consecutive selections.
  const {rootWood,blade:leafBlade,bole,joinWood}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/botany.js'),'utf8')));
- const dummy={setAttribute(){},prepend(){},append(){},appendChild(){},replaceChildren(){},addEventListener(){},classList:{add(){}}};
+ const dummy={getBoundingClientRect:()=>({width:1100,height:800}),setAttribute(){},prepend(){},append(){},appendChild(){},replaceChildren(){},addEventListener(){},classList:{add(){},toggle(){}}};
  const startup={open:true,addEventListener(){},close(){this.open=false;}};
  const mockThree={...THREE,DefaultLoadingManager:{},TextureLoader:class{load(){return new THREE.Texture();}},
   PMREMGenerator:class{fromScene(){return {texture:null};}},
@@ -185,14 +185,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   }};
  const fakeContext=new Proxy({},{get:(_,k)=>k==='createRadialGradient'||k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{}});
  let fontsLoaded;
- const mockDoc={fonts:{ready:new Promise(resolve=>{fontsLoaded=resolve;})},getElementById:id=>id==='startup'?startup:dummy,createElement:()=>({getContext:()=>fakeContext,appendChild(){},style:{setProperty(){}},classList:{add(){}}}),body:{dataset:{mode:'story'}}};
+ const mockDoc={fonts:{ready:new Promise(resolve=>{fontsLoaded=resolve;})},getElementById:id=>id==='startup'?startup:dummy,createElement:()=>({getContext:()=>fakeContext,appendChild(){},style:{setProperty(){}},classList:{add(){},toggle(){}}}),body:{dataset:{mode:'story'}}};
  const model=require('../dist/model.js');
  const stageArgs={THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
   rootWood,leafBlade,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
-  'return {scene,tree,frame,setScene,setHand,post,dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+  'return {scene,tree,frame,setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
  function loadScene(place,variant,settings={}){
   const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
   live.setScene(s);live.dressSurfaces(live.scene);
@@ -298,9 +298,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  live.setHand('anime');assert(live.post.u.uPoster.value&&live.post.u.uEdge.value&&!live.post.u.uPaint.value);
  live.setHand('real');assert(live.post.u.uAO.value&&!live.post.u.uPoster.value);
  const design=model.sample(),layout=model.layout(design);
+ const voices=design.nodes.filter(n=>n.type==='leaf');
+ const display={kinds:true,playing:2,selected:voices[0].id,score:{notes:new Map(voices.map(n=>[n.id,{depth:2}]))}};
  Object.assign(stageArgs.window.LifeTree,{
   wind:()=>({speed:3,angle:0,gust:.5}),pulses:[],levels:new Map(),
-  state:()=>({design,layout,scene:model.sceneOf(design),playing:-1}),
+  state:()=>({design,layout,scene:model.sceneOf(design),...display}),
   insets:()=>({w:1100,h:800,l:0,r:0,t:0,b:0}),
   look({node}){
    const gi=model.girth(design,node,design.print,layout);
@@ -317,6 +319,40 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  live.frame();assert(startup.open,'a second asset batch delays the reveal');
  mockThree.DefaultLoadingManager.onLoad();
  live.frame();live.frame();assert(!startup.open,'reveal the rendered scene');
+ // Simulate a label toggle mid-note with a selection and a ring already on screen.
+ const voice=live.voiceEnds[0],tips=live.tips,limbs=tips.filter(o=>o.name==='Voice branch');
+ assert.equal(limbs.length,voices.length);
+ assert(tips.every(o=>!o.visible)&&voice.mesh.visible);
+ assert.equal(live.F.uPlay.value,2);
+ const api=stageArgs.window.LifeTree;
+ api.levels.set(voice.id,.9);
+ api.pulses.push({id:voice.id,vel:.9});
+ live.frame();
+ assert(live.rings.some(r=>r.mesh.visible));
+ assert(limbs[0].material.emissiveIntensity>0&&live.F.uPulse.value>0);
+ display.kinds=false;
+ api.pulses.push({id:voice.id,vel:.8});
+ live.frame();
+ assert.equal(live.tips,tips,'the tree did not rebuild');
+ assert(tips.every(o=>o.visible));
+ for(const limb of limbs){
+  const g=limb.geometry;
+  assert(g.attributes.aS.count===g.attributes.position.count&&g.attributes.position.array.every(Number.isFinite));
+  assert.equal(limb.material.emissiveIntensity,0);
+ }
+ assert(live.voiceEnds.every(v=>!v.mesh.visible&&!v.halo.visible));
+ assert(live.rings.every(r=>!r.mesh.visible)&&!api.pulses.length);
+ assert.equal(live.F.uPlay.value,-1);assert.equal(live.F.uPulse.value,0);
+ assert.equal(api.state().playing,2,'the score continues');
+ display.kinds=true;live.frame();
+ assert(live.voiceEnds.every(v=>v.mesh.visible&&v.halo.visible)&&tips.every(o=>!o.visible));
+ assert(live.rings.every(r=>!r.mesh.visible),'no stale pulses when labels return');
+ assert.equal(live.F.uPlay.value,2);
+ display.playing=-1;display.kinds=false;
+ mockDoc.body.dataset.mode='print';live.frame();
+ assert(live.voiceEnds.every(v=>v.mesh.visible)&&!live.tips.length,'Make retains the printed parts');
+ mockDoc.body.dataset.mode='story';live.frame();
+ assert(live.tips.every(m=>m.visible)&&live.voiceEnds.every(v=>!v.mesh.visible));
  let coated=0;
  live.tree.traverse(o=>{
   if(!o.material?.isMeshStandardMaterial)return;
