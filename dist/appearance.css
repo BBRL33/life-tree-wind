@@ -132,7 +132,7 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
 
 }
 @media(min-width:901px) and (max-width:1070px){
- .bar .text-btn{padding:0 7px}.bar #save span{display:none}
+ .bar .text-btn{padding:0 7px}
  .bar .cluster{gap:0}.bar .tools{gap:4px}
 }
 @media(max-width:900px){
@@ -144,7 +144,7 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
  .bar .views{justify-self:end}
  .bar .workspace-name{width:100%}
  .bar .tools .cluster{gap:0}
- .bar :is(.icon-btn,#save){width:34px;min-width:32px;padding:0}
+ .bar .icon-btn{width:34px;min-width:32px;padding:0}
 
  #storyNewTreeRow,#storyPanel{scroll-margin-top:68px}
  .bar .views{grid-column:2}
@@ -161,7 +161,7 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
 
  .bar .views button,.bar .text-btn{padding:0 8px;font-size:13px}
 }
-@media(max-width:364px){.bar .views button,.bar .text-btn{padding:0 6px;font-size:12px}.bar .tools :is(.icon-btn,#save){width:30px;min-width:29px}}
+@media(max-width:364px){.bar .views button,.bar .text-btn{padding:0 6px;font-size:12px}.bar .tools .icon-btn{width:30px;min-width:29px}}
 /* Example photographs come from the same readings and renderer as the stage. */
 .example-preview{overflow:hidden;aspect-ratio:384/222;display:block;margin:-10px -10px 3px;border-radius:12px;background:var(--well)}
 .example-preview img,.example-cover{width:100%;height:100%;object-fit:cover;display:block;transition:scale .45s}

@@ -186,6 +186,7 @@ export function createNature(T,compact){
  }
  function rock(seed=0,detail=compact?4:7){
   const g=displace(new T.IcosahedronGeometry(1,detail),seed);
+  g.userData.walkRock=true;
   // Average normals across adjacent faces, retaining the creases where
   // bedding planes have fractured. The original polyhedron is unindexed.
   const p=g.attributes.position,n=g.attributes.normal,groups=new Map(),keys=[];

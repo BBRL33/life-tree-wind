@@ -34,7 +34,9 @@ Opening the site takes you to **My trees** at `/home`. Use **New tree** to write
 - **Edit** opens a saved tree in `/editor`. Click its title to rename it. **Save & exit** returns to Home. Personal trees are stored in this browser on this device. Use **Download design file** in the three-dot menu to keep a copy elsewhere. An existing local save and story draft are brought over on the first visit.
 - Select a branch in 3D or Plan to replace **Paths** on the left with its controls. Click that branch again or select empty ground to return to Paths. **Story** includes a collapsible **Breakdown**. **Build** has the physical parts, print options and assembly guide.
 - **3D**, **Plan** and **Print** sit above the tree. **Scene** changes location and weather. **Labels** toggles annotations. **Score → Music** controls the ensemble, key and tempo. Print has **Hear wind** with Still, Breeze and Gusts presets.
-- **View** opens `/viewer` with playback and an optional story panel. Choose **Walk** and use WASD, arrow keys or the on-screen arrows. Drag to look around. Escape or **Exit walk** restores the previous view. The walkable area depends on the setting.
+- **View** opens `/viewer` with playback and an optional story panel. Switch between **View mode** and **Edit mode** without losing your current edits. Switching modes doesn't save the tree. Shared links stay read-only for visitors.
+- Choose **Walk** to explore. Move with WASD or the arrow keys, sprint with Shift and jump with Space. Move the mouse to look around, or drag if the browser prevents mouse lock. On touchscreens, drag on the left to move and on the right to look. Double-tap on the right to jump.
+- Press Escape or tap **Pause** for graphics, view bobbing, playback and exit options. **Exit walk** restores the previous camera view. The walkable area depends on the setting. You can wade and swim in ordinary water.
 - **Settings** controls colour and motion across Home, the editor, Card and Woods. The editor also offers graphics, speech and wind test settings.
 - **Home → Residents’ trees** lets a signed-in helper save a copy of a local tree for a resident. **Card** opens its printable QR card at `/card?tree=…`. Anyone with the QR code or link can view the tree and its story. Existing links still work. Home asks about the helper sign-in cookie and lets visitors change that choice later. Viewing and personal trees work without signing in.
 
@@ -383,7 +385,7 @@ No direct printer connection or G-code generation is implemented. Open the STLs 
 
 ## Save and privacy
 
-**Save** stores the design in the current browser. Download a JSON design for a portable backup and use **Open** to load it again. **Residents' trees** stores the design and story on the server. Anyone with a shared link or QR card can read that story. The earlier wind-study storage key is preserved. AI readers, painting and voice typing can send content to external services.
+**Save & exit** stores a personal tree in the current browser and returns to Home. Download a JSON design for a portable backup and use **Open** to load it again. **Residents' trees** stores the design and story on the server. Anyone with a shared link or QR card can read that story. The earlier wind-study storage key is preserved. AI readers, painting and voice typing can send content to external services.
 
 ## Run locally
 

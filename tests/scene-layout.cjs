@@ -23,10 +23,22 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  kit.set([{part:'boat',at:'left'}],{groundAt:flat,terrainKey:'boat-land'});assert(kit.placement[0].D>3,'the boat footprint includes both extended oars');
  kit.set([{part:'boat',at:'left'}],{openWater:true,groundAt:()=>({land:false,height:-1}),terrainKey:'open'});
  const dry=kit.group.getObjectByName('Dry sole'),hull=kit.group.getObjectByName('Painted hull');
+ const paddles=[];
+ kit.group.traverse(o=>{if(o.name==='Oar blade')paddles.push(o);});
+ assert.equal(paddles.length,2);
+ assert(paddles.every(p=>p.parent.parent===kit.group.children[0]),'separate oar pivots outside the hull');
  for(let i=0;i<80;i++){
   kit.tick(i/4);kit.group.updateMatrixWorld(true);
+  for(const blade of paddles)assert(Math.abs(blade.getWorldPosition(new THREE.Vector3()).y+.06)<1e-6,'oar rides the waterline as the boat rocks');
   assert(new THREE.Box3().setFromObject(dry,true).min.y>-.06,'the sole must stay above the water');
   assert(new THREE.Box3().setFromObject(hull,true).min.y<-.06,'the keel must stay submerged');
+ }
+ // A coast can be deep enough for the keel while the near oar would scrape sand.
+ kit.set([{part:'boat',at:'left'}],{sea:true,groundAt:(x,z)=>({land:z>-8,height:z>-8?.15:-1}),terrainKey:'beach'});
+ kit.tick(4);
+ for(const name of ['Port oar','Starboard oar']){
+  const end=kit.group.getObjectByName(name).getObjectByName('Oar blade');
+  assert(end.getWorldPosition(new THREE.Vector3()).z<-8,'the whole oar has clearance from the beach');
  }
  const moored=[{part:'boat',at:'left'},{part:'pier',at:'left'}];for(const ctx of [{isle:4.6},{sea:true}]){kit.set(moored,{...ctx,groundAt:flat,terrainKey:JSON.stringify(ctx)});assert.equal(kit.count,2);const B=kit.group.children.map(g=>new THREE.Box3().setFromObject(g));assert(!B[0].intersectsBox(B[1]),'the boat is moored alongside the jetty, not underneath it');}
  kit.set(kitchen,{built:true,groundAt:flat,terrainKey:'courtyard'});assert(!kit.placement[0].room,'courtyard furniture uses the existing paving');
@@ -207,18 +219,30 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  let fontsLoaded;
  const mockDoc={fonts:{ready:new Promise(resolve=>{fontsLoaded=resolve;})},getElementById:id=>id==='startup'?startup:dummy,createElement:()=>({getContext:()=>fakeContext,appendChild(){},style:{setProperty(){}},classList:{add(){},toggle(){}}}),body:{dataset:{mode:'story'}}};
  const model=require('../dist/model.js');
- const stageArgs={THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
+ const {createDrift}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/water-drift.js'),'utf8')));
+ const {collectWalkShapes}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8')));
+ const walkButton={},walkDoc={...mockDoc,addEventListener(){},
+  body:{classList:{add(){},remove(){},toggle(){}}},
+  getElementById:id=>id==='walk'?walkButton:dummy};
+ walkButton.setAttribute=()=>{};
+ const createWalker=new Function('document','window','setTimeout',
+  fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8').replaceAll('export function','function')+';return createWalker;'
+ )(walkDoc,{addEventListener(){}},()=>0);
+ const stageArgs={createDrift,collectWalkShapes,createWalker,THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
   rootWood,leafBlade,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
-  'return {scene,tree,frame,setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+  'return {walk,scene,tree,frame,setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
  const chunk=THREE.ShaderChunk.shadowmap_pars_fragment;
  assert(chunk.includes('shadowIntensity*coverage'),'WebGL shadow edge feathering');
  assert(!chunk.slice(chunk.indexOf('float getPointShadow(')).includes('dodonaNDC'));
  function loadScene(place,variant,settings={}){
   const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
   live.setScene(s);live.dressSurfaces(live.scene);
+  walkButton.onclick();
+  assert(live.walk.active,place+' '+variant+' needs a clear walk entry');
+  live.walk.move(.04);live.walk.exit();
   if(variant==='tomb'||variant==='backrooms')assert(live.habitat.root.children.some(g=>g.userData.wall),'enclosed variation');
   if(variant==='flood'||place==='waste')assert(live.state.pl.water);
   assert.equal(live.state.variant,variant);
@@ -454,7 +478,27 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert(Math.abs(geo.attributes.aCenter.getZ(0)-bud.z)<.05);
   assert(geo.attributes.aMotion.getW(0)>0,kind+' detach from the live bud');
  }
- console.log('PASS wind and precipitation paths');
+ {
+  const drift=createDrift(THREE,{depth:x=>Math.abs(x)<1?.2:0,channel:z=>.07*z,bank:()=>1,random:()=>.5});
+  const [blades,sticks]=drift.group.children,geo=new THREE.InstancedBufferGeometry(),step=airField(geo,1,()=>0);
+  const release=()=>({x:0,y:.35,z:0});
+  let hit;
+  const surface={wet:drift.wet,level:-.06,land(x,z){hit={x,z};drift.drop(x,z,new THREE.Color('#ab8140'),.08);}};
+  drift.advance(.1,.1,-.06,'river',true,0,true);
+  assert.equal(sticks.count,1);
+  for(let i=0;i<80&&!hit;i++)step('leaves',.04,i*.04,0,0,0,4,.65,3,release,surface);
+  assert(hit&&drift.wet(hit.x,hit.z),'a falling leaf lands on the water');
+  assert.equal(geo.attributes.aMotion.getW(0),0,'remove the airborne leaf');
+  for(let i=0;i<25;i++)drift.advance(.04,i*.04,-.06,'river',true,0,true);
+  assert.equal(blades.count,1);
+  const pose=new THREE.Matrix4();
+  blades.getMatrixAt(0,pose);
+  assert(pose.elements[14]>hit.z+.4,'a floating leaf follows the current');
+  assert(Math.abs(drift.group.position.y+pose.elements[13]+.06)<.02);
+  drift.advance(.05,2,0,'meadow',false,0,false);
+  assert(!drift.group.visible&&!blades.count&&!sticks.count,'no floating debris after changing scene');
+ }
+ console.log('PASS wind, precipitation, falling leaves and water drift');
  const scheduleGrowth=new Function(section('function scheduleGrowth(', 'function airField(')+'return scheduleGrowth;')();
  const trunk={id:'a',s0:0,s1:2,rate:.65,beat:0,grow:{}};
  const limb={id:'b',parent:'a',s0:1,s1:6,rate:1.28,beat:1,grow:{}};

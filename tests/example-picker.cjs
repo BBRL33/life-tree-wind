@@ -145,7 +145,7 @@ const app=fs.readFileSync(path.join(__dirname,'../dist/app.js'),'utf8');
 const start=app.slice(app.indexOf('const example=EXAMPLES.find(t=>t.id==='),app.indexOf('loadExample(example,true);')+'loadExample(example,true);'.length);
 for(const exampleId of [null,'clocks']){
  let result;
- require('node:vm').runInNewContext(start,{exampleId,EXAMPLES:rows.map(r=>r.ex).reverse(),
+ require('node:vm').runInNewContext(start,{exampleId,sourceExample:null,EXAMPLES:rows.map(r=>r.ex).reverse(),
   loadExample(ex,first){assert(first);result=ex.id;}});
  assert.equal(result,exampleId||'lasttrain');
 }

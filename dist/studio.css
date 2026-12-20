@@ -48,7 +48,6 @@
  #saveExit{font-size:13px;padding:0 12px}
  #saveExit .ic{display:none}
  .bar .text-btn{padding-inline:8px}
- .bar #save span{display:none}
  .bar .views button{padding-inline:9px}
  .stage-hint{max-width:343px;white-space:normal;text-align:center}
  .inspector-body{padding-inline:14px}
@@ -102,19 +101,55 @@ html[data-page=viewer],html[data-page=viewer] body{height:100%;overflow:hidden}
 #viewerTools>button:hover,#viewerTools #walk[aria-pressed=true]{background:var(--brand);color:var(--paper)}
 #reading{color:var(--ink);background:var(--surface);inset:72px 16px auto auto;width:min(375px,90vw);border:1px solid var(--line);box-shadow:var(--float);border-radius:20px;padding:20px;max-height:72dvh;overflow:auto}
 #viewerStory{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:15px;line-height:1.65}
-#walkHints{position:fixed;left:50%;top:16px;transform:translateX(-50%);padding:12px 16px;border-radius:24px;pointer-events:none}
-#walkPad{position:fixed;bottom:22px;left:20px;display:grid;grid-template-columns:repeat(3,44px);gap:4px;padding:7px;border-radius:22px}
-#walkPad button{height:44px;border-radius:14px;font-size:23px;touch-action:none;user-select:none;background:var(--field)}
-#walkPad button:active{background:var(--brand);color:var(--paper)}
-#walkPad button:first-child{grid-column:2}
-#walkPad button:nth-child(2){grid-column:1}
+/* The mode switch stays in the upper right on both surfaces. */
+.bar #viewMode,#viewerTools #editMode{
+ background:var(--brand);color:var(--paper);border:none;display:inline-flex;
+ height:38px;align-items:center;gap:7px;border-radius:25px;padding:0 14px;font-weight:550;
+}
+.bar #viewMode:hover,#viewerTools #editMode:hover{background:color-mix(in srgb,var(--brand) 85%,var(--base))}
+#viewerTools #editMode{height:43px}
+#viewerTools #viewerSettings{width:43px;justify-content:center;padding:0}
+#viewerSettings .ic{width:20px;height:20px}
+#walkHints{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);padding:12px 16px;border-radius:24px;pointer-events:none;width:max-content;max-width:93vw;text-align:center;line-height:1.55}
+.walking .stage3d{touch-action:none}
 .walking .stage3d canvas{cursor:crosshair}
-@media(max-width:850px){
- #walkHints{top:74px;font-size:12px;width:max-content;max-width:94vw;text-align:center}
+.mouse-locked #viewerTools>:not(#walkHints),.mouse-locked .transport{visibility:hidden}
+.mouse-locked #walkHints{bottom:28px}
+#pauseMenu{
+ width:min(396px,calc(100vw - 28px));max-height:calc(100dvh - 36px);padding:24px;
+ background:var(--glass-solid);color:var(--ink);border:1px solid var(--line);border-radius:26px;
+ overscroll-behavior:contain;box-shadow:var(--float);margin:auto;
+}
+#pauseMenu::backdrop{background:#10141e60;backdrop-filter:blur(6px)}
+#pauseMenu h2{font-size:23px;letter-spacing:-.03em;font-weight:550}
+#pauseHint{margin:7px 0 18px;line-height:1.6}
+#pauseMenu>.btn{width:100%;text-decoration:none}
+.pause-actions{display:flex;gap:10px;margin-top:10px}
+.pause-actions button{flex:1}
+#pauseSettings #settingsMenu{
+ display:flex;flex-direction:column;gap:10px;position:static;width:100%;max-height:none;
+ padding:16px 0;margin:14px 0;overflow:visible;box-shadow:none;border:0;border-radius:0;
+ background:none;border-block:1px solid var(--line);
+}
+#pauseSettings #settingsMenu>header,#pauseSettings #settingsMenu>.field,#pauseSettings #settingsMenu>.control{display:none}
+#pauseSettings #settingsMenu :is(fieldset,.motion-setting){margin:0}
+#pauseSettings .graphics-settings{order:-2;margin:0}
+#pauseSettings .motion-setting:has(#viewBobbing){order:-1}
+#pauseSettings .scene-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pauseMenu #graphicsStatus{overflow-wrap:anywhere}
+@media(max-width:1150px){
+ .bar #viewMode{width:36px;height:36px;padding:0;justify-content:center}
+ .bar #viewMode span{display:none}
 }
 @media(max-width:610px){
- [data-page=viewer] body.walking .transport{left:auto;right:14px;transform:none;bottom:26px}
- [data-page=viewer] body.walking .transport .play-label{display:none}
+ #walkHints{font-size:12px}
  #viewerTools{left:10px;right:10px;gap:5px}
- #viewerTools>a,#viewerTools>button{padding-inline:11px;font-size:13px}
+ #viewerTools>a,#viewerTools>button,#viewerTools #editMode{height:39px;padding-inline:10px;font-size:13px}
+ #viewerTools #viewerSettings{width:39px}
+ #viewerTools>a{padding-inline:6px;font-size:0;gap:0}
+ #pauseMenu{padding:18px}
+}
+@media(max-width:380px){
+ #viewerTools>a,#viewerTools>button,#viewerTools #editMode{padding-inline:6px}
+ #viewerTools #viewerSettings{width:34px}
 }

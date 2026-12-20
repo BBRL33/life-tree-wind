@@ -2,7 +2,7 @@
    Every part is real geometry in the same world as the tree: the same sun lights it, it casts and takes the same shadows, the same haze and the same
    painting hand fall on it. Units are the stage's: 1 is about a metre beside the tree. A part is built facing +z with its feet on y = 0. */
 import * as THREE from 'three';
-import {createArchitecture} from './architecture.js?v=83';
+import {createArchitecture} from './architecture.js?v=84';
 
 const TONES={wood:'#8a6a48',white:'#e8e2d4',red:'#a5382c',blue:'#3f6c92',green:'#4f7b5c',yellow:'#d0a640',grey:'#8c8e8b',black:'#2e2d2c'};
 // Where a part may stand, seen from the front of the stage: x to the right, z toward the viewer.
@@ -175,7 +175,7 @@ export function makeSet({hazed,glowTex,seeded}){
    for(const s of [-1,1])for(let i=0;i<=N;i+=2){const u=i/N,x=-L/2+u*L;rod(g,[x,y(u)+.1,s*.52],[x,y(u)+.75,s*.52],.03,m);if(i<N){const u2=(i+2)/N;rod(g,[x,y(u)+.72,s*.52],[-L/2+u2*L,y(u2)+.72,s*.52],.025,m);}}g.rotation.y=Math.PI/2;const o=G();o.add(g);return{g:o,w:1.8,d:L+.2};},
   boat(t){
    const g=G(),hull=G(),wood=mat('#945831',.68),brim=mat('#503222',.63);
-   const paint=tone(t,'white'),V=THREE.Vector3,n=52;
+   const paint=tone(t,'white'),V=THREE.Vector3,n=52,oars=[];
    // The keel is submerged. A continuous inner sole above the waterline
    // meets both sides and closes the hull even at maximum roll.
    const width=u=>.604*Math.pow(Math.max(0,1-Math.abs(u)**2.36),.8);
@@ -215,9 +215,16 @@ export function makeSet({hazed,glowTex,seeded}){
     }
     const pin=cyl(hull,.027,.033,.116,brass(),.14,.074,sign*.58);
     pin.name='Oarlock';
-    rod(hull,[.47,.153,sign*.16],[-.93,-.09,sign*1.74],.025,wood);
-    const paddle=ball(hull,1,wood,-1.075,-.115,sign*1.914);
-    paddle.scale.set(.32,.029,.093);paddle.rotation.y=sign*.85;
+    // Rig each oar about its own oarlock. Its blade stays on the water
+    // while its handle rises and falls with the boat's roll.
+    const oar=G(),reach=1.78;
+    oar.name=sign<0?'Port oar':'Starboard oar';
+    rod(oar,[-.55,0,0],[reach-.14,0,0],.025,wood);
+    rod(oar,[-.6,0,0],[-.39,0,0],.033,brim);
+    rod(oar,[-.07,0,0],[.07,0,0],.031,brim);
+    const paddle=ball(oar,1,wood,reach,0,0);
+    paddle.name='Oar blade';paddle.scale.set(.32,.029,.093);
+    oars.push({oar,pin,sign,reach});g.add(oar);
    }
    for(let j=0;j<3;j++){
     const ring=new THREE.Mesh(new THREE.TorusGeometry(.12+j*.016,.009,7,32),mat('#c99d67'));
@@ -239,10 +246,20 @@ export function makeSet({hazed,glowTex,seeded}){
     for(const s of [-1,1])box(hull,.15,.049,.06,brim,x,-.058,s*(Math.min(span(-.075,-.0825),span(.075,-.0825))-.031));
     for(const s of [-1,1])cyl(hull,.014,.014,.008,brass(),x,.012,s*(w*.5-.064),12);
    }
-   hull.position.y=.43;hull.name='Rowboat';g.add(hull);
-   return {g,w:3.42,d:4.4,water:1,hull};
+   hull.position.y=.43;hull.name='Rowboat';hull.userData.walkShape='boat';g.add(hull);
+   function rig(time,afloat){
+    hull.updateMatrix();
+    for(const {oar,pin,sign,reach} of oars){
+     oar.position.copy(pin.position).applyMatrix4(hull.matrix);
+     const yaw=sign*(-2.31+.024*Math.sin(time*.74+sign));
+     const pitch=afloat?Math.asin(-oar.position.y/reach):-.1;
+     oar.rotation.set(0,yaw,pitch,'YXZ');
+    }
+   }
+   rig(0,false);
+   return {g,w:3.42,d:4.4,water:1,hull,rig};
   },
-  pier(t){const g=G(),m=mat(tone(t,'wood'),.85);for(let i=0;i<22;i++)box(g,1.3,.05,.2,m,0,.42,-i*.22+.4);for(let i=0;i<4;i++)for(const s of [-1,1])cyl(g,.07,.07,1.6,mat('#5a4636',.9),s*.58,-.2,-i*1.4+.3,10);for(const s of [-1,1])box(g,.07,.07,4.8,m,s*.6,.36,-1.9);return{g,w:1.4,d:4.8,water:2};},
+  pier(t){const g=G(),m=mat(tone(t,'wood'),.85);g.userData.walkShape='pier';for(let i=0;i<22;i++)box(g,1.3,.05,.2,m,0,.42,-i*.22+.4);for(let i=0;i<4;i++)for(const s of [-1,1])cyl(g,.07,.07,1.6,mat('#5a4636',.9),s*.58,-.2,-i*1.4+.3,10);for(const s of [-1,1])box(g,.07,.07,4.8,m,s*.6,.36,-1.9);return{g,w:1.4,d:4.8,water:2};},
   rails(t){const g=G(),k=steel(),w=mat('#5a4636',.9);box(g,10,.1,2,mat('#8b867c',1),0,.05,0);for(let i=0;i<20;i++)box(g,.2,.08,1.7,w,-4.75+i*.5,.13,0);for(const s of [-1,1]){box(g,10,.1,.06,k,0,.22,s*.55);}
    const post=mat('#e8e2d4',.7);rod(g,[3.6,.1,-.95],[3.6,2.6,-.95],.045,post);box(g,.24,.6,.12,iron(),3.6,2.4,-.95);ball(g,.07,glowing('#7a1d16','#ff3a22',.6,2.2),3.6,2.55,-.88);ball(g,.07,mat('#1f3a26',.5),3.6,2.3,-.88);halo(g,'#ff4a2a',1,3.6,2.55,-.85,.1);return{g,w:10,d:2.2,back:1,wide:1};},
   platform(t){const g=G(),s=mat('#b9b5aa',.95),k=mat(tone(t,'green'),.6,{metalness:.2});box(g,5.4,.5,1.9,s,0,.25,0);box(g,5.4,.012,.12,mat('#e8d27a',.8),0,.507,.78);for(const x of [-1.9,1.9])rod(g,[x,.5,-.6],[x,3,-.6],.055,k);const roof=box(g,5,.07,1.7,mat('#4a4f52',.7),0,3.05,-.25);roof.rotation.x=.08;
@@ -297,7 +314,15 @@ export function makeSet({hazed,glowTex,seeded}){
      slots.push({g:b.g,x,z,y,ry,r:Math.hypot(x,z),W:b.w,D:b.d,H:1.5,parts:['bridge']});continue;
     }
     if(s.water){const part=s.items[0].part,b=P[part](s.items[0].tone),p=waterPlacement(part,s.at,ctx,list);b.g.rotation.y=p.ry;
-     if(b.hull){const h=b.hull;h.position.y=.266;anim.push(t=>{h.position.y=.266+Math.sin(t*1.1)*.021;h.rotation.x=Math.sin(t*.8)*.023;h.rotation.z=.008*Math.sin(t*.69);});}add(root,b.g,p.x,p.y,p.z);slots.push({g:b.g,...p,r:0,parts:s.items.map(p=>p.part),water:true});continue;}
+     if(b.hull){
+      const float=t=>{
+       b.hull.position.y=.266+Math.sin(t*1.1)*.021;
+       b.hull.rotation.x=Math.sin(t*.8)*.023;b.hull.rotation.z=.008*Math.sin(t*.69);
+       b.rig(t,true);
+      };
+      float(0);anim.push(float);
+     }
+     add(root,b.g,p.x,p.y,p.z);slots.push({g:b.g,...p,r:0,parts:s.items.map(p=>p.part),water:true});continue;}
     const before={lit:lit.length,anim:anim.length,lamps},grp=group(s.items,ctx);let chosen;
     if(far||s.mid){if(s.items.some(p=>p.part==='city')){x*=1.9;z*=1.9;}else if(s.mid){x*=2.1*spread;z=z*2.1*spread-3;}
      // A distant building belongs on the far bank, never suspended over a lake.
@@ -330,6 +355,11 @@ function afloat(x,z,yaw,ground){
  for(const u of [-1.39,-.83,0,.83,1.39])for(const v of [-.35,0,.35]){
   const depth=.272-.074*u*u-.32*Math.abs(v);
   if(ground(x+c*u+s*v,z-s*u+c*v).height>-depth)return false;
+ }
+ // Leave room for both blades to sweep across the surface as the hull rolls.
+ for(const side of [-1,1])for(const offset of [-.23,.23]){
+  const u=-1.02-offset*.67,v=side*(1.87+offset*.74);
+  if(ground(x+c*u+s*v,z-s*u+c*v).height>-.1)return false;
  }
  return true;
 }
@@ -364,6 +394,13 @@ export function waterPlacement(part,at,ctx={},list=[]){const [sx,sz]=SPOTS[at]||
  }
  else if(ctx.isle){const r=part==='boat'?ctx.isle+2.2:ctx.isle-.7;x=Math.sin(a)*r;z=Math.cos(a)*r;ry=part==='boat'?a+Math.PI/2:a+Math.PI;if(paired){x+=Math.cos(a)*3.1;z-=Math.sin(a)*3.1;}}
  else{x=Math.sign(sx||1)*5.5;z=part==='boat'?-9.2:-6.4;ry=part==='boat'?Math.PI/2:0;if(paired)x+=Math.sign(sx||1)*3.1;}
+ if(part==='boat'&&ctx.groundAt&&(ctx.isle||ctx.sea)){
+  const outward=ctx.isle?a:Math.PI;
+  for(let i=0;i<14;i++){
+   const px=x+.35*i*Math.sin(outward),pz=z+.35*i*Math.cos(outward);
+   if(afloat(px,pz,ry,ctx.groundAt))return {x:px,z:pz,y:-.06,ry};
+  }
+ }
  return {x,z,y:part==='boat'?-.06:0,ry};}
 export function footprint(s,pad=0){const c=Math.cos(s.ry||0),n=Math.sin(s.ry||0),out=[];for(const [sx,sz] of [[-1,-1],[1,-1],[1,1],[-1,1]]){const x=sx*(s.W/2+pad),z=sz*(s.D/2+pad);out.push([s.x+x*c+z*n,s.z-x*n+z*c]);}return out;}
 export function insideFootprint(x,z,s,pad=0){const dx=x-s.x,dz=z-s.z,c=Math.cos(s.ry||0),n=Math.sin(s.ry||0);return Math.abs(dx*c-dz*n)<=s.W/2+pad&&Math.abs(dx*n+dz*c)<=s.D/2+pad;}

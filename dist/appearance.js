@@ -31,7 +31,7 @@
   if(!['light','dark','system'].includes(prefs.scheme))prefs.scheme='system';
  }
  const reduced=()=>motion.matches||!!prefs.reduce;
- window.DodonaUI={reduced};
+ window.DodonaUI={reduced,bobbing:()=>prefs.bobbing!==false};
  function apply(){
   root.dataset.theme=prefs.scheme==='system'?(system.matches?'dark':'light'):prefs.scheme;
   root.dataset.accent=prefs.accent;
@@ -42,6 +42,8 @@
   document.querySelectorAll('#settingsMenu [data-setting]').forEach(button=>{
    button.setAttribute('aria-pressed',String(prefs[button.dataset.setting]===button.value));
   });
+  const bob=document.getElementById('viewBobbing');
+  if(bob)bob.checked=prefs.bobbing!==false;
   const reduce=document.getElementById('reduceMotion');
   if(reduce){reduce.checked=reduced();reduce.disabled=motion.matches;}
   dispatchEvent(new Event('dodona-preferences'));
@@ -56,7 +58,6 @@
  document.addEventListener('DOMContentLoaded',()=>{
   logos=document.querySelectorAll('img[src="/dodona.svg"]');
   tintLogo();
-  if(root.dataset.page==='viewer')return;
   const host=document.createElement('div');
   host.className='settings-anchor';
   host.innerHTML=`
@@ -72,6 +73,7 @@
      <button data-setting="scheme" value="light">Light</button><button data-setting="scheme" value="system">System</button><button data-setting="scheme" value="dark">Dark</button>
     </div></fieldset>
     <fieldset><legend>Accent colour</legend><div class="swatches"></div></fieldset>
+    <label class="motion-setting"><input id="viewBobbing" type="checkbox" checked>View bobbing when walking</label>
     <label class="motion-setting"><input id="reduceMotion" type="checkbox">Reduce motion</label>
    </section>`;
   const menu=host.querySelector('#settingsMenu');
@@ -88,6 +90,18 @@
    const item=e.target.closest('[data-setting]');
    if(item){prefs[item.dataset.setting]=item.value;save();}
   });
+  menu.querySelector('#viewBobbing').onchange=e=>{prefs.bobbing=e.target.checked;save();};
+  // Move the same settings panel so changing the renderer keeps its live bindings.
+  const pause=document.getElementById('pauseSettings');
+  if(pause){
+   const place=()=>{
+    const viewing=root.dataset.page==='viewer';
+    if(viewing){menu.removeAttribute('popover');pause.append(menu);}
+    else{host.append(menu);menu.setAttribute('popover','auto');}
+   };
+   addEventListener('dodona-mode',place);
+   place();
+  }
   menu.querySelector('#reduceMotion').onchange=e=>{prefs.reduce=e.target.checked;save();};
   apply();
  });
