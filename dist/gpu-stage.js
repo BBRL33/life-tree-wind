@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=90';
+import {scene,field,finish} from './gpu-shaders.js?v=91';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -121,7 +121,11 @@ async function makeStage(T,d,failed){
   const cache=vertices.get(g);
   const rev=p.version+(n?.version||0)+(c?.version||0)+(g.index?.version||0)+(uv?.version||0);
   if(cache?.rev===rev){cache.at=sequence;return cache;}
-  const data=new Float32Array(p.count*12);
+  // The walker's jacket changes pose each frame. Keep its vertex buffer
+  // and fixed index data resident when only the attributes change.
+  const dynamic=p.usage===T.DynamicDrawUsage;
+  const reuse=dynamic&&cache?.data?.length===p.count*12&&cache.index===g.index&&cache.indexVersion===g.index?.version;
+  const data=reuse?cache.data:new Float32Array(p.count*12);
   for(let i=0,k=0;i<p.count;i++,k+=12){
    data[k]=p.getX(i);data[k+1]=p.getY(i);data[k+2]=p.getZ(i);
    data[k+3]=n?.getX(i)||0;data[k+4]=n?.getY(i)??1;data[k+5]=n?.getZ(i)||0;
@@ -129,8 +133,13 @@ async function makeStage(T,d,failed){
    data[k+8]=c?.getX(i)??1;data[k+9]=c?.getY(i)??1;data[k+10]=c?.getZ(i)??1;
    data[k+11]=s&&!s.isInstancedBufferAttribute?s.getX(i):0;
   }
+  if(reuse){
+   d.queue.writeBuffer(cache.v,0,data);
+   cache.rev=rev;cache.at=sequence;return cache;
+  }
   cache?.v.destroy();cache?.indices?.destroy();
   const record={v:upload(data,B.VERTEX),indices:g.index?upload(new Uint32Array(g.index.array),B.INDEX):null,rev,at:sequence};
+  if(dynamic)Object.assign(record,{data,index:g.index,indexVersion:g.index?.version});
   vertices.set(g,record);return record;
  }
  const plain=upload(new Float32Array([...identity,1,1,1,0,0,0,0,0]),B.VERTEX);

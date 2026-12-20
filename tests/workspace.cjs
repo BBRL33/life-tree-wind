@@ -134,63 +134,93 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  animate({dt:0});assert(root.visible);
  const limbs=[];root.traverse(o=>{if(o.isMesh)limbs.push(o);});
  assert(limbs.length>=14&&limbs.every(o=>o.castShadow&&!o.material.colorWrite&&!o.material.depthWrite));
- const stance=right.position.clone();
+ const pos=o=>o.getWorldPosition(new THREE.Vector3());
+ const orientation=o=>new THREE.Euler().setFromQuaternion(o.getWorldQuaternion(new THREE.Quaternion()),'YXZ');
+ const chest=mesh('Chest'),pelvis=mesh('Pelvis');
+ assert(body.skeleton instanceof THREE.Skeleton);
+ assert.equal(body.skeleton.bones.length,20);
+ assert.equal(chest.parent.parent.parent,pelvis);
+ assert.equal(right.parent.parent.parent.parent,pelvis);
+ const stance=pos(right);
  animate({yaw:1,pitch:-.7},30);
- assert(Math.abs(root.rotation.y)<1e-6&&Math.abs(coat.rotation.y)<.02&&head.rotation.y===1);
- assert(stance.distanceTo(right.position)<1e-6,'a glance does not rotate the hips or shuffle the feet');
+ assert(Math.abs(root.rotation.y)<1e-6&&Math.abs(orientation(chest).y)<.02&&Math.abs(orientation(head).y-1)<1e-5);
+ assert(stance.distanceTo(pos(right))<1e-6,'a glance does not rotate the hips or shuffle the feet');
  animate({yaw:1.92});
- assert(root.rotation.y>0&&Math.abs(head.rotation.y-coat.rotation.y)<=1.151,'the shoulders follow beyond neck range');
+ assert(root.rotation.y>0&&Math.abs(orientation(head).y-orientation(chest).y)<=1.151,'the shoulders follow beyond neck range');
  animate({yaw:1.92},60);assert(root.rotation.y>1.4&&root.rotation.y<1.92,'a pivot eases to rest');
  body.show(true);
  assert(!head.material.colorWrite&&!mesh('Neck').material.depthWrite&&coat.material.colorWrite&&right.material.depthWrite);
  assert(limbs.every(o=>o.castShadow));
  animate({dt:0,footing:x=>x<0?.11:0});
- assert(Math.abs(left.position.y-right.position.y-.11)<1e-6,'feet on separate levels');
- const idleX=mesh('Hips').position.x;
+ assert(Math.abs(pos(left).y-pos(right).y-.11)<1e-6,'feet on separate levels');
+ const idleX=pelvis.position.x;
  animate({},75);
- assert(Math.abs(mesh('Hips').position.x-idleX)>.005,'subtle idle weight transfer');
+ assert(Math.abs(pelvis.position.x-idleX)>.005,'subtle idle weight transfer');
  for(const [speed,expected] of [[3.28,1.8],[5.84,2.77]]){
   animate({dt:0});
   let steps=0,previous=0;
   for(let i=0;i<240;i++){
    animate({dz:-speed/60});
-   const d=right.position.z-left.position.z;
+   const d=pos(right).z-pos(left).z;
    if(d*previous<0)steps++;
    previous=d;
   }
   assert(Math.abs(steps/4-expected)<.31,'walking and running cadence');
  }
- const arm=mesh('Left sleeve'),poses=new Set();
+ const arm=mesh('Left shoulder'),poses=new Set();
  for(let i=0;i<75;i++){
   animate({dz:-5.84/60});
   poses.add(arm.rotation.x.toFixed(2));
   assert(limbs.every(o=>o.matrixWorld.elements.every(Number.isFinite)));
  }
- assert(poses.size>12&&mesh('Right forearm').rotation.x>1,'sprint swings the arms and tucks the elbows');
+ assert(poses.size>12&&mesh('Right elbow').rotation.x>1,'sprint swings the arms and tucks the elbows');
  animate({dx:3.28/60},45);
  assert(Math.abs(root.rotation.y+Math.PI/2)<.05,'hips follow actual lateral travel');
- assert(left.position.x<right.position.x,'strafe without crossing boots');
+ assert(pos(left).z<pos(right).z,'strafe without crossing boots');
  const gap=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
  // Test world-space headings, including a turn across the -pi/+pi seam.
  for(const [look,path,expected] of [[0,.78,.78],[.32,Math.PI+.32,.32],[3,3.91,3.91],[-2.7,-3.49,-3.49]]){
   animate({dt:0,yaw:look});
   animate({yaw:look,dx:-Math.sin(path)*.05,dz:-Math.cos(path)*.05},65);
   assert(gap(root.rotation.y,expected)<.02,'turn with the route and backpedal while reversing');
-  assert(gap(head.rotation.y,coat.rotation.y)<1.16,'stay within neck range');
+  assert(gap(orientation(head).y,orientation(chest).y)<1.16,'stay within neck range');
  }
  animate({dt:0});
  animate({dz:-3.28/60},60);
  animate({},70);
- const resting=right.position.clone();animate({},80);
- assert(right.position.distanceTo(resting)<.001,'breathing and weight shift keep the boots planted');
+ const resting=pos(right);animate({},80);
+ assert(pos(right).distanceTo(resting)<.001,'breathing and weight shift keep the boots planted');
  animate({grounded:false,vy:3},10);
- assert(left.position.y>.16&&right.position.y>.16,'knees lift on takeoff');
+ assert(pos(left).y>.16&&pos(right).y>.16,'knees lift on takeoff');
  animate({grounded:false,vy:-4},10);
- animate({},4);assert(mesh('Hips').position.y<.90,'knees absorb the landing');
+ animate({},4);assert(pelvis.position.y<.90,'knees absorb the landing');
  animate({depth:1.04},45);
  const reach=mesh('Right glove').getWorldPosition(new THREE.Vector3());
  animate({depth:1.04},35);
- assert(coat.rotation.x<-.4&&mesh('Right glove').getWorldPosition(new THREE.Vector3()).distanceTo(reach)>.1,'swimming stroke');
+ assert(orientation(chest).x<-.4&&mesh('Right glove').getWorldPosition(new THREE.Vector3()).distanceTo(reach)>.1,'swimming stroke');
+ // Track a real running jump through launch, the apex and preparation
+ // for contact. Arms and legs counter one another without stretching.
+ animate({dt:0});
+ const rigPose={dz:-5.84/60,travelPhase:0};
+ animate(rigPose,55);
+ const restJacket=coat.geometry.attributes.position.array.slice();
+ const chestAngle=orientation(chest).y;
+ const kneeHeight=[];
+ for(let frame=1;frame<=43;frame++){
+  const t=frame/60,feet=6.4*t-8.8*t*t;
+  animate({...rigPose,feet,eye:feet+1.62,footing:()=>feet,grounded:false,clearance:feet,vy:6.4-17.6*t,launched:true});
+  const hip=pos(mesh('Right hip')),knee=pos(mesh('Right knee'));
+  assert(Math.abs(hip.distanceTo(knee)-.444)<1e-5&&Math.abs(knee.distanceTo(pos(right))-.433)<1e-5);
+  kneeHeight.push(knee.y-feet);
+  if(frame===20){
+   assert(Math.abs(orientation(chest).y-chestAngle)>.03,'spine turns in flight');
+   assert(coat.geometry.attributes.position.array.some((v,i)=>Math.abs(v-restJacket[i])>.01),'jacket follows the spine');
+   assert(pos(right).z<pos(left).z&&pos(mesh('Left glove')).z<pos(mesh('Right glove')).z,'opposite arm and leg lead');
+  }
+ }
+ assert(kneeHeight[20]>kneeHeight[1]+.13&&kneeHeight[20]>kneeHeight[42]+.18,'drive and extend the lead knee');
+ animate({...rigPose,touchdown:6.4});animate(rigPose,4);
+ assert(pelvis.position.y<.84,'bend at the hip and knee on impact');
  body.show(false);body.exit();assert(!root.visible);
  animate({dt:0,yaw:-2.91});assert(root.rotation.y===-2.91);
  animate({yaw:3.05});assert(root.rotation.y===-2.91,'angle wrapping does not force a pivot');
@@ -290,12 +320,12 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  bobbing=true;
  for(const fps of [30,60,144]){
   const arc=jumpArc(fps),at=t=>arc[Math.round(t*fps)]-arc[0];
-  assert(at(.25)>.51&&at(.25)<.56,'standing jump height');
+  assert(at(.36)>1.15&&at(.36)<1.17,'standing jump height');
   assert(at(.1)>.31&&at(.1)-at(0)>at(.2)-at(.1),'decelerate during ascent');
-  assert(at(.3)-at(.4)<at(.4)-at(.5),'accelerate during fall');
-  assert(at(.55)<-.045&&at(.55)>-.09,'catch the landing');
-  assert(at(.74)>0&&at(.74)<.015,'subtle rebound');
-  assert(Math.abs(at(1))<.001,'settle at standing height');
+  assert(at(.4)-at(.5)<at(.5)-at(.6),'accelerate during fall');
+  assert(at(.79)<-.06&&at(.79)>-.11,'catch the landing');
+  assert(at(.96)>0&&at(.96)<.015,'subtle rebound');
+  assert(Math.abs(at(1))<.007,'settle at standing height');
  }
  reduced=true;assert(Math.min(...jumpArc(60))>1.01999,'reduced motion skips landing bounce');
  reduced=false;bobbing=false;
@@ -323,7 +353,7 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  objects=collectWalkShapes(THREE,table);start();
  assert(distance()<=2.01&&Math.abs(camera.rotation.y-.24)>.35,'choose the clear side of a fence');
  move('w',6);assert(distance()<1.55,'a clear approach reaches the trunk');
- walker.exit();objects=[];slope=3;start();move('s',92);
+ walker.exit();objects=[];slope=8;start();move('s',92);
  assert(camera.position.z<=7.01,'a steep slope cannot be climbed with tiny steps');
  key(' ');move('s',35);assert(camera.position.z<=7.01,'jumping cannot ratchet up the slope');
  walker.exit();slope=.4;start();move('s',89);
@@ -353,5 +383,69 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  objects=collectWalkShapes(THREE,world).filter(s=>s.kind==='boat');
  start();move('s',70);assert(distance()>8.8&&distance()<9.2,'cannot swim through the hull');
  walker.exit();
+ // Probe the same controller against terrain and rotated prop footprints.
+ {
+  let terrain=()=>0,solids=[],player;
+  const walk=createWalker({camera,controls,site:()=>place,ground:0,activate(){},host,
+   colliders:()=>solids,pose:p=>{player=p;},blocked:()=>false,
+   surface:(a,b)=>({land:true,height:terrain(Math.hypot(a,b))})});
+  const runFor=n=>{for(let i=0;i<n;i++)walk.move(1/60);};
+  const jump=()=>{key(' ');key(' ',false);};
+  for(const height of [1,1.3]){
+   for(const ramp of [false,true]){
+    terrain=d=>ramp?Math.min(height,Math.max(0,d-4)*8):d>4?height:0;
+    start();key('s');runFor(80);
+    assert(Math.abs(distance()-4)<.01&&player.feet<.0001,'no walking up a sheer face');
+    jump();runFor(70);
+    if(height===1)assert(distance()>5&&player.feet===1,'land on the upper shelf');
+    else assert(distance()<=4.01&&player.feet<.0001,'do not scale a wall beyond jump height');
+    walk.exit();
+   }
+  }
+  terrain=d=>Math.max(0,d-4)*Math.tan(75*Math.PI/180);
+  start();key('s');runFor(100);
+  assert(distance()>4.6&&player.feet<3.5,'climb a 75 degree ramp at a bounded speed');
+  walk.exit();
+  for(const fps of [30,60,144])for(const angle of [80,81]){
+   terrain=d=>Math.max(0,d-4)*Math.tan(angle*Math.PI/180);
+   start();key('Shift');key('s');
+   for(let i=0;i<fps*2;i++)walk.move(1/fps);
+   if(angle===80)assert(player.feet>8.8&&player.feet<9.1,'slope speed stays consistent at the limit');
+   else assert(player.feet<.0001,'sprinting cannot bypass the slope limit');
+   walk.exit();
+  }
+  terrain=d=>d>4&&d<4.41?-3:0;
+  start();key('s');
+  for(let i=0;i<90;i++){
+   runFor(1);assert.equal(player.feet,0,'the player spans a trench narrower than the footprint');
+  }
+  assert(distance()>6);walk.exit();
+  terrain=()=>0;
+  const props=new THREE.Group();props.rotation.y=.24;
+  const load=(...volumes)=>{props.userData.walkVolumes=volumes;solids=collectWalkShapes(THREE,props);};
+  const across=()=>camera.position.x*z-camera.position.z*x;
+  const along=()=>camera.position.x*x+camera.position.z*z;
+  load([0,0,5,2,.99,2,'box']);
+  start();key('s');runFor(80);jump();runFor(45);
+  assert(player.grounded&&Math.abs(player.feet-.99)<1e-6,'jump onto a table');
+  walk.exit();
+  load([0,2.1,2,4,.2,2,'box']);
+  start();jump();
+  for(let i=0;i<60;i++){runFor(1);assert(player.eye<=2.101,'overhead beam stops ascent');}
+  assert(player.grounded);walk.exit();
+  load([.65,0,5,1,2,2,'box'],[-.65,0,5,1,2,2,'box']);
+  start();key('s');runFor(100);
+  assert(distance()<4&&Math.abs(across())<.003,'no sideways shove into a narrow opening');
+  key('s',false);key('w');runFor(22);
+  assert(distance()<3,'back out of a narrow opening');walk.exit();
+  load([0,0,5,12,3,.2,'box'],[2,0,4,.3,3,6,'box']);
+  start();key('s');runFor(90);key('d');runFor(70);
+  assert(Math.abs(along()-4.66)<.001&&Math.abs(across()-1.61)<.001,'slide to the inside corner');
+  const hold=camera.position.clone();runFor(50);
+  assert(hold.distanceTo(camera.position)<.001,'settle at two contacts without jitter');
+  key('s',false);key('d',false);key('w');key('a');runFor(18);
+  assert(along()<4.3&&across()<1.3,'turn out of the corner freely');
+  walk.exit();
+ }
  console.log('PASS library, exit state, jump and landing, pointer lock recovery, sensitivity, slopes, wakes and collisions');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

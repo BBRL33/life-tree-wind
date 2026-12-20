@@ -81,10 +81,11 @@ function indexShapes(shapes){
  }
  return grid;
 }
-const trunkRadius=1.15,maxSlope=.94;
-// A standing jump rises about 54 cm in a quarter second. A swimmer needs
-// a higher boost to clear the edge of a pier from below the waterline.
-const standing=1.62,walkSpeed=3.28,runSpeed=5.84,gravity=17.6,jumpSpeed=4.35,swimJumpSpeed=7.6;
+// Small tolerance for finite differences at the 80 degree boundary.
+const trunkRadius=1.15,maxSlope=Math.tan(80*Math.PI/180)+1e-6;
+ // 1.16 m of clearance on land. Keep the boost from the water
+ // sufficient to reach a pier from below the surface.
+ const standing=1.62,walkSpeed=3.28,runSpeed=5.84,gravity=17.6,jumpSpeed=6.4,swimJumpSpeed=8.05;
 export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},pose=()=>{},colliders=()=>[],splash=()=>{}}){
  const get=id=>document.getElementById(id);
  const button=get('walk'),hints=get('walkHints'),menu=get('pauseMenu'),keys=new Set();
@@ -92,6 +93,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  const mobile='Drag left to move, right to look · Double-tap to jump';
  let orbit=null,paused=false,shapes=new Map(),yaw=0,pitch=0,previousLock=false;
  let vx=0,vz=0,vy=0,feet=0,grounded=true,water=false,phase=0,bob=0,jump=0;
+ let supportY=0,launchY=0,grace=0,launched=false,touchdown=0;
  let stepLag=0,landing=0,landingTime=0,depth=0,onDeck=false;
  // Use the resolved ground, including steps and piers. Sample nearby ground
  // separately under each boot so a planted sole can follow uneven terrain.
@@ -102,7 +104,9 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  }
  function animate(dt,dx,dz){
   pose({dt,x:camera.position.x,z:camera.position.z,eye:camera.position.y,feet,
-   yaw,pitch,dx,dz,vy,grounded,depth,footing,travelPhase:phase});
+   yaw,pitch,dx,dz,vy,grounded,depth,footing,travelPhase:phase,launched,touchdown,
+   clearance:Math.max(0,feet-supportY),jumpSpeed});
+  touchdown=0;
  }
  let drag=null,stick=null,lastTap=0,timer,hadLock=false,lockRequest=0,wakeDistance=0;
  function limit(){
@@ -192,47 +196,140 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   document.body.classList.remove('walking');
   button.setAttribute('aria-pressed','false');button.textContent='Walk';
  }
- // Project both displacement and velocity onto the contact tangent. A head-on
- // impact with a round trunk gets a small bias so forward motion can glance off.
- function slide(p,nx,nz,depth,round){
-  p.x+=nx*depth;p.z+=nz*depth;
-  const inward=vx*nx+vz*nz;
-  if(inward>=0)return;
-  vx-=inward*nx;vz-=inward*nz;
-  const tangent=vz*nx-vx*nz;
-  if(round&&Math.abs(tangent)<.64&&inward<-.04){
-   const glide=tangent<-.001?-.64:.64;
-   vx=-nz*glide;vz=nx*glide;
-  }
- }
- function resolve(p,spawn){
-  const radius=Math.hypot(p.x,p.z)||.0001;
-  if(radius<trunkRadius)slide(p,p.x/radius,p.z/radius,trunkRadius-radius,true);
-  const edge=limit();
-  if(radius>edge)slide(p,-p.x/radius,-p.z/radius,radius-edge,false);
-  let deck=-Infinity;
-  for(const s of shapes.get(cellId(cell(p.x),cell(p.z)))||[]){
-   const dx=p.x-s.x,dz=p.z-s.z;
-   if(Math.abs(dx)>s.reach||Math.abs(dz)>s.reach||!spawn&&feet+standing<s.bottom)continue;
+ // Return a contact without moving the player. Each footprint already
+ // includes the radius of the walker. Only a clear top can support a foot.
+ function probe(x,z,spawn=false){
+  const radius=Math.hypot(x,z)||.0001;
+  if(radius<trunkRadius-1e-7)return {nx:x/radius,nz:z/radius,round:true};
+  if(radius>limit())return {nx:-x/radius,nz:-z/radius};
+  const soil=level(x,z);
+  if(!soil)return boundary(x,z);
+  let deck=-Infinity,ceiling=Infinity;
+  for(const s of shapes.get(cellId(cell(x),cell(z)))||[]){
+   const dx=x-s.x,dz=z-s.z;
+   if(Math.abs(dx)>s.reach||Math.abs(dz)>s.reach)continue;
    const a=dx*s.cs+dz*s.sn,b=dz*s.cs-dx*s.sn;
    const u=a-clamp(a,-s.w,s.w),v=b-clamp(b,-s.d,s.d),dist=Math.hypot(u,v);
    if(dist>=s.r)continue;
    if(spawn){
-    const soil=level(p.x,p.z);
-    if(soil&&(s.bottom>soil.y+standing+.2||s.top<=soil.y+.04))continue;
-    return null;
+    if(s.bottom>soil.y+standing+.2||s.top<=soil.y+.04)continue;
+    return {};
    }
+   if(s.bottom>=feet+standing-.0001){ceiling=Math.min(ceiling,s.bottom);continue;}
    const top=s.kind==='bridge'?s.top+.55*Math.cos(Math.min(1,Math.abs(a)/s.halfWidth)*Math.PI*.5):s.top;
    const step=s.kind==='pier'||s.kind==='platform'?.54:s.kind==='bridge'?.43:.29;
-   if(feet+(grounded?step:.02)>=top){
+   if(top<=feet+(grounded?step:.0001)){
     deck=Math.max(deck,top);continue;
    }
    const na=dist?u/dist:0,nb=dist?v/dist:1;
-   slide(p,na*s.cs-nb*s.sn,na*s.sn+nb*s.cs,s.r-dist,!!(dist&&(!s.w||u)&&(!s.d||v)));
+   return {nx:na*s.cs-nb*s.sn,nz:na*s.sn+nb*s.cs,round:!s.w&&!s.d};
   }
-  const soil=level(p.x,p.z);
-  if(soil&&deck>soil.y)return {y:deck,wet:false,deck:true};
+  if(deck>soil.y)return {y:deck,wet:false,deck:true,ceiling};
+  soil.ceiling=ceiling;
+  // Keep support while any part of the footprint still rests on a lip.
+  // Only sample below the feet so this can't pull a walker up a wall.
+  if(!spawn&&soil.y<feet-.12){
+   let support=-Infinity;
+   for(const [a,b] of footprint){
+    const sample=level(x+a,z+b);
+    if(!sample||sample.wet||sample.y>feet+.000001||sample.y<=soil.y+.29)continue;
+    // A shoulder of level ground supports weight. A sample halfway
+    // up the side of a neighbouring cliff does not.
+    const lip=level(x+1.25*a,z+1.25*b);
+    if(lip&&Math.abs(lip.y-sample.y)<.07)support=Math.max(support,sample.y);
+   }
+   if(support>soil.y)return {y:support,wet:false,deck:true,ceiling};
+  }
   return soil;
+ }
+ const footprint=Array.from({length:8},(_,i)=>[.235*Math.cos(i*Math.PI/4),.235*Math.sin(i*Math.PI/4)]);
+ // Estimate the outward normal even for irregular map and cliff boundaries.
+ function boundary(x,z){
+  let nx=0,nz=0;
+  for(const [a,b] of footprint){
+   if(level(x+a*.3,z+b*.3)){nx+=a;nz+=b;}
+  }
+  const length=Math.hypot(nx,nz)||1;
+  return {nx:nx/length,nz:nz/length};
+ }
+ function route(x,z,dx,dz){
+  const f=probe(x,z);
+  if(f.y===undefined)return f;
+  if(f.y+standing>f.ceiling+.0001&&f.y>feet)return {};
+  if(f.deck||f.y<=(grounded?feet:Math.min(feet,launchY))+1e-8||water&&f.y<=feet+depth+.26)return f;
+  const distance=Math.hypot(dx,dz);
+  if(distance<1e-10)return f;
+  const rise=f.y-feet;
+  // A local gradient catches diagonal approaches that make an almost
+  // vertical incline appear gentle. A discontinuous low curb is a step.
+  const h=.014;
+  const sx=((level(x+h,z)?.y??f.y)-(level(x-h,z)?.y??f.y))/(2*h);
+  const sz=((level(x,z+h)?.y??f.y)-(level(x,z-h)?.y??f.y))/(2*h);
+  const grade=Math.hypot(sx,sz);
+  const nx=grade>1e-5?-sx/grade:-dx/distance,nz=grade>1e-5?-sz/grade:-dz/distance;
+  // Sample into the slope as well. Centred differences halve the gradient
+  // where the base of a sheer face meets level ground.
+  const uphill=level(x-h*nx,z-h*nz);
+  const steep=grade>maxSlope||uphill&&uphill.y-f.y>h*maxSlope;
+  if(!grounded){
+   // Fly over the lip once the boots clear it. A steep face itself
+   // cannot act as a launch pad for a second jump.
+   if(rise<=0&&(!steep||level(x-.23*nx,z-.23*nz)?.y<=feet))return f;
+  }else{
+   if(!steep&&rise<=distance*maxSlope&&(rise<=.29||grade>.5))return f;
+   if(rise>.065&&rise<=.29){
+    const beyond=level(x-.22*nx,z-.22*nz);
+    if(beyond&&beyond.y<=f.y+.06)return f;
+   }
+  }
+  return {nx,nz};
+ }
+ // Sweep each short substep to the first obstruction. Only the unspent
+ // distance can slide. Multiple contacts close a corner without pushing
+ // the body into the opposite wall or accelerating it sideways.
+ function travel(p,dx,dz,steering){
+  let floor=probe(p.x,p.z),first;
+  if(floor.y===undefined)return null;
+  for(let pass=0;pass<3;pass++){
+   const length=Math.hypot(dx,dz);
+   if(length<1e-7)break;
+   let hit=route(p.x+dx,p.z+dz,dx,dz);
+   if(hit.y!==undefined){
+    // Keep the speed along the ground finite even on a very steep ramp.
+    const rise=hit.y-floor.y;
+    if(grounded&&!hit.deck&&!floor.deck&&Math.abs(rise)>length*.35&&Math.abs(rise)<=length*maxSlope){
+     const factor=length/Math.hypot(length,rise);
+     dx*=factor;dz*=factor;
+     hit=route(p.x+dx,p.z+dz,dx,dz);
+     if(hit.y===undefined)break;
+    }
+    p.x+=dx;p.z+=dz;floor=hit;break;
+   }
+   let lo=0,hi=1;
+   for(let j=0;j<9;j++){
+    const mid=(lo+hi)*.5;
+    const check=route(p.x+mid*dx,p.z+mid*dz,mid*dx,mid*dz);
+    if(check.y!==undefined){lo=mid;floor=check;}
+    else{hi=mid;hit=check;}
+   }
+   p.x+=dx*lo;p.z+=dz*lo;
+   const {nx,nz}=hit;
+   if(!nx&&!nz)break;
+   const inward=dx*nx+dz*nz;
+   if(inward>=-1e-8)break;
+   const normalSpeed=vx*nx+vz*nz;
+   if(normalSpeed<0){vx-=normalSpeed*nx;vz-=normalSpeed*nz;}
+   let tangent=dz*nx-dx*nz;
+   // A centred approach can steer around a single round trunk. Use a
+   // fraction of requested travel only, never add sideways momentum.
+   if(!pass&&hit.round&&Math.abs(tangent)<steering*.20){
+    tangent=(tangent<-.000001?-1:1)*steering*.20;
+   }
+   dx=-nz*tangent*(1-lo);dz=nx*tangent*(1-lo);
+   if(first&&dx*first.nx+dz*first.nz<0)break;
+   first??=hit;
+  }
+  return floor;
  }
  // Start a short step from the trunk, facing it. Probe the approach as
  // well as the standing spot so a fence or steep bank isn't between them.
@@ -244,7 +341,10 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
    if(r>2.5&&(nearest||wet))break;
    for(let i=0;i<32;i++){
     const angle=.24+i*Math.PI/16,x=Math.sin(angle),z=Math.cos(angle);
-    const sample=d=>resolve({x:x*d,z:z*d},true);
+    const sample=d=>{
+     const spot=probe(x*d,z*d,true);
+     return spot.y===undefined?null:spot;
+    };
     let floor=sample(r);
     if(!floor)continue;
     const spot={x:x*r,z:z*r,...floor,angle};
@@ -270,6 +370,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   activate();reset();
   orbit={position:camera.position.clone(),target:controls.target.clone(),fov:camera.fov,near:camera.near};
   controls.enabled=false;camera.fov=68;camera.near=.045;
+  grace=touchdown=0;launched=false;supportY=entry.y;
   feet=entry.y;water=entry.wet;depth=water?entry.line-feet:0;onDeck=false;grounded=true;vy=phase=bob=stepLag=landing=landingTime=0;
   camera.position.set(entry.x,feet+standing,entry.z);yaw=entry.angle;pitch=.19;
   look();animate(0,0,0);camera.updateProjectionMatrix();
@@ -285,54 +386,28 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   const response=1-Math.exp(-dt*(grounded?(forward||side?10:14):3.5));
   vx+=((side*Math.cos(yaw)-forward*Math.sin(yaw))*speed-vx)*response;
   vz+=((-forward*Math.cos(yaw)-side*Math.sin(yaw))*speed-vz)*response;
-  if(jump>0&&grounded){vy=water?swimJumpSpeed:jumpSpeed;grounded=false;jump=0;}
+  if(grounded){grace=.09;launchY=feet;}
+  else grace=Math.max(0,grace-dt);
+  if(jump>0&&grace>0){
+   vy=water?swimJumpSpeed:jumpSpeed;
+   jump=grace=0;grounded=false;launched=true;stepLag=0;
+  }
   jump-=dt;
-  p.x+=vx*dt;p.z+=vz*dt;
-  let floor=resolve(p,false);
-  let from;
-  function steep(f){
-   if(!f)return true;
-   if(water&&!f.deck){
-    from??=level(x,z);
-    if(f.wet||f.y<=from?.line+.26)return false;
-   }
-   if(f.y>feet+.56)return true;
-   if(f.deck||grounded&&f.y<=feet+.0001)return false;
-   // A per-frame height limit alone lets tiny steps climb near-vertical
-   // faces. Compare the rise to horizontal travel, including during jumps.
-   from??=level(x,z);
-   if(!from)return true;
-   const distance=Math.hypot(p.x-x,p.z-z),rise=f.y-from.y;
-   if(rise<=.000001||distance<.00001)return false;
-   if(rise<=distance*maxSlope){
-    // Check across the direction of travel too. A shallow diagonal along
-    // a cliff must not let repeated jumps climb the same steep face.
-    const dx=.14*(p.x-x)/distance,dz=.14*(p.z-z)/distance;
-    const left=level(p.x-dz,p.z+dx),right=level(p.x+dz,p.z-dx);
-    const cross=Math.max(0,(left?.y??f.y)-f.y,(right?.y??f.y)-f.y)/.14;
-    return Math.hypot(rise/distance,cross)>1;
-   }
-   // A curb or low bank is a step only if it levels out beyond the lip.
-   if(distance<.0001||rise<.12||rise>.3)return true;
-   const ahead=level(p.x+(p.x-x)*.22/distance,p.z+(p.z-z)*.22/distance);
-   return !ahead||ahead.y>f.y+.125;
-  }
-  // Keep the free axis at a building wall or a sharp terrain boundary.
-  if(steep(floor)){
-   const nextZ=p.z;p.z=z;floor=resolve(p,false);
-   if(steep(floor)){
-    p.x=x;p.z=nextZ;vx=0;floor=resolve(p,false);
-    if(steep(floor)){p.x=x;p.z=z;vz=0;floor=resolve(p,false);}
-   }else vz=0;
-  }
-  if(!floor){p.x=x;p.z=z;return;}
+  const floor=travel(p,vx*dt,vz*dt,speed*Math.hypot(side,forward)*dt);
+  if(!floor){vx=vz=0;return;}
   const wasGrounded=grounded,oldFeet=feet;
   feet+=vy*dt-.5*gravity*dt*dt;
   vy-=gravity*dt;
+  if(feet+standing>floor.ceiling){
+   feet=floor.ceiling-standing;vy=Math.min(vy,0);
+  }
   const impact=-vy;
   grounded=feet<=floor.y||(wasGrounded&&feet-floor.y<.16);
-  if(grounded){feet=floor.y;vy=0;}
-  water=floor.wet&&grounded;
+  if(grounded){
+   if(!wasGrounded)touchdown=impact;
+   feet=floor.y;vy=0;launched=false;
+  }
+  supportY=floor.y;water=floor.wet&&grounded;
   depth=water?floor.line-feet:0;onDeck=!!floor.deck;
   // Smooth steps and curbs only. In flight the eye follows the ballistic arc.
   if(grounded&&wasGrounded)stepLag+=oldFeet-feet;

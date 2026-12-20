@@ -4,17 +4,17 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=90';
-import {createWalker,collectWalkShapes} from './walk.js?v=90';
-import {createWalkBody} from './walk-body.js?v=90';
+import {createDrift,createWake} from './water-drift.js?v=91';
+import {createWalker,collectWalkShapes} from './walk.js?v=91';
+import {createWalkBody} from './walk-body.js?v=91';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=90';
-import {createHabitats} from './habitats.js?v=90';
-import {createNature} from './nature.js?v=90';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=90';
-import {createArchitecture} from './architecture.js?v=90';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=91';
+import {createHabitats} from './habitats.js?v=91';
+import {createNature} from './nature.js?v=91';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=91';
+import {createArchitecture} from './architecture.js?v=91';
 
-import {initGraphics} from './graphics.js?v=90';
+import {initGraphics} from './graphics.js?v=91';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
