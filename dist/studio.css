@@ -2,6 +2,23 @@
 :root{--dock-w:clamp(245px,20vw,292px)}
 .workspace-name .identity{flex:none;width:var(--dock-w)}
 #saveExit{height:44px;border-radius:24px;box-shadow:var(--float);white-space:nowrap;flex:none;font-weight:550}
+.workspace-actions{display:flex;align-items:center;gap:8px;flex:none}
+#switchTemplate{
+ position:relative;display:flex;align-items:center;justify-content:center;gap:8px;
+ height:44px;white-space:nowrap;padding:0 15px;border-radius:24px;
+ color:var(--ink);font-size:14px;font-weight:500;transition:background .18s,transform .15s;
+}
+#switchTemplate .ic{width:18px;height:18px;color:var(--brand)}
+#switchTemplate:hover{background:var(--glass-solid)}
+#switchTemplate:active{transform:scale(.97)}
+@media(min-width:901px) and (max-width:1250px),(min-width:540px) and (max-width:650px),(max-width:449px){
+ #switchTemplate{font-size:13px;padding:0 10px;gap:6px}
+ #switchTemplate span span{display:none}
+}
+@media(min-width:901px) and (max-width:1050px),(max-width:365px){
+ #switchTemplate{width:42px;padding:0}
+ #switchTemplate span{display:none}
+}
 #treeTitle{min-width:0}
 #fileMenu{width:min(253px,90vw);overflow-y:auto;max-height:calc(100dvh - 80px)}
 .inspector .modes .ic{display:inline}
@@ -56,7 +73,8 @@
  .bar .workspace-name{display:contents}
  .bar .identity{width:100%;min-width:0;max-width:100%;grid-area:1/1;grid-template-columns:auto minmax(0,1fr)}
  .bar .identity img{display:block}
- #saveExit{grid-area:1/2;justify-self:end;height:42px}
+ .workspace-actions{grid-area:1/2;justify-self:end;gap:6px}
+ #saveExit,#switchTemplate{height:42px}
  .bar{grid-template-columns:minmax(0,1fr) auto}
  .bar .tools .cluster:last-child{grid-area:2/2}
  .bar .tools .cluster:first-child{grid-area:2/1}

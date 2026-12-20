@@ -71,6 +71,22 @@ function groups(M,rows,path){
  return [];
 }
 function mount(M,Mu,examples,leafIcon,select){
+ // One dialog for Home, the editor and the viewer. Story content is added as text below.
+ if(!document.getElementById('exampleDialog'))document.body.insertAdjacentHTML('beforeend',`
+<dialog id="exampleDialog" class="glass example-dialog" aria-labelledby="exampleHeading">
+<header><h2 id="exampleHeading">Choose a story</h2><button type="button" class="btn small" id="closeExamples">Close</button></header>
+<div class="example-filters">
+ <label class="example-search">
+  <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.75"/><path d="m16 16 5 5"/></svg>
+  <input id="exampleSearch" type="search" placeholder="Search examples" aria-label="Search stories, trees, locations or instruments">
+ </label>
+ <button type="button" class="btn" id="exampleAll"><svg class="ic" aria-hidden="true"><use href="#i-list-music"/></svg>All stories</button>
+</div>
+<nav class="example-trail" id="exampleTrail" aria-label="Example categories" hidden></nav>
+<p id="exampleCount" class="hint" aria-live="polite"></p>
+<div class="examples" id="examples"></div>
+</dialog>
+`);
  const $=id=>document.getElementById(id),dialog=$('exampleDialog'),field=$('exampleSearch'),trail=$('exampleTrail'),
   list=$('examples'),count=$('exampleCount'),all=$('exampleAll');
  const el=(tag,cls,text)=>{

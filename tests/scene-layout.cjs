@@ -287,7 +287,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   live.setScene(s);live.dressSurfaces(live.scene);
   walkButton.onclick();
   assert(live.walk.active,place+' '+variant+' needs a clear walk entry');
-  live.walk.move(.04);live.walk.exit();
+  live.walk.move(.04);
+  const start=live.scene.getObjectByName('Walker').position;
+  assert(Math.hypot(start.x,start.z)<=2.51,place+' '+variant+' must start beside the tree');
+  live.walk.exit();
   if(variant==='tomb'||variant==='backrooms')assert(live.habitat.root.children.some(g=>g.userData.wall),'enclosed variation');
   if(variant==='flood'||place==='waste')assert(live.state.pl.water);
   assert.equal(live.state.variant,variant);

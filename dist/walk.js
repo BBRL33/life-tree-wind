@@ -81,6 +81,7 @@ function indexShapes(shapes){
  }
  return grid;
 }
+const trunkRadius=1.15,maxSlope=.94;
 // A standing jump rises about 54 cm in a quarter second. A swimmer needs
 // a higher boost to clear the edge of a pier from below the waterline.
 const standing=1.62,walkSpeed=3.28,runSpeed=5.84,gravity=17.6,jumpSpeed=4.35,swimJumpSpeed=7.6;
@@ -206,7 +207,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  }
  function resolve(p,spawn){
   const radius=Math.hypot(p.x,p.z)||.0001;
-  if(radius<1.15)slide(p,p.x/radius,p.z/radius,1.15-radius,true);
+  if(radius<trunkRadius)slide(p,p.x/radius,p.z/radius,trunkRadius-radius,true);
   const edge=limit();
   if(radius>edge)slide(p,-p.x/radius,-p.z/radius,radius-edge,false);
   let deck=-Infinity;
@@ -233,19 +234,38 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   if(soil&&deck>soil.y)return {y:deck,wet:false,deck:true};
   return soil;
  }
+ // Start a short step from the trunk, facing it. Probe the approach as
+ // well as the standing spot so a fence or steep bank isn't between them.
+ function findEntry(){
+  let nearest,wet;
+  const edge=limit();
+  for(const r of [2,1.65,1.3,2.25,2.5,3,4.5,6.2]){
+   if(r>edge)continue;
+   if(r>2.5&&(nearest||wet))break;
+   for(let i=0;i<32;i++){
+    const angle=.24+i*Math.PI/16,x=Math.sin(angle),z=Math.cos(angle);
+    const sample=d=>resolve({x:x*d,z:z*d},true);
+    let floor=sample(r);
+    if(!floor)continue;
+    const spot={x:x*r,z:z*r,...floor,angle};
+    if(floor.wet){wet??=spot;continue;}
+    nearest??=spot;
+    const steps=Math.ceil((r-trunkRadius)/.15),step=(r-trunkRadius)/steps;
+    for(let j=1;j<=steps;j++){
+     const next=sample(j===steps?trunkRadius:r-step*j);
+     if(!next||next.wet||Math.abs(next.y-floor.y)>step*maxSlope)break;
+     if(j===steps)return spot;
+     floor=next;
+    }
+   }
+  }
+  // Raised planters can surround the entire base. Stay beside the rim
+  // or in nearby water instead of moving the visitor to a distant bank.
+  return nearest||wet;
+ }
  function start(){
   shapes=indexShapes(colliders(limit()));wakeDistance=0;
-  let entry;
-  for(const r of [6.2,4.5,3,2,1.3]){
-   if(r>limit())continue;
-   for(let i=0;i<24;i++){
-    const angle=.24+i*Math.PI/12,p={x:Math.sin(angle)*r,z:Math.cos(angle)*r};
-    const floor=resolve(p,true);
-    if(floor&&(!entry||entry.wet))entry={...p,...floor,angle};
-    if(entry&&!entry.wet)break;
-   }
-   if(entry&&!entry.wet)break;
-  }
+  const entry=findEntry();
   if(!entry){notify('No clear walking area here.');return;}
   activate();reset();
   orbit={position:camera.position.clone(),target:controls.target.clone(),fov:camera.fov,near:camera.near};
@@ -284,7 +304,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
    if(!from)return true;
    const distance=Math.hypot(p.x-x,p.z-z),rise=f.y-from.y;
    if(rise<=.000001||distance<.00001)return false;
-   if(rise<=distance*.94){
+   if(rise<=distance*maxSlope){
     // Check across the direction of travel too. A shallow diagonal along
     // a cliff must not let repeated jumps climb the same steep face.
     const dx=.14*(p.x-x)/distance,dz=.14*(p.z-z)/distance;

@@ -1,5 +1,5 @@
 'use strict';
-importScripts('music.js?v=88','narrative.js?v=88','model.js?v=88','mesh.js?v=88','fabrication.js?v=88');
+importScripts('music.js?v=89','narrative.js?v=89','model.js?v=89','mesh.js?v=89','fabrication.js?v=89');
 const M=TreeModel,G=TreeMesh,F=TreeFabrication;
 // Checking the print: every part is measured from the solid its STL is cut from, and what would trouble a printer or the sound is said in plain words.
 function checkPrint(d){const P=d.print,K=M.scaleOf(d),lay=M.layout(d),rows=[],byId=new Map(),problems=[],num=n=>String(d.nodes.indexOf(n)+1).padStart(2,'0');

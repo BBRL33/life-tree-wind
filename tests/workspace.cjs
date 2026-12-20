@@ -39,9 +39,9 @@ assert.equal(skipped,1);
 // Both blank editor routes start from the same neutral "Beginning" block.
 const D=require('../dist/diary'),app=read('app.js');
 // The same control follows real edits, including undo and reverting story text.
-const controlsById={storyText:{value:'Draft'},exitLabel:{},pauseExit:{},undo:{},readyDownload:{},
+const controlsById={switchTemplate:{},storyText:{value:'Draft'},exitLabel:{},pauseExit:{},undo:{},readyDownload:{},
  saveExit:{querySelector:()=>({toggleAttribute(){}})}};
-const editor={$:id=>controlsById[id],sharedId:null,resident:null,saveDirty:false,exportUrl:null,
+const editor={$:id=>controlsById[id],sharedId:null,savedId:null,sourceExample:null,resident:null,saveDirty:false,exportUrl:null,
  design:{title:'Draft',nodes:[]},history:[],updateAll(){}};
 vm.runInNewContext(app.slice(app.indexOf('function checkpoint()'),app.indexOf("addEventListener('beforeunload'"))+
  app.slice(app.indexOf('let baseline=null;'),app.indexOf('let kindToast'))+
@@ -52,13 +52,42 @@ function checkExit(dirty){
  assert.equal(controlsById.pauseExit.textContent,controlsById.exitLabel.textContent);
 }
 editor.markSaved();checkExit(false);
+assert(controlsById.switchTemplate.hidden,'blank trees do not switch templates');
+editor.sourceExample='lasttrain';editor.markSaved();
+assert(!controlsById.switchTemplate.hidden,'an untouched template can be switched');
+editor.savedId='local';editor.syncExit();assert(controlsById.switchTemplate.hidden,'keep saved copies separate');
+editor.savedId=null;editor.syncExit();
 editor.checkpoint();editor.design.title='Rename';editor.dirty();checkExit(true);
-controlsById.undo.onclick();checkExit(false);
+assert(controlsById.switchTemplate.hidden);
+controlsById.undo.onclick();checkExit(false);assert(!controlsById.switchTemplate.hidden);
 controlsById.storyText.value='New story';editor.dirty();checkExit(true);
-controlsById.storyText.value='Draft';editor.dirty();checkExit(false);
+assert(controlsById.switchTemplate.hidden);
+controlsById.storyText.value='Draft';editor.dirty();checkExit(false);assert(!controlsById.switchTemplate.hidden);
 editor.sharedId='read-only';editor.design.title='Visitor';editor.dirty();checkExit(false);
+assert(controlsById.switchTemplate.hidden,'shared links stay on their own tree');
 editor.resident={};editor.dirty();checkExit(true);
 editor.markSaved();checkExit(false);
+
+// The picker stays in the same workspace and rechecks for edits on selection.
+let selectTemplate,route,viewUpdated=false;
+Object.assign(editor,{sharedId:null,resident:null,viewer:true,saving:false,M,Mu:{},EXAMPLES:[],leafIcon(){},
+ TreeExamplePicker:{mount(...args){selectTemplate=args.at(-1);return ()=>{};}},
+ window:{LifeTree:{},history:{replaceState(a,b,url){route=url;}}},
+ loadExample(ex,reset){assert(reset);editor.design.title=ex.name;editor.markSaved();},
+ closeGuide(){},updateViewerStory(){viewUpdated=true;},requestAnimationFrame(){}});
+Object.assign(controlsById,{reading:{},breakdown:{},inspectorBody:{}});
+editor.syncExit();
+vm.runInNewContext(app.slice(app.indexOf('let browseTemplates;'),app.indexOf("$('viewMode').onclick=")),editor);
+controlsById.switchTemplate.onclick();
+const nextTemplate={id:'drift',name:'Postmark at Low Tide'};
+controlsById.storyText.value+='.';
+selectTemplate(nextTemplate);
+assert.equal(route,undefined,'a late edit cannot be lost while the chooser is open');
+controlsById.storyText.value='Draft';editor.dirty();
+selectTemplate(nextTemplate);
+assert.equal(route,'/viewer?example=drift');assert(viewUpdated);checkExit(false);
+editor.viewer=false;selectTemplate({id:'skyline',name:'The Forty-Ninth Floor'});
+assert.equal(route,'/editor?example=skyline');assert.equal(editor.sourceExample,'skyline');checkExit(false);
 
 const startup={M,D,localStorage:storage,design:null};
 vm.runInNewContext(app.slice(app.indexOf('let kindToast'),app.indexOf('// ---- The scene:'))+
@@ -204,6 +233,8 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  const start=()=>inputs.walk.onclick();
  start();
  assert(walker.active&&!controls.enabled&&document.pointerLockElement===host);
+ assert(Math.abs(distance()-2)<.001,'enter Walk next to the trunk');
+ assert(Math.abs(camera.rotation.y-Math.atan2(camera.position.x,camera.position.z))<.001,'face the tree');
  assert(Math.abs(camera.position.y-1.02)<1e-6);
  barrier=true;move('s',150);
  assert(camera.position.z<=9&&camera.position.z>8.8);
@@ -240,7 +271,8 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  walker.exit();place.pl={};place.mapRadius=230;start();move('s',955);
  assert(distance()>114.8&&distance()<=115.00001,'open terrain reaches half its rendered radius');
  walker.exit();start();
- move('s',1);const once=distance();assert(once>6.2&&once<6.28);
+ const entry=distance();
+ move('s',1);const once=distance();assert(once>entry&&once<entry+.08);
  tick(1);assert(distance()>once,'coasting after release');
  walker.exit();
  function jumpArc(fps){
@@ -268,33 +300,38 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  reduced=true;assert(Math.min(...jumpArc(60))>1.01999,'reduced motion skips landing bounce');
  reduced=false;bobbing=false;
  walker.exit();start();move('s',25);
- assert(distance()>9&&distance()<9.35);
+ assert(distance()-entry>2.8&&distance()-entry<3.15);
  assert(Math.abs(camera.position.y-1.02)<1e-6);
  walker.exit();bobbing=true;start();key('Shift');move('s',25);
- assert(distance()>11.3&&Math.abs(camera.position.y-1.02)>.0001);
+ assert(distance()-entry>5.1&&Math.abs(camera.position.y-1.02)>.0001);
  walker.exit();bobbing=false;start();
  key('w');
  for(let i=0;i<91;i++){tick(1);assert(distance()>=1.14999,'trunk remains solid');}
  assert(camera.position.z<-1,'slide around the trunk on a direct approach');
  walker.exit();objects=shapes.slice(0,1);start();key('s');
- for(let i=0;i<52;i++){
+ for(let i=0;i<86;i++){
   tick(1);assert(Math.hypot(camera.position.x-9*x,camera.position.z-9*z)>.739,'solid rock');
  }
  assert(distance()>10,'glance around a rock');
  walker.exit();
  const table=new THREE.Group();table.rotation.y=.24;table.position.set(x*8.2,-.6,z*8.2);
  table.userData.walkPart='table';table.userData.walkVolumes=[[0,0,0,1.4,.77,.8,'box']];
- objects=collectWalkShapes(THREE,table);start();key('Shift');move('s',24);
+ objects=collectWalkShapes(THREE,table);start();key('Shift');move('s',44);
  assert(distance()>7.5&&distance()<7.57,'a rotated table blocks a sprint before the legs clip');
- walker.exit();objects=[];slope=3;start();move('s',60);
+ walker.exit();
+ table.position.set(1.46*x,-.6,1.46*z);table.userData.walkVolumes=[[0,0,0,.8,1.8,.06,'box']];
+ objects=collectWalkShapes(THREE,table);start();
+ assert(distance()<=2.01&&Math.abs(camera.rotation.y-.24)>.35,'choose the clear side of a fence');
+ move('w',6);assert(distance()<1.55,'a clear approach reaches the trunk');
+ walker.exit();objects=[];slope=3;start();move('s',92);
  assert(camera.position.z<=7.01,'a steep slope cannot be climbed with tiny steps');
  key(' ');move('s',35);assert(camera.position.z<=7.01,'jumping cannot ratchet up the slope');
- walker.exit();slope=.4;start();move('s',57);
+ walker.exit();slope=.4;start();move('s',89);
  assert(camera.position.z>11,'walk up a gentle hill');
- walker.exit();slope=0;shore=7;place.frozen=true;start();move('s',65);
+ walker.exit();slope=0;shore=7;place.frozen=true;start();move('s',97);
  assert(distance()>14&&Math.abs(camera.position.y-.76)<.001,'walk across ice at water surface level');
  assert.equal(splashes.length,0,'solid ice makes no wake');
- walker.exit();place.frozen=false;start();move('s',65);
+ walker.exit();place.frozen=false;start();move('s',97);
  assert(splashes.length>=4,'entry and movement disturb water');
  const {createWake}=await import(moduleURL(read('water-drift.js')));
  const wake=createWake();wake.splash(...splashes[0]);
@@ -306,15 +343,15 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  // Enter a pier from shore, then try crossing the same edge from deep water.
  pier.position.set(8*x,-.8,8*z);pier.rotation.y=Math.PI+.24;
  objects=collectWalkShapes(THREE,world).filter(s=>s.kind==='pier');
- shore=8;start();move('s',24);
+ shore=8;start();move('s',56);
  assert(Math.abs(camera.position.y-1.265)<.01,'walk on the pier deck');
- walker.exit();shore=6.4;start();move('s',37);
+ walker.exit();shore=6.4;start();move('s',69);
  assert(distance()<7.4&&camera.position.y<0,'cannot swim through the pier');
  key(' ');move('s',20);
  assert(distance()>8&&camera.position.y>1.1,'jump onto deck');
  walker.exit();boat.position.set(10*x,-.6,10*z);boat.rotation.y=.24;
  objects=collectWalkShapes(THREE,world).filter(s=>s.kind==='boat');
- start();move('s',38);assert(distance()<9.2,'cannot swim through the hull');
+ start();move('s',70);assert(distance()>8.8&&distance()<9.2,'cannot swim through the hull');
  walker.exit();
  console.log('PASS library, exit state, jump and landing, pointer lock recovery, sensitivity, slopes, wakes and collisions');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});
