@@ -6,6 +6,25 @@
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const accents={spruce:'Spruce',ocean:'Ocean',iris:'Iris',rose:'Rose',clay:'Clay'};
  let prefs={};
+ // External SVG images don't inherit page colours. Use the same drawing
+ // for the tab and every logo, with the current palette embedded in it.
+ const icon=document.querySelector('link[rel="icon"]');
+ let artwork='',logos,logoAccent;
+ function tintLogo(){
+  if(!artwork||!logos||logoAccent===prefs.accent)return;
+  const palette=getComputedStyle(root);
+  const tile=palette.getPropertyValue('--deep').trim(),leaves=palette.getPropertyValue('--bright').trim();
+  if(!tile||!leaves)return;
+  const svg=artwork.replace('<svg ',`<svg style="--tile:${tile};--leaves:${leaves}" `);
+  const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  for(const logo of logos)logo.src=url;
+  icon.href=url;
+  logoAccent=prefs.accent;
+ }
+ if(icon)fetch(icon.href).then(response=>response.ok?response.text():'').then(svg=>{
+  artwork=svg;
+  tintLogo();
+ }).catch(()=>{}); // Keep the original spruce artwork if the request fails.
  function read(){
   try{prefs=JSON.parse(localStorage.getItem(key))||{};}catch{prefs={};}
   if(!Object.hasOwn(accents,prefs.accent))prefs.accent='spruce';
@@ -16,6 +35,7 @@
  function apply(){
   root.dataset.theme=prefs.scheme==='system'?(system.matches?'dark':'light'):prefs.scheme;
   root.dataset.accent=prefs.accent;
+  tintLogo();
   root.dataset.motion=reduced()?'reduce':'full';
   const theme=document.querySelector('meta[name="theme-color"]');
   if(theme)theme.content=root.dataset.theme==='dark'?({spruce:'#15221f',ocean:'#15212d',iris:'#231e31',rose:'#2c1c23',clay:'#2c1d18'})[prefs.accent]:'#eaf0e9';
@@ -34,6 +54,8 @@
  for(const query of [system,motion])query.addEventListener('change',apply);
  addEventListener('storage',e=>{if(e.key===key||!e.key){read();apply();}});
  document.addEventListener('DOMContentLoaded',()=>{
+  logos=document.querySelectorAll('img[src="/dodona.svg"]');
+  tintLogo();
   if(root.dataset.page==='viewer')return;
   const host=document.createElement('div');
   host.className='settings-anchor';

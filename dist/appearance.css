@@ -37,7 +37,11 @@
 :root[data-theme=dark] input[type=range]::-moz-range-thumb{background:var(--brand)}
 :root[data-theme=dark] .bud-row.sounding{background:#574128}
 :root[data-theme=dark] #startup{background:var(--paper);color:var(--ink)}
-:root[data-theme=dark] #startup :is(p,h1){color:var(--ink)}
+:root[data-theme=dark] #startup p{color:var(--ink)}
+.page-nav .wordmark,#startupName{color:var(--brand)}
+.keepsake .wordmark,#startup svg{color:var(--deep)}
+#startup .startup-track{background:var(--line)}
+#startup .startup-track::after{background:var(--brand)}
 /* Native keyboard and touch behaviour, with an enhanced picker where supported. */
 html[data-theme] body select{
  display:block;appearance:none;min-height:36px;max-width:100%;min-width:0;width:100%;cursor:pointer;
@@ -111,7 +115,6 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
  @media(max-width:375px){.page-nav .wordmark{font-size:15px}.page-nav .wordmark img{width:28px;height:28px}.page-nav nav a{font-size:11px;padding-inline:5px}#sceneBtn::before{display:none}}
  @media(max-width:595px) and (min-width:506px){.identity img{display:none}.workspace-name .identity{grid-template-columns:minmax(0,1fr);padding-inline:10px}}
  @media(min-width:901px){.example-dialog.at-home{height:min(615px,95dvh)}}
- :root[data-theme=dark] #startup svg{color:#174b3e}
 #restoreDraft{margin:10px 0}
 #storyPanel #storyAnalysis{margin-top:15px}
 .workspace-name{min-width:0;display:flex;align-items:center;gap:9px;justify-self:start;max-width:100%}

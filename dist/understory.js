@@ -52,7 +52,7 @@ export function createUnderstory(T,land,nature,floor,seeded,dress){
  let generation=0,pending=false;
  function load(key){
   if(!library.has(key)){
-   const request=fetch(new URL('./vendor/habitat/'+key+'.json?v=82',import.meta.url))
+   const request=fetch(new URL('./vendor/habitat/'+key+'.json?v=83',import.meta.url))
     .then(response=>{if(!response.ok)throw Error(response.statusText);return response.json();})
     .then(data=>data.map(pair=>decodePatch(T,pair)))
     .catch(e=>{library.delete(key);console.warn('Could not load '+key,e);return null;});
