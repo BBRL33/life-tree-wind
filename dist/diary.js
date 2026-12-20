@@ -55,6 +55,7 @@ function chooseTree(text,entries=read(text)){const low=String(text).toLowerCase(
  const catalogue=getModel();
  const species=tree=>({tree,treeReason:catalogue.TREES[tree].meaning});
  for(const [id,re] of Object.entries(SPECIES_WORDS))if(re.test(low))return species(id);
+ if(catalogue?.specialPlace(low)==='waste')return species('litmus');
  if(catalogue?.isBonsai(text)){
   for(const [tree,re] of Object.entries(NAMED))if(times(re))return as(tree,'named');
   return species('juniper');

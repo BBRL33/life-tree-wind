@@ -2,7 +2,7 @@
    Every part is real geometry in the same world as the tree: the same sun lights it, it casts and takes the same shadows, the same haze and the same
    painting hand fall on it. Units are the stage's: 1 is about a metre beside the tree. A part is built facing +z with its feet on y = 0. */
 import * as THREE from 'three';
-import {createArchitecture} from './architecture.js?v=79';
+import {createArchitecture} from './architecture.js?v=80';
 
 const TONES={wood:'#8a6a48',white:'#e8e2d4',red:'#a5382c',blue:'#3f6c92',green:'#4f7b5c',yellow:'#d0a640',grey:'#8c8e8b',black:'#2e2d2c'};
 // Where a part may stand, seen from the front of the stage: x to the right, z toward the viewer.
@@ -13,13 +13,33 @@ export function makeSet({hazed,glowTex,seeded}){
  const root=new THREE.Group(),mats=new Map(),architecture=createArchitecture({hazed,seeded}),managed=new WeakMap();let lit=[],anim=[],slots=[],omitted=[],lamps=0,key='';
  const mat=(color,rough=.85,extra)=>{const k=color+rough+(extra?JSON.stringify(Object.fromEntries(Object.entries(extra).map(([k,v])=>[k,v?.isTexture?v.uuid:v]))):'');if(!mats.has(k))mats.set(k,hazed(new THREE.MeshStandardMaterial({color,roughness:rough,...extra})));return mats.get(k);};
  const G=()=>new THREE.Group(),sh=m=>{m.castShadow=m.receiveShadow=true;return m;},add=(g,m,x=0,y=0,z=0)=>{m.position.set(x,y,z);g.add(m);return m;};
- const box=(g,w,h,d,m,x=0,y=0,z=0)=>add(g,sh(new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m)),x,y,z);
- const cyl=(g,r1,r2,h,m,x=0,y=0,z=0,seg=18)=>add(g,sh(new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,seg),m)),x,y,z);
+ // Keep measured bounds while rounding the edges that catch the light.
+ // Face interiors use a single quad. Only the bevels need subdivision.
+ function easedBox(w,h,d){
+  const half=[w/2,h/2,d/2],radius=Math.min(.035,.29*Math.min(...half));
+  const geo=new THREE.BoxGeometry(w,h,d,3,3,3);
+  const {position:p,normal:n,uv}=geo.attributes,delta=new THREE.Vector3();
+  for(let i=0;i<p.count;i++){
+   const s=[p.getX(i),p.getY(i),p.getZ(i)],face=[n.getX(i),n.getY(i),n.getZ(i)];
+   const inner=half.map((a,k)=>Math.sign(s[k])*(a-radius));
+   delta.set(...s.map((v,k)=>Math.abs(v)>half[k]*.8?Math.sign(v):0)).normalize();
+   n.setXYZ(i,delta.x,delta.y,delta.z);
+   delta.multiplyScalar(radius);
+   p.setXYZ(i,inner[0]+delta.x,inner[1]+delta.y,inner[2]+delta.z);
+   // Preserve the grain scale over the large central face.
+   const u=face[0]?2:0,v=face[1]?2:1;
+   const coord=(x,k)=>x<.01?0:x>.99?1:x<.5?radius/(half[k]*2):1-radius/(half[k]*2);
+   uv.setXY(i,coord(uv.getX(i),u),coord(uv.getY(i),v));
+  }
+  return geo;
+ }
+ const box=(g,w,h,d,m,x=0,y=0,z=0)=>add(g,sh(new THREE.Mesh(easedBox(w,h,d),m)),x,y,z);
+ const cyl=(g,r1,r2,h,m,x=0,y=0,z=0,seg=18)=>add(g,sh(new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,Math.max(seg,r1+r2>.19?32:12)),m)),x,y,z);
  const ball=(g,r,m,x=0,y=0,z=0)=>add(g,sh(new THREE.Mesh(new THREE.SphereGeometry(r,20,14),m)),x,y,z);
  const lathe=(g,pts,m,x=0,y=0,z=0,seg=28)=>add(g,sh(new THREE.Mesh(new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(...p)),seg),m)),x,y,z);
  const up=new THREE.Vector3(0,1,0),va=new THREE.Vector3(),vb=new THREE.Vector3();
  // A round bar from one point to another.
- const rod=(g,a,b,r,m)=>{va.set(...a);vb.set(...b);const d=vb.clone().sub(va),bar=sh(new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),8),m));bar.position.copy(va).addScaledVector(d,.5);bar.quaternion.setFromUnitVectors(up,d.normalize());g.add(bar);return bar;};
+ const rod=(g,a,b,r,m)=>{va.set(...a);vb.set(...b);const d=vb.clone().sub(va),bar=sh(new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),r>.043?20:12),m));bar.position.copy(va).addScaledVector(d,.5);bar.quaternion.setFromUnitVectors(up,d.normalize());g.add(bar);return bar;};
  const canvas=(w,h,draw,srgb=true)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};
  // Things that glow when the light goes: a material, a halo, a lamp. dress() turns them up at dusk and at night.
  const glowing=(color,glow='#ffbf73',base=.08,full=1.7)=>{const m=hazed(new THREE.MeshStandardMaterial({color,roughness:.5,emissive:glow,emissiveIntensity:base}));lit.push(k=>{m.emissiveIntensity=base+full*k;});return m;};
@@ -83,12 +103,65 @@ export function makeSet({hazed,glowTex,seeded}){
   suitcase(t){const g=G(),m=mat(tone(t,'wood'),.7),k=mat('#3a2a22',.7);box(g,.7,.46,.22,m,0,.23,0);for(const s of [-1,1])box(g,.05,.47,.23,k,s*.2,.23,0);rod(g,[-.1,.46,0],[-.1,.52,0],.012,k);rod(g,[.1,.46,0],[.1,.52,0],.012,k);rod(g,[-.1,.52,0],[.1,.52,0],.012,k);
    const b=box(g,.46,.2,.34,mat(dark(tone(t,'wood')),.7),.5,.1,.26);b.rotation.y=.5;return{g,w:1.1,d:.6};},
   stairs(t){const g=G(),m=mat(tone(t,'white'),.9);for(let i=0;i<7;i++)box(g,1.2,.2*(i+1),.28,m,0,.1*(i+1),-i*.28+.84);for(const s of [-1,1]){rod(g,[s*.56,.2,.84],[s*.56,1,.84],.02,iron());rod(g,[s*.56,1.4,-.84],[s*.56,2.2,-.84],.02,iron());rod(g,[s*.56,1,.84],[s*.56,2.2,-.84],.02,iron());}return{g,w:1.3,d:2,back:1};},
-  streetlamp(t){const g=G(),k=mat(tone(t,'black'),.5,{metalness:.4});cyl(g,.11,.14,.4,k,0,.2,0);rod(g,[0,.4,0],[0,3.3,0],.045,k);rod(g,[0,3.3,0],[.45,3.45,0],.03,k);cyl(g,.16,.1,.22,glowing('#e9dcb8','#ffd08a',.2,2.4),.45,3.3,0,12);cyl(g,.03,.2,.1,k,.45,3.46,0,12);halo(g,'#ffd08a',3.4,.45,3.3,0,.04);lamp(g,'#ffcb85',.45,3.1,0,26);return{g,w:.9,d:.5};},
+  streetlamp(t){
+   const g=G(),k=mat(tone(t,'black'),.45,{metalness:.49});
+   lathe(g,[[.19,0],[.19,.08],[.15,.105],[.124,.2],[.105,.5],[.11,.54],[.064,.57],[.041,3.24],[.067,3.26],[.066,3.34],[0,3.34]],k);
+   for(const y of [.13,.55,2.88,3.28])cyl(g,y<1?.139:.074,y<1?.14:.077,.042,brass(),0,y,0);
+   const arc=new THREE.CatmullRomCurve3([[0,3.22,0],[.18,3.49,0],[.51,3.51,0],[.67,3.34,0]].map(p=>new THREE.Vector3(...p)));
+   add(g,sh(new THREE.Mesh(new THREE.TubeGeometry(arc,24,.035,12,false),k)));
+   rod(g,[0,2.88,0],[.32,3.51,0],.018,k);
+   lathe(g,[[0,.13],[.064,.13],[.141,.068],[.237,.036],[.24,0],[0,0]],k,.67,3.24,0);
+   cyl(g,.166,.125,.255,glowing('#f4deb1','#ffd18e',.08,1.63),.67,3.096,0,24);
+   for(let i=0;i<6;i++){
+    const u=Math.sin(i*Math.PI/3),v=Math.cos(i*Math.PI/3);
+    rod(g,[.67+u*.129,2.96,v*.129],[.67+u*.17,3.24,v*.17],.011,k);
+   }
+   cyl(g,.157,.067,.073,k,.67,2.938,0);halo(g,'#ffcf82',1.7,.67,3.12,0,.035);
+   lamp(g,'#ffcb87',.67,2.83,0,14);return {g,w:1.1,d:.54};
+  },
   bench(t){const g=G(),m=mat(tone(t,'wood'),.7),k=iron();for(let i=0;i<4;i++)box(g,1.5,.03,.085,m,0,.45,-.15+i*.1);for(let i=0;i<3;i++){const b=box(g,1.5,.085,.03,m,0,.62+i*.12,-.24-i*.03);b.rotation.x=-.2;}for(const s of [-1,1]){box(g,.05,.45,.05,k,s*.66,.225,.14);box(g,.05,.9,.05,k,s*.66,.45,-.24).rotation.x=-.12;box(g,.05,.05,.42,k,s*.66,.42,-.05);}return{g,w:1.6,d:.6};},
-  fence(t){const g=G(),m=mat(tone(t,'white'),.85);for(let i=0;i<19;i++){const p=box(g,.09,.95,.025,m,-1.8+i*.2,.5,0);const tip=add(g,sh(new THREE.Mesh(new THREE.ConeGeometry(.064,.1,4),m)),-1.8+i*.2,1.02,0);tip.rotation.y=Math.PI/4;tip.scale.z=.3;}for(const y of [.3,.75])box(g,3.8,.07,.03,m,0,y,-.025);for(const x of [-1.9,0,1.9])box(g,.1,1.05,.1,m,x,.525,-.07);return{g,w:3.9,d:.2,back:1};},
+  fence(t,ctx){
+   if(ctx?.industrial){
+    const group=G(),frame=mat('#686e69',.56,{metalness:.51}),wire=mat('#62685f',.54);
+    for(const x of [-1.84,0,1.84]){
+     cyl(group,.047,.064,1.92,frame,x,.96,0);
+     cyl(group,.11,.135,.2,stone(),x,.1,0);
+     ball(group,.058,frame,x,1.92,0);rod(group,[x,1.89,0],[x,2.17,-.21],.023,frame);
+    }
+    for(const [y,z] of [[.14,0],[1.8,0],[2.05,-.12],[2.17,-.21]])rod(group,[-1.84,y,z],[1.84,y,z],y<2?.032:.01,frame);
+    // Clip both diagonal families to the rectangular gate span.
+    const bars=[];
+    for(const sign of [-1,1])for(let j=-3.4;j<1.84;j+=.205){
+     const x=Math.max(-1.84,j),end=Math.min(1.84,j+1.66);
+     if(end-x>.026)bars.push([sign*x,.14+x-j,0,sign*end,.14+end-j,0]);
+    }
+    const grid=sh(new THREE.InstancedMesh(new THREE.CylinderGeometry(.008,.008,1,6),wire,bars.length)),tmp=new THREE.Object3D();
+    bars.forEach(([a,b,c,d,e,f],i)=>{
+     const dir=new THREE.Vector3(d-a,e-b,f-c);
+     tmp.position.set((a+d)/2,(b+e)/2,0);tmp.scale.y=dir.length();tmp.quaternion.setFromUnitVectors(up,dir.normalize());
+     tmp.updateMatrix();grid.setMatrixAt(i,tmp.matrix);
+    });
+    grid.name='Chain link';group.add(grid);
+    box(group,.69,.46,.037,mat('#dca231'),-.72,1.29,.058);
+    for(let i=-1;i<2;i++)box(group,.088,.32,.023,iron(),-.72+i*.17,1.29,.092).rotation.z=-.43;
+    return {g:group,w:3.86,d:.38};
+   }const g=G(),m=mat(tone(t,'white'),.85);for(let i=0;i<19;i++){const p=box(g,.09,.95,.025,m,-1.8+i*.2,.5,0);const tip=add(g,sh(new THREE.Mesh(new THREE.ConeGeometry(.064,.1,4),m)),-1.8+i*.2,1.02,0);tip.rotation.y=Math.PI/4;tip.scale.z=.3;}for(const y of [.3,.75])box(g,3.8,.07,.03,m,0,y,-.025);for(const x of [-1.9,0,1.9])box(g,.1,1.05,.1,m,x,.525,-.07);return{g,w:3.9,d:.2,back:1};},
   well(t){const g=G(),s=stone(),m=mat(tone(t,'wood'),.8);lathe(g,[[.5,0],[.62,0],[.62,.7],[.5,.7]],s,0,0,0,24);add(g,new THREE.Mesh(new THREE.CircleGeometry(.5,24).rotateX(-Math.PI/2),mat('#1f2c30',.1,{metalness:.3})),0,.4,0);for(const sx of [-1,1])box(g,.09,1.5,.09,m,sx*.56,1.4,0);
    const roof=add(g,sh(new THREE.Mesh(new THREE.CylinderGeometry(.02,.85,.4,4),mat('#6b4a3a',.9))),0,2.3,0);roof.rotation.y=Math.PI/4;const ax=cyl(g,.05,.05,1.1,m,0,1.75,0);ax.rotation.z=Math.PI/2;rod(g,[.1,1.75,0],[.1,.95,0],.008,mat('#c8b890',.9));lathe(g,[[0,0],[.1,0],[.12,.2],[.11,.2],[.09,.02],[0,.02]],m,.1,.76,0,14);return{g,w:1.4,d:1.4};},
-  signpost(t){const g=G(),m=mat('#7a5c40',.8),b=mat(tone(t,'white'),.8);rod(g,[0,0,0],[0,2.3,0],.05,m);for(const [y,a,s] of [[2.05,.25,1],[1.72,-.5,-1],[1.4,1.3,1]]){const arm=G(),shp=new THREE.Shape();shp.moveTo(0,-.11);shp.lineTo(.7,-.11);shp.lineTo(.85,0);shp.lineTo(.7,.11);shp.lineTo(0,.11);shp.closePath();const e=sh(new THREE.Mesh(new THREE.ExtrudeGeometry(shp,{depth:.03,bevelEnabled:false}),b));e.scale.x=s;arm.add(e);arm.rotation.y=a;add(g,arm,0,y,0);}return{g,w:1.2,d:1.2};},
+  signpost(t,ctx){
+   if(ctx?.industrial){
+    const g=G(),pole=steel();
+    for(const s of [-1,1]){
+     cyl(g,.043,.048,1.93,pole,s*.48,.97,0);
+     cyl(g,.105,.123,.21,stone(),s*.48,.105,0);
+    }
+    box(g,1.23,.77,.086,iron(),0,1.54,.02);
+    box(g,1.16,.7,.045,mat('#dbaa3e'),0,1.54,.078);
+    for(const sign of [-1,1])for(const s of [-1,1])ball(g,.026,pole,.497*sign,1.54+s*.277,.107);
+    for(const s of [-1,1])box(g,.43,.07,.023,iron(),.14*s,1.54,.115).rotation.z=-s*.88;
+    box(g,.58,.07,.02,iron(),0,1.369,.113);
+    return {g,w:1.24,d:.26};
+   }const g=G(),m=mat('#7a5c40',.8),b=mat(tone(t,'white'),.8);rod(g,[0,0,0],[0,2.3,0],.05,m);for(const [y,a,s] of [[2.05,.25,1],[1.72,-.5,-1],[1.4,1.3,1]]){const arm=G(),shp=new THREE.Shape();shp.moveTo(0,-.11);shp.lineTo(.7,-.11);shp.lineTo(.85,0);shp.lineTo(.7,.11);shp.lineTo(0,.11);shp.closePath();const e=sh(new THREE.Mesh(new THREE.ExtrudeGeometry(shp,{depth:.03,bevelEnabled:false}),b));e.scale.x=s;arm.add(e);arm.rotation.y=a;add(g,arm,0,y,0);}return{g,w:1.2,d:1.2};},
   swing(t){const g=G(),m=mat(tone(t,'wood'),.8),rope=mat('#c8b890',.9);for(const s of [-1,1]){rod(g,[s*1,0,.7],[s*.9,2.3,0],.045,m);rod(g,[s*1,0,-.7],[s*.9,2.3,0],.045,m);}rod(g,[-1,2.3,0],[1,2.3,0],.045,m);const seat=G();for(const s of [-1,1])rod(seat,[s*.25,0,0],[s*.25,-1.75,0],.01,rope);box(seat,.6,.03,.2,mat(tone(t==='wood'?'red':t,'red'),.7),0,-1.76,0);add(g,seat,0,2.28,0);anim.push(tm=>{seat.rotation.x=Math.sin(tm*1.6)*.28;});return{g,w:2.2,d:1.6};},
   stone(t){const g=G(),s=new THREE.Shape();s.moveTo(-.32,0);s.lineTo(-.32,.75);s.absarc(0,.75,.32,Math.PI,0,true);s.lineTo(.32,0);s.closePath();const geo=new THREE.ExtrudeGeometry(s,{depth:.14,bevelEnabled:true,bevelSize:.015,bevelThickness:.015,bevelSegments:2});geo.translate(0,0,-.07);const m=sh(new THREE.Mesh(geo,stone()));m.rotation.z=.03;g.add(m);box(g,.9,.1,.4,stone(),0,.05,0);
    const rnd=seeded('stone');for(let i=0;i<5;i++){const x=-.2+rnd()*.4,z=.22+rnd()*.12;rod(g,[x,.1,z],[x+.03,.3,z],.006,mat('#4f7b5c',.9));ball(g,.035,mat(i%2?'#f1ece0':'#e7c35a',.8),x+.03,.31,z);}return{g,w:1,d:.7};},
@@ -100,9 +173,75 @@ export function makeSet({hazed,glowTex,seeded}){
     rod(g,[end*(L/2-.18),span>3.4?-.86:0,side*.42],[end*(L/2-.18),.16,side*.42],.081,m);
    for(let i=0;i<N;i++){const u=(i+.5)/N,p=box(g,L/N+.02,.06,1.1,mat('#8a6a48',.8),-L/2+u*L,y(u)+.1,0);p.rotation.z=Math.atan2(rise*Math.PI*Math.cos(u*Math.PI),L);}
    for(const s of [-1,1])for(let i=0;i<=N;i+=2){const u=i/N,x=-L/2+u*L;rod(g,[x,y(u)+.1,s*.52],[x,y(u)+.75,s*.52],.03,m);if(i<N){const u2=(i+2)/N;rod(g,[x,y(u)+.72,s*.52],[-L/2+u2*L,y(u2)+.72,s*.52],.025,m);}}g.rotation.y=Math.PI/2;const o=G();o.add(g);return{g:o,w:1.8,d:L+.2};},
-  boat(t){const g=G(),L=3.3,N=18,Mx=10,pos=[],idx=[];for(let i=0;i<=N;i++){const u=i/N*2-1,b=.58*Math.pow(1-Math.abs(u)**2.6,.75)+.005,dp=.4*(1-.35*u*u),sheer=.14*u*u;for(let j=0;j<=Mx;j++){const a=j/Mx*Math.PI;pos.push(u*L/2,sheer-Math.sin(a)**.7*dp,-Math.cos(a)*b);}}
-   for(let i=0;i<N;i++)for(let j=0;j<Mx;j++){const k=i*(Mx+1)+j;idx.push(k,k+1,k+Mx+1,k+1,k+Mx+2,k+Mx+1);}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setIndex(idx);geo.computeVertexNormals();
-   const hull=G();hull.add(sh(new THREE.Mesh(geo,mat(tone(t,'white'),.6,{side:THREE.DoubleSide}))));const w=mat('#8a6a48',.7);for(const x of [-.7,0,.75])box(hull,.16,.03,1,w,x,-.08,0);for(const s of [-1,1]){rod(hull,[.1,.02,s*.56],[-.9,-.12,s*1.75],.018,w);const bl=box(hull,.5,.015,.12,w,-1.1,-.15,s*1.95);bl.rotation.y=-s*.86;}hull.position.y=.4;g.add(hull);return{g,w:3.4,d:1.4,water:1,hull};},
+  boat(t){
+   const g=G(),hull=G(),wood=mat('#945831',.68),brim=mat('#503222',.63);
+   const paint=tone(t,'white'),V=THREE.Vector3,n=52;
+   // The keel is submerged. A continuous inner sole above the waterline
+   // meets both sides and closes the hull even at maximum roll.
+   const width=u=>.604*Math.pow(Math.max(0,1-Math.abs(u)**2.36),.8);
+   const section=(u,w,y)=>new V(u*1.67,y+(.158+.041*u)*u*u,width(u)*w);
+   function boards(name,profile,color){
+    const points=[],idx=[],uv=[];
+    for(let i=0;i<=n;i++){
+     const u=i*2/n-1;
+     for(let j=0;j<profile.length;j++){
+      const [w,h]=profile[j],p=section(u,w,h);
+      points.push(p.x,p.y,p.z);uv.push(i/n,j/(profile.length-1));
+      if(j&&i){const a=points.length/3-1,b=a-profile.length;idx.push(b-1,b,a,a,a-1,b-1);}
+     }
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(idx);geo.computeVertexNormals();
+    const item=add(hull,sh(new THREE.Mesh(geo,mat(color,.64,{side:THREE.DoubleSide}))));
+    item.name=name;
+   }
+   const side=[[0,-.43],[.18,-.42],[.33,-.396],[.48,-.363],[.6,-.316],[.74,-.254],[.84,-.184],[.92,-.102],[.968,-.036],[1,.04]];
+   boards('Painted hull',[...side.slice(1).reverse().map(([w,h])=>[-w,h]),...side],paint);
+   boards('Dry sole',[[-.76,-.17],[.76,-.17]],'#603c25');
+   function rail(points,r,m){
+    return add(hull,sh(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),36,r,8,false),m)));
+   }
+   for(const sign of [-1,1]){
+    boards('Inner planks',[[.76,-.17],[.86,-.085],[.94,.04],[1,.04]].map(([w,h])=>[w*sign,h]),'#b87e49');
+    boards('Sheer stripe',[[.976*sign,-.029],[.999*sign,.015]],t==='blue'?'#f4d477':'#18566a');
+    const path=(w,h)=>Array.from({length:27},(_,i)=>section(i/13-1,sign*w,h));
+    rail(path(.986,.045),.032,brim);
+    rail(path(.862,-.166),.009,wood);
+    for(let j=-4;j<=4;j++){
+     const u=j/5;
+     rod(hull,section(u,sign*.735,-.159).toArray(),section(u,sign*.93,.034).toArray(),.016,wood);
+    }
+    const pin=cyl(hull,.027,.033,.116,brass(),.14,.074,sign*.58);
+    pin.name='Oarlock';
+    rod(hull,[.47,.153,sign*.16],[-.93,-.09,sign*1.74],.025,wood);
+    const paddle=ball(hull,1,wood,-1.075,-.115,sign*1.914);
+    paddle.scale.set(.32,.029,.093);paddle.rotation.y=sign*.85;
+   }
+   for(let j=0;j<3;j++){
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.12+j*.016,.009,7,32),mat('#c99d67'));
+    ring.rotation.x=Math.PI/2;add(hull,ring,-.43,-.11+j*.009,0);
+   }
+   for(let i=-3;i<=3;i++)box(hull,2.16-.085*i*i,.018,.105,mat(i%2?'#b27e4c':'#97633b'),0,-.153,i*.11);
+   for(const x of [-.81,-.04,.75]){
+    // The hull tapers sharply at the forward and aft thwarts. Trim both
+    // ends at each cross section and support them just inside the planks.
+    const span=(dx,y=-.013)=>{
+     const u=(x+dx)/1.67,h=y-(.158+.041*u)*u*u;
+     return width(u)*(h<-.085?.86+(h+.085)*(.1/.085):.86+(h+.085)*(.08/.125));
+    };
+    const w=span(0)*2,seat=new THREE.BoxGeometry(.235,.047,2,8,1,1);
+    const p=seat.attributes.position;
+    for(let i=0;i<p.count;i++)p.setZ(i,p.getZ(i)*span(p.getX(i),p.getY(i)-.013));
+    seat.computeVertexNormals();
+    add(hull,sh(new THREE.Mesh(seat,wood)),x,-.013,0);
+    for(const s of [-1,1])box(hull,.15,.049,.06,brim,x,-.058,s*(Math.min(span(-.075,-.0825),span(.075,-.0825))-.031));
+    for(const s of [-1,1])cyl(hull,.014,.014,.008,brass(),x,.012,s*(w*.5-.064),12);
+   }
+   hull.position.y=.43;hull.name='Rowboat';g.add(hull);
+   return {g,w:3.42,d:4.4,water:1,hull};
+  },
   pier(t){const g=G(),m=mat(tone(t,'wood'),.85);for(let i=0;i<22;i++)box(g,1.3,.05,.2,m,0,.42,-i*.22+.4);for(let i=0;i<4;i++)for(const s of [-1,1])cyl(g,.07,.07,1.6,mat('#5a4636',.9),s*.58,-.2,-i*1.4+.3,10);for(const s of [-1,1])box(g,.07,.07,4.8,m,s*.6,.36,-1.9);return{g,w:1.4,d:4.8,water:2};},
   rails(t){const g=G(),k=steel(),w=mat('#5a4636',.9);box(g,10,.1,2,mat('#8b867c',1),0,.05,0);for(let i=0;i<20;i++)box(g,.2,.08,1.7,w,-4.75+i*.5,.13,0);for(const s of [-1,1]){box(g,10,.1,.06,k,0,.22,s*.55);}
    const post=mat('#e8e2d4',.7);rod(g,[3.6,.1,-.95],[3.6,2.6,-.95],.045,post);box(g,.24,.6,.12,iron(),3.6,2.4,-.95);ball(g,.07,glowing('#7a1d16','#ff3a22',.6,2.2),3.6,2.55,-.88);ball(g,.07,mat('#1f3a26',.5),3.6,2.3,-.88);halo(g,'#ff4a2a',1,3.6,2.55,-.85,.1);return{g,w:10,d:2.2,back:1,wide:1};},
@@ -146,7 +285,7 @@ export function makeSet({hazed,glowTex,seeded}){
  return {group:root,kinds,
   // Terrain samples use height relative to the ground plane and land=true only
   // where a prop can stand. The same sampler is used to build the visible land.
-  set(list,ctx={}){const k=JSON.stringify([list,ctx.isle,ctx.sea,ctx.built,ctx.terrainKey,ctx.architecture,ctx.architectureSeed,ctx.settlement,Math.round((ctx.reach||2.5)*2)]);if(k===key)return;key=k;for(const s of slots)clearFade(s.g);for(const c of [...root.children]){root.remove(c);disposeObject(c);}lit=[];anim=[];slots=[];omitted=[];lamps=0;
+  set(list,ctx={}){const k=JSON.stringify([list,ctx.isle,ctx.sea,ctx.built,ctx.industrial,ctx.terrainKey,ctx.architecture,ctx.architectureSeed,ctx.settlement,Math.round((ctx.reach||2.5)*2)]);if(k===key)return;key=k;for(const s of slots)clearFade(s.g);for(const c of [...root.children]){root.remove(c);disposeObject(c);}lit=[];anim=[];slots=[];omitted=[];lamps=0;
    const by={};for(const p of list){if(!P[p.part])continue;const probe=p.part==='lighthouse'||p.part==='city'?1:p.part==='house'?2:0,water=p.part==='boat'||p.part==='pier';let at=SPOTS[p.at]?p.at:'left';if(probe===1&&FAR[at])at=FAR[at];if((!probe||ctx.enclosed||ctx.terrainKey==='rooftop'||ctx.terrainKey==='cave')&&NEAR[at])at=NEAR[at];const id=p.part==='bridge'&&ctx.channel?'_'+at:water&&(ctx.isle||ctx.sea||ctx.channel||ctx.openWater)?'~'+at+p.part:probe===2&&SPOTS[at][1]>-20?'^'+at:at;(by[id]||(by[id]={at,items:[],crossing:id[0]==='_',water:id[0]==='~',mid:id[0]==='^'})).items.push(p);}
    const spread=Math.max(1,(Number(ctx.reach||2.5)+2)/5.2),ground=ctx.groundAt||(()=>({height:0,land:true}));
    for(const s of Object.values(by)){let [x,z]=SPOTS[s.at];const far=z<-20,a=Math.atan2(x,z);
@@ -158,7 +297,7 @@ export function makeSet({hazed,glowTex,seeded}){
      slots.push({g:b.g,x,z,y,ry,r:Math.hypot(x,z),W:b.w,D:b.d,H:1.5,parts:['bridge']});continue;
     }
     if(s.water){const part=s.items[0].part,b=P[part](s.items[0].tone),p=waterPlacement(part,s.at,ctx,list);b.g.rotation.y=p.ry;
-     if(b.hull){b.hull.position.y=.245;const h=b.hull;anim.push(t=>{h.position.y=.245+Math.sin(t*1.1)*.025;h.rotation.x=Math.sin(t*.8)*.025;});}add(root,b.g,p.x,p.y,p.z);slots.push({g:b.g,...p,r:0,parts:s.items.map(p=>p.part),water:true});continue;}
+     if(b.hull){const h=b.hull;h.position.y=.266;anim.push(t=>{h.position.y=.266+Math.sin(t*1.1)*.021;h.rotation.x=Math.sin(t*.8)*.023;h.rotation.z=.008*Math.sin(t*.69);});}add(root,b.g,p.x,p.y,p.z);slots.push({g:b.g,...p,r:0,parts:s.items.map(p=>p.part),water:true});continue;}
     const before={lit:lit.length,anim:anim.length,lamps},grp=group(s.items,ctx);let chosen;
     if(far||s.mid){if(s.items.some(p=>p.part==='city')){x*=1.9;z*=1.9;}else if(s.mid){x*=2.1*spread;z=z*2.1*spread-3;}
      // A distant building belongs on the far bank, never suspended over a lake.
@@ -185,6 +324,15 @@ export function makeSet({hazed,glowTex,seeded}){
   tick(t){for(const f of anim)f(t);}};
 }
 // Geometry-only placement helpers are also exercised in the scene regression tests.
+// Check the draft at the bow, keel and both sides along a curved bank.
+function afloat(x,z,yaw,ground){
+ const c=Math.cos(yaw),s=Math.sin(yaw);
+ for(const u of [-1.39,-.83,0,.83,1.39])for(const v of [-.35,0,.35]){
+  const depth=.272-.074*u*u-.32*Math.abs(v);
+  if(ground(x+c*u+s*v,z-s*u+c*v).height>-depth)return false;
+ }
+ return true;
+}
 export function waterPlacement(part,at,ctx={},list=[]){const [sx,sz]=SPOTS[at]||SPOTS.left,a=Math.atan2(sx,sz),paired=part==='boat'&&list.some(p=>p.part==='pier'&&p.at===at);let x,z,ry;
  if(ctx.openWater){
   // Trace out from the tree to the first shoreline in the chosen direction.
@@ -194,7 +342,10 @@ export function waterPlacement(part,at,ctx={},list=[]){const [sx,sz]=SPOTS[at]||
    for(let r=2;r<19;r+=.25){
     if(ctx.groundAt(dx*r,dz*r).height>-.06)continue;
     const k=part==='boat'?r+(paired?4:2):r-.52;
-    if(part==='boat'&&ctx.groundAt(dx*k,dz*k).height>-.06)break;
+    if(part==='boat'){
+     if(!afloat(dx*k,dz*k,heading,ctx.groundAt))continue;
+     return {x:k*dx,z:k*dz,y:-.06,ry:heading};
+    }
     return {x:k*dx,z:k*dz,y:part==='boat'?-.06:0,ry:part==='boat'?heading+Math.PI/2:heading+Math.PI};
    }
   }
@@ -203,6 +354,13 @@ export function waterPlacement(part,at,ctx={},list=[]){const [sx,sz]=SPOTS[at]||
   z=paired?-6:sz<0?-3:1;const center=ctx.channel(z);
   x=part==='boat'?center:center-ctx.bank(z)-.45;
   ry=part==='boat'?Math.PI/2+Math.atan(ctx.channel(z+.5)-ctx.channel(z-.5)):-Math.PI/2;
+  if(part==='boat'&&ctx.groundAt){
+   for(let step=0;step<32;step++){
+    const u=z+(step%2?-1:1)*Math.ceil(step/2)*.65,centre=ctx.channel(u);
+    const turn=Math.PI/2+Math.atan(ctx.channel(u+.5)-ctx.channel(u-.5));
+    if(afloat(centre,u,turn,ctx.groundAt))return {x:centre,z:u,y:-.06,ry:turn};
+   }
+  }
  }
  else if(ctx.isle){const r=part==='boat'?ctx.isle+2.2:ctx.isle-.7;x=Math.sin(a)*r;z=Math.cos(a)*r;ry=part==='boat'?a+Math.PI/2:a+Math.PI;if(paired){x+=Math.cos(a)*3.1;z-=Math.sin(a)*3.1;}}
  else{x=Math.sign(sx||1)*5.5;z=part==='boat'?-9.2:-6.4;ry=part==='boat'?Math.PI/2:0;if(paired)x+=Math.sign(sx||1)*3.1;}

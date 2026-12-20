@@ -5,13 +5,13 @@
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=79';
-import {createHabitats} from './habitats.js?v=79';
-import {createNature} from './nature.js?v=79';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=79';
-import {createArchitecture} from './architecture.js?v=79';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=80';
+import {createHabitats} from './habitats.js?v=80';
+import {createNature} from './nature.js?v=80';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=80';
+import {createArchitecture} from './architecture.js?v=80';
 
-import {initGraphics} from './graphics.js?v=79';
+import {initGraphics} from './graphics.js?v=80';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -69,7 +69,8 @@ const glsl=(body)=>body+'\n#include <tonemapping_fragment>\n#include <colorspace
 
 // A settlement is a continuous place, not a skyline prop on a meadow. Street
 // blocks face the public space; roads and rails continue beyond the camera.
-function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures={},compact=false}){
+function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures={},compact=false,variant}){
+ const motorCourt=kind==='city'&&(variant==='parking'||variant==='roadside');
  const g=new THREE.Group(),factory=createArchitecture({hazed,seeded}),blocks=[],ownedMeshes=[],batches=new Map(),materials=new Map(),geos={box:new THREE.BoxGeometry(1,1,1),round:new THREE.CylinderGeometry(1,1,1,12)},lights=[],roadPlan=[],buildingBounds=[],town=kind==='town';
  g.name=town?'Railway town':'City district';
  const colors={road:'#686d70',paving:'#b9b8ae',joint:'#9b9f99',curb:'#c9c8bd',stone:'#929a94',metal:'#3e4c49',rail:'#788386',wood:'#7a6350',mark:'#dbd8c8',ballast:'#7c7970',soil:'#635446',light:'#eee6c8'};
@@ -77,14 +78,14 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  function part(shape,id,size,pos,rotation=[0,0,0]){const key=shape+id;if(!batches.has(key))batches.set(key,{shape,id,items:[]});batches.get(key).items.push({size,pos,rotation});}
  const box=(id,w,h,d,x,y,z,rotation)=>part('box',id,[w,h,d],[x,y,z],rotation),round=(id,r,h,x,y,z)=>part('round',id,[r,h,r],[x,y,z]);
  const paved=(w,d,x,z)=>{box('paving',w,.14,d,x,.07,z);};
- const road=(x,z,w,d)=>{box('road',w,.018,d,x,.012,z);roadPlan.push({x,z,w,d});};
+ const road=(x,z,w,d)=>{box('road',w,.095,d,x,.026,z);roadPlan.push({x,z,w,d});};
  const curb=(x,z,w,d)=>box('curb',w,.16,d,x,.08,z);
  const segments=(lo,hi,crossings,gap)=>{const out=[];let from=lo;for(const at of [...crossings].sort((a,b)=>a-b)){if(at+gap<lo||at-gap>hi)continue;if(at-gap>from)out.push([from,at-gap]);from=Math.max(from,at+gap);}if(from<hi)out.push([from,hi]);return out;};
  // Paving carries all buildings and streets; no meadow survives between them.
  box('joint',220,.025,220,0,-.014,0);
  if(town){
   road(0,10,210,5.8);paved(210,1.9,0,6.05);paved(210,1.8,0,13.85);curb(0,7.08,210,.13);curb(0,12.92,210,.13);
-  for(let x=-100;x<100;x+=3.2)box('mark',1.55,.015,.08,x,.03,10);
+  for(let x=-100;x<100;x+=3.2)box('mark',1.55,.012,.08,x,.08,10);
   // A single continuous railway through the town, with a properly supported
   // rail section, sleepers, ballast and platforms on both sides of the line.
   box('ballast',210,.07,3.8,0,.035,-10.25);
@@ -100,12 +101,29 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
   // The middle street meets the two side streets at T junctions; no road is
   // allowed to run beneath a building merely to complete a decorative grid.
   for(const z of [-28,-10,32]){road(0,z,210,5.8);for(const [a,b]of segments(-105,105,[-27,27,...(z===-28?[]:[-10.9,10.9])],4.85))for(const side of [-1,1]){paved(b-a,1.8,(a+b)/2,z+side*3.85);curb((a+b)/2,z+side*2.98,b-a,.16);}}
-  for(const x of [-27,27]){road(x,0,5.8,210);for(const [a,b]of segments(-105,105,[-28,-10,32],4.85))for(const side of [-1,1]){paved(1.8,b-a,x+side*3.85,(a+b)/2);curb(x+side*2.98,(a+b)/2,.16,b-a);}}
-  for(const x of [-10.9,10.9]){road(x,11,5.5,42);for(const side of [-1,1]){paved(1.7,35.8,x+side*3.65,11);curb(x+side*2.84,11,.14,36);}}
-  for(const z of [-28,-10,32])for(let x=-100;x<100;x+=3.2)if(![-27,27,-10.9,10.9].some(v=>Math.abs(v-x)<4))box('mark',1.55,.014,.08,x,.03,z);
-  for(const x of [-27,27])for(let z=-100;z<100;z+=3.2)if(![-28,-10,32].some(v=>Math.abs(v-z)<4))box('mark',.08,.014,1.55,x,.03,z);
+  for(const x of [-27,27]){for(const [lo,hi] of segments(-105,105,[-28,-10,32],2.9))road(x,(lo+hi)/2,5.8,hi-lo);for(const [a,b]of segments(-105,105,[-28,-10,32],4.85))for(const side of [-1,1]){paved(1.8,b-a,x+side*3.85,(a+b)/2);curb(x+side*2.98,(a+b)/2,.16,b-a);}}
+  for(const x of [-10.9,10.9]){road(x,11,5.5,36.2);for(const side of [-1,1]){paved(1.7,35.8,x+side*3.65,11);curb(x+side*2.84,11,.14,36);}}
+  for(const z of [-28,-10,32])for(let x=-100;x<100;x+=3.2)if(![-27,27,-10.9,10.9].some(v=>Math.abs(v-x)<4))box('mark',1.55,.012,.08,x,.08,z);
+  for(const x of [-27,27])for(let z=-100;z<100;z+=3.2)if(![-28,-10,32].some(v=>Math.abs(v-z)<4))box('mark',.08,.012,1.55,x,.08,z);
+  // Drain gratings, gutters and access covers sit above the finished road.
+  for(const side of [-1,1]){
+   const x=10.9*side;
+   for(const direction of [-1,1]){
+    const near=x+side*direction*2.59;
+    box('stone',.24,.005,36.18,near,.076,11);
+    for(let z=-5;z<28;z+=8){
+     box('metal',.32,.014,.7,near,.084,z);
+     for(let i=-4;i<=4;i++)box('rail',.31,.014,.031,near,.097,z+i*.071);
+    }
+   }
+   for(const z of [-4,6.5,19]){
+    round('metal',.36,.013,x,.081,z);
+    round('rail',.291,.014,x,.092,z);
+    for(let i=-3;i<=3;i++)box('metal',.36,.009,.027,x,.101,z+i*.061);
+   }
+  }
   // Crosswalks connect the tree square with the opposite sidewalks.
-  for(let j=-3;j<=3;j++){box('mark',.42,.02,5.3,j*.7,.032,-10);box('mark',5.1,.02,.42,-10.9,.032,j*.7);box('mark',5.1,.02,.42,10.9,.032,j*.7);}
+  for(let j=-3;j<=3;j++){box('mark',.42,.02,5.3,j*.7,.081,-10);box('mark',5.1,.02,.42,-10.9,.081,j*.7);box('mark',5.1,.02,.42,10.9,.081,j*.7);}
  }
  // Thin strips alias into black dots at a distance. Use pixel-filtered
  // joints on the paving material, including the station platforms.
@@ -114,13 +132,19 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  const pit=new THREE.Group(),pitSoil=new THREE.Mesh(new THREE.BoxGeometry(4.56,.025,4.56),mat('soil'));pitSoil.position.y=1;pitSoil.receiveShadow=true;pit.add(pitSoil);
  for(const side of [-1,1]){for(const axis of ['x','z']){const m=new THREE.Mesh(new THREE.BoxGeometry(axis==='x'?.19:4.94,1,axis==='z'?.19:4.94),mat('stone'));m.position.set(axis==='x'?side*2.375:0,.5,axis==='z'?side*2.375:0);m.castShadow=m.receiveShadow=true;pit.add(m);}}g.add(pit);
  function bench(x,z,turn){const s=Math.sin(turn),c=Math.cos(turn),point=(u,y,v)=>[x+u*c+v*s,y,z-u*s+v*c];for(const side of [-1,1]){box('metal',.055,.43,.45,...point(side*.66,.36,0),[0,turn,0]);box('metal',.055,.88,.055,...point(side*.66,.57,-.19),[0,turn,0]);}for(let i=0;i<4;i++)box('wood',1.65,.055,.095,...point(0,.6,-.15+i*.105),[0,turn,0]);for(let i=0;i<3;i++)box('wood',1.65,.09,.055,...point(0,.8+i*.115,-.24),[0,turn,0]);}
- bench(-4.2,2.9,Math.PI/2);bench(4.2,2.9,-Math.PI/2);
- for(const [x,z]of [[-6,-4.7],[6,-4.7],[-6,5.2],[6,5.2]]){round('metal',.065,3.35,x,1.82,z);round('stone',.18,.16,x,.22,z);box('metal',.48,.08,.48,x,3.55,z);box('light',.32,.32,.32,x,3.35,z);box('metal',.43,.06,.43,x,3.14,z);
+ if(!motorCourt){bench(-4.2,2.9,Math.PI/2);bench(4.2,2.9,-Math.PI/2);}
+ const verge=motorCourt?6.95:6;
+ for(const [x,z]of [[-verge,-4.7],[verge,-4.7],[-verge,5.2],[verge,5.2]]){
+  round('metal',.06,2.96,x,1.68,z);round('stone',.18,.16,x,.22,z);
+  round('metal',.105,.58,x,.55,z);
+  for(const [y,r,h] of [[.33,.15,.09],[.84,.125,.066],[.912,.087,.065],[2.93,.089,.046],[3.04,.119,.12],[3.14,.222,.074],[3.57,.248,.065],[3.63,.193,.074],[3.69,.122,.051],[3.765,.053,.126]])round('metal',r,h,x,y,z);
+  round('light',.16,.38,x,3.355,z);
+  for(let i=0;i<6;i++)round('metal',.015,.38,x+.177*Math.sin(i*Math.PI/3),3.355,z+.177*Math.cos(i*Math.PI/3));
   const bulb=new THREE.SpotLight('#ffbb72',0,9,1.23,.44,2);
   bulb.position.set(x,3.08,z);bulb.target.position.set(x,0,z);
   lights.push(bulb);g.add(bulb,bulb.target);
  }
- for(const x of [-5.8,5.8]){round('metal',.2,.68,x,.5,1.2);round('stone',.24,.065,x,.87,1.2);}
+ if(!motorCourt)for(const x of [-5.8,5.8]){round('metal',.2,.68,x,.5,1.2);round('stone',.24,.065,x,.87,1.2);}
  const locations=town?[[0,-16.5,0],[0,15.5,Math.PI],...(!compact?[[-36,-38,0],[36,-38,0]]:[])]:[[0,-15.5,0],[16,11,-Math.PI/2],[-16,11,Math.PI/2],[0,38,Math.PI],...(!compact?[[-49,-36,0],[0,-36,0],[49,-36,0]]:[])];
  for(const [i,[x,z,turn]]of locations.entries()){const block=factory.city('plain',{settlement:kind,architecture,architectureSeed:kind+':block:'+i});block.g.position.set(x,0,z);block.g.rotation.y=turn;g.add(block.g);block.g.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(block.g);blocks.push(block);buildingBounds.push({g:block.g,bounds});}
  if(town)for(const side of [-1,1]){const b=factory.house('plain',{architecture,architectureSeed:'town:cottage:'+side});b.g.position.set(side*14,0,1);g.add(b.g);b.g.updateMatrixWorld(true);blocks.push(b);buildingBounds.push({g:b.g,bounds:new THREE.Box3().setFromObject(b.g)});paved(2.1,2.4,side*14,5.1);}
@@ -610,6 +634,8 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
   const height=(x,z,r)=>{const coastZ=z,origX=x;x+=dx;z+=dz;if(env.pl?.urban)r=Math.max(30,r-75);let h;if(kind==='peaks'){const m=ridged(x*.016+3,z*.016,6);h=ss(r,40,100)*(3+58*m**1.9*(.45+.55*ss(r,70,170)))+ss(r,34,60)*2*fbm(x*.05,z*.05,3);}
     else if(kind==='dunes'){const w=fbm(x*.012,z*.012,3),crest=(.5+.5*Math.sin(x*.085+w*10+z*.03))**1.7;h=ss(r,30,58)*(.5+8*crest*(.35+.9*fbm(x*.015+3,z*.015,3)))+ss(r,90,200)*6*fbm(x*.008,z*.008,3);}
     else h=ss(r,36,90)*(1+16*fbm(x*.017+5,z*.017,5)**1.3+2.8*ridged(x*.055,z*.055,4))+ss(r,120,220)*10*fbm(x*.006,z*.006+2,3);
+    // Leave sky above the ridge for the two moons, even with a tall crown.
+    if(env.pl?.cosmic)h*=.19;
     if(landOnly){const m=ss(coastZ,-24,10);h=h*m-(1-m)*1.6;}if(lake)h=h*ss(r,46,80)-1.1*(1-ss(r,42,52));return env.rolling&&r<145?reliefAt(origX,coastZ,r,env.pl,h)+.05:h;};terrainHeight=height;
   for(let i=0;i<=NR;i++){const r=r0*(r1/r0)**(i/NR);for(let j=0;j<=NA;j++){const a=j/NA*Math.PI*2,x=Math.cos(a)*r,z=Math.sin(a)*r,h=env.rolling?height(x,z,r)-.62*(1-ss(r,32,41)):i?height(x,z,r):-.3;pos.push(x,GROUND_Y-.05+h,z);hs.push(h);}}
   for(let i=0;i<NR;i++)for(let j=0;j<NA;j++){const k=i*(NA+1)+j;idx.push(k,k+1,k+NA+1,k+1,k+NA+2,k+NA+1);}
@@ -788,13 +814,21 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    const height=terrainHeight(x,z,r)-.05;
    return {height,land:(!pl.id||pl.id!=='skyland'||r<5)&&(!(pl.stream||pl.water)||height>-.035)&&(!pl.precipice||cliffRim(x,z)<-.32||cliffRim(x,z)>1.7)&&(!pl.falls||z>-10||z<-13)};
   }
-  if(pl.urban)return {height:.15,land:Math.abs(x)<105&&Math.abs(z)<105};if(pl.isle&&r<30){const q=r/isleR(Math.atan2(z,x),pl.isle),height=isleH(q)+inlet(r,z)+(q>.3?(fbm(x*.9,z*.9,3)-.5)*.05:0);return {height,land:q<1.4&&height>-.045};}
+  if(pl.urban){
+   const court=env.variant==='parking'||env.variant==='roadside';
+   const edge=Math.abs(x);
+   if(court&&edge>=2.58&&edge<=6.6&&Math.abs(z)<=5.2)return {height:.1975,land:false};
+   if(Math.abs(edge-(court?6.95:6))<.21&&(Math.abs(z+4.7)<.21||Math.abs(z-5.2)<.21))return {height:.14,land:false};
+   if(!court&&Math.abs(edge-4.2)<.42&&Math.abs(z-2.9)<.9)return {height:.14,land:false};
+   const road=settlement?.g.userData.settlement.kind===pl.urban&&settlement.g.userData.settlement.roads.some(r=>Math.abs(x-r.x)<r.w*.5&&Math.abs(z-r.z)<r.d*.5);
+   return {height:road?.0735:.14,land:Math.abs(x)<105&&Math.abs(z)<105&&!road};
+  }if(pl.isle&&r<30){const q=r/isleR(Math.atan2(z,x),pl.isle),height=isleH(q)+inlet(r,z)+(q>.3?(fbm(x*.9,z*.9,3)-.5)*.05:0);return {height,land:q<1.4&&height>-.045};}
   const flat=!pl.isle&&Math.hypot(x,z-(pl.sea?72:0))<80,h=r>=30?terrainHeight(x,z,r)-.05:-1.6,height=flat?Math.max(0,h):h;return {height,land:height>-.045};}
  function placeSet(){
   const pl=env.pl||{},list=env.painted?[]:env.set||[];
   terrainHeight=env.originalHeight;
   if(!list.length&&!stageSet){app.reportPlacement?.([]);return;}
-  setKit().set(list,{isle:pl.isle?pl.isle*SHORE:0,sea:!!pl.sea,built:!!pl.built,reach:env.reach||2.5,
+  setKit().set(list,{isle:pl.isle?pl.isle*SHORE:0,sea:!!pl.sea,built:!!pl.built,industrial:!!pl.acid,reach:env.reach||2.5,
    terrainKey:[env.place,env.variant,storyKey].join(':'),enclosed:!!(pl.roof||pl.cave),canGrade:env.rolling,openWater:!!pl.water,
    channel:pl.stream?channel:null,bank,architecture:env.architecture,architectureSeed:env.picture,groundAt:setGroundAt});
   stageSet.dress(env.sc);app.reportPlacement?.(stageSet.omitted);
@@ -1065,7 +1099,7 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
    cloudCol:mix(sky.cloudCol,light.cloudCol,dark?.97:.41),stars:dark?.08:0,
    sunI:sky.sunI*(dark?1.52:1),dim:sky.dim*light.dim,hemi:sky.hemi*(dark?.81:1),amb:light.amb,exp:light.exp};
  }
- const sceneKey=s=>JSON.stringify([s.place,s.variant,s.season,s.sky,s.time,s.weather,s.architecture,s.painted,s.set,s.picture]);
+ const sceneKey=s=>JSON.stringify([s.place,s.variant,s.season,s.sky,s.time,s.weather,s.style,s.architecture,s.painted,s.set,s.picture]);
  // Layer weather on the existing animated and instanced materials without
  // replacing their wind, fog, vertex colours or per-building shaders.
  const dressed=new WeakSet(),moss={value:0};
@@ -1087,7 +1121,16 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
     m.onBeforeCompile=function(shader,renderer){
      prior.call(this,shader,renderer);
      if(shader.uniforms.uFrost===frost)return;
-     Object.assign(shader.uniforms,{uGroundLevel:post.u.uBase,uFrost:frost,uMoss:moss,uGrains:{value:patina}});
+     Object.assign(shader.uniforms,{uRunoffTime:U.uTime,uGroundLevel:post.u.uBase,uFrost:frost,uMoss:moss,uGrains:{value:patina}});
+     // Keep grain attached to the rest pose when a prop moves or rotates.
+     shader.vertexShader='varying vec3 vGrainPoint,vGrainNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec4 source=vec4(position,1.);
+      vGrainNormal=normal;
+      #ifdef USE_INSTANCING
+       source.xyz=source.xyz*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz))+instanceMatrix[3].xyz;
+      #endif
+      vGrainPoint=source.xyz*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));`);
+     shader.fragmentShader='varying vec3 vGrainPoint,vGrainNormal;\n'+shader.fragmentShader;
      if(plant){
       // Keep the bark colour independent of each instance's seasonal leaf tint.
       shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
@@ -1097,23 +1140,28 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
       shader.vertexShader='varying vec2 vPanel;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvPanel=uv;');
       shader.fragmentShader='varying vec2 vPanel;\n'+shader.fragmentShader;
      }
-     shader.fragmentShader='uniform float uGroundLevel,uFrost,uMoss;uniform sampler2D uGrains;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+     shader.fragmentShader='uniform float uGroundLevel,uFrost,uMoss,uRunoffTime;uniform sampler2D uGrains;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       {
        vec3 wn=inverseTransformDirection(normal,viewMatrix);
-       vec3 wp=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+       vec3 worldPoint=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+       vec3 wp=${m.userData.paving?'worldPoint':'vGrainPoint'};
        vec2 rockUV=wp.xz+wp.y*vec2(.48,.84);
        float up=wn.y;
-       ${finish?`
+       ${finish==='effluent'?`
+       vec3 stream=texture2D(uGrains,wp.xz*3.+vec2(.41,.66)*(wp.y+uRunoffTime*2.2)).rgb;
+       diffuseColor.rgb*=.64+stream.g*.81;
+       normal=normalize(normal+mat3(viewMatrix)*(stream-.5)*.49);
+       `:finish?`
        vec2 cyl=vec2(wp.x+.72*wp.z,wp.y);
        vec3 stain=texture2D(uGrains,cyl*vec2(2.1,.43)).rgb;
        vec3 fiber=texture2D(uGrains,cyl*vec2(8.3,.77)+stain.gb*.047).rgb;
        diffuseColor.rgb*=.49+.51*stain.r+.43*fiber.b;
        ${finish==='oxide'?`
-       float rust=smoothstep(.52,.78,stain.g+.29*(fiber.r-.5)+.26*exp(-abs(wp.y-uGroundLevel)));
+       float rust=smoothstep(.52,.78,stain.g+.29*(fiber.r-.5)+.26*exp(-abs(worldPoint.y-uGroundLevel)));
        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.055,.022)*(.58+fiber.b),rust*.82);
        normal=normalize(normal+mat3(viewMatrix)*(fiber-.5)*.28);
        `:`
-       diffuseColor.rgb*=mix(vec3(.42,.47,.25),vec3(1.08,1.02,.96),smoothstep(.0,.78,wp.y-uGroundLevel));
+       diffuseColor.rgb*=mix(vec3(.42,.47,.25),vec3(1.08,1.02,.96),smoothstep(.0,.78,worldPoint.y-uGroundLevel));
        diffuseColor.rgb+=vec3(.032,.029,.011)*smoothstep(.58,.77,fiber.r);
        `}`:''}
        ${plant?`
@@ -1122,9 +1170,9 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
        normal=normalize(normal+mat3(viewMatrix)*(vein-.5)*.18);
        `:''}
        ${rock||gem?`
-       // Blend the three world-space projections by slope so the fracture
+       // Blend the three local projections by slope so the fracture
        // size stays constant across stretched cliffs, stacks and boulders.
-       vec3 weights=pow(abs(wn),vec3(4.));weights/=max(dot(weights,vec3(1.)),.001);
+       vec3 weights=pow(abs(vGrainNormal),vec3(4.));weights/=max(dot(weights,vec3(1.)),.001);
        vec3 layer=texture2D(uGrains,wp.zy*.24).rgb*weights.x+
         texture2D(uGrains,wp.xz*.24).rgb*weights.y+texture2D(uGrains,wp.xy*.24).rgb*weights.z;
        vec3 q=wp*1.35+.31*layer;
@@ -1164,13 +1212,17 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
  land.add(bounce);
  function setScene(s){tidal=app.state().design.tree==='mangrove'&&s.place==='lake';const painted=s.painted||'',pl0=siteFor(s),pl=painted?{ground:pl0.ground,grass:0,dry:pl0.dry,painted:true}:pl0,weatherSky=climateFor(s),sc=pl.biome==='reef'?{...weatherSky,top:'#1e7488',horizon:'#174865',light:'#ace7ef',dir:[.2,.95,.1],cloud:0,hemi:1.82,fall:null}:
    pl.biome==='moon'?{...weatherSky,top:'#040616',horizon:'#181b30',cloud:0,stars:1.3,fall:null}:pl.cave?{...weatherSky,top:'#363346',horizon:'#5c586a',cloud:0,light:'#d0edff',sunI:2.3,hemi:.94,amb:'#b0aed0',dir:[.03,1,.08],dim:.54,fall:null,fire:false,hard:false,stars:0}:
-   pl.cosmic?{...weatherSky,top:'#190f3d',horizon:weatherSky.stars?'#906384':'#ffbb9c',cloud:.12,stars:1.45,light:'#ffe1c3',dir:[.67,.43,.58],sunI:3.45,hemi:1.67}:weatherSky,season=s.season,snowy=sc.fall==='snow'?1:pl.polar?.66:0,sea=!!pl.sea,isle=pl.isle||0;env={...env,key:sceneKey(s),variant:s.variant,set:s.set||[],painted,place:s.place,architecture:s.architecture||(/europe|paris|london|berlin|prague|vienna|amsterdam|rome|欧洲|巴黎|伦敦|柏林|布拉格|维也纳/i.test(s.picture||'')?'european':'contemporary'),picture:s.picture||'',season,sky:s.sky,sc,pl,snowy,flash:0};
+   pl.cosmic?{...weatherSky,top:'#190f3d',horizon:weatherSky.stars?'#906384':'#ffbb9c',cloud:.12,stars:1.45,light:'#ffe1c3',dir:[.67,.43,.58],sunI:3.45,hemi:1.67}:s.style==='anime'&&s.time==='night'?{...weatherSky}:weatherSky,season=s.season,snowy=sc.fall==='snow'?1:pl.polar?.66:0,sea=!!pl.sea,isle=pl.isle||0;env={...env,key:sceneKey(s),variant:s.variant,set:s.set||[],painted,place:s.place,architecture:s.architecture||(/europe|paris|london|berlin|prague|vienna|amsterdam|rome|欧洲|巴黎|伦敦|柏林|布拉格|维也纳/i.test(s.picture||'')?'european':'contemporary'),picture:s.picture||'',season,sky:s.sky,sc,pl,snowy,flash:0};
   // Damp materials darken in rain. High thin cloud drifts independently of the
   // baked sky. Keep the sun aligned with its panorama and the water reflection.
   if(pl.cave){
    if(s.time==='night'){sc.sunI*=.36;sc.hemi*=.66;sc.light='#91b6fc';}
    if(s.time==='golden'||s.time==='dawn')sc.light=s.time==='dawn'?'#ffccc1':'#ffb876';
    if(pl.interior){sc.sunI*=.5;sc.amb=s.variant==='tomb'?'#ce9975':'#fff1b8';}
+  }
+  if(s.style==='anime'&&s.time==='night'){
+   sc.hemi=Math.max(1.15,sc.hemi);
+   sc.haze=Math.max(.41,sc.haze);
   }
   const climate=seeded(storyKey+'-weather');
   surfaceShift.value.set(climate(),climate());if(!snowy||calm||snowy<1)frost.value=snowy;
@@ -1182,8 +1234,10 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
   rim.intensity=sc.stars?1.25:0;sun.color.set(sc.light);sun.intensity=sc.sunI;hemi.intensity=sc.hemi;hemi.color.set(sc.stars?'#8fa3d6':sc.amb||'#f8f5ec');hemi.groundColor.set(sc.stars?'#5a6688':'#8a977a');for(const m of [ground.material,islet.material])m.normalScale.setScalar(sc.stars?.35:1);renderer.toneMappingExposure=sc.exp;env.haze=sc.haze;
   // Ground, grass and rocks.
   const groundCol=new THREE.Color(pl.ground),open=new THREE.Color(PLACE.meadow.ground);for(const c of pl.built||pl.urban?[open]:[groundCol])if(!pl.dry&&!pl.cave&&!pl.barren){if(season==='spring')c.lerp(new THREE.Color('#8fa56f'),.6);if(season==='autumn')c.lerp(new THREE.Color('#a39a6a'),.6);}if(snowy)for(const c of [groundCol,open])c.lerp(new THREE.Color('#eef1f1'),snowy===1?.94:snowy);
-  ground.visible=!isle&&!pl.roof;ground.position.z=sea?72:0;env.ground=snowy===1?'snow':pl.built||pl.urban||pl.id==='greenhouse'?'paving':pl.dry||pl.biome==='sand'||['atoll','salt','zen'].includes(pl.id)?'sand':s.place==='mountain'||pl.cave||pl.cosmic||['stone','moon'].includes(pl.biome)?'rock':'earth';{const bright=groundCol.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18);ground.material.color.copy(bright);}inset.material.color.set(snowy===1?'#eef1f1':C.inset);mound.material.color.copy(pl.built&&snowy!==1?new THREE.Color('#6f6250').multiplyScalar(sc.stars?.5:1):ground.material.color);
+  ground.visible=!isle&&!pl.roof&&!pl.urban;ground.position.z=sea?72:0;env.ground=snowy===1?'snow':pl.built||pl.urban||pl.id==='greenhouse'?'paving':pl.dry||pl.biome==='sand'||['atoll','salt','zen'].includes(pl.id)?'sand':s.place==='mountain'||pl.cave||pl.cosmic||['stone','moon'].includes(pl.biome)?'rock':'earth';{const bright=groundCol.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18);ground.material.color.copy(bright);}inset.material.color.set(snowy===1?'#eef1f1':C.inset);mound.material.color.copy(pl.built&&snowy!==1?new THREE.Color('#6f6250').multiplyScalar(sc.stars?.5:1):ground.material.color);
   env.pl=pl;env.rolling=!!(pl.far&&!isle&&!sea&&!pl.built&&!pl.urban&&!painted&&!pl.dry);
+  // Establish the current road plan before testing the space for props.
+  const districtKey=pl.urban?pl.urban+':'+env.architecture+':'+env.variant:'';if(districtKey!==settlementKey){if(settlement){land.remove(settlement.g);settlement.dispose();settlement=null;}settlementKey=districtKey;if(districtKey){settlement=buildSettlement(pl.urban,env.architecture,{hazed,seeded,glowTex,groundTextures:GT,compact,variant:env.variant});settlement.g.position.y=GROUND_Y;land.add(settlement.g);}}
   if(!painted&&pl.far)horizonLine(pl.far,pl.farCol,sc,season,sea,!!isle,groundCol);else terrainHeight=()=>0;env.originalHeight=terrainHeight;env.terrainColor=groundCol.clone().multiplyScalar(1.12);placeSet();const clear=(x,z)=>{
    if(s.place==='liminal'&&s.variant==='highway'&&Math.abs(x+6)<3.28)return false;
    if(pl.cliffFalls&&x<lipX(z)&&x>-14&&Math.abs(z+4)<2.5)return false;
@@ -1215,7 +1269,7 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
   W.uDeep.value.set(s.place==='waste'?'#719f2e':pl.id==='atoll'?'#26b8b9':sea?'#2f7f8c':'#3a5f6a');if(snowy===1&&isle)W.uDeep.value.set('#6f858c');W.uSky.value.set(sc.top).lerp(horizon,sea?.1:.25);W.uHorizon.value.copy(horizon);
   far.visible=!painted&&!!pl.far;
   backdrop.visible=false;floor.visible=!!painted;if(painted)ground.visible=false;
-  fire.visible=!pl.stream&&!isle&&!!sc.fire&&!pl.id&&!pl.roof&&!pl.barren&&!pl.built&&!pl.urban&&!painted&&!env.set.length;yard.visible=!!pl.built;if(pl.built){yardKit||(yardKit=buildYard());yardKit.dress(sc,snowy,open.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18));}const districtKey=pl.urban?pl.urban+':'+env.architecture:'';if(districtKey!==settlementKey){if(settlement){land.remove(settlement.g);settlement.dispose();settlement=null;}settlementKey=districtKey;if(districtKey){settlement=buildSettlement(pl.urban,env.architecture,{hazed,seeded,glowTex,groundTextures:GT,compact});settlement.g.position.y=GROUND_Y;land.add(settlement.g);}}if(settlement){settlement.g.visible=!painted;settlement.dress(sc,snowy);}scene.environmentIntensity=.3;
+  fire.visible=!pl.stream&&!isle&&!!sc.fire&&!pl.id&&!pl.roof&&!pl.barren&&!pl.built&&!pl.urban&&!painted&&!env.set.length;yard.visible=!!pl.built;if(pl.built){yardKit||(yardKit=buildYard());yardKit.dress(sc,snowy,open.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18));}if(settlement){settlement.g.visible=!painted;settlement.dress(sc,snowy);}scene.environmentIntensity=.3;
   // What comes down: rain or snow from the sky, else leaves in autumn and petals in spring (their colours are the tree's own, set when it is built).
   const fall=pl.cave||['moon','reef'].includes(pl.biome)?null:sc.fall||(season==='autumn'?'leaves':season==='spring'?'petals':null);env.fall=fall;falling.visible=!!fall&&!calm;
   if(fall==='rain'){Object.assign(env,{n:sc.hard?1700:1000});A.uKind.value=2;A.uFall.value=sc.hard?13:10;A.uSize.value=sc.hard?150:120;A.uWide.value=1;A.uOpacity.value=sc.hard?.5:.36;for(const u of [A.uA,A.uB,A.uC])u.value.set('#dfe8ee');}
@@ -1297,6 +1351,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   magnolia:{size:1.45,tuft:2,tints:['#457154','#609061','#225d3e'],bark:'#7e685a',barkTex:'band',reach:1.08,lift:.43,dens:1,crown:'oval',blossom:['#fffdf2','#f8dbe6'],flowering:.7,bloomSize:2,cluster:3,fruit:['#c66341'],fruitShape:'cone',fruitSize:1.1},
   jacaranda:{size:.74,tuft:4,tints:['#548755','#72954f'],bark:'#645047',reach:1.05,lift:.22,dens:1.1,crown:'broad',aim:'arch',blossom:['#ae91f4','#8371d6','#cbafff'],flowering:.96,cluster:5,bloomSize:1.45,fruit:['#945a36'],fruitSize:.86},
   lemon:{size:1.01,tuft:2,tints:['#488c43','#367438','#789838'],bark:'#75563b',reach:1.03,lift:.12,dens:1.26,crown:'round',blossom:['#fff7ea'],flowering:.25,fruit:['#ffd83b','#f7ef46'],fruitSize:1.69,fruiting:.67},
+  litmus:{size:1.72,tuft:2,tints:['#2fa181','#679727','#bad461','#18c8ac','#589737'],bark:'#30283e',barkTex:'plate',barkMix:.98,girth:1.24,reach:1.06,lift:.2,dens:1.08,crown:'pads',aim:'arch',tiers:4,pendent:true,blossom:['#ff695f','#f2988c'],flowering:.21,cluster:3,fruit:['#dbff8d','#bbff12'],fruitShape:'cone',fruitSize:2.66,fruiting:.43,mood:.23},
   alien:{size:1.38,tuft:3,tints:['#49dfd6','#64efff','#9067ee','#dca1ff'],bark:'#513069',barkMix:.96,barkTex:'band',reach:1.12,lift:.31,dens:1.12,crown:'helix',tiers:3,blossom:['#f6d8ff','#d9fffc'],flowering:.44,cluster:3,fruit:['#e0fa89','#fed3ff'],fruitShape:'cone',fruitSize:1.55,fruiting:.26,mood:.19},
   apple:{size:1.15,tuft:2,tints:['#5f9448','#76a857','#4f8540','#6b9d4f'],bark:'#6b5a4c',reach:1,lift:.05,dens:1.05,crown:'round',blossom:['#fbe6e8','#f6cdd3','#fff3f0','#f3b9c4'],flowering:.12,fruit:['#c8372d','#d6492f','#b52b2b','#dd6a3a'],fruitSize:1.9,fruiting:.3},
   oak:{size:1.6,tuft:2,tints:['#3f6f38','#4b7a3f','#356232','#587f45'],bark:'#463c33',barkMix:.82,girth:1.3,reach:1,lift:.08,dens:1.2,crown:'broad',aim:'flat',blossom:['#dfe6a8','#cfd98f'],fruit:['#8a6a3c','#9a7a48','#7a5c34'],fruitSize:.55,fruiting:.14,fruitShape:'acorn',mood:.6},
@@ -1315,7 +1370,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  // The seasons on the tree. Summer is each kind as it is known. In spring the leaves are new and pale and every kind that flowers is in blossom. In autumn each kind turns its own colour and thins;
  // in winter the boughs are bare but for a few brown leaves (a persimmon keeps some fruit), and a pine stays green under frost.
  const AUTUMN={apple:['#d9a33a','#c9772e','#b9a04a','#a85a2a'],oak:['#9a5a2c','#b0703a','#7d4a26','#c08a3e'],willow:['#d9c24a','#c9b040','#e2cf62','#b9a53a'],cherry:['#d2452c','#e0702e','#b8321f','#e8a03a'],maple:['#c8402c','#b3301f','#dd6a2a','#9c2a1c','#e89a2e'],ginkgo:['#f0c93a','#e6bb2e','#f6d95a','#d9b83a'],persimmon:['#c9612a','#b8472a','#d98a2e'],birch:['#e9c93a','#f0d655','#d9b030','#e2b83a']},shade=(list,to,k)=>list.map(c=>'#'+mix(c,to,k).getHexString());
- function seasonal(sp,kind,season){const ever=['juniper','sequoia','cypress','palm','banyan','olive','lemon','alien','pine','spruce','cedar','jungle','mangrove'].includes(kind);
+ function seasonal(sp,kind,season){const ever=['juniper','sequoia','cypress','palm','banyan','olive','lemon','litmus','alien','pine','spruce','cedar','jungle','mangrove'].includes(kind);
   if(season==='spring')return {...sp,tints:ever?sp.tints:shade(sp.tints,'#bfe07c',.4),leaves:sp.leaves*(ever?1:.8),flowering:ever?0:Math.max(sp.flowering,.55),cluster:Math.max(sp.cluster,2),fruiting:0};
   if(season==='autumn')return ever?sp:{...sp,tints:AUTUMN[kind]||sp.tints,leaves:sp.leaves*(kind==='persimmon'?.5:kind==='ginkgo'?.85:.62),flowering:0,fruiting:Math.min(.6,sp.fruiting*1.4),mood:sp.mood*.6};
   if(season==='winter')return ever?{...sp,tints:shade(sp.tints,'#e4ecea',.24),fruiting:sp.fruiting*.6}:{...sp,tints:['#8a6a45','#7a5a3a','#9a7a52'],leaves:sp.leaves*.07,flowering:0,fruiting:kind==='persimmon'?.07:0,mood:.2};
@@ -1478,10 +1533,16 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    sp.fruiting*=.26;
    sp.flowering*=.22;
   }
-  const luminous=d.tree==='alien'&&!bare;
-  canopyMat.emissive.set(luminous?'#103848':'#000000');
-  blossomMat.emissive.set(luminous?'#865082':'#000000');
-  appleMat.emissive.set(luminous?'#266f66':'#000000');
+  const luminous=d.tree==='alien'&&!bare,litmus=d.tree==='litmus'&&!bare;
+  canopyMat.emissive.set(litmus?'#226334':luminous?'#103848':'#000000');
+  blossomMat.emissive.set(litmus?'#ef4927':luminous?'#865082':'#000000');
+  appleMat.emissive.set(litmus?'#bdff2a':luminous?'#266f66':'#000000');
+  appleMat.emissiveIntensity=litmus?2.5:1;
+  if(litmus){
+   sp.fruiting=stage==='sapling'?.12:sp.fruiting;
+   const glow=new THREE.PointLight('#adfd4c',2.4,6);
+   glow.position.set(.36,Math.max(1.18,top*.34),.76);tree.add(glow);
+  }
   if(!bare&&stage==='dying'){sp.leaves*=.18;sp.lift-=.44;sp.dens*=.8;sp.flowering=sp.fruiting=0;sp.tints=shade(sp.tints,'#936137',.71);}
   if(!bare){top=.3;reach=0;for(const it of st.layout.values())for(const path of it.paths)for(const v of path){const p=v3(v);top=Math.max(top,p.y);reach=Math.max(reach,Math.hypot(p.x,p.z));}}
   const sm=THREE.MathUtils.smoothstep,age=Math.min(1,Math.max(0,(total-.8)/3)),slim=.58+.42*Math.min(1,Math.max(0,(total-.5)/2.2)),fat=s=>{if(bare)return 1;const h=Math.min(1,s/total);return slim*sp.girth*(1+age*(.8*(1-Math.min(1,h/.5))**1.7-.3*sm(h,.55,1)));};
@@ -1838,12 +1899,12 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   real:{ao:.72,sharp:.58,sat:1.13,con:1.11,vig:.17,bloom:.18,grain:.16},
   qinglu:{paint:3.4,map:1,edge:1,gain:1.08,edgeCol:'#1b1e20',farEdge:'#a37a26',paper:.8,paperCol:'#e6cf9f',sat:1.05,con:1.02,vig:.15,grain:.3},
   russian:{sat:.48,con:.94,shadow:V3(1,.93,.83),light:V3(1.14,1,.8),vig:.52,grain:1.03},
-  anime:{poster:4,edge:.92,edgeCol:'#192239',farEdge:'#4b6386',sat:1.51,con:1.06,bloom:.16,
-   grain:0,shadow:V3(.76,.88,1.35),light:V3(1.09,1.09,1.14),gain:1.19}};
+  anime:{poster:6,edge:.57,edgeCol:'#192239',farEdge:'#4b6386',sat:1.21,con:.99,bloom:.13,
+   grain:0,shadow:V3(.93,.99,1.18),light:V3(1.09,1.09,1.14),gain:1.22}};
  const post=(()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:compact?0:4,depthTexture:new THREE.DepthTexture(4,4)}),paint=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false}),
    u={tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
     uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uRays:{value:0},uRayTint:{value:sun.color},
-    uAO:{value:0},uShaft:{value:0},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
+    uNight:{value:0},uAO:{value:0},uShaft:{value:0},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
     uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uRelief:{value:0},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
   const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',noise=`float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -1862,7 +1923,7 @@ uniform mat4 uEye,uProjectionInv,uSunSpace;
 uniform sampler2D uShadowDepth;
 uniform vec3 uRayTint;
 uniform float uRays;
-uniform float uAO,uShaft,uBase;
+uniform float uAO,uShaft,uBase,uNight;
 uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uRelief,uBloom,uSharp,uMap,uGain;uniform vec3 uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
 ${noise}float lin(vec2 uv){float z=texture2D(tDepth,uv).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
 // Opposed depth samples cancel the slope of a continuous surface.
@@ -1905,10 +1966,10 @@ vec3 sunlight(vec2 uv,float depth){
   if(max(abs(q.x-.5),abs(q.y-.5))>.49||q.z<.0||q.z>1.||y<-.4||y>14.)continue;
   float visibility=step(q.z-.0003,unpackRGBAToDepth(texture2D(uShadowDepth,q.xy)));
   float mist=(1.-smoothstep(4.,14.,y))*smoothstep(-.4,.6,y);
-  float shaft=smoothstep(.36,.82,vn(q.xy*44.+uTime*.012));
-  energy+=visibility*mist*(.16+.84*shaft);
+  float shaft=smoothstep(.39,.83,vn(q.xy*35.+uTime*.009));
+  energy+=visibility*mist*(.06+.94*shaft);
  }
- return uRayTint*vec3(1.,.96,.79)*energy*stride*.026;
+ return uRayTint*vec3(1.,.96,.79)*(1.-exp(-energy*stride*.075))*.45;
 }
 // Integrate a soft cone from the cave opening to the first visible surface.
 vec3 skylight(vec2 uv,float depth){
@@ -1952,6 +2013,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  float l=lum(c);c=mix(vec3(l),c,uSat);c=max((c-.18)*uCon+.18,0.);c*=mix(uShadow,uLight,smoothstep(0.,.55,l))*uGain;
  // Flat tones: the value is set in steps, the colour is kept.
  if(uPoster>0.){
+  c*=1.+1.45*uNight;
   float v=sqrt(clamp(lum(c),0.,4.)),b=v*uPoster;
   float q=(floor(b)+smoothstep(.46,.54,fract(b)))/uPoster;
   c*=mix(1.,(q*q+.014)/(v*v+.014),.84*(1.-sky));
@@ -1964,7 +2026,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   vec3 pal=mix(mix(vec3(.07,.08,.09),uPaperCol,t*t),green*wg+blue*wb+warm*ww,sat);c=mix(c,pal,.88);
   vec3 silk=uPaperCol*(.82+.1*vn(uv*vec2(3.,8.)+2.))*mix(1.,.88,uv.y);c=mix(c,silk,sky*.95);c=mix(c,silk,(1.-sky)*smoothstep(40.,150.,d)*.6);}
  c*=1.+uRelief*relief;
- c=mix(c,mix(uEdgeCol,uFarEdge,smoothstep(18.,60.,d)),e*uEdge*(1.-sky));
+ c=mix(c,mix(uEdgeCol,uFarEdge,smoothstep(18.,60.,d)),e*uEdge*(1.-sky)*(1.-.35*uNight));
  if(uPaper>0.){float fib=vn(uv/uPx/vec2(2.,9.))*.5+vn(uv/uPx/vec2(11.,3.))*.5;c*=1.+(fib-.5)*.3*uPaper;c=mix(c,c*uPaperCol*1.3,uPaper*.55);}
  vec2 q=vUv-.5;c*=1.-uVig*dot(q,q)*1.5;c+=(h21(vUv/uPx+fract(uTime))-.5)*uGrain*.05;gl_FragColor=vec4(max(c,0.),1.);`)}));quad.frustumCulled=false;
   const stage=new THREE.Scene(),easel=new THREE.Scene();stage.add(quad);easel.add(brush);return {rt,paint,u,stage,easel,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),name:'',on:false};})();
@@ -2045,18 +2107,21 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   // Make shows the printed thing plainly; everywhere else the scene is painted in its hand.
   {const hand=document.body.dataset.mode==='print'?'print':st.scene?.style||'photo';if(hand!==post.name)setHand(hand);}
   const wooded=env.place==='forest'||env.place==='bamboo'||env.place==='orchard'||env.pl.biome==='woods'||env.pl.biome==='farm'||env.variant==='jungle';
+  const rays=env.painted||env.pl.cave||env.pl.cosmic||env.pl.interior?0:
+   env.pl.biome==='reef'?.57:env.sc.stars?(wooded?.29:.085):
+   Math.min(1.25,sun.intensity*.55)*(wooded?1:env.pl.water||env.pl.stream||env.pl.falls?.79:.5)*(1-.79*env.sc.cloud);
   if(renderer.draw){
    try{
     renderer.draw({scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
-     patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style:post.name,snow:frost.value,moss:moss.value,wet:wetSurface.value,base:GROUND_Y+land.position.y,quality,wooded});
+     patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style:post.name,snow:frost.value,moss:moss.value,wet:wetSurface.value,base:GROUND_Y+land.position.y,quality,rayStrength:rays});
    }catch(error){graphics.failed(error);return;}
   }else if(post.on){
    post.u.uBase.value=GROUND_Y+land.position.y;
    post.u.uShaft.value=env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:st.scene?.time==='night'?.42:1):0;
    post.u.uNear.value=camera.near;post.u.uFar.value=camera.far;renderer.setRenderTarget(post.rt);renderer.render(scene,camera);
    post.u.uShadowDepth.value=sun.shadow.map?.texture||null;
-   post.u.uRays.value=wooded&&post.u.uShadowDepth.value&&!env.painted&&!env.sc.stars?
-    Math.min(1,sun.intensity*.42)*Math.max(0,1-.96*env.sc.cloud):0;
+   post.u.uRays.value=post.u.uShadowDepth.value?rays:0;
+   post.u.uNight.value=env.sc.stars?1:0;
    if(post.u.uPaint.value>0){renderer.setRenderTarget(post.paint);renderer.render(post.easel,post.cam);}renderer.setRenderTarget(null);renderer.render(post.stage,post.cam);}else renderer.render(scene,camera);
   presentStartup();
  }

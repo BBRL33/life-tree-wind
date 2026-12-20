@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=79';
+import {scene,field,finish} from './gpu-shaders.js?v=80';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -47,7 +47,7 @@ async function makeStage(T,d,failed){
  };
  const [compute,final]=await Promise.all([
   d.createComputePipelineAsync({layout:'auto',compute:{module:flow,entryPoint:'flow'}}),
-  d.createRenderPipelineAsync({layout:'auto',vertex:{module:post,entryPoint:'quad'},fragment:{module:post,entryPoint:'composite',targets:[{format},{format:'rgba8unorm'}]}}),
+  d.createRenderPipelineAsync({layout:'auto',vertex:{module:post,entryPoint:'quad'},fragment:{module:post,entryPoint:'composite',targets:[{format}]}}),
   make('depth','shadowVertex','shadow'),make('mirror','reflectVertex','mirrorPaint'),
   make('mirrorAlpha','reflectVertex','mirrorPaint',true,false),make('solid','vertex','paint'),make('alpha','vertex','paint',true,false)
  ]);
@@ -161,22 +161,20 @@ async function makeStage(T,d,failed){
   if(targets)for(const t of targets.list)t.destroy();
   const list=[texture(w,h,hdr),texture(w,h,z),texture(s,s,z),texture(r,r,hdr),texture(r,r,z)];
   const [image,depth,shadow,mirror,mirrorDepth]=list.map(t=>t.createView());
-  const history=[texture(w,h,'rgba8unorm'),texture(w,h,'rgba8unorm')];
-  list.push(...history);
-  const previous=history.map(t=>t.createView());
+
   targets={key,list,image,depth,shadow,mirror,mirrorDepth,
    direct:group(light,[shadow,comparison,mirror]),reflected:group(light,[shadow,comparison,blank]),
    // The shadow pass needs an independent placeholder to avoid a read/write conflict.
    shadowGroup:group(light,[depth,comparison,blank]),
-   previous,finish:previous.map(view=>group(final.getBindGroupLayout(0),[{buffer:uniforms},image,depth,shadow,clamp,view]))};
+   finish:group(final.getBindGroupLayout(0),[{buffer:uniforms},image,depth,shadow,clamp])};
  }
- const offsets=[[-.375,-.125],[.125,-.375],[.375,.125],[-.125,.375]];
+
  const vp=new T.Matrix4(),inv=new T.Matrix4(),lightVP=new T.Matrix4(),mirrorVP=new T.Matrix4();
  const tmp=new T.Vector3(),frustum=new T.Frustum(),mirrorFrustum=new T.Frustum(),lightFrustum=new T.Frustum();
  const xyz=(v,k=1)=>[v.r*k,v.g*k,v.b*k];
  function draw(stage){
   const {scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
-   patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style,snow,moss,wet,base,quality,wooded}=stage;
+   patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style,snow,moss,wet,base,quality,rayStrength}=stage;
   allocate(quality);sequence++;
   scene.updateMatrixWorld(true);camera.updateMatrixWorld();
   sun.shadow.updateMatrices(sun);
@@ -188,20 +186,9 @@ async function makeStage(T,d,failed){
    mirrorVP.multiplyMatrices(mirrorCam.projectionMatrix,mirrorCam.matrixWorldInverse);
    mirrorFrustum.setFromProjectionMatrix(mirrorVP);
   }
-  // Only integrate subpixel samples for a stationary camera. Geometry
-  // and lighting stay live, so the compositor rejects large local changes.
-  const historyKey=env.key+' '+style;
-  const steady=targets.historyKey===historyKey&&vp.elements.every((x,i)=>Math.abs(x-targets.vp[i])<.00001);
-  targets.historyKey=historyKey;targets.vp=vp.elements.slice();
-  const aa=steady&&quality.steps>=12&&style!=='print';
-  const parity=sequence&1;
-  if(aa){
-   const [jx,jy]=offsets[sequence%4],m=vp.elements;
-   for(let i=0;i<16;i+=4){
-    m[i]+=2*jx*m[i+3]/canvas.width;m[i+1]+=2*jy*m[i+3]/canvas.height;
-   }
-  }
-  frame.set([aa?.71:0,sequence%8,env.sc.stars?1:0,0],192);
+  // Project exactly the camera used for picking and DOM labels on every
+  // frame. Edge smoothing is spatial, even while the camera is at rest.
+  frame.set([0,0,env.sc.stars?1:0,0],192);
   frame.set(vp.elements);frame.set(inv.copy(vp).invert().elements,16);
   frame.set(lightVP.elements,32);frame.set(mirrorVP.elements,48);
   const draws=[],lights=[];
@@ -225,6 +212,8 @@ async function makeStage(T,d,failed){
    if(m.userData.paving)return 30;
    if(m.userData.gem)return 17;
    if(m.userData.mineral)return 11;
+   if(m.userData.finish==='oxide')return 31;
+   if(m.userData.finish==='effluent')return 32;
    if(m.userData.finish)return 18;
    if(o.geometry.attributes.aS)return 1;
    if(o===ground||o===islet)return 19;
@@ -272,7 +261,7 @@ async function makeStage(T,d,failed){
    A.uFall.value,A.uDrift.value,A.uKind.value,A.uOpacity.value,
    W.uFlow.value,W.uAcid.value,snow,moss,
    canvas.width,canvas.height,quality.shadow,quality.steps,
-   styleId,wooded&&!env.sc.stars?Math.min(1,sun.intensity*.42)*Math.max(0,1-.96*env.sc.cloud):0,
+   styleId,rayStrength,
    env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:.83):0,env.sc.exp||1
   ],64);
   lights.forEach((l,i)=>frame.set([...l.getWorldPosition(tmp).toArray(),l.distance||24,...xyz(l.color,l.intensity),l.isSpotLight?Math.cos(l.angle):0],128+i*8));
@@ -320,8 +309,8 @@ async function makeStage(T,d,failed){
   render('cast',null,targets.shadow,targets.shadowGroup);
   if(water.visible)render('refl',targets.mirror,targets.mirrorDepth,targets.reflected);
   render('visible',targets.image,targets.depth,targets.direct);
-  const out=cmd.beginRenderPass({colorAttachments:[context.getCurrentTexture().createView(),targets.previous[1-parity]].map(view=>({view,loadOp:'clear',storeOp:'store'}))});
-  out.setPipeline(final);out.setBindGroup(0,targets.finish[parity]);out.draw(3);out.end();
+  const out=cmd.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});
+  out.setPipeline(final);out.setBindGroup(0,targets.finish);out.draw(3);out.end();
   d.queue.submit([cmd.finish()]);
   // Slow devices should spend their time on the current view, not a
   // backlog of camera positions. Explicit captures still draw immediately.
@@ -340,7 +329,7 @@ async function makeStage(T,d,failed){
   setPixelRatio(value){ratio=value;},getPixelRatio(){return ratio;},
   setSize(w,h){canvas.width=Math.max(1,Math.floor(w*ratio));canvas.height=Math.max(1,Math.floor(h*ratio));},
   setAnimationLoop(fn){
-   cancelAnimationFrame(raf);running=!!fn;if(targets)targets.historyKey=null;
+   cancelAnimationFrame(raf);running=!!fn;
    function tick(){if(!running)return;raf=requestAnimationFrame(tick);if(inFlight<2)fn();}
    if(running)raf=requestAnimationFrame(tick);
   },

@@ -33,6 +33,9 @@ for(const [id,place] of Object.entries({echo:'cave',signal:'orbit',skyline:'roof
  assert.equal(restored.tree,story.plan.tree);
 }
 assert.equal(D.chooseScene('I planted a tree on top of a skyscraper in the city.').place,'rooftop');
+assert.equal(D.chooseTree('We escaped the acid lagoon.').tree,'litmus');
+assert.equal(M.sceneOf(M.plant({tree:'litmus'})).place,'waste');
+for(const id of ['field-waste','waste-refinery'])assert.equal(EX.find(e=>e.id===id).plan.tree,'litmus');
 assert.equal(D.chooseTree('A luminous alien tree grew in a cave.').tree,'alien');
 assert.equal(D.chooseScene('A luminous alien tree grew in a cave.').place,'cave');
 assert.equal(D.chooseScene('在楼顶种下一棵树。').place,'rooftop');

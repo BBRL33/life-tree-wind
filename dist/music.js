@@ -1651,7 +1651,7 @@ function eventAbc(e,key,seen,shift=0){let t=e.ferm?'!fermata!':'';if(e.grace)t+=
  const ns=e.ps.map(x=>x.m?PERC[x.m]||'c':abcNote({p:x.p+7*shift,acc:x.acc,len:1},key,seen,false)),body=ns.length>1?'['+ns.join('')+']':ns[0];return t+lens.map(n=>body+L(n)).join('-')+(e.tie?'-':'');}
 // One bar: eighths are beamed in half bars; marks (chord symbols) go on the event at or after their position.
 function barAbc(events,key,pre='',shift=0,marks=[]){const seen=new Map(),left=[...marks];let pos=0,out='';events.forEach((e,i)=>{let m='';while(left.length&&left[0][0]<=pos)m+=left.shift()[1];out+=(i&&(pos%4===0||e.begin||pos%2===0&&e.len<1)?' ':'')+(i?'':pre)+m+eventAbc(e,key,seen,shift);pos+=e.len;});return out;}
-function head(design,s){return [`X:1`,`T:${clean(design.title||'My life tree')}`,`M:4/4`,`L:1/8`,`Q:1/4=${s.tempo}`];}
+function head(design,s){return [`X:1`,`T:${clean(design.title||'My tree')}`,`M:4/4`,`L:1/8`,`Q:1/4=${s.tempo}`];}
 // The sheet: one staff per branch with its life events and the chords written above (the lead sheet), and, in the full score,
 // every ensemble part that plays under them.
 // Each hand gets one rhythm at a time, with at most an octave under

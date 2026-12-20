@@ -1,4 +1,4 @@
-# Life Tree — Story, Build, Music, Make
+# Dodona — Story, Build, Music, Make
 
 Tell your life story and watch it grow into a tree, hear it as music, read it as sheet music, and 3D-print it as a wind instrument whose voices play your final chord.
 
@@ -89,7 +89,7 @@ The offline reader recognizes phrases such as “on top of a skyscraper,” “i
 
 ## Kinds of tree
 
-Each of the 25 species has its own growth habit, bark and foliage. In the 3D view, roots fork into the local soil, bark ridges change the outline of the trunk, and leaves have folded blades or clusters of needles. These surfaces live in `dist/botany.js` and leave the printed dimensions unchanged. **Scene → Growth form → Bonsai** gives any species a miniature, potted form. You can choose its growth stage independently. **Growth stage** applies to any species. A sapling has a slender stem, an adult carries the full crown, and a dying tree sheds leaves and keeps more bare wood. Automatic staging follows the story and can change as you add moments. Manual choices stay with the design.
+The 26 species include the fictional Litmus lantern, whose luminous pods warn of contamination in Acid waste. Each species has its own growth habit, bark and foliage. In the 3D view, roots fork into the local soil, bark ridges change the outline of the trunk, and leaves have folded blades or clusters of needles. These surfaces live in `dist/botany.js` and leave the printed dimensions unchanged. **Scene → Growth form → Bonsai** gives any species a miniature, potted form. You can choose its growth stage independently. **Growth stage** applies to any species. A sapling has a slender stem, an adult carries the full crown, and a dying tree sheds leaves and keeps more bare wood. Automatic staging follows the story and can change as you add moments. Manual choices stay with the design.
 
 | Tree | Stands for | Looks like |
 |---|---|---|

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Life Tree card</title>
+<title>Dodona · Tree card</title>
 <style>
   @page { size: A6 landscape; margin: 8mm; }
   body { margin: 0; font-family: Georgia, 'Times New Roman', serif; color: #1f2b24; background: #eef1ec; }
@@ -23,7 +23,7 @@
 <div class="tools"><p><button onclick="print()">Print this card</button><label><input id="showName" type="checkbox" checked> Show the resident's name</label></p></div>
 <div class="card">
   <div>
-    <h1 id="title">Your Life Tree</h1>
+    <h1 id="title">Your tree</h1>
     <p class="for" id="for"></p>
     <p class="how">Scan the code with a phone camera to see your tree grow and hear its music. Your story is kept private: only people you give this card to can open it.</p>
   </div>
@@ -33,7 +33,7 @@
 const id = new URLSearchParams(location.search).get('tree') || '';
 document.getElementById('qr').src = `/api/trees/${encodeURIComponent(id)}/qr.svg`;
 fetch(`/api/trees/${encodeURIComponent(id)}`).then(r => r.ok ? r.json() : Promise.reject()).then(t => {
-  document.getElementById('title').textContent = t.design.title || 'Your Life Tree';
+  document.getElementById('title').textContent = t.design.title || 'Your tree';
   const name = t.name ? `For ${t.name}` : '';
   const forEl = document.getElementById('for'); forEl.textContent = name;
   document.getElementById('showName').onchange = e => { forEl.textContent = e.target.checked ? name : ''; };

@@ -2,6 +2,12 @@
 // The page shell: every element the scripts look up exists, local files share one cache-busting version, and the examples are well formed.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'../dist',f),'utf8'),html=read('index.html'),app=read('app.js'),scene=read('scene3d.js'),worker=read('export-worker.js');
+for(const page of [html,read('card.html'),read('woods.html')]){
+ assert.match(page,/<title>Dodona(?: · [^<]+)?<\/title>/);
+ assert.doesNotMatch(page,/\blife tree\b/i);
+}
+assert.match(html,/<h1 id="startupName">Dodona<\/h1>/);
+assert.match(html,/<span class="brand">Dodona<\/span>/);
 const ids=new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]));
 for(const [file,src]of [['app.js',app],['scene3d.js',scene]])for(const m of src.matchAll(/\$\('([A-Za-z0-9]+)'/g))assert(ids.has(m[1])||/Panel$/.test(m[1])&&ids.has(m[1]),`${file} looks up #${m[1]}, which index.html does not have`);
 for(const mode of ['story','build','listen','print'])assert(ids.has(mode+'Panel'),`missing panel for ${mode}`);

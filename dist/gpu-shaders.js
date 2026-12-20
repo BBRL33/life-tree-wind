@@ -6,7 +6,7 @@ struct Frame {
  eye:vec4f, sun:vec4f, sunshine:vec4f, ambient:vec4f, bounce:vec4f,
  horizon:vec4f, zenith:vec4f, wind:vec4f, growth:vec4f, grass:vec4f,
  fog:vec4f, water:vec4f, weather:vec4f, system:vec4f, size:vec4f, effects:vec4f,
- lights:array<vec4f,16>, history:vec4f,
+ lights:array<vec4f,16>, atmosphere:vec4f,
  air:vec4f, span:vec4f, drops:vec4f, petalB:vec4f, petalC:vec4f,
 }
 @group(0) @binding(0) var<uniform> f:Frame;
@@ -61,6 +61,7 @@ struct Fragment {
  @builtin(position) pos:vec4f,@location(0) world:vec3f,@location(1) normal:vec3f,
  @location(2) uv:vec2f,@location(3) color:vec4f,@location(4) path:f32,
  @location(5) @interpolate(flat) id:u32,
+ @location(6) rest:vec3f,@location(7) restNormal:vec3f,
 }
 fn bend(path:f32,p:vec3f)->vec3f{
  let t=f.eye.w;let k=clamp(path/f.grass.w,0.,1.6);
@@ -172,6 +173,9 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  var out:Fragment;
  out.pos=project(vp*vec4f(wp,1.));out.world=wp;out.normal=n;out.uv=v.uv*obj.st.xy+obj.st.zw;
  if(mode==29){out.uv=v.p.xy;}
+ // Material coordinates precede the model transform, wind and sway.
+ out.restNormal=v.n;
+ out.rest=v.p*vec3f(length(m[0].xyz),length(m[1].xyz),length(m[2].xyz))+v.col3.xyz;
  out.color=vec4f(color,opacity);out.path=s;out.id=id;return out;
 }
 @vertex fn vertex(v:Input,@builtin(instance_index) id:u32)->Fragment{return transform(v,drawIndex,f.vp);}
@@ -294,13 +298,14 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  let woody=mode==4&&distance(uv,vec2f(.5))<.0001;
  let leaf=mode==2||(mode==4&&!woody)||mode==3||mode==28;
  let level=clamp(log2(max(.5,dist*.17)),0.,6.);
- let detail=textureSampleLevel(grain,repeatSampler,p.xz*.46+vec2f(.36,.84)*p.y,level).rgb;
+ let grainPoint=select(v.rest,p,mode==19||mode==30);
+ let detail=textureSampleLevel(grain,repeatSampler,grainPoint.xz*.46+vec2f(.36,.84)*grainPoint.y,level).rgb;
  if(rock){
-  let weight=pow(abs(n),vec3f(4.));let norm=weight/max(.001,dot(weight,vec3f(1.)));
-  let a=textureSampleLevel(grain,repeatSampler,p.zy*.24,level).rgb*norm.x+
-        textureSampleLevel(grain,repeatSampler,p.xz*.24,level).rgb*norm.y+
-        textureSampleLevel(grain,repeatSampler,p.xy*.24,level).rgb*norm.z;
-  let seam=1.-smoothstep(.01,.09,abs(fract(1.61*p.y+3.*a.x+detail.z*.34)-.5));
+  let weight=pow(abs(v.restNormal),vec3f(4.));let norm=weight/max(.001,dot(weight,vec3f(1.)));
+  let a=textureSampleLevel(grain,repeatSampler,grainPoint.zy*.24,level).rgb*norm.x+
+        textureSampleLevel(grain,repeatSampler,grainPoint.xz*.24,level).rgb*norm.y+
+        textureSampleLevel(grain,repeatSampler,grainPoint.xy*.24,level).rgb*norm.z;
+  let seam=1.-smoothstep(.01,.09,abs(fract(1.61*grainPoint.y+3.*a.x+detail.z*.34)-.5));
   c*=(.39+.82*a.x+.43*detail.y)*(1.-.28*seam);
   n=normalize(n+(detail-.5)*.41);
   if(mode==17){c+=vec3f(.19,.48,.58)*(seam*.5+pow(1.-sat(abs(dot(n,view))),3.));}
@@ -317,14 +322,25 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   c=mix(c*(.76+.49*detail.r),vec3f(.53,.42,.32),.53*worn);
  }else if(woody){
   // Trunks share the leaf atlas' white swatch. Sample the bark in
-  // world space so that the furrows follow the upright grain.
-  let strip=vec2f((p.x+p.z*.71)*2.1,p.y*.17)+.033*detail.xy;
+  // local space so that the furrows follow the upright grain.
+  let strip=vec2f((grainPoint.x+grainPoint.z*.71)*2.1,grainPoint.y*.17)+.033*detail.xy;
   let bark=textureSampleLevel(grain,repeatSampler,strip,level).xyz;
   c*=(.39+.68*bark.x+.38*detail.y)*mix(.49,1.,smoothstep(.0,1.1,p.y-f.fog.z));
   c=mix(c,vec3f(.055,.09,.028),f.system.w*(1.-smoothstep(.13,.85,p.y-f.fog.z))*bark.y);
   n=normalize(n+.43*vec3f(bark.x-.5,.13*(detail.g-.5),bark.z-.5));
+ }else if(mode==31){
+  let cyl=vec2f(grainPoint.x+.72*grainPoint.z,grainPoint.y);
+  let stain=textureSampleLevel(grain,repeatSampler,cyl*vec2f(2.1,.43),level).rgb;
+  let pits=textureSampleLevel(grain,repeatSampler,cyl*vec2f(8.3,.77)+stain.gb*.047,level).rgb;
+  let rust=smoothstep(.52,.78,stain.g+.29*(pits.r-.5)+.26*exp(-abs(p.y-f.fog.z)));
+  c=mix(c*(.49+.51*stain.r+.43*pits.b),vec3f(.16,.055,.022)*(.58+pits.b),rust*.82);
+  n=normalize(n+(pits-.5)*.28);
+ }else if(mode==32){
+  let stream=textureSampleLevel(grain,repeatSampler,grainPoint.xz*3.+vec2f(.41,.66)*(grainPoint.y+t*2.2),level).rgb;
+  c*=.64+stream.g*.81;
+  n=normalize(n+(stream-.5)*.49);
  }else if(mode==18){
-  let fiber=textureSampleLevel(grain,repeatSampler,vec2f((p.x+p.z*.7)*6.5,p.y*.65),level).rgb;
+  let fiber=textureSampleLevel(grain,repeatSampler,vec2f((grainPoint.x+grainPoint.z*.71)*6.5,grainPoint.y*.65),level).rgb;
   c*=(.38+.54*fiber.r+.66*detail.g)*mix(.49,1.,smoothstep(.0,1.1,p.y-f.fog.z));
  }else if(mode==19){
   c*=.53+.87*detail.g+.14*detail.r;
@@ -359,7 +375,7 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   lit+=c*energy*(.12+.29*sat(dot(n,direction)));
  }
  // The night sky catches leaf edges and the backs of dark branches.
- if(f.history.z>.5){
+ if(f.atmosphere.z>.5){
   let moon=vec3f(.37139,.74278,-.55709);
   let edge=pow(1.-sat(dot(n,view)),2.);
   lit+=c*vec3f(.23,.31,.46)*sat(dot(moon,n))*(.55+edge);
@@ -384,8 +400,7 @@ export const finish=globals+`
 @group(0) @binding(2) var depth:texture_depth_2d;
 @group(0) @binding(3) var shadow:texture_depth_2d;
 @group(0) @binding(4) var linear:sampler;
-@group(0) @binding(5) var previous:texture_2d<f32>;
-struct Composite { @location(0) display:vec4f, @location(1) history:vec4f };
+
 @vertex fn quad(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
  return vec4f(f32((i<<1u)&2u)*2.-1.,f32(i&2u)*2.-1.,0.,1.);
 }
@@ -396,23 +411,30 @@ fn positionAt(uv:vec2f)->vec3f{
  return p.xyz/p.w;
 }
 fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
-@fragment fn composite(@builtin(position) coord:vec4f)->Composite{
+@fragment fn composite(@builtin(position) coord:vec4f)->@location(0) vec4f{
  let px=1./f.size.xy;let uv=coord.xy*px;
  let original=sampleColor(uv);var c=original;
  let p=positionAt(uv);let eye=f.eye.xyz;let d=length(p-eye);
  let n=normalize(cross(dpdy(p),dpdx(p))+vec3f(.000001));
  let styleId=i32(f.effects.x);
- let seed=hash(coord.xy);
+ let seed=hash(floor(coord.xy));
+ let centreDepth=d;
+ var contour=0.;var gradient=vec2f(0.);
  var edge=0.;var sum=vec3f(0.);var halo=vec3f(0.);
  var indirect=vec3f(0.);var shade=0.;
  for(var i=0;i<8;i++){
   let a=f32(i)*2.4;let delta=vec2f(cos(a),sin(a))*px;
   let tap=sampleColor(uv+delta*1.14);
   sum+=tap;
+  gradient+=vec2f(cos(a),sin(a))*(luminance(tap)-luminance(original));
   edge=max(edge,abs(luminance(original)-luminance(tap)));
   if(styleId==1||styleId==2){halo+=max(vec3f(0.),sampleColor(uv+delta*(4.+f32(i)*1.7))-.77);}
   let pt=uv+delta*clamp(30./max(1.,d),1.3,6.)*(1.+.46*f32(i));
   let v=positionAt(pt)-p;
+  if(styleId==2&&i%2==0){
+   let adjacent=length(positionAt(uv+delta*1.1)-eye);
+   contour=max(contour,abs(adjacent-centreDepth)/max(.5,centreDepth));
+  }
   let weight=sat((dot(v,n)-.013)/max(.001,length(v)))*(1.-smoothstep(.19,1.36,length(v)));
   shade+=weight;indirect+=weight*min(vec3f(1.45),sampleColor(pt));
  }
@@ -420,14 +442,20 @@ fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
  let realism=select(.46,1.,styleId==1);
  if(styleId<2){
   c=c*(1.-min(.54,shade*.24*realism))+indirect*sqrt(max(c,vec3f(.024)))*.083;
-  c=mix(c,sum,.24*smoothstep(.09,.5,edge));
+  // Sample along the local edge rather than moving all geometry between
+  // frames. Retain isolated thin highlights with a low blend weight.
+  let axis=vec2f(-gradient.y,gradient.x)/max(.0001,length(gradient));
+  let across=px*axis*.81;
+  let filtered=.5*(sampleColor(uv+across)+sampleColor(uv-across));
+  c+=((filtered-original)*.36+(sum-original)*.14)*smoothstep(.028,.24,edge);
+  c=max(c,vec3f(0.));
  }
  if(styleId==1||styleId==2){c+=halo*.021;}
  // Integrate atmospheric light up to the first visible surface.
  if(f.effects.y>0.||f.effects.z>0.){
   var light=0.;let steps=f.size.w;let stride=min(38.,d)/steps;
   for(var i=0.;i<steps;i+=1.){
-   let at=eye+normalize(p-eye)*((i+fract(seed+f.history.y*.625))*stride);
+   let at=eye+normalize(p-eye)*((i+(.5+(seed-.5)*.31))*stride);
    let y=at.y-f.fog.z;
    if(y<-.35||y>15.){continue;}
    if(f.effects.z>0.){
@@ -437,15 +465,38 @@ fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
     let q=f.lightVP*vec4f(at,1.);let l=screen(q);
     if(max(abs(l.x-.5),abs(l.y-.5))>.49){continue;}
     let sd=textureLoad(shadow,vec2i(l*f.size.z),0);
-    light+=step(q.z*.5+.4997,sd)*(1.-smoothstep(4.,14.,y))*(.14+.86*smoothstep(.34,.83,noise(l*44.+f.eye.w*.012)));
+    light+=step(q.z*.5+.4997,sd)*(1.-smoothstep(4.,14.,y))*(.06+.94*smoothstep(.39,.83,noise(l*35.+f.eye.w*.009)));
    }
   }
-  c+=light*stride*(vec3f(1.,.96,.81)*.026*f.effects.y+vec3f(.62,.84,1.)*.05*f.effects.z);
+  c+=(1.-exp(-light*stride*.075))*(mix(vec3f(1.,.92,.71),vec3f(.49,.71,1.),f.atmosphere.z)*.45*f.effects.y+vec3f(.62,.84,1.)*.69*f.effects.z);
+ }
+ // Integrate haze around local lamps, terminating at the visible surface.
+ if(f.atmosphere.z>.5||f.effects.z>0.){
+  let ray=normalize(p-eye);
+  for(var i=0u;i<u32(f.sun.w);i++){
+   let delta=f.lights[2*i].xyz-eye;
+   let along=dot(delta,ray);
+   let radius=min(1.85,f.lights[2*i].w*.14);
+   let t=clamp(along,0.,d);
+   let off=ray*t-delta;
+   let scatter=exp(-3.*dot(off,off)/(radius*radius))*smoothstep(-radius,radius,d-along);
+   let cone=select(1.,.28+.72*smoothstep(-.1,.7,-off.y),f.lights[2*i+1].w>0.);
+   c+=min(vec3f(.3),f.lights[2*i+1].rgb*.009)*scatter*cone;
+  }
  }
  if(styleId==2){
-  let lum=max(.0001,luminance(c));
-  c=c*(floor(lum*6.)+.52)/(lum*6.);
-  c=mix(c,vec3f(.018,.035,.057),smoothstep(.081,.32,edge)*.79);
+  // Quantize perceived brightness. Keep differences inside the darkest
+  // band and limit ink on small details such as rain and distant twigs.
+  let night=f.atmosphere.z;
+  let sceneColor=max(c,vec3f(0.))*(1.+1.33*night);
+  let lum=max(.0001,luminance(sceneColor));
+  let v=sqrt(lum)*7.;
+  let band=(floor(v)+smoothstep(.39,.61,fract(v)))/7.;
+  c=sceneColor*mix(1.,(band*band+.008)/(lum+.008),.66);
+  c=mix(vec3f(luminance(c)),c,1.16);
+  c+=vec3f(.011,.019,.043)*(1.-smoothstep(.02,.32,lum));
+  let line=max(.43*smoothstep(.16,.65,edge),smoothstep(.028,.14,contour));
+  c=mix(c,vec3f(.009,.018,.044),line*mix(.61,.37,night)*(1.-smoothstep(24.,95.,d)));
  }else if(styleId==3){
   let lum=luminance(c);c=mix(c,vec3f(lum)*vec3f(1.16,1.,.77),.63)+.027*(seed-.5);
  }else if(styleId==4){
@@ -459,10 +510,5 @@ fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
  let peak=max(c.x,max(c.y,c.z));let mapped=select(peak,1.-.0576/max(.24,peak-.52),peak>.76);
  c*=mapped/max(.0001,peak);
  let shown=pow(c,vec3f(.454545));
- let last=textureLoad(previous,vec2i(coord.xy),0);
- let distanceCode=sat(log2(1.+d)/8.);
- let sameDepth=1.-smoothstep(.006,.038,abs(last.w-distanceCode));
- let stable=1.-smoothstep(.19,.68,length(last.rgb-shown));
- let integrated=mix(shown,last.rgb,f.history.x*sameDepth*stable);
- return Composite(vec4f(integrated,1.),vec4f(integrated,distanceCode));
+ return vec4f(shown,1.);
 }`;

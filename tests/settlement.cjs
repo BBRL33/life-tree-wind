@@ -10,6 +10,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const summaries=[];
  for(const kind of ['town','city'])for(const compact of [false,true]){
   const s=build(kind,'european',{hazed:m=>m,compact}),meta=s.g.userData.settlement;
+  for(const [i,road] of meta.roads.entries())for(const other of meta.roads.slice(i+1)){
+   assert(!intersects(road,other),'road surfaces meet without coplanar overlaps');
+  }
   assert(meta.paved,'buildings belong to paved surroundings');assert(meta.buildings>=10,'a settlement surrounds the tree instead of being one isolated prop');assert.equal(!!meta.railway,kind==='town');if(kind==='town'){assert.equal(meta.railway.platforms,2);assert(meta.railway.length>=200,'the railway continues through the scene');}
   let draws=0,triangles=0,buildingCount=0;const rectangles=[],archGroups=[];s.g.updateMatrixWorld(true);
   s.g.traverse(o=>{

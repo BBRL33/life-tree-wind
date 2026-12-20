@@ -1,4 +1,4 @@
-// The app's server: serves the app, lets an AI read a diary into Life Tree blocks, and keeps residents' trees.
+// The app's server: serves the app, lets an AI read a diary into Dodona blocks, and keeps residents' trees.
 // API keys come only from .env (git-ignored) or the host's settings, and never reach the browser. Listens on localhost unless HOST is set.
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -319,7 +319,7 @@ const server = http.createServer(async (req, res) => {
 });
 export { clean, SCHEMA, server };
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) server.listen(PORT, process.env.HOST || '127.0.0.1', () => {
-  console.log(`Life Tree: http://localhost:${PORT}`);
+  console.log(`Dodona: http://localhost:${PORT}`);
   console.log(`  Residents' trees ${LOCKED ? 'need a helper sign-in' : 'open (no HELPER_PASSWORD set)'}, kept in ${DATA}`);
   // Only here, for whoever runs the server, is it said what stands behind each name.
   console.log(`  Painter  ${PAINTER.ready ? `ready (${PAINTER.service}: ${PAINTER.model})` : 'not set up (no key for openai in .env)'}`);

@@ -21,6 +21,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const crowded=[{part:'rails',at:'left'},{part:'platform',at:'front-left'},{part:'bench',at:'back-left'}];kit.set(crowded,{groundAt:flat,reach:2,terrainKey:'station'});const a=kit.placement;assert.equal(a.length,3);for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)assert(!S.overlaps(a[i],a[j],.3),'separate groups cannot intersect');
  const saved=JSON.stringify(a);kit.set([],{groundAt:flat});kit.set(crowded,{groundAt:flat,reach:2,terrainKey:'station'});assert.equal(JSON.stringify(kit.placement),saved,'placement is deterministic');
  kit.set([{part:'boat',at:'left'}],{groundAt:flat,terrainKey:'boat-land'});assert(kit.placement[0].D>3,'the boat footprint includes both extended oars');
+ kit.set([{part:'boat',at:'left'}],{openWater:true,groundAt:()=>({land:false,height:-1}),terrainKey:'open'});
+ const dry=kit.group.getObjectByName('Dry sole'),hull=kit.group.getObjectByName('Painted hull');
+ for(let i=0;i<80;i++){
+  kit.tick(i/4);kit.group.updateMatrixWorld(true);
+  assert(new THREE.Box3().setFromObject(dry,true).min.y>-.06,'the sole must stay above the water');
+  assert(new THREE.Box3().setFromObject(hull,true).min.y<-.06,'the keel must stay submerged');
+ }
  const moored=[{part:'boat',at:'left'},{part:'pier',at:'left'}];for(const ctx of [{isle:4.6},{sea:true}]){kit.set(moored,{...ctx,groundAt:flat,terrainKey:JSON.stringify(ctx)});assert.equal(kit.count,2);const B=kit.group.children.map(g=>new THREE.Box3().setFromObject(g));assert(!B[0].intersectsBox(B[1]),'the boat is moored alongside the jetty, not underneath it');}
  kit.set(kitchen,{built:true,groundAt:flat,terrainKey:'courtyard'});assert(!kit.placement[0].room,'courtyard furniture uses the existing paving');
  // Architecture passes through the same placement, lighting and lifecycle as
@@ -82,7 +89,18 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert(!bounds.isEmpty()&&Number.isFinite(bounds.max.y),name);
   if(name==='rooftop')assert(bounds.min.y < -80);
   if(name==='cave')assert(bounds.max.y>14);
-  if(name==='orbit')assert(bounds.min.z < -65);
+  if(name==='orbit'){
+   assert(bounds.min.z < -65);
+   assert(places.root.getObjectByName('Floating prism').children[0].material.userData.gem);
+  }
+ }
+ places.build('liminal','detail',true,flat,()=>true,{variant:'highway'});
+ const poles=places.root.getObjectByName('West verge power lines'),lamps=places.root.getObjectByName('East verge lamps');
+ assert(poles.position.x<-6.3&&lamps.position.x>-6.3,'power lines and lamps occupy opposite verges');
+ places.build('reef','detail',false,flat);
+ for(const name of ['Staghorn','Sea fan','Plate coral','Tube sponge']){
+  const coral=places.root.getObjectByName(name);
+  assert(coral.isInstancedMesh&&coral.geometry.attributes.position.count>100,name);
  }
  places.build('meadow','test',false);
  assert.equal(places.root.children.length,0);
@@ -191,6 +209,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   for(const variant of Object.keys(ids)){
    if(variant==='original')continue;
    loadScene(place,variant);
+   if(place==='city'&&variant==='parking'){
+    assert.equal(live.habitat.root.children.filter(g=>g.name==='Parked car').length,4);
+    assert(!live.setGroundAt(4.6,1.2).land,'occupied parking bays exclude props');
+    assert(!live.setGroundAt(10.9,0).land,'street excludes props');
+   }
    if(model.variationSet(place,variant).length)assert(live.props.count>0,place+' visible variant');
   }
  }
@@ -219,6 +242,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const [one,two]=stones;
  assert.notDeepEqual(one.attributes.position.array,two.attributes.position.array);
  loadScene('waste','lagoon');
+ for(const label of ['Treatment hall','Storage tank','Flanged outfall']){
+  assert(live.habitat.root.getObjectByName(label)?.children.length,label);
+ }
  assert.equal(live.W.uAcid.value,1);
  assert(live.W.uMirror.value>0&&live.water.visible);
  assert(live.setGroundAt(0,0).land,'dry roots');
@@ -371,7 +397,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   }
  }
  const transform=M.growthForm;
- assert.equal(Object.keys(M.TREES).length,25);
+ assert.equal(Object.keys(M.TREES).length,26);
  assert.equal(new Set(Object.values(M.DISTRICTS).flat()).size,54);
  for(const species of Object.keys(M.TREES)){
   const d=M.validate(M.plant({tree:species,stage:'adult',form:'bonsai'}));
