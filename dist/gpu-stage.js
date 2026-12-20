@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=89';
+import {scene,field,finish} from './gpu-shaders.js?v=90';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -57,7 +57,7 @@ async function makeStage(T,d,failed){
   if(data.length)d.queue.writeBuffer(buf,0,data);
   return buf;
  }
- const frame=new Float32Array(272),uniforms=upload(frame,B.UNIFORM);
+ const frame=new Float32Array(276),uniforms=upload(frame,B.UNIFORM);
  const texture=(w,h,format,usage=U.TEXTURE_BINDING|U.RENDER_ATTACHMENT)=>d.createTexture({size:[w,h],format,usage});
  const wind=texture(256,256,'rgba8unorm',U.TEXTURE_BINDING|U.STORAGE_BINDING).createView();
  const windGroup=group(compute.getBindGroupLayout(0),[{buffer:uniforms},wind]);
@@ -181,7 +181,7 @@ async function makeStage(T,d,failed){
    // The shadow pass needs an independent placeholder to avoid a read/write conflict.
    shadowGroup:group(light,[depth,comparison,blank]),
    scatter:group(scattering.getBindGroupLayout(0),[{buffer:uniforms},null,depth,shadow]),
-   finish:group(final.getBindGroupLayout(0),[{buffer:uniforms},image,depth,null,clamp,volume])};
+   finish:group(final.getBindGroupLayout(0),[{buffer:uniforms},image,depth,shadow,clamp,volume])};
  }
 
  const vp=new T.Matrix4(),inv=new T.Matrix4(),lightVP=new T.Matrix4(),mirrorVP=new T.Matrix4();
@@ -189,7 +189,7 @@ async function makeStage(T,d,failed){
  const xyz=(v,k=1)=>[v.r*k,v.g*k,v.b*k];
  function draw(stage){
   const {scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
-   patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style,snow,moss,wet,base,quality,rayStrength}=stage;
+   patina,grassMat,flameMat,streaks,falling,ground,islet,style,snow,moss,wet,base,quality,rayStrength}=stage;
   allocate(quality);sequence++;
   scene.updateMatrixWorld(true);camera.updateMatrixWorld();
   sun.shadow.updateMatrices(sun);
@@ -205,7 +205,8 @@ async function makeStage(T,d,failed){
   // frame. Edge smoothing is spatial, even while the camera is at rest.
   frame.set([sc.right-sc.left,W.uWakeOn.value,env.sc.stars?1:0,stage.walking?1:0],192);
   frame.set(W.uWake.value,204);
-  frame.set([W.uRain.value,W.uIce.value,0,0],236);
+  frame.set([W.uSunShadow.value,.90*sun.shadow.intensity**2,0,0],272);
+  frame.set([W.uRain.value,W.uIce.value,stage.reef.x,stage.reef.y],236);
   frame.set(vp.elements);frame.set(inv.copy(vp).invert().elements,16);
   frame.set(lightVP.elements,32);frame.set(mirrorVP.elements,48);
   const draws=[];
@@ -213,7 +214,7 @@ async function makeStage(T,d,failed){
    if(o===sky)return 5;if(o===backdrop)return 6;if(o===water)return 8;
    if(m===grassMat)return 3;
    if(o===streaks)return 29;
-   if(o===falling)return 25;if(o===seeds)return 26;
+   if(o===falling)return 25;
    if(o.isSprite)return 20;
    if(o.isPoints){
     if(m.userData.plume==='ash')return 34;
@@ -223,6 +224,7 @@ async function makeStage(T,d,failed){
    if(m===flameMat)return 13;
    if(m.userData.cascade)return 9;
    if(m.userData.fish)return 33;
+   if(m.userData.bubble)return 35;
    if(m.isShaderMaterial)return m.uniforms?.drift?10:m.uniforms?.tint?12:7;
    if(m.isShadowMaterial)return 14;
    if(o.geometry.attributes.aLeaf)return 2;
@@ -336,7 +338,7 @@ async function makeStage(T,d,failed){
   if(water.visible)render('refl',targets.mirror,targets.mirrorDepth,targets.reflected);
   render('visible',targets.image,targets.depth,targets.direct);
   if(rayStrength>0){
-   const air=cmd.beginRenderPass({label:'Canopy scattering',colorAttachments:[{view:targets.volume,loadOp:'clear',storeOp:'store'}]});
+   const air=cmd.beginRenderPass({label:'Sunlight scattering',colorAttachments:[{view:targets.volume,loadOp:'clear',storeOp:'store'}]});
    air.setPipeline(scattering);air.setBindGroup(0,targets.scatter);air.draw(3);air.end();
   }
   const out=cmd.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});

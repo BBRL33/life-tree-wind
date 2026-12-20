@@ -4,17 +4,17 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=89';
-import {createWalker,collectWalkShapes} from './walk.js?v=89';
-import {createWalkBody} from './walk-body.js?v=89';
+import {createDrift,createWake} from './water-drift.js?v=90';
+import {createWalker,collectWalkShapes} from './walk.js?v=90';
+import {createWalkBody} from './walk-body.js?v=90';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=89';
-import {createHabitats} from './habitats.js?v=89';
-import {createNature} from './nature.js?v=89';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=89';
-import {createArchitecture} from './architecture.js?v=89';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=90';
+import {createHabitats} from './habitats.js?v=90';
+import {createNature} from './nature.js?v=90';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=90';
+import {createArchitecture} from './architecture.js?v=90';
 
-import {initGraphics} from './graphics.js?v=89';
+import {initGraphics} from './graphics.js?v=90';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -23,7 +23,7 @@ let calm=window.DodonaUI?.reduced()??matchMedia('(prefers-reduced-motion: reduce
 window.addEventListener?.('dodona-preferences',()=>{calm=window.DodonaUI.reduced();});
 const compact=matchMedia('(max-width: 820px)').matches;
 const nature=createNature(THREE,compact);
-const C={sky:'#d9e2dc',horizon:'#ebe7da',sun:'#fbf0da',ground:'#8a9872',stone:'#e4dfd2',inset:'#d6d0c0',cream:'#ede7d7',ink:'#284c42',glow:'#f2c27a',leaf:'#7fa665',rib:'#3f6a45',streak:'#6f8a78',seed:'#e2d3ad',bark:'#6f5a48',root:'#665241',petal:'#eaa3ad',fruit:'#c4553a',bud:'#9cc47c'};
+const C={sky:'#d9e2dc',horizon:'#ebe7da',sun:'#fbf0da',ground:'#8a9872',stone:'#e4dfd2',inset:'#d6d0c0',cream:'#ede7d7',ink:'#284c42',glow:'#f2c27a',leaf:'#7fa665',rib:'#3f6a45',streak:'#6f8a78',bark:'#6f5a48',root:'#665241',petal:'#eaa3ad',fruit:'#c4553a',bud:'#9cc47c'};
 
 const graphics=app.graphics;
 let renderer=graphics?graphics.renderer:new THREE.WebGLRenderer({antialias:true});
@@ -205,10 +205,10 @@ function airField(geometry,count,random=Math.random){
  let previous='',lastRelease,lastCount=0,lastHeight=0,lastFloor=0;
  return (kind,dt,time,windX,windY,bottom,top,fall=0,radius=0,release=null,surface=null)=>{
   const rain=kind==='rain',snow=kind==='snow',sand=kind==='sand';
-  const canopy=kind==='leaves'||kind==='petals',streak=kind==='streak',drift=kind==='seed';
-  const height=Math.max(.1,top-bottom),half=streak||drift?12:15,depth=streak||drift?5:12;
-  const drag=rain?.88:sand?1.16:canopy?kind==='leaves'?.52:.68:drift?.8:1;
-  const eddy=rain||streak?0:sand?.44:snow?.16:drift?.19:.34;
+  const canopy=kind==='leaves'||kind==='petals',streak=kind==='streak';
+  const height=Math.max(.1,top-bottom),half=streak?12:15,depth=streak?5:12;
+  const drag=rain?.88:sand?1.16:canopy?kind==='leaves'?.52:.68:1;
+  const eddy=rain||streak?0:sand?.44:snow?.16:.34;
   const reset=release!==lastRelease||previous!==kind||lastCount!==geometry.instanceCount||height!==lastHeight||bottom!==lastFloor;
   lastRelease=release;previous=kind;lastCount=geometry.instanceCount;lastHeight=height;lastFloor=bottom;
   for(let i=0,j=0,k=0;i<lastCount;i++,j+=3,k+=4){
@@ -278,10 +278,14 @@ function start(){
  // The first function in this chunk is getShadow. Leave point lights alone.
  const shadowFade=`vec3 dodonaNDC=2.*shadowCoord.xyz-1.;
     float coverage=(1.-smoothstep(.71,.987,length(dodonaNDC.xy)))*(1.-smoothstep(.8,.987,abs(dodonaNDC.z)));
-    return mix(1.,shadow,shadowIntensity*coverage);`;
+    // Reduce indirect sky light under cover. Keep the full soft edge
+    // when the sun is completely blocked at the default setting.
+    dodonaFill*=1.-.90*shadowIntensity*shadowIntensity*(1.-shadow)*coverage;
+    return mix(1.,shadow,min(1.,shadowIntensity/.75)*coverage);`;
  const chunks=THREE.ShaderChunk;
  if(!chunks.shadowmap_pars_fragment.includes('dodonaNDC')){
-  chunks.shadowmap_pars_fragment=chunks.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );',shadowFade);
+  chunks.shadowmap_pars_fragment='float dodonaFill=1.;\n'+chunks.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );',shadowFade);
+  chunks.lights_fragment_end+='\nreflectedLight.indirectDiffuse*=dodonaFill;\nreflectedLight.indirectSpecular*=dodonaFill;\n';
  }
  function attach(){
   renderer.setPixelRatio(Math.min(devicePixelRatio,quality.ratio));
@@ -394,7 +398,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  lawnR.forEach((r,i)=>{const a=Math.random()*Math.PI*2;e.set((Math.random()-.5)*.35,Math.random()*Math.PI,(Math.random()-.5)*.35);m4.compose(new THREE.Vector3(Math.cos(a)*r,GROUND_Y,Math.sin(a)*r),q.setFromEuler(e),new THREE.Vector3(.035+Math.random()*.03,(.1+Math.random()**1.4*.28)*.55,1));lawn.setMatrixAt(i,m4);lawn.setColorAt(i,col.copy(greens[i%greens.length]).multiplyScalar(.85+Math.random()*.3));});
  lawn.receiveShadow=true;lawn.frustumCulled=false;scene.add(lawn);
 
- // Wind lines, drifting seeds and precipitation share world-space motion.
+ // Wind lines and precipitation share world-space motion.
  function airborne(base,n,uniforms,vertexShader,fragmentShader,order){
   const g=new THREE.InstancedBufferGeometry();
   g.index=base.index;g.setAttribute('position',base.attributes.position);g.setAttribute('uv',base.attributes.uv);
@@ -426,23 +430,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
    float a=pow(max(0.,sin(3.14159*vUv.x)),1.6)*vFade*uOpacity*(1.-smoothstep(uFogNear,uFogFar,1./gl_FragCoord.w));
    if(a<.003)discard;gl_FragColor=vec4(uColor,a);
   `,2);
- const P={uTime:U.uTime,uOpacity:{value:0},uColor:{value:new THREE.Color(C.seed)},uFogNear:S.uFogNear,uFogFar:S.uFogFar};
- const seeds=airborne(new THREE.PlaneGeometry(2,2),compact?60:130,P,
-  `uniform float uTime;varying float vSpin;
-  void main(){
-   vec4 mv=modelViewMatrix*vec4(aCenter,1.);
-   mv.xy+=position.xy*(.022+.029*aSeed.w);
-   gl_Position=projectionMatrix*mv;
-   vUv=uv;vFade=aMotion.w;vSpin=aSeed.y*6.28+uTime*(.6+aSeed.z);
-  }`,
-  `uniform vec3 uColor;uniform float uOpacity,uFogNear,uFogFar;varying float vSpin;
-  void main(){
-   vec2 q=vUv*2.-1.;float r=length(q),core=1.-smoothstep(.05,.3,r),ang=atan(q.y,q.x)+vSpin;
-   float fluff=(1.-smoothstep(.3,1.,r))*(.25+.75*pow(abs(sin(ang*5.)),8.))*.6;
-   float a=max(core,fluff)*vFade*uOpacity*(1.-smoothstep(uFogNear,uFogFar,1./gl_FragCoord.w));
-   if(a<.01)discard;gl_FragColor=vec4(mix(uColor,vec3(1.),fluff*.35),a);
-  `,3);
- scene.add(streaks,seeds);
+ scene.add(streaks);
 
  // Shared parts: the Voice leaf blade, foliage, blossom, fruit, bud, glow texture and the ring pool used when a voice speaks.
  const leafShape=new THREE.Shape();leafShape.moveTo(0,-4);leafShape.bezierCurveTo(-15,4,-21,27,0,50);leafShape.bezierCurveTo(21,27,15,4,0,-4);
@@ -496,7 +484,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  const hemi=scene.children.find(o=>o.isHemisphereLight),K=sky.material.uniforms,now0=performance.now();
  // Water: a lake around the tree's islet, or the sea beyond the shore. It takes the sky's colour, mirrors what stands over it (a second, upside-down view of the scene, drawn first), and breaks in foam along the land.
  const wake=createWake();
- const W={uIce:{value:0},uRain:{value:0},uSunSpace:{value:sun.shadow.matrix},uShadeMap:{value:null},uShadePixel:{value:0},
+ const W={uSunShadow:{value:1},uIce:{value:0},uRain:{value:0},uSunSpace:{value:sun.shadow.matrix},uShadeMap:{value:null},uShadePixel:{value:0},
   uWake:{value:wake.data},uWakeOn:{value:0},drift:{value:nature.flow},uAcid:{value:0},uFlow:{value:0},uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uMirror:{value:0},uWave:{value:1},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({uniforms:W,vertexColors:true,
   vertexShader:'uniform mat4 uTex;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;void main(){vBank=color;vOut=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
@@ -504,7 +492,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
 #include <packing>
 uniform mat4 uSunSpace;
 uniform sampler2D uShadeMap;
-uniform float uShadePixel,uIce,uRain;
+uniform float uShadePixel,uIce,uRain,uSunShadow;
 float waterHash(vec2 p){
  vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
  v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);
@@ -546,7 +534,7 @@ float surfaceSun(){
   shade+=k*step(unpackRGBAToDepth(texture2D(uShadeMap,p*uShadePixel)),q.z-.0006);
   total+=k;
  }
- return 1.-coverage*shade/total;
+ return 1.-uSunShadow*coverage*shade/total;
 }
 // The wind on the water. Still air leaves it nearly a mirror. A breeze brings ripples that run downwind. Gusts cross it in darker patches where the ripples are sharper, and a strong wind raises waves that roll with it.
 void main(){
@@ -1683,7 +1671,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  }
  const frost={value:0},bounce=new THREE.PointLight('#84d7e0',0,17);
  land.add(bounce);
- function setScene(s){wake.clear();tidal=app.state().design.tree==='mangrove'&&s.place==='lake';const painted=s.painted||'',pl0=siteFor(s),pl=painted?{ground:pl0.ground,grass:0,dry:pl0.dry,painted:true}:pl0,weatherSky=climateFor(s),sc=pl.biome==='reef'?{...weatherSky,top:'#1e7488',horizon:'#174865',light:'#ace7ef',dir:[.2,.95,.1],cloud:0,hemi:1.82,fall:null}:
+ function setScene(s){wake.clear();tidal=app.state().design.tree==='mangrove'&&s.place==='lake';const painted=s.painted||'',pl0=siteFor(s),pl=painted?{ground:pl0.ground,grass:0,dry:pl0.dry,painted:true}:pl0,weatherSky=climateFor(s),sc=pl.biome==='reef'?{...weatherSky,top:'#1e7488',horizon:'#174865',light:'#ace7ef',dir:[.38,.91,-.17],cloud:0,hemi:s.time==='night'?.55:.94,stars:0,fall:null}:
    pl.biome==='moon'?{...weatherSky,top:'#040616',horizon:'#181b30',cloud:0,stars:1.3,fall:null}:pl.cave?{...weatherSky,top:'#363346',horizon:'#5c586a',cloud:0,light:'#d0edff',sunI:2.3,hemi:.94,amb:'#b0aed0',dir:[.03,1,.08],dim:.54,fall:null,fire:false,hard:false,stars:0}:
    pl.cosmic?{...weatherSky,top:'#190f3d',horizon:weatherSky.stars?'#906384':'#ffbb9c',cloud:.12,stars:1.45,light:'#ffe1c3',dir:[.67,.43,.58],sunI:3.45,hemi:1.67}:s.style==='anime'&&s.time==='night'?{...weatherSky}:weatherSky,season=s.season,snowy=sc.fall==='snow'?1:pl.polar?.66:0,sea=!!pl.sea,isle=pl.isle||0;env={...env,key:sceneKey(s),variant:s.variant,set:s.set||[],painted,place:s.place,architecture:s.architecture||(/europe|paris|london|berlin|prague|vienna|amsterdam|rome|欧洲|巴黎|伦敦|柏林|布拉格|维也纳/i.test(s.picture||'')?'european':'contemporary'),picture:s.picture||'',season,sky:s.sky,sc,pl,snowy,flash:0};
   // Damp materials darken in rain. High thin cloud drifts independently of the
@@ -1760,8 +1748,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    // At night the moon would light the tree from behind and leave it a shadow on a dark picture, so the tree is lit from the front, in the colour of the picture's own lights.
    if(sc.stars){sunDir.set(-.5,.5,.72).normalize();sun.color.copy(k.horizon).lerp(new THREE.Color('#ffe6c4'),.6);sun.intensity=3.6;hemi.intensity=2.6;hemi.color.lerp(new THREE.Color('#ffffff'),.5);}});
   else if(sc===SKY[s.sky]&&!pl.cave&&!pl.cosmic&&!['moon','reef'].includes(pl.biome))skyFor(s.sky,k=>{if(env.sc!==sc||env.sky!==s.sky||env.painted||env.pl.cave||env.pl.cosmic||['moon','reef'].includes(env.pl.biome))return;K.tSky.value=k.tex;K.uHasSky.value=1;K.uCloud.value=0;K.uStars.value=sc.stars?.6:0;horizon.copy(k.horizon);hazeU.uHaze.value.copy(k.horizon).lerp(k.low,.35);scene.fog.color.copy(hazeU.uHaze.value);W.uSky.value.copy(k.top).lerp(horizon,.25);W.uHorizon.value.copy(horizon);scene.environment=k.env;scene.environmentIntensity=sc.stars?1.6:.55;});
-  // Seeds drift over grass in the warm seasons; over sand it is sand that blows.
-  P.uColor.value.set(pl.dry?'#e9d3a4':C.seed);env.seeds=sc.stars||pl.urban||pl.acid||pl.id==='volcano'?0:pl.dry?.8:snowy||sc.fall||season==='autumn'?0:1;S.uColor.value.set(sc.stars?'#8c9cc0':sc.dim<.8?'#c9d2d6':C.streak);}
+  S.uColor.value.set(sc.stars?'#8c9cc0':sc.dim<.8?'#c9d2d6':C.streak);}
  // Canopy: the living tree around the printed limbs. Boughs and twigs sprout from every limb and carry instanced leaves,
  // blossom and fruit, swaying in the same wind as the limbs. Each moment grows in its own way: sorrow weeps, failure is nearly
  // bare, conflict keeps a few rust leaves, hope is pale new growth. The canopy is not printed, so Build mode shows the bare limbs.
@@ -2584,13 +2571,35 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  const post=(()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:compact?0:4,depthTexture:new THREE.DepthTexture(4,4)}),paint=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false}),
    volume=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,format:THREE.RGFormat,depthBuffer:false}),
    u={tVolume:{value:volume.texture},tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
-    uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uRays:{value:0},uRayTint:{value:sun.color},uRaySun:{value:sunDir},uLightWidth:{value:36},uRaySteps:{value:32},
+    uSunShadow:W.uSunShadow,uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uReef:{value:new THREE.Vector3()},uRays:{value:0},uRayTint:{value:sun.color},uRaySun:{value:sunDir},uLightWidth:{value:36},uRaySteps:{value:32},
     uFixture:{value:fixtures},uLampCount:{value:0},uNight:{value:0},uAO:{value:0},uShaft:{value:0},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
     uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uRelief:{value:0},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
   const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',noise=`float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
 `;
+  // Project samples up the refracted sunlight direction onto the same
+  // moving wave field for the overhead surface, rays and floor highlights.
+  const seaLight=`
+vec2 seaCoord(vec3 p){
+ return p.xz+uRaySun.xz*((14.+uBase-p.y)/uRaySun.y);
+}
+float aperture(vec2 p){
+ float t=max(0.,uReef.y);
+ vec2 uv=p*.34;
+ uv+=vec2(.24*sin(uv.y*2.+t*.34),.19*cos(uv.x*2.7-t*.29));
+ float clouds=vn(uv+vec2(.075,-.041)*t);
+ float folds=vn(uv*2.58+vec2(-.096,.037)*t);
+ float lens=smoothstep(.43,.76,.72*clouds+.28*folds);
+ return lens*lens*(.54+.46*folds);
+}
+float caustic(vec2 p){
+ float t=max(0.,uReef.y);
+ vec2 w=p*1.42+vec2(.16,-.1)*t;
+ w+=.46*sin(w.yx*1.71+t*vec2(.37,.54));
+ vec2 a=abs(vec2(vn(w),vn(w*1.65+.23*t))-.5);
+ return exp(-22.*min(a.x,a.y))*(.32+.68*vn(w*.6));
+}`;
   const brush=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader,fragmentShader:`uniform sampler2D tColor;uniform vec2 uPxA;uniform float uPaint;varying vec2 vUv;
 ${noise}vec3 tone(vec2 uv){vec3 c=texture2D(tColor,uv).rgb;return c/(1.+lum(c));}
 void main(){float R=uPaint;vec2 uv=vUv+(vec2(vn(vUv/uPxA/(R*3.5)),vn(vUv/uPxA/(R*3.5)+17.))-.5)*uPxA*R*.9;vec3 c0=tone(uv);vec4 acc=vec4(0.);
@@ -2604,17 +2613,20 @@ void main(){float R=uPaint;vec2 uv=vUv+(vec2(vn(vUv/uPxA/(R*3.5)),vn(vUv/uPxA/(R
 #include <packing>
 uniform mat4 uEye,uProjectionInv,uSunSpace;
 uniform sampler2D tDepth,uShadowDepth;
-uniform vec3 uRaySun;
+uniform vec3 uRaySun,uReef;
+uniform float uSunShadow;
 uniform float uBase,uLightWidth;
 uniform int uRaySteps;
 varying vec2 vUv;
+${noise}
+${seaLight}
 void main(){
  vec4 view=uProjectionInv*vec4(vUv*2.-1.,texture2D(tDepth,vUv).r*2.-1.,1.);
  vec3 rel=mat3(uEye)*(view.xyz/view.w);
  float distanceToSurface=length(rel),d=min(38.,distanceToSurface);
  vec3 dir=rel/max(.0001,distanceToSurface),eye=uEye[3].xyz;
  float dy=abs(dir.y)<.0001?.0001:dir.y;
- vec2 ends=(vec2(-.4,14.)+uBase-eye.y)/dy;
+ vec2 ends=(vec2(uReef.x>0.?-24.:-.4,14.)+uBase-eye.y)/dy;
  float begin=max(0.,min(ends.x,ends.y)),end=min(d,max(ends.x,ends.y));
  float stride=max(0.,end-begin)/float(uRaySteps);
  // Each 2x2 tile covers four different substeps. Scramble the tile
@@ -2633,6 +2645,16 @@ void main(){
   vec3 q=origin+delta*t,ndc=q*2.-1.;
   float coverage=(1.-smoothstep(.71,.987,length(ndc.xy)))*(1.-smoothstep(.8,.987,abs(ndc.z)));
   offset=mat2(-.73737,.67549,-.67549,-.73737)*offset;
+  if(uReef.x>0.){
+   // Open water scatters light even outside the tree's shadow map.
+   vec3 at=eye+dir*t;
+   float vis=1.;
+   if(coverage>0.)vis-=uSunShadow*coverage*step(unpackRGBAToDepth(texture2D(uShadowDepth,q.xy)),q.z-.0003);
+   float light=aperture(seaCoord(at));
+   float transmission=exp(-.047*(14.+uBase-at.y)-.076*t);
+   energy+=vis*(.006+.49*light)*transmission*smoothstep(.08,1.15,t);
+   continue;
+  }
   if(coverage<=0.)continue;
   float depth=q.z-.0003;
   if(unpackRGBAToDepth(texture2D(uShadowDepth,q.xy))<depth)continue;
@@ -2645,6 +2667,7 @@ void main(){
  }
  float facing=max(0.,dot(dir,uRaySun));
  float phase=1.+.45*facing+1.4*pow(facing,8.);
+ if(uReef.x>0.)phase*=.18+.68*smoothstep(-.2,.64,dir.y);
  gl_FragColor=vec4(.72*(1.-exp(-energy*stride*phase)),d,0.,1.);
 }`}));
   air.frustumCulled=false;
@@ -2652,13 +2675,17 @@ void main(){
 #include <packing>
 uniform mat4 uEye,uProjectionInv;
 uniform sampler2D tVolume;
-uniform vec3 uRayTint,uRaySun;
+uniform vec3 uRayTint,uRaySun,uReef;
+uniform float uSunShadow;
+uniform mat4 uSunSpace;
+uniform sampler2D uShadowDepth;
 uniform float uRays;
 uniform float uAO,uShaft,uBase,uNight;
 uniform vec4 uFixture[24];
 uniform int uLampCount;
 uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uRelief,uBloom,uSharp,uMap,uGain;uniform vec3 uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
-${noise}float lin(vec2 uv){float z=texture2D(tDepth,uv).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
+${noise}${seaLight}
+float lin(vec2 uv){float z=texture2D(tDepth,uv).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
 // Opposed depth samples cancel the slope of a continuous surface.
 vec3 viewAt(vec2 uv,float z){
  vec3 p=(uProjectionInv*vec4(uv*2.-1.,1.,1.)).xyz;
@@ -2757,7 +2784,50 @@ vec3 localScatter(vec3 ray,float d){
 }
 vec3 seen(vec2 uv){return uPaint>0.?texture2D(tPaint,uv).rgb:texture2D(tColor,uv).rgb;}
 vec3 hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.),p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)),q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x);}
-void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
+// Refract all scene samples together so silhouettes, hands, and depth
+// cues stay registered. Screen controls and the camera pose stay still.
+vec2 diveUV(vec2 uv){
+ if(uReef.x<=0.||uReef.z<.5)return uv;
+ vec2 st=(uv-.5)*vec2(uPx.y/uPx.x,1.);
+ vec2 v=vec2(vn(st*6.+vec2(.33,.58)*uReef.y),vn(st*8.-vec2(.46,.32)*uReef.y))-.5;
+ vec2 edge=smoothstep(vec2(0.),vec2(.04),min(uv,1.-uv));
+ return uv+v*vec2(uPx.x/uPx.y,1.)*(.004+.006*smoothstep(.12,.65,length(st)))*edge.x*edge.y;
+}
+vec3 submerged(vec3 c,vec3 pos){
+ float d=length(pos);
+ vec3 dir=mat3(uEye)*normalize(pos),eye=uEye[3].xyz;
+ vec3 p=eye+dir*d;
+ float power=uReef.x;
+ vec3 waterTone=mix(vec3(.008,.073,.143),vec3(.042,.33,.44),smoothstep(-.26,.88,dir.y))*power;
+ // Distant terrain disappears into open water before the sky dome.
+ float hazeMix=smoothstep(30.,66.,d);
+ vec3 water=waterTone;
+ if(hazeMix>0.&&dir.y>.08){
+  float top=smoothstep(.08,.7,dir.y);
+  vec2 waveUV=eye.xz+dir.xz*(max(.1,14.+uBase-eye.y)/max(.07,dir.y));
+  float ripples=caustic(waveUV*vec2(.72,1.36));
+  float sun=pow(max(0.,dot(uRaySun,dir)),26.);
+  water+=vec3(.49,.93,1.)*power*top*(.065+.33*ripples+.27*aperture(waveUV)+.77*sun);
+ }
+ if(hazeMix<1.){
+  vec3 q=(uSunSpace*vec4(p,1.)).xyz;
+  float shade=1.;
+  vec3 ndc=q*2.-1.;
+  float coverage=(1.-smoothstep(.71,.987,length(ndc.xy)))*(1.-smoothstep(.8,.987,abs(ndc.z)));
+  if(coverage>0.)shade-=.94*uSunShadow*coverage*step(unpackRGBAToDepth(texture2D(uShadowDepth,q.xy)),q.z-.001);
+  vec2 waveUV=seaCoord(p);
+  float lit=shade*power*(.3+.7*aperture(waveUV))*caustic(waveUV);
+  c+=lit*(.07+c)*vec3(.41,.84,.91);
+  // Less red reaches the trench. The deeper seabed receives less
+  // scattered light than open water viewed at the same distance.
+  float depthBelowShelf=max(0.,uBase-p.y);
+  c*=exp(-depthBelowShelf*vec3(.16,.11,.087));
+  vec3 haze=waterTone*(.32+.68*smoothstep(.0,.82,dir.y))*exp(-.094*depthBelowShelf);
+  c=mix(haze,c,exp(-d*vec3(.047,.025,.017)));
+ }
+ return mix(c,water,hazeMix);
+}
+void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  if(uSharp>0.){vec3 b=(texture2D(tColor,uv+ex).rgb+texture2D(tColor,uv-ex).rgb+texture2D(tColor,uv+ey).rgb+texture2D(tColor,uv-ey).rgb)*.25;c=max(c+(c-b)*uSharp,0.);}
  if(uBloom>0.){vec3 g=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.785;vec2 o=vec2(cos(a),sin(a));g+=max(texture2D(tColor,uv+o*uPx*7.).rgb-.85,0.)+max(texture2D(tColor,uv+o*uPx*17.).rgb-.85,0.)*.6;}c+=g/8.*uBloom;}
  float d=lin(uv),sky=step(uFar*.55,d),e=0.,l0=lum(c);
@@ -2768,7 +2838,8 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   float ao=contact(uv,d,pos,face*inversesqrt(max(.000000000001,dot(face,face))),bounce);
   c=c*(1.-uAO*ao)+bounce*(.036*uAO)*sqrt(max(c,vec3(.03)));
  }
- if(uRays>0.)c+=shaftLight(uv,length(pos))*uRays*uRayTint*vec3(1.,.97,.85);
+ if(uReef.x>0.)c=submerged(c,pos);
+ if(uRays>0.)c+=shaftLight(uv,length(pos))*uRays*(uReef.x>0.?vec3(.42,.91,1.):uRayTint*vec3(1.,.97,.85));
  if(uShaft>0.)c+=skylight(uv,d)*uShaft;
  if(uLampCount>0)c+=localScatter(mat3(uEye)*normalize(pos),length(pos));
  // The line: drawn where depth breaks and where the painted tones break, thicker and thinner as a brush is.
@@ -2777,7 +2848,11 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  // Impasto: the paint stands up where one stroke meets the next, and the canvas shows through it.
  float relief=0.;if(uRelief>0.){vec2 g=vec2(lum(seen(uv+ex*2.5))-lum(seen(uv-ex*2.5)),lum(seen(uv+ey*2.5))-lum(seen(uv-ey*2.5)))/(l0+.2);
   relief=clamp(dot(g,vec2(-.75,.66))*1.6,-.3,.4)+(vn(uv/uPx/vec2(2.,22.)+vn(uv/uPx/60.)*9.)-.5)*.16+sin(uv.x/uPx.x*1.3)*sin(uv.y/uPx.y*1.3)*.035;}
- float l=lum(c);c=mix(vec3(l),c,uSat);c=max((c-.18)*uCon+.18,0.);c*=mix(uShadow,uLight,smoothstep(0.,.55,l))*uGain;
+ float l=lum(c);c=mix(vec3(l),c,uSat);
+ // A high-contrast filter can clip the shaded side of a trunk to black.
+ // Ease in the contrast boost as we approach middle grey.
+ float contrast=uCon>1.?mix(1.,uCon,smoothstep(.01,.18,l)):uCon;
+ c=max((c-.18)*contrast+.18,0.);c*=mix(uShadow,uLight,smoothstep(0.,.55,l))*uGain;
  // Flat tones: the value is set in steps, the colour is kept.
  if(uPoster>0.){
   c*=1.+1.45*uNight;
@@ -2797,7 +2872,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  if(uPaper>0.){float fib=vn(uv/uPx/vec2(2.,9.))*.5+vn(uv/uPx/vec2(11.,3.))*.5;c*=1.+(fib-.5)*.3*uPaper;c=mix(c,c*uPaperCol*1.3,uPaper*.55);}
  vec2 q=vUv-.5;c*=1.-uVig*dot(q,q)*1.5;c+=(h21(vUv/uPx+fract(uTime))-.5)*uGrain*.05;gl_FragColor=vec4(max(c,0.),1.);`)}));quad.frustumCulled=false;
   const stage=new THREE.Scene(),easel=new THREE.Scene();const scattering=new THREE.Scene();stage.add(quad);easel.add(brush);scattering.add(air);return {rt,paint,volume,u,stage,easel,scattering,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),name:'',on:false};})();
- function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;/* seeds and streaks of wind are specks a brush would not paint */seeds.visible=streaks.visible=!(h&&h.paint);if(!h)return;u.uAO.value=h.ao||0;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uRelief.value=h.relief||0;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
+ function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;if(!h)return;u.uAO.value=h.ao||0;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uRelief.value=h.relief||0;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
   u.uEdgeCol.value.set(h.edgeCol||'#000000');u.uFarEdge.value.set(h.farEdge||h.edgeCol||'#000000');u.uPaperCol.value.set(h.paperCol||'#ffffff');u.uShadow.value.copy(h.shadow||V3(1,1,1));u.uLight.value.copy(h.light||V3(1,1,1));}
  // Frame loop: runs only while the stage is visible.
  const clock=new THREE.Clock(),tmp=new THREE.Vector3(),q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0);
@@ -2813,6 +2888,8 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  }
  const smoothedGrowth=x=>Math.min(1,Math.max(0,x/.18));
  function frame(){const elapsed=clock.getDelta(),dt=Math.min(elapsed,.05),now=performance.now()/1000,st=app.state(),motion=calm?.35:1;
+  sun.shadow.intensity=window.DodonaUI?.shadowStrength?.()??.75;
+  W.uSunShadow.value=Math.min(1,sun.shadow.intensity/.75);
   const identity=identityOf(st.design);
   if(identity!==storyKey){storyKey=identity;env.key='';}
   if(st.scene&&sceneKey(st.scene)!==env.key){setScene(st.scene);built.layout=null;}
@@ -2824,13 +2901,12 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   U.uTime.value=now;const lean=n**1.3*.7*motion*(1-asm);U.uBend.value.set(lean*c,lean*s*.18,0);U.uTurb.value=Math.min(1,speed/10)*(.35+.65*w.gust)*motion*(1-asm);
   G.uLean.value=n**1.2*.9*c*motion;G.uTurb.value=Math.min(1,speed/9)*(.3+.7*w.gust)*motion;G.uPhase.value+=dt*(.25+speed*.3*c)*motion;
   S.uLen.value=.35+speed*.11;S.uOpacity.value=calm?0:Math.min(1,speed/5)*.42;
-  P.uOpacity.value=calm?0:Math.min(1,Math.max(0,(speed-.6)/4))*.95*env.seeds;
+  streaks.visible=!built.bare&&env.pl.biome!=='reef'&&!post.u.uPaint.value&&!calm;
   // Widen subpixel strokes at distance and attenuate their opacity so
   // they don't break into flashing dots at lower rendering resolutions.
   S.uFootprint.value=2/Math.max(1,(canvas.height||1)*camera.projectionMatrix.elements[5]);
   const airX=c*speed*.56,airY=s*speed*.56;
   if(streaks.visible&&S.uOpacity.value>0)streaks.advance('streak',dt,now,airX,airY,-.7,7.9);
-  if(seeds.visible&&P.uOpacity.value>0)seeds.advance('seed',dt,now,airX,airY,-.5,6.5);
   falling.visible=!!env.fall&&!calm&&!built.bare&&(A.uKind.value!==0||!!releaseBlade);
   W.uRain.value=falling.visible&&!env.frozen&&env.fall==='rain'?(env.sc.hard?1.35:.84):0;
   const floating=water.visible&&!env.frozen&&!env.pl.acid&&!env.pl.cliffFalls&&!calm&&!built.bare;
@@ -2926,15 +3002,20 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   // Build shows the printed thing plainly; everywhere else the scene is painted in its hand.
   {const hand=document.body.dataset.mode==='print'?'print':st.scene?.style||'photo';if(hand!==post.name)setHand(hand);}
   const wooded=env.place==='forest'||env.place==='bamboo'||env.place==='orchard'||env.pl.biome==='woods'||env.pl.biome==='farm'||env.variant==='jungle';
+  // x is transmitted light, y the current clock, z first-person refraction.
+  // Pass the same state to both renderers. A negative clock freezes the water.
+  const reef=post.u.uReef.value;
+  reef.set(!built.bare&&env.pl.biome==='reef'?(st.scene?.time==='night'?.25:env.sc.dim<.8?.73:1):0,
+   calm?-1:now,walk.active&&!calm?1:0);
   const rays=built.bare||env.painted||env.pl.cave||env.pl.cosmic||env.pl.interior?0:
-   env.pl.biome==='reef'?.82:env.sc.stars?(wooded?.28:.09):
+   reef.x>0?reef.x:env.sc.stars?(wooded?.28:.09):
    Math.min(1.38,sun.intensity*.65)*(wooded?1.3:env.pl.water||env.pl.stream||env.pl.falls?1.05:.89)*
    (1-.78*env.sc.cloud)*(st.scene?.weather==='mist'?2:1);
   const lampCount=measureFixtures();
   if(renderer.draw){
    try{
-    renderer.draw({fixtures,lampCount,scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
-     patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style:post.name,snow:frost.value,moss:moss.value,wet:wetSurface.value,base:GROUND_Y+land.position.y,quality,walking:walk.active,rayStrength:rays});
+    renderer.draw({reef,fixtures,lampCount,scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
+     patina,grassMat,flameMat,streaks,falling,ground,islet,style:post.name,snow:frost.value,moss:moss.value,wet:wetSurface.value,base:GROUND_Y+land.position.y,quality,walking:walk.active,rayStrength:rays});
    }catch(error){graphics.failed(error);return;}
   }else if(post.on){
    post.u.uLampCount.value=lampCount;

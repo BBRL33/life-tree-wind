@@ -32,7 +32,8 @@
  }
  const reduced=()=>motion.matches||!!prefs.reduce;
  const sensitivity=()=>Number.isFinite(prefs.sensitivity)?Math.max(.2,Math.min(2.5,prefs.sensitivity)):1;
- window.DodonaUI={reduced,bobbing:()=>prefs.bobbing!==false,walkBody:()=>prefs.walkBody===true,sensitivity};
+ const shadowStrength=()=>Number.isFinite(prefs.shadowStrength)?Math.max(0,Math.min(1,prefs.shadowStrength)):.75;
+ window.DodonaUI={shadowStrength,reduced,bobbing:()=>prefs.bobbing!==false,walkBody:()=>prefs.walkBody===true,sensitivity};
  function apply(){
   root.dataset.theme=prefs.scheme==='system'?(system.matches?'dark':'light'):prefs.scheme;
   root.dataset.accent=prefs.accent;
@@ -47,6 +48,11 @@
   if(range){
    range.value=Math.round(sensitivity()*100);
    document.getElementById('sensitivityValue').textContent=range.value+'%';
+  }
+  const shadow=document.getElementById('shadowStrength');
+  if(shadow){
+   shadow.value=Math.round(shadowStrength()*100);
+   document.getElementById('shadowValue').textContent=shadow.value+'%';
   }
   const bob=document.getElementById('viewBobbing');
   if(bob)bob.checked=prefs.bobbing!==false;
@@ -81,11 +87,14 @@
      <button data-setting="scheme" value="light">Light</button><button data-setting="scheme" value="system">System</button><button data-setting="scheme" value="dark">Dark</button>
     </div></fieldset>
     <fieldset><legend>Accent colour</legend><div class="swatches"></div></fieldset>
+    <label class="look-setting" for="shadowStrength">Shadow strength<output id="shadowValue" for="shadowStrength">75%</output>
+     <input id="shadowStrength" type="range" min="0" max="100" step="5" value="75">
+    </label>
     <label class="look-setting" for="cameraSensitivity">Camera sensitivity<output id="sensitivityValue" for="cameraSensitivity">100%</output>
      <input id="cameraSensitivity" type="range" min="20" max="250" step="5" value="100">
     </label>
     <label class="motion-setting"><input id="viewBobbing" type="checkbox" checked>View bobbing when walking</label>
-    <label class="motion-setting walk-body-setting"><input id="walkBody" type="checkbox"><span>Show body in Walk<small>Your shadow stays visible either way.</small></span></label>
+    <label class="motion-setting walk-body-setting"><input id="walkBody" type="checkbox"><span>Show body in Walk<small>Your body can cast a shadow either way.</small></span></label>
     <label class="motion-setting"><input id="reduceMotion" type="checkbox">Reduce motion</label>
    </section>`;
   const menu=host.querySelector('#settingsMenu');
@@ -102,6 +111,7 @@
    const item=e.target.closest('[data-setting]');
    if(item){prefs[item.dataset.setting]=item.value;save();}
   });
+  menu.querySelector('#shadowStrength').oninput=e=>{prefs.shadowStrength=e.target.valueAsNumber/100;save();};
   menu.querySelector('#cameraSensitivity').oninput=e=>{prefs.sensitivity=e.target.valueAsNumber/100;save();};
   menu.querySelector('#walkBody').onchange=e=>{prefs.walkBody=e.target.checked;save();};
   menu.querySelector('#viewBobbing').onchange=e=>{prefs.bobbing=e.target.checked;save();};

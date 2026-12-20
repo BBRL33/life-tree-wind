@@ -185,7 +185,8 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   skin.onBeforeCompile=shader=>{
    shader.uniforms.uSwim=clock;
    shader.vertexShader='uniform float uSwim;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-    float phase=uSwim*(6.8+.41*sin(instanceMatrix[3].x))+3.6*instanceMatrix[3].z+position.x*5.;
+    float id=length(instanceMatrix[0].xyz)*51.;
+    float phase=uSwim*(6.8+.93*sin(id))+id+position.x*5.;
     transformed.z+=.176*smoothstep(.0,1.,.21-position.x)*sin(phase);
     transformed.y+=.048*sin(phase*.34);`);
   };
@@ -262,27 +263,45 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   }
   const clock={value:0},types=[0,1,2].map(kind=>reefFish(kind,clock));
   animate.push(t=>{clock.value=t;});
+  // The shoal shares a route, not a transform. Each fish advances along
+  // its own moving lane. The path and tail beat never depend on the eye.
+  const pose=new T.Object3D(),here=new T.Vector3(),ahead=new T.Vector3();
   for(let j=0;j<(compact?4:7);j++){
-   const bodies=[],school=add(new T.Group()),radius=6.5+j*3.1;
+   const school=add(new T.Group()),radius=5.6+j*3.2,dir=j%2?-1:1;
    school.name='Reef shoal';
-   const centre=add(new T.Group(),0,0,radius,school),dir=j%2?-1:1;
-   if(dir<0)centre.rotation.y=Math.PI;
-   const {geo,skin,name}=types[j%3];
-   for(let k=0;k<(j>3?5:8);k++){
-    const x=(k%4-1.5)*1.18+rand()*.45,y=Math.floor(k/4)*.83+rand()*.43,z=rand()*1.36-.68;
-    const size=(.48+rand()*.41)*(j===2?.8:1);
-    bodies.push([x,y,z,size,size,size,'#ffffff',rand()*.14-.07,x/radius]);
+   const {geo,skin,name}=types[j%3],speed=1.04+j*.075;
+   const swimmers=Array.from({length:j>3?5:8},(_,k)=>({
+    lead:(k%4-1.5)*1.39+rand()*.44,lane:(k%2?1:-1)*.51+(rand()-.5)*.72,
+    height:Math.floor(k/4)*1.02+rand()*.42,size:(.48+rand()*.41)*(j===2?.8:1),
+    phase:rand()*tau,pace:.58+rand()*.49,turn:.32+rand()*.29
+   }));
+   const mesh=batch(geo,skin,swimmers.map(()=>[0,0,0,1,1,1,'#ffffff']),school);
+   mesh.name=name;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   function path(f,t,out){
+    const beat=t*f.pace+f.phase,sweep=t*f.turn+f.phase*2.7;
+    const drift=.4*Math.sin(beat)+.27*Math.sin(sweep*.83);
+    const a=j*2.41+dir*(speed*t+f.lead+drift)/radius;
+    const r=radius+f.lane+.52*Math.sin(sweep)+.17*Math.sin(beat*1.71);
+    const x=Math.sin(a)*r,z=Math.cos(a)*r;
+    const y=1.14+.61*j+f.height+.29*Math.sin(.67*t+j)+.26*Math.sin(beat*1.21)+.12*Math.cos(sweep);
+    // Smoothly rise over the reef lip even on the steep side of the shelf.
+    const floor=soil(x,z).height+.83+f.size*.43;
+    return out.set(x,.5*(floor+y+Math.hypot(floor-y,.52)),z);
    }
-   batch(geo,skin,bodies,centre).name=name;
-   // Schools dive away from the viewer before crossing the near plane.
-   animate.push((t,viewer)=>{
-    const a=j*2.41+dir*t*(1.02+j*.08)/radius;
-    const distance=Math.hypot(viewer.x-radius*Math.sin(a),viewer.z-radius*Math.cos(a));
-    const depth=.62+.81*j+.32*Math.sin(t*.63+j);
-    const dive=1-T.MathUtils.smoothstep(distance,1.32,5.93);
-    school.rotation.y=a;school.position.y=depth-dive*Math.max(0,depth+3.14-viewer.y);
-    centre.rotation.z=.069*Math.cos(t*1.39+j);
-   });
+   function swim(t){
+    swimmers.forEach((f,i)=>{
+     path(f,t,here);
+     path(f,t+.19,ahead).sub(here);
+     const pitch=Math.atan2(ahead.y,Math.hypot(ahead.x,ahead.z));
+     pose.position.copy(here);pose.scale.setScalar(f.size);
+     pose.rotation.set(.13*Math.sin(f.turn*t+f.phase),Math.atan2(-ahead.z,ahead.x),
+      T.MathUtils.clamp(pitch,-.56,.56),'YZX');
+     pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate=true;
+    mesh.computeBoundingSphere();
+   }
+   swim(0);animate.push(swim);
   }
   return coral;
  }
@@ -535,14 +554,38 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
    const distant=reefLife(rand,soil,clearance,variant);
    if(distant.length)batch(coral(3),skeleton,distant).name='Outer reef';
-   const bubbles=[];
-   for(let i=0;i<175;i++){
-    const q=spots[i%spots.length];if(!q)break;
-    const r=.012+rand()**3*.075;
-    bubbles.push([q.x+rand()*.54,q.y+1+rand()*12,q.z+rand()*.57,r,r*1.08,r,'#bce9fe']);
+   // Emit from a few crevices. Staggered release, buoyancy and lateral
+   // drift keep individual bubbles moving up instead of bobbing as a cloud.
+   const streams=[],pose=new T.Object3D();
+   for(let i=0;i<(compact?40:84)&&spots.length;i++){
+    const q=spots[i%(compact?6:11)%spots.length],r=.011+.036*rand()**2;
+    streams.push({x:q.x+rand()*.29,y:q.y+q.size*.71,z:q.z+rand()*.29,r,
+     phase:rand(),speed:.41+5.8*r+rand()*.18,span:5.4+rand()*5});
    }
-   const foam=batch(new T.SphereGeometry(1,10,7),solid('#ffffff',{transparent:true,opacity:.34,roughness:.08,metalness:.57,depthWrite:false}),bubbles);
-   animate.push(t=>{foam.position.y=Math.sin(t*.35)*1.1;foam.position.x=.13*Math.sin(t*.72);});
+   if(streams.length){
+    const film=solid('#b9efff',{transparent:true,opacity:.47,roughness:.12,metalness:.24,depthWrite:false});
+    film.userData.bubble=true;
+    film.onBeforeCompile=shader=>{
+     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+      diffuseColor.a*=.14+.86*rim;
+      outgoingLight+=vec3(.38,.74,.9)*rim;
+      #include <opaque_fragment>`);
+    };
+    const foam=batch(new T.SphereGeometry(1,12,9),film,streams.map(()=>[0,0,0,1,1,1,'#ffffff']));
+    foam.name='Rising reef bubbles';foam.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    function rise(t){
+     streams.forEach((b,i)=>{
+      const age=(b.phase+t*b.speed/b.span)%1,d=age*b.span,phase=i*2.4+t*1.7;
+      const r=b.r*(1+.33*age)*T.MathUtils.smoothstep(age,0,.06)*(1-T.MathUtils.smoothstep(age,.75,1));
+      pose.position.set(b.x+.072*d+.058*Math.sin(phase),b.y+d,b.z+.12*Math.sin(.92*d+i)+.034*Math.cos(phase));
+      pose.scale.setScalar(Math.max(.0001,r));pose.scale.y*=.94+.09*Math.sin(phase*1.37);
+      pose.updateMatrix();foam.setMatrixAt(i,pose.matrix);
+     });
+     foam.instanceMatrix.needsUpdate=true;foam.computeBoundingSphere();
+    }
+    rise(0);animate.push(rise);
+   }
   }else if(id==='volcano'){
    const {vent}=nature,{summit,basin}=vent;
    const clock={value:0},p=[],uv=[],index=[],vents=[],ash=[];
@@ -1980,9 +2023,9 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
   },
   tick(p,dt,t,walking=false){
-   if(hasWalls||animate.length)root.worldToLocal(eye.copy(p));
-   for(const update of animate)update(t,eye);
+   for(const update of animate)update(t);
    if(walking)return;
+   if(hasWalls)root.worldToLocal(eye.copy(p));
    for(const g of obstacles){
     if(g.userData.wall){
      const {bounds}=g.userData;

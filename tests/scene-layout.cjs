@@ -152,6 +152,30 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert(fish.material.userData.fish&&fish.material.map.image.width>=512);
   assert(fish.geometry.attributes.position.count>3000,'shaped fish with fins, eyes and gills');
  }
+ {
+  const tangs=places.root.getObjectByName('Blue tang'),bubbles=places.root.getObjectByName('Rising reef bubbles');
+  const positions=mesh=>Array.from({length:mesh.count},(_,i)=>{
+   const transform=new THREE.Matrix4();
+   mesh.getMatrixAt(i,transform);
+   return new THREE.Vector3().setFromMatrixPosition(transform).applyMatrix4(mesh.matrixWorld);
+  });
+  function sample(t,eye){
+   places.tick(eye,.04,t,true);places.root.updateMatrixWorld(true);
+   return positions(tangs);
+  }
+  const farEye=new THREE.Vector3(50,25,50),nearEye=new THREE.Vector3(0,1.62,5.6);
+  const start=sample(0,farEye);
+  assert.deepEqual(sample(0,nearEye),start,'walking through the school never displaces it');
+  const later=sample(3,nearEye);
+  assert(later.every(p=>p.y>.8 && Number.isFinite(p.length())));
+  assert(later.some((p,i)=>Math.abs(p.distanceTo(later[0])-start[i].distanceTo(start[0]))>.12),
+   'neighbours change their spacing as they swim');
+  assert(bubbles.material.userData.bubble&&!bubbles.castShadow);
+  const initial=positions(bubbles);
+  sample(3.24,nearEye);
+  const dy=positions(bubbles).map((p,i)=>p.y-initial[i].y).filter(d=>d>0);
+  assert(dy.length>.85*bubbles.count&&Math.max(...dy)-Math.min(...dy)>.02,'individual bubble speeds and upward drift');
+ }
  assert(places.root.getObjectByName('Outer reef')?.count>100);
  assert(places.root.getObjectByName('Kelp beds')?.isInstancedMesh);
  places.build('meadow','test',false);
@@ -278,9 +302,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()}),insets:()=>({w:1100,h:800,l:0,r:0,t:60,b:80})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
-  'return {walk,scene,tree,frame,setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+  'return {walk,scene,tree,frame,streaks,setCalm(v){calm=v},setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
  const chunk=THREE.ShaderChunk.shadowmap_pars_fragment;
- assert(chunk.includes('shadowIntensity*coverage'),'WebGL shadow edge feathering');
+ assert(chunk.includes('shadowIntensity/.75)*coverage'),'WebGL shadow edge feathering');
+ assert(THREE.ShaderChunk.lights_fragment_end.includes('indirectDiffuse*=dodonaFill'));
  assert(!chunk.slice(chunk.indexOf('float getPointShadow(')).includes('dodonaNDC'));
  function loadScene(place,variant,settings={}){
   const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
@@ -539,15 +564,31 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(live.post.u.uRays.value<sunRays,'moonlight is subtler than direct sun');
  design.scene={place:'cave',variant:'crystal',time:'day',style:'anime'};
  live.frame();assert.equal(live.post.u.uRays.value,0);assert.equal(live.post.u.uShaft.value,1);assert(live.post.u.uPoster.value);
+ design.scene={place:'reef',variant:'original',time:'day',weather:'clear',style:'real'};
+ live.setCalm(false);live.frame();
+ const reef=live.post.u.uReef.value;
+ assert(reef.x>0&&reef.z===0&&live.post.u.uRays.value>0&&!live.streaks.visible);
+ assert.equal(keyLight.shadow.intensity,.75,'default shadow setting');
+ walkButton.onclick();live.frame();
+ assert(live.walk.active&&reef.z===1,'refraction in reef Walk');
+ for(const strength of [0,.45,1]){
+  stageArgs.window.DodonaUI.shadowStrength=()=>strength;
+  live.frame();
+  assert.equal(keyLight.shadow.intensity,strength);
+  assert.equal(live.W.uSunShadow.value,Math.min(1,strength/.75));
+ }
+ live.setCalm(true);live.frame();
+ assert(reef.z===0&&reef.y<0,'reduced motion freezes ripples and disables distortion');
+ live.walk.exit();
  design.scene={place:'city',architecture:'contemporary'};
- live.frame();assert.equal(live.state.architecture,'contemporary');assert.equal(live.post.u.uShaft.value,0);
+ live.frame();assert.equal(reef.x,0,'reef lighting clears on land');assert.equal(live.state.architecture,'contemporary');assert.equal(live.post.u.uShaft.value,0);
  design.scene.architecture='european';
  live.frame();assert.equal(live.state.architecture,'european');
  console.log('PASS scene variations, atmosphere, live scene rebuilds and snow material bindings');
  // Each renderer uses aMotion for the rain trail. Check that it agrees
  // with the actual per-frame displacement, including mid-flight reversals.
  const airField=new Function('THREE',section('function airField(', 'function start(){')+'return airField;')(THREE);
- for(const [kind,gravity] of Object.entries({rain:10,snow:.9,sand:1.55,leaves:.6,petals:.42,seed:0,streak:0})){
+ for(const [kind,gravity] of Object.entries({rain:10,snow:.9,sand:1.55,leaves:.6,petals:.42,streak:0})){
   const geo=new THREE.InstancedBufferGeometry(),step=airField(geo,1,()=>.5);
   const {aCenter:p,aMotion:v}=geo.attributes;
   const move=(x,y,dt)=>step(kind,dt,2,x,y,0,10,gravity,2);

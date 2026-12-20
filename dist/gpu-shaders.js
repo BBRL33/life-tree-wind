@@ -9,6 +9,7 @@ struct Frame {
  lights:array<vec4f,16>, atmosphere:vec4f,
  petalB:vec4f, petalC:vec4f, wake:array<vec4f,8>,
  waterState:vec4f, cones:array<vec4f,8>,
+ shading:vec4f, // direct shadow strength and sky light reduction
 }
 @group(0) @binding(0) var<uniform> f:Frame;
 fn project(p:vec4f)->vec4f{return vec4f(p.xy,(p.z+p.w)*.5,p.w);}
@@ -89,7 +90,8 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  var s=v.rgbS.w;
  if(mode==1){ p+=bend(s,p); }
  if(mode==33){
-  let phase=t*(6.8+.41*sin(v.col3.x))+3.6*v.col3.z+p.x*5.;
+  let individual=length(v.col0.xyz)*51.;
+  let phase=max(0.,f.waterState.w)*(6.8+.93*sin(individual))+individual+p.x*5.;
   p.z+=.176*smoothstep(.0,1.,.21-p.x)*sin(phase);
   p.y+=.048*sin(phase*.34);
  }
@@ -125,7 +127,7 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  if(mode==9){let d=gust(vec2f(v.uv.x*.6,h-t*.56));wp+=vec3f(d.x-.5,0.,d.y-.5)*(.024+.21*sat(h));}
  if(mode==12){wp.y+=sin(v.uv.x*18.85+t)*3.+2.*sin(v.uv.x*44.-.5*t);}
  if(mode==13){wp.x+=sin(t*7.+h*5.)*.085*h*h;}
- if(mode==29||mode==25||mode==26){
+ if(mode==29||mode==25){
   color=obj.tint.rgb;
   opacity*=v.colorS.w;
  }
@@ -174,7 +176,6 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
    radius=f.weather.x*(.6+.8*seed.w)*.00085;
    opacity*=smoothstep(.45,2.4,distance(wp,f.eye.xyz));
   }
-  if(mode==26){radius=.022+.029*seed.w;}
   let right=normalize(vec3f(vp[0].x,vp[1].x,vp[2].x));let up=normalize(vec3f(vp[0].y,vp[1].y,vp[2].y));
   var corner=v.p.xy;
   if(mode==25&&f.weather.z==2.){
@@ -208,10 +209,10 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  let o=objects[v.id];
  if(v.path>o.params.w||textureSampleLevel(baseTex,repeatSampler,v.uv,0.).a<o.flags.y){discard;}
 }
-fn lighting(p:vec3f,n:vec3f)->f32{
+fn occlusion(p:vec3f,n:vec3f)->f32{
  let q=f.lightVP*vec4f(p+n*.016,1.);
  let coverage=shadowCoverage(q);
- if(coverage<=0.){return 1.;}
+ if(coverage<=0.){return 0.;}
  let uv=screen(q);
  let pix=1./f.size.z;let depth=q.z/q.w*.5+.49948;
  var total=0.;
@@ -219,7 +220,10 @@ fn lighting(p:vec3f,n:vec3f)->f32{
   let off=vec2f(f32(i%2)-.5,f32(i/2)-.5)*pix*1.48;
   total+=textureSampleCompareLevel(depthMap,depthSampler,uv+off,depth);
  }
- return mix(1.,total*.25,coverage);
+ return (1.-total*.25)*coverage;
+}
+fn lighting(p:vec3f,n:vec3f)->f32{
+ return 1.-f.shading.x*occlusion(p,n);
 }
 fn depthClouds(d:vec3f)->f32{
  let st=d.xz/max(.12,d.y+.13)+vec2f(.006*f.eye.w,.0008*f.eye.w);
@@ -231,7 +235,7 @@ fn sky(d:vec3f)->vec3f{
  var c=mix(f.horizon.rgb,f.zenith.rgb,smoothstep(0.,.56,d.y));
  if(f.zenith.w>.5){c=source;}
  let sun=max(dot(d,f.sun.xyz),0.);
- if(f.zenith.w<.5){
+ if(f.zenith.w<.5&&f.waterState.z<=0.){
   let clouds=depthClouds(d);c=mix(c,f.horizon.rgb,clouds*f.fog.w*.46);
   if(f.horizon.w<.64){c+=vec3f(.56,.67,.83)*smoothstep(.996,1.,hash(floor(coord*810.)))*smoothstep(.04,.47,d.y);}
  }
@@ -461,13 +465,14 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  let soaked=f.ambient.w*(1.-coat)*sat(.46+.61*abs(n.y)+.65*(detail.x-.5));
  c*=1.-.23*soaked;
  let rough=clamp(o.emit.w*(1.-.68*soaked),.13,1.);let metal=o.params.x;
- let d=sat(dot(n,l));let visibility=lighting(p,n);
+ let d=sat(dot(n,l));let blocked=occlusion(p,n);
+ let visibility=1.-f.shading.x*blocked;
  let f0=mix(vec3f(.036),c,metal);
  let fresnel=f0+(1.-f0)*pow(1.-sat(dot(halfDir,view)),5.);
  let a2=pow(rough,4.);let nh=sat(dot(n,halfDir));
  let factor=nh*nh*(a2-1.)+1.;
  let specular=fresnel*a2/max(.0005,12.566*factor*factor);
- let indirect=mix(f.bounce.rgb,f.ambient.rgb,n.y*.5+.5);
+ let indirect=mix(f.bounce.rgb,f.ambient.rgb,n.y*.5+.5)*(1.-f.shading.y*blocked);
  var lit=c*indirect+(c*(1.-metal)*.3183+specular)*d*f.sunshine.rgb*visibility;
  if(leaf){
   lit+=c*vec3f(1.,.93,.64)*(.083+.39*pow(sat(dot(-view,l)),3.)+.13*sat(dot(-n,l)))*visibility;
@@ -496,6 +501,11 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   let reflectedSky=mix(f.horizon.rgb,f.zenith.rgb,sat(ray.y));
   lit+=reflectedSky*(metal+soaked*.46)*fresnel*sat(ray.y+.4)*(1.-rough);
  }
+ if(mode==35){
+  let rim=1.-abs(dot(n,view));
+  alpha*=.14+.86*rim;
+  lit+=vec3f(.38,.74,.9)*rim;
+ }
  lit+=o.emit.rgb;
  var haze=smoothstep(f.fog.x,f.fog.y,dist);
  if(mode==3||mode==28||mode==19||mode==7){haze=.24*smoothstep(14.,49.,dist);}
@@ -522,6 +532,26 @@ fn positionAt(uv:vec2f)->vec3f{
  let p=f.inverseVP*vec4f(uv*vec2f(2.,-2.)+vec2f(-1.,1.),d*2.-1.,1.);
  return p.xyz/p.w;
 }
+// All three effects share one world-space water surface and clock.
+fn seaCoord(p:vec3f)->vec2f{
+ return p.xz+f.sun.xz*((14.+f.fog.z-p.y)/f.sun.y);
+}
+fn aperture(p:vec2f)->f32{
+ let t=max(0.,f.waterState.w);
+ var uv=p*.34;
+ uv+=vec2f(.24*sin(uv.y*2.+t*.34),.19*cos(uv.x*2.7-t*.29));
+ let clouds=noise(uv+vec2f(.075,-.041)*t);
+ let folds=noise(uv*2.58+vec2f(-.096,.037)*t);
+ let lens=smoothstep(.43,.76,.72*clouds+.28*folds);
+ return lens*lens*(.54+.46*folds);
+}
+fn caustic(p:vec2f)->f32{
+ let t=max(0.,f.waterState.w);
+ var w=p*1.42+vec2f(.16,-.1)*t;
+ w+=.46*sin(w.yx*1.71+t*vec2f(.37,.54));
+ let a=abs(vec2f(noise(w),noise(w*1.65+.23*t))-.5);
+ return exp(-22.*min(a.x,a.y))*(.32+.68*noise(w*.6));
+}
 // Match the WebGL light-space march. R stores scattered light, G stores
 // the distance the ray travelled before hitting the visible surface.
 @fragment fn scatterSun(@builtin(position) coord:vec4f)->@location(0) vec2f{
@@ -531,7 +561,7 @@ fn positionAt(uv:vec2f)->vec3f{
  let dir=normalize(rel);
  let d=min(38.,length(rel));
  let dy=select(dir.y,.0001,abs(dir.y)<.0001);
- let ends=(vec2f(-.4,14.)+f.fog.z-eye.y)/dy;
+ let ends=(vec2f(select(-.4,-24.,f.waterState.z>0.),14.)+f.fog.z-eye.y)/dy;
  let begin=max(0.,min(ends.x,ends.y));
  let end=min(d,max(ends.x,ends.y));
  let steps=12.+round(f.size.w*1.5);
@@ -549,6 +579,18 @@ fn positionAt(uv:vec2f)->vec3f{
   let q=origin+delta*t;
   let coverage=shadowCoverage(q);
   offset=mat2x2f(-.73737,-.67549,.67549,-.73737)*offset;
+  if(f.waterState.z>0.){
+   let at=eye+dir*t;
+   var vis=1.;
+   if(coverage>0.){
+    let z=textureLoad(shadow,vec2i(screen(q)*f.size.z),0);
+    vis-=f.shading.x*coverage*step(z,q.z*.5+.4997);
+   }
+   let light=aperture(seaCoord(at));
+   let transmission=exp(-.047*(14.+f.fog.z-at.y)-.076*t);
+   energy+=vis*(.006+.49*light)*transmission*smoothstep(.08,1.15,t);
+   continue;
+  }
   if(coverage<=0.){continue;}
   let l=screen(q);
   let z=q.z*.5+.4997;
@@ -560,7 +602,8 @@ fn positionAt(uv:vec2f)->vec3f{
   energy+=coverage*mist*(.004+.091*shade)*smoothstep(.15,1.8,t)/(1.+.075*t);
  }
  let facing=max(0.,dot(dir,f.sun.xyz));
- let phase=1.+.45*facing+1.4*pow(facing,8.);
+ var phase=1.+.45*facing+1.4*pow(facing,8.);
+ if(f.waterState.z>0.){phase*=.18+.68*smoothstep(-.2,.64,dir.y);}
  return vec2f(.72*(1.-exp(-energy*stride*phase)),d);
 }
 fn shaftLight(uv:vec2f,distanceToSurface:f32)->f32{
@@ -583,8 +626,45 @@ fn shaftLight(uv:vec2f,distanceToSurface:f32)->f32{
  return sum/weights;
 }
 fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
+fn diveUV(uv:vec2f)->vec2f{
+ if(f.waterState.z<=0.||f.atmosphere.w<.5||f.waterState.w<0.){return uv;}
+ let st=(uv-.5)*vec2f(f.size.x/f.size.y,1.);
+ let v=vec2f(noise(st*6.+vec2f(.33,.58)*f.waterState.w),noise(st*8.-vec2f(.46,.32)*f.waterState.w))-.5;
+ let border=smoothstep(vec2f(0.),vec2f(.04),min(uv,1.-uv));
+ return uv+v*vec2f(f.size.y/f.size.x,1.)*(.004+.006*smoothstep(.12,.65,length(st)))*border.x*border.y;
+}
+fn submerged(color:vec3f,p:vec3f,d:f32)->vec3f{
+ let eye=f.eye.xyz;
+ let dir=normalize(p-eye);
+ let power=f.waterState.z;
+ let waterTone=mix(vec3f(.008,.073,.143),vec3f(.042,.33,.44),smoothstep(-.26,.88,dir.y))*power;
+ // Fade to open water before the sky dome, which writes depth at 150.
+ let hazeMix=smoothstep(30.,66.,d);
+ var water=waterTone;
+ if(hazeMix>0.&&dir.y>.08){
+  let top=smoothstep(.08,.7,dir.y);
+  let waveUV=eye.xz+dir.xz*(max(.1,14.+f.fog.z-eye.y)/max(.07,dir.y));
+  let ripples=caustic(waveUV*vec2f(.72,1.36));
+  let sun=pow(max(0.,dot(f.sun.xyz,dir)),26.);
+  water+=vec3f(.49,.93,1.)*power*top*(.065+.33*ripples+.27*aperture(waveUV)+.77*sun);
+ }
+ if(hazeMix>=1.){return water;}
+ let q=f.lightVP*vec4f(p,1.);
+ var shade=1.;
+ let coverage=shadowCoverage(q);
+ if(coverage>0.){
+  shade-=.94*f.shading.x*coverage*step(textureLoad(shadow,vec2i(screen(q)*f.size.z),0),q.z*.5+.499);
+ }
+ let waveUV=seaCoord(p);
+ let lit=shade*power*(.3+.7*aperture(waveUV))*caustic(waveUV);
+ let c=color+lit*(.07+color)*vec3f(.41,.84,.91);
+ let depthBelowShelf=max(0.,f.fog.z-p.y);
+ let transmission=exp(-depthBelowShelf*vec3f(.16,.11,.087));
+ let haze=waterTone*(.32+.68*smoothstep(.0,.82,dir.y))*exp(-.094*depthBelowShelf);
+ return mix(mix(haze,c*transmission,exp(-d*vec3f(.047,.025,.017))),water,hazeMix);
+}
 @fragment fn composite(@builtin(position) coord:vec4f)->@location(0) vec4f{
- let px=1./f.size.xy;let uv=coord.xy*px;
+ let px=1./f.size.xy;let uv=diveUV(coord.xy*px);
  let original=sampleColor(uv);var c=original;
  let p=positionAt(uv);let eye=f.eye.xyz;let d=length(p-eye);
  let n=normalize(cross(dpdy(p),dpdx(p))+vec3f(.000001));
@@ -623,7 +703,9 @@ fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
   c=max(c,vec3f(0.));
  }
  if(styleId==1||styleId==2){c+=halo*.021;}
- if(f.effects.y>0.){
+ if(f.waterState.z>0.){
+  c=submerged(c,p,d)+shaftLight(uv,d)*f.effects.y*vec3f(.42,.91,1.);
+ }else if(f.effects.y>0.){
   let rgb=f.sunshine.rgb;
   let tint=rgb/max(.001,max(rgb.x,max(rgb.y,rgb.z)));
   c+=shaftLight(uv,d)*f.effects.y*tint*vec3f(1.,.97,.85);
