@@ -144,8 +144,8 @@ assert.equal(D.chooseTree('We met at school. His hands were rough like pine bark
    assert(new Set(pitches(reply)).size>=2,ex.id+' melodic movement');
    const [lo,hi]=Mu.RANGE[reply.prog[b]]||[43,91];
    assert(pitches(reply).every(m=>m>=lo&&m<=hi),ex.id+' playable register');
-   if(ex.id==='tideline'){
-    assert.equal(reply.prog[b],69);
+   if(sc.ensemble==='chamber'&&reply.prog[b]===69){
+    assert.notEqual(main.prog[b],69);
     assert.deepEqual(reply.bars[b].map(e=>e.ps?e.len:-e.len),[-2,2,2,2]);
     assert.match(printedBar('Co'),/z2(?:\s*[\^_=]*[a-gA-G][,']*2){3}/,'English horn enters after a beat');
    }

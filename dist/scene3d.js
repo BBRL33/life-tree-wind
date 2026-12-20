@@ -6,10 +6,10 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=74';
-import {createHabitats} from './habitats.js?v=74';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=74';
-import {createArchitecture} from './architecture.js?v=74';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=77';
+import {createHabitats} from './habitats.js?v=77';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=77';
+import {createArchitecture} from './architecture.js?v=77';
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
 const MM=.01,BASE_Y=-.22,GROUND_Y=-.8,LEAF=1.5;

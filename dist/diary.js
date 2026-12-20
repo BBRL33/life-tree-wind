@@ -1,6 +1,6 @@
 /* Diary → blocks. A small keyword reader that runs locally (nothing is sent anywhere): it finds the feeling each sentence's words carry,
    gathers the sentences into moments, and plans a tree and its music from the shape of the whole story. It is a fallback: an AI reader understands far more. */
-(function(root,factory){const common=typeof module==='object'&&module.exports,api=factory(common?require('./narrative.js'):root.TreeNarrative,()=>common?require('./model.js'):root.TreeModel,common?require('./music.js'):root.TreeMusic,common?require('./examples.js'):root.TreeExamples);if(common)module.exports=api;else root.TreeDiary=api;})(typeof self!=='undefined'?self:this,function(Narrative,getModel,Music,examples){
+(function(root,factory){const common=typeof module==='object'&&module.exports,api=factory(common?require('./narrative.js'):root.TreeNarrative,()=>common?require('./model.js'):root.TreeModel,common?require('./music.js'):root.TreeMusic,()=>common?require('./examples.js'):root.TreeExamples);if(common)module.exports=api;else root.TreeDiary=api;})(typeof self!=='undefined'?self:this,function(Narrative,getModel,Music,getExamples){
 'use strict';
 // English terms match as whole words with the endings their spelling takes (fail, fails, failed, failing; hope, hopes, hoped), so that win does not find wind or winter; a term ending in * matches any word that starts with it; Chinese matches anywhere in the sentence.
 const LEX={
@@ -105,25 +105,135 @@ function chooseScene(text){const low=String(text).toLowerCase(),need=split(text)
  const set=chooseSet(text,out.place);if(set.length)out.set=set;return out;}
 // Compare the whole text, tolerating copy/paste formatting but keeping edits meaningful.
 const storyKey=text=>String(text).normalize('NFC').trim().replace(/\s+/g,' ').replace(/[‘’]/g,"'").replace(/[“”]/g,'"');
-const examplesByText=new Map((examples||[]).map(ex=>[storyKey(ex.text),ex]));
-const exampleFor=text=>examplesByText.get(storyKey(text));
-// A whole story read offline: its moments, and a plan for the tree and its music.
-// Threads: the path itself is the trunk, and the people and the trials each grow their own limb. Blooms follow the block's meaning.
-// Music: the key is minor when struggle outweighs brightness, counting the last third of the story twice (where it ends matters most); which key, and the tempo, follow the story's energy.
-const hash=t=>{let h=2166136261;for(const c of String(t)){h^=c.codePointAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+// A story can be read without any knowledge of the gallery. Only after
+// reading it do we attach the gallery's title, interpretation and artwork.
+let examplesByText;
+function exampleFor(text){
+ if(!examplesByText)examplesByText=new Map((getExamples()||[]).map(ex=>[storyKey(ex.text),ex]));
+ return examplesByText.get(storyKey(text));
+}
 function story(text){
- // The review panel edits nested fields in place. Always start with an independent copy.
  const example=exampleFor(text);
- if(example)return structuredClone({entries:example.entries,plan:example.plan});
+ if(!example)return generate(text);
+ // Restore typography after a paste. The score and events come from the
+ // words, even if somebody has changed the preview plan in memory.
+ const reading=generate(example.text);
+ const {title,scene,tree,treeReason,stage,form,analysis}=example.plan;
+ Object.assign(reading.plan,structuredClone({title,scene,tree,treeReason,stage,...(form?{form}:{}),analysis}));
+ return reading;
+}
+const hash=t=>{let h=2166136261;for(const c of String(t)){h^=c.codePointAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+
+// Shape a musical arc even if the writer shows a decision through an
+// action instead of spelling it out. Keep the reader's explicit choices.
+function phraseArc(reading){
+ const a=reading.entries,last=a.length-1;
+ const pressure=e=>['failure','conflict','sadness','pause'].includes(e.type);
+ const centre=Math.round(last*.55);
+ let turn=a.findIndex(e=>e.role==='turn');
+ if(turn<0){
+  const change=a.findIndex((e,i)=>i>=Math.ceil(last*.5)&&i<last&&
+   /\b(instead|decided|turned back|offered|admitted|let go|realised|realized|chose|asked (?:me|us) to|took my hand)\b|^then\b|终于|后来|于是|拉着我/i.test(e.text));
+  turn=change>0?change:centre;
+ }
+ const grief=a.some(e=>e.type==='sadness')||/\b(miss him|miss her|died|lost my|grief)\b/i.test(a[last].text);
+ for(const [i,e] of a.entries()){
+  const dark=pressure(e),weight=e.intensity===3?.1:e.intensity===2?.04:0;
+  const role=i===last?'resolution':i===turn?'turn':i===0?'setup':i>turn?'consequence':
+   dark||i===turn-1?'pressure':e.role==='desire'||i===1?'desire':'setup';
+  e.role=role;
+  const level={setup:dark?.52:.2,desire:.33,pressure:dark?.84:.66,
+   turn:dark?.86:.76,consequence:dark?.59:.36,resolution:dark?.58:grief?.32:.12};
+  e.tension=+(level[role]+weight).toFixed(2);
+  if(!e.motivation)e.motivation=e.text.slice(0,300);
+  Object.assign(reading.analysis.arc[i],{role,tension:e.tension});
+ }
+}
+// The subject suggests an ensemble. When several voices would fit,
+// choose among them reproducibly from the whole text. An explicitly
+// named instrument or musical tradition has priority.
+function orchestration(text,reading,explicit,culture,key,tempo){
+ const a=reading.entries,low=text.toLowerCase(),seed=hash(storyKey(text)).toString(36);
+ const pick=(items,tag)=>items[Math.floor(Music.rng(seed+'|'+tag)()*items.length)];
+ const grief=/\b(grief|funeral|died|death|buried|mourning|widow|ashes|miss him|miss her)\b|去世|葬礼/.test(low);
+ const urgent=/\b(emergency|rescue|alarm|injured|danger|search team|accident|medic|frightened|warned|risk|survive|shouted|threatened|evacuate)\b|危险|救援/.test(low);
+ const pulse=/\b(race|march|marching|runners|whistle|team|drums?|stroke|rhythm|rowers?|tapped|rehearsal|clock|timing)\b/.test(low);
+ const intimate=/\b(quiet|lone|alone|remember|memory|dream\w*|silence|silent|photograph|empty|letters?|sleep|woke|nights?)\b/.test(low);
+ const kin=/\b(grand\w+|mum|mom|dad|mother|father|family|daughter|son|recipe|uncles?|aunt|childhood|married|wedding)\b/.test(low);
+ const pair=/\b(sisters?|brothers?|friends?|both|each other|together|we two|the two of us|neighbou?r)\b/.test(low);
+ const playful=/\b(laugh\w*|playing|jokes?|dance\w*|smile\w*|game|funny|video|birthdays?|song|sang|singers?)\b/.test(low);
+ const maker=/\b(apprentice|craft|tools?|paint\w*|baked?|bread|hands|workshop|carved|cooking|teacher|notebook)\b/.test(low);
+ const idiom=/\bjazz\b/.test(low)?'jazz':/\b(erhu|pipa|yangqin|guzheng|dizi)\b|二胡|琵琶|古筝/.test(low)?'silk':null;
+ const instrument=/\b(?:fiddle|accordion|harmonica|banjo|recorder)\b/.test(low)?'folk':
+  /\b(?:vibraphone|saxophone)\b/.test(low)?'jazz':
+  /\b(?:on (?:the |my |her |his )?piano|solo piano|piano solo|piano recital)\b/.test(low)?'piano':null;
+ const chosen=idiom||explicit||instrument||(culture?.strength>=.58&&culture.ensemble);
+ const choices=urgent?['orchestra','band','orchestra']:
+  grief?['quartet','trio','chamber','quartet']:
+  /\b(dreamed|dreamt|nightmare|solitude)\b/.test(low)?['piano']:
+  pulse?['band','jazz','orchestra','chamber']:
+  playful?['song','jazz','song','folk']:
+  pair?['trio','duo','chamber','quartet']:
+  intimate?['piano','quartet','chamber','piano']:
+  kin||maker?['folk','chamber','trio','folk']:['chamber','jazz','folk','orchestra','song'];
+ const ensemble=chosen||pick(choices,'ensemble'),band=Music.ENSEMBLES[ensemble];
+ const named=Music.namedLead({nodes:[{note:text}]},ensemble);
+ const leads=band.leads.filter(l=>l.name!=='Second violin');
+ const lead=named??(culture?.feel==='anime'&&ensemble==='song'?27:
+  culture?.feel==='shrine'&&ensemble==='chamber'?73:
+  ensemble==='chamber'&&intimate?69:
+  ensemble==='folk'&&/\b(child|children|kids?|cousin|school|games?|birthday)\b/.test(low)?74:
+  pick(leads,'lead').program);
+ const solo=ensemble==='piano'&&!/\b(two pianos|four hands|dream\w*|nightmare)\b/.test(low);
+ const gesture=pulse?'marching':grief?'falling':urgent?'leaping':pair?'rocking':
+  intimate?'hesitant':playful?'leaping':maker?'circling':pick(['rising','circling','falling'],'contour');
+ const last=a.at(-1).text;
+ const open=/\b(never|still (?:don['’]t|wonder|miss|wait|haven['’]t)|waiting|unanswered|unresolved|no longer|not yet|nightmare)\b|未解|还在等/i.test(last);
+ const ending=open?'open':grief||pair||a.some(e=>e.type==='failure')?'transformed':'resolved';
+ const variation={marching:'a measured pulse',falling:'a descending phrase',leaping:'wide intervals',rocking:'alternating replies',
+  hesitant:'breaths between entries',rising:'a climbing line',circling:'a turning figure'};
+ const development=/[㐀-鿿]/.test(text)?'开头的动机在转折处展开，最后让熟悉的旋律重新出现。':
+  'Begin with '+variation[gesture]+', develop the tune at the turning point and '+({open:'leave the last reply open.',transformed:'bring it back with a changed ending.',resolved:'settle on the home chord.'})[ending];
+ const composition={...reading.composition,gesture,ending,development,textSeed:seed};
+ const pace=tempo+(pulse||urgent?8:intimate||grief?-8:0);
+ return {composition,key,tempo:culture?tempo:Math.min(132,Math.max(58,pace)),ensemble,lead,...(solo?{solo}:{})};
+}
+function generate(text){
  const zh=/[\u3400-\u9fff]/.test(text),names=zh?{life:'人生',people:'身边的人',trials:'坎坷'}:{life:'life',people:'people',trials:'trials'},strand=t=>['friendship','sadness'].includes(t)?'people':['failure','conflict','pause'].includes(t)?'trials':'life';
  const said=name=>(String(text).match(new RegExp('(?<![\\p{L}])'+name+'(?![\\p{L}])','gu'))||[]).length,me=(String(text).match(/(?<![A-Za-z'])(?:I|my|My|me|we|We)(?![A-Za-z'])/g)||[]).length,read1=read(text),hero=[...new Set(read1.map(e=>e.friend).filter(Boolean))].map(f=>[f,said(f)]).sort((a,b)=>b[1]-a[1])[0];
  // In a tale told about someone, the name heard most is the hero, not the hero's friend.
+ // A first-person reflection can close a long recollection even when
+ // it mentions other people or contains a word about work.
+ if(read1.length>=5){
+  const close=read1.at(-1),low=close.text.toLowerCase();
+  if(FIRST.test(low)&&/\b(now|today|still|these days|to this day)\b|现在|如今|至今/.test(low))close.type='leaf';
+  for(const e of read1.slice(0,-1)){
+   if(e.type==='leaf')e.type=best({...score(e.text),leaf:0}).type;
+   if(e.type==='friendship'&&!e.friend){
+    const relation=e.text.match(/\b(sisters?|brothers?|friends?|family|team|partners?|classmates?)\b(?:\s+([A-Z][a-z]{1,20}))?/);
+    e.friend=relation?.[2]||relation?.[1]||(zh?'伙伴':'Companion');
+   }
+   if(e.type!=='growth')continue;
+   if(/\b(fell ill|passed away|in hospital|couldn['’]t bear|grieving)\b|生病|住院/i.test(e.text))e.type='sadness';
+   else if(/\b(refused|afraid|argued|threatened|angry|furious|fought|frightened|embarrassed|shame|panic|shouting|winced)\b|紧张|吵架/i.test(e.text))e.type='conflict';
+   else if(/\b(couldn['’]t|failed|cracked|jammed|tore|split|bitter|rejected|missed|broke|broken|ran out|gave out)\b|拿反|拉错/i.test(e.text))e.type='failure';
+   else if(/\b(i|we) (wanted|needed|meant|intended|planned|tried|hoped) to\b|我想|希望/i.test(e.text))e.type='hope';
+  }
+ }
  const entries=read1.map(e=>({...e,friend:hero&&hero[1]>=3&&hero[1]>me&&e.friend===hero[0]?null:e.friend,thread:names[strand(e.type)],bloom:{success:'fruit',friendship:'flowers',growth:'leaves',hope:'flowers'}[e.type]||'none'})),n=entries.length||1,share=(...types)=>entries.filter(e=>types.includes(e.type)).length/n;
  let dark=0,bright=0,last=null;entries.forEach((e,i)=>{const w=i>=n*2/3?2:1;if(['failure','conflict','sadness','pause'].includes(e.type)){dark+=w;last='dark';}else if(['success','hope','friendship'].includes(e.type)){bright+=w;last='bright';}});
  const ratio=dark/(dark+bright||1),minor=ratio>.55||ratio>=.45&&last==='dark',lively=share('conflict','success')>=.3,grieving=share('sadness','pause')>=share('conflict','failure');
  const keys=minor?(grieving?['Dm','Gm','Bm']:['Am','Em','Cm']):(lively?['D','G','A']:['C','F','Bb','Eb']),key=keys[hash(text)%keys.length],tempo=Math.max(60,Math.min(112,Math.round((84+56*share('conflict','success')-40*share('sadness','pause')-(minor?6:0))/4)*4));
  const culture=Music?.cultureOf({nodes:split(text).map(note=>({note}))}),styleTempo={anime:132,city:106,dance:121,shrine:68,silk:78,folk:78,swing:116,samba:104,bossa:88}[culture?.feel];
  const pace=styleTempo?Math.round(tempo+(styleTempo-tempo)*culture.strength*.85):tempo;
- const ensemble=chooseEnsemble(text)||(culture?.strength>=.58?culture.ensemble:null),scene=chooseScene(text),reading=Narrative.offline(text,entries);return {entries:reading.entries,plan:{analysis:reading.analysis,title:null,...(getModel()?.isBonsai(text)?{form:'bonsai'}:{}),music:{composition:reading.composition,key,tempo:pace,theme:null,...(ensemble?{ensemble}:{})},...(Object.keys(scene).length?{scene}:{}),...chooseTree(text,entries)}};}
-return {read,classify,split,score,chooseTree,chooseEnsemble,chooseScene,chooseSet,exampleFor,story};
+ const ensemble=chooseEnsemble(text)||(culture?.strength>=.58?culture.ensemble:null);
+ const scene=chooseScene(text),reading=Narrative.offline(text,entries);
+ if(entries.length>=5)phraseArc(reading);
+ const music=entries.length>=5?orchestration(text,reading,ensemble,culture,key,pace):
+  {composition:reading.composition,key,tempo:pace,theme:null,...(ensemble?{ensemble}:{})};
+ return {entries:reading.entries,plan:{analysis:reading.analysis,title:null,
+  ...(getModel()?.isBonsai(text)?{form:'bonsai'}:{}),music,
+  ...(Object.keys(scene).length?{scene}:{}),...chooseTree(text,entries)}};
+}
+return {read,classify,split,score,chooseTree,chooseEnsemble,chooseScene,chooseSet,exampleFor,generate,story};
 });

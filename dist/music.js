@@ -178,7 +178,9 @@ const GESTURES={
 function compositionOf(design){const a=design.analysis||{},m=design.music?.composition||{},active=!!a.centralIdea||(design.nodes||[]).some(n=>n.role),identity=String(m.identity||a.centralIdea||design.title||''),gesture=Object.hasOwn(GESTURES,m.gesture)?m.gesture:'circling';return {active,identity,gesture,development:String(m.development||''),ending:['resolved','open','transformed'].includes(m.ending)?m.ending:'transformed'};}
 // A motif has a named contour and a distinctive rhythm. Its identity comes from the story, so rebuilding a tree with new node IDs cannot compose a different piece.
 function storyTheme(design,composition=compositionOf(design)){
- const r=rng(composition.identity+'|'+(design.analysis?.desire||'')+'|'+(design.analysis?.motifs||[]).map(m=>m.image).join('|'));
+ // For readings composed from prose, editorial notes and the displayed
+ // title can change without supplying any of the musical material.
+ const r=rng(design.music?.composition?.textSeed||composition.identity+'|'+(design.analysis?.desire||'')+'|'+(design.analysis?.motifs||[]).map(m=>m.image).join('|'));
  const pick=items=>items[Math.floor(r()*items.length)],gesture=composition.gesture;
  const [a,b,c,d]=pick(GESTURES[gesture]);
  // Let a march state its repeated attack, leave a longer note in a sigh,
@@ -307,7 +309,8 @@ function styleFigure(feel,index){
 // Score references by how much of the story they occupy. A named musical
 // practice or setting is stronger evidence than a place name or a date.
 function cultureOf(design){
- const lines=[design.title,...(design.nodes||[]).filter(n=>!['branch','leaf'].includes(n.type)).map(n=>n.note||n.label)].filter(Boolean);
+ const title=design.music?.composition?.textSeed?null:design.title;
+ const lines=[title,...(design.nodes||[]).filter(n=>!['branch','leaf'].includes(n.type)).map(n=>n.note||n.label)].filter(Boolean);
  const text=lines.join(' ').toLowerCase(),profiles=[];
  const old=/\b(?:1[0-8]\d\ds?|ancient|traditional|medieval|imperial|dynasty|prewar|edo|meiji|joseon|19th century)\b|古代|传统|朝代/.test(text);
  const modern=/\b(?:20[0-9]{2}s?|199[0-9]s?|modern|today|contemporary|pop|idol|karaoke|streaming|nightclub|synths?)\b|现代|流行/.test(text);
@@ -315,7 +318,7 @@ function cultureOf(design){
   const hits=lines.filter(x=>cue.test(x)).length,place=location?.test(text);
   if(!hits&&!(place&&(old||modern)))return;
   const count=(text.match(new RegExp(cue.source,'gi'))||[]).length;
-  const coverage=hits/Math.max(1,lines.length-(design.title?1:0));
+  const coverage=hits/Math.max(1,lines.length-(title?1:0));
   const strength=Math.min(1,hits?.14+.48*coverage+.11*Math.min(3,count)+.1*!!place+boost:.56+boost*.5);
   profiles.push({name,ensemble,feel,strength});
  }
@@ -496,8 +499,10 @@ function melodicReply(key,chords,players,main,b,program,call,previous,answer,syn
     const gaps=overlap.map(x=>Math.abs(x.pitch-pitch));
     if(gaps.some(g=>g<3||[1,11].includes(g%12)))continue;
     const leap=last==null?0:Math.abs(pitch-last);
+    // A reply needs a change of pitch. Prefer another chord tone for
+    // its next attack, still respecting the player's range and clashes.
     const weight=Math.abs(pitch-goal)+.44*Math.abs(pitch-center)+
-     (last===pitch?5:Math.max(0,leap-5)*2)+(gaps.some(g=>[3,4,8,9].includes(g%12))?0:2);
+     (last===pitch?(index>0?14:5):Math.max(0,leap-5)*2)+(gaps.some(g=>[3,4,8,9].includes(g%12))?0:2);
     if(weight<cost){cost=weight;best={p,acc,pitch};}
    }
   }
@@ -813,6 +818,9 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
  const mk=(id,name,kind,clef='treble',snm=id)=>({id,name,snm,kind,clef,bars:Array.from({length:bars},()=>[{ps:null,len:8}]),prog:new Array(bars).fill(-1),shift:new Array(bars).fill(0),dyn:new Array(bars).fill(.7),pre:new Array(bars).fill(''),mark:new Array(bars).fill('')});
  const vparts=Array.from({length:voices},(_,v)=>mk(String(v+1),v?'Voice '+(v+1):'Trunk','voice')),tail=new Map(),ends=new Map(),phrases=[],reg=new Map(),own=(n,voice)=>{const lead=leadOf(n,voice,s.ensemble,s.dark,s.first);return [lead.program,lead.oct||0];};
  for(const n of design.nodes){const i=notes.get(n.id);if(!i)continue;const P=vparts[i.voice],b=i.at/8,J=i.bars,[prog,sh]=own(n,i.voice),top=n===lead.get(i.depth);
+  // A generated fork only carries the next story voice. In a solo
+  // reduction the left hand already provides its supporting harmony.
+  if(s.solo&&!top&&n.type==='branch'&&!i.edited)continue;
   i.phrase.forEach((bar,k)=>{P.bars[b+k]=k?bar.map(x=>({ps:x.p===null?null:[{p:x.p,acc:x.acc}],len:x.len})):blockEvents(n,bar);if(n.type==='conflict')for(const e of P.bars[b+k])if(e.ps&&e.len===1)e.st=true;/* conflict is played short */
    P.prog[b+k]=prog;P.shift[b+k]=sh;P.dyn[b+k]=(LEVEL[n.intensity]||LEVEL[2])*(top?1:.5);});
   if(n.type==='leaf'&&i.notes.length===1&&i.notes[0].p!==null)for(let k=0;k<J-1;k++)P.bars[b+k][0].tie=true;if(n.type==='pause')P.bars[b+1][0].ferm=true;if(n.type==='success'&&top){const e=P.bars[b].find(x=>x.ps);if(e)e.accent=true;}
@@ -1111,7 +1119,7 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
  // a second violin's pulse, a band's after-beats, a jazz pianist's chords. The bass gives each chord its root and goes on toward the next, and a countermelody answers the tune from below. What each of them does in a moment is that moment's manner (MANNER).
  const pad=mk('St',E.pad?.name||'Harmony','pad','treble',E.pad?.snm||''),harp=mk('Hp',E.fig.name,'harp','treble',E.fig.snm),bass=mk('Bs',E.bass.name,'bass','bass',E.bass.snm),col=mk('Co',E.counter.name,'colour','alto',E.counter.snm),
   drums=E.drums?mk('Dr','Drums','drums','perc','Dr.'):null,tutti=E.tutti?mk('Tu',E.tutti.name,'tutti','treble',E.tutti.snm):null,timp=E.timp?mk('Ti',E.timp.name,'timp','bass',E.timp.snm):null,dbl=E.double?mk('Do',E.double.name,'double','treble',E.double.snm):null,below=[pad,harp,bass,col,drums,tutti,timp,dbl].filter(Boolean);
- const cPad=stepAt(E.pad?.center||62,key),deep=stepAt(BASSLOW[E.bass.program]||29,key),cBass=stepAt(41,key),cHarp=stepAt(50,key),cCtr=stepAt(57,key),cTimp=stepAt(46,key),floor=stepAt(48,key),style=E.fig.style,walk=E.bass.style,seed=(design.title||'')+key;let pv=null,pr=null;
+ const cPad=stepAt(E.pad?.center||62,key),deep=stepAt(BASSLOW[E.bass.program]||29,key),cBass=stepAt(41,key),cHarp=stepAt(50,key),cCtr=stepAt(57,key),cTimp=stepAt(46,key),floor=stepAt(48,key),style=E.fig.style,walk=E.bass.style,seed=(design.music?.composition?.textSeed||design.title||'')+key;let pv=null,pr=null;
  const FIGS=style==='pick'?[[0,3,4,3,2,3,4,3],[0,3,2,3,4,3,2,3],[0,2,3,4,2,3,4,3]]:[[0,2,3,4,3,2,3,2],[0,1,2,3,4,3,2,1],[0,4,3,4,2,4,3,4]],fig=FIGS[Math.floor(rng('figure:'+seed)()*FIGS.length)];
  // A walking bass through one chord: from its root to the note that leads into the next chord by way of two chord tones, with the smallest leaps and no note twice running.
  const stroll=(r,on)=>{let best=[r+2,r+4],cost=1e9;for(const a of [-5,-3,2,4])for(const b of [-5,-3,2,4]){const x=r+a,y=r+b;if(Math.min(x,y)<deep)continue;const k=[x-r,y-x,on-y].map(Math.abs).reduce((t,d)=>t+d+(d>4?4:0)+(d?0:5),0);if(k<cost){cost=k;best=[x,y];}}return best;};
@@ -1499,7 +1507,7 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
     t+=e.len;
    }
   }
-  out.hands=pianoHands(parts,bars,key);
+  out.hands=pianoHands(parts,bars,key,s.solo);
  }
  // The wind controller samples on integer eighths. Keep this hardware view
  // separate from the fractional durations in the engraved parts and MIDI.
@@ -1648,7 +1656,7 @@ function head(design,s){return [`X:1`,`T:${clean(design.title||'My life tree')}`
 // every ensemble part that plays under them.
 // Each hand gets one rhythm at a time, with at most an octave under
 // the fingers. The same allocation drives the grand staves and MIDI.
-function pianoHands(parts,bars,key){
+function pianoHands(parts,bars,key,solo){
  const hands=[],lastHand=new Map();
  function keyboard(){
   const num=hands.length/2+1;
@@ -1672,6 +1680,16 @@ function pianoHands(parts,bars,key){
     t+=e.len;
    }
    if(!notes.length)return true;
+   // The closing voice leaves and the melody all last exactly one
+   // measure. They can sound as a single right-hand chord if it fits.
+   if(solo&&b===bars-1&&p.kind==='voice'&&placed[0]&&line.length===1&&hands[0].bars[b].length===1){
+    const ms=placed[0].concat(notes).map(n=>n.m);
+    if(ms.length<=5&&new Set(ms).size===ms.length&&Math.max(...ms)-Math.min(...ms)<=12){
+     const right=hands[0],event=right.bars[b][0],steps=7*(p.shift[b]-right.shift[b]);
+     right.bars[b]=[{...event,ps:[...event.ps,...line[0].ps.map(x=>({...x,p:x.p+steps}))]}];
+     placed[0].push(...notes);return true;
+    }
+   }
    // Don't give the other hand a key which is already held, or cross
    // the hands to accommodate an independent melody.
    const fits=h=>!used.has(h)&&!placed[h^1]?.some(a=>notes.some(n=>

@@ -21,10 +21,10 @@ Additional regressions: `tests/narrative-and-woods.cjs`, `tests/reader-schema.cj
 
 The tree and its meadow fill the whole window, and the controls float above them on frosted glass. The stage keeps the tree centred in the space the panels leave free.
 
-- **Top:** the tree's name (click to rename), the Story · Build · Music · Make switch, the 3D / Plan switch, Fit, Undo, Save, and a menu for design files, New tree and the example.
+- **Top:** the tree's name (click to rename), the Story · Build · Music · Make switch, the 3D / Plan / Print switch, Fit, Undo, Save, and a menu for design files, New tree and the example.
 - **Left:** the block palette. Each block's icon is its real shape. The line above the list says where the next block will grow. In Make it lists the parts.
 - **Right:** the panel for the current step: your story, the selected block and its notes, the music and Arduino, or printing.
-- **Bottom:** **Play story** plays the music, **Score** opens the sheet music, and **Wind** lets you hear the printed pipes in the wind, with the live wind speed and Still · Breeze · Gusts.
+- **Bottom:** **Play story** and **Score** control the composition in 3D and Plan. Print has its own **Hear wind** button and Still, Breeze and Gusts presets.
 
 On a phone or narrow window the stage sits on top and the panels follow below it.
 
@@ -51,11 +51,11 @@ The motion is slowed and exaggerated so it reads clearly. It is a visualisation,
 
 ## Examples
 
-**Story → Browse examples** opens a searchable library with 54 stories, one for every location across six regions. Choose **Location** and a region, then use the scene dropdown on each card to try any of 116 variations. **Instrument** lists ensembles and lead instruments separately. **Weather** and **Season** cover seven weather options and all four seasons. The first visit opens *The Last Train* with a jazz combo in a city square at night. A saved design takes priority on your next visit.
+**Story → Browse examples** opens a searchable library with 116 stories across 54 places in six regions. Choose **Location** and a region, then open a card’s **Scene** menu. Each option pairs a scene with its own story, tree and generated score. For example, the crystal cavern opens *The Third Echo*, while the mineshaft opens *Number Forty-One*. **Instrument** lists ensembles and lead instruments separately. **Weather** and **Season** cover seven weather options and all four seasons. The first visit opens *The Last Train* with a jazz combo in a city square at night. A saved design takes priority on your next visit.
 
-Try *Tea at platform two* for solo piano in a snowy railway town, *Above the Rain* for a violin and piano duet under jungle vines, or *The Room of Soft Clocks* for two pianos. All examples run offline.
+Try *Tea at Platform Two* for solo piano in a snowy railway town, *Above the Rain* for a violin and piano duet under jungle vines, or *The Room of Soft Clocks* for two pianos. All examples run offline.
 
-Each example keeps its interpretation, key, tempo, lead and ensemble. The current composer generates the melody and phrase lengths whenever the tree grows. This keeps the examples in sync with changes to the composer. Run `node tests/examples-analysis.cjs` after a music change to check all 54 openings, instruments, scores and MIDI exports.
+The stories focus on the people and their choices. The library supplies the artwork and interpretation. The local reader derives the moments, key, tempo, lead, ensemble and musical development from the words. Run `node tests/examples-analysis.cjs` after a music change to check all 116 stories against fresh readings with the library lookup bypassed. The test compares every MIDI file and the full notation apart from its title.
 
 Reading the unchanged text of any example with **Read my story** uses the same saved interpretation locally, even with an AI reader selected. Leave **Start a new tree** checked and the settings unchanged to reproduce the tree, sheet music and playback. Extra whitespace and smart quotes are fine. Edit the wording to get a new interpretation from the selected reader.
 
@@ -68,10 +68,10 @@ Reading the unchanged text of any example with **Read my story** uses the same s
 | Story | Setting | Tree | Music |
 | --- | --- | --- | --- |
 | Above the Rain | Forest | Jungle tree | Violin and piano |
-| The Third Echo | Crystal cavern | Birch sapling | Cello-led piano trio |
-| The Second Moon | Alien world | Starbloom | Chamber ensemble |
+| The Third Echo | Crystal cavern | Birch sapling | Trumpet and orchestra |
+| The Second Moon | Alien world | Starbloom | Vibraphone and jazz combo |
 | The Forty-Ninth Floor | Skyscraper roof | Ginkgo | Jazz combo |
-| Six Minutes of Green | Aurora glacier | Elder spruce | String quartet |
+| Six Minutes of Green | Aurora glacier | Elder spruce | Jazz combo |
 | The Summer We Outran Time | Windswept hill | Cherry | J-pop |
 | The Missing Beat | Waterfall | Willow sapling | Trombone and wind band |
 
@@ -181,7 +181,7 @@ The tree is the score, and the piece is composed in layers, the way a piece is w
 Flowers add a grace note, fruit an octave, and intensity sets the dynamics.
 
 **4. Counterpoint.**
-- A **countermelody** can step forward for one or two bars at a strong emotional moment. Listen for the English horn answering the clarinet in *The Tide Marks*. Its longer notes leave a fast tune room to move. When the tune slows down, the other player borrows its opening shape. The backing softens during the exchange, and the score gives each instrument its own staff.
+- A **countermelody** can step forward for one or two bars at a strong emotional moment. Listen for the tenor saxophone’s reply in *The Missing Beat*. Its longer notes leave a fast tune room to move. When the tune slows down, the other player borrows its opening shape. The backing softens during the exchange, and the score gives each instrument its own staff.
 - **Piano** uses right-hand chords and octave leaps for emphasis. Short, quiet sketches can stay with one pianist. In *The Room of Soft Clocks*, Piano I holds the bass while Piano II plays the moving figure. Listen to the two attacks on the same A in bar 3. The second pianist can pass fast arpeggios between hands.
 - The **bass** gives each chord its root, then the fifth, then a step toward the next root. It drives in quarters in success and conflict and holds in still moments.
 
@@ -286,11 +286,15 @@ Each limb is as thick as the number of tips it carries, the "pipe model" of tree
 
 The tree is a rooted graph, limited to 48 blocks. Every inlet has one parent and every outlet accepts one component. The app validates loaded designs against duplicate IDs, missing or occupied ports, disconnected roots, and cycles. Block sizes change geometry while connector dimensions remain shared. Every block type has three shapes (↻ Try another shape).
 
-## Listen
+## Print view and wind test
+
+Choose **Print** beside **3D** and **Plan** to inspect the assembled object. The app samples the same solids as the print kit before splitting them for the print bed. It uses a coarser preview mesh and colours the components for clarity. Drag to orbit, scroll or pinch to zoom and use **Fit** to return to the full assembly. Select a sound bud in the left panel to see its window up close.
+
+The arrows show wind direction relative to the front of the print. A sound bud is a Voice leaf with an opening near its tip. Each row shows the estimated pitch, local airflow and valve state. The pipe path lights up and a ring pulses at the opening when the model predicts a tone. A capped outlet stays silent. Set the valve to **Continuous** to explore direction, **Notes together** to pulse the valves at once or **Notes in turn** to stagger them. Sound is optional and stops on leaving Print. Smaller display scales keep the pipes silent.
 
 Attach Voice leaves to hear terminal paths. Wind speed, direction, and gust variation change their response. Estimated pitches use independent quarter-wave root-to-leaf paths at 20°C, with a small mouth correction. Audition octave shifts are explicitly preview-only and do not resize printed parts.
 
-With **Wind** on you also hear the wind itself: a rushing body that opens as the wind rises, leaves rustling in proportion to the foliage, and a low Aeolian moan at the vortex-shedding frequency of the thinnest limb (f ≈ 0.2 · U / d).
+With **Hear wind** on you also hear the wind itself: a rushing body that opens as the wind rises, leaves rustling in proportion to the foliage, and a low Aeolian moan at the vortex-shedding frequency of the thinnest limb (f ≈ 0.2 · U / d).
 
 A **wind valve** cuts the airflow on and off so pipes speak as notes, not one held drone: a fast onset with a short breathy "chiff", a held tone, a soft release, then a rest. *Notes in turn* staggers the voices so they take turns. *Notes together* pulses them all at once. *Continuous* keeps the old steady drone. The valve is saved with the design.
 
@@ -390,14 +394,14 @@ Without AI (offline reader only), with Python 3:
 python3 -m http.server 8000 --directory dist
 ```
 
-Open http://localhost:8000. Browsers start audio only after a click, so press **Play story** or **Wind**. HTTP localhost or HTTPS is recommended for worker and file-download support.
+Open http://localhost:8000. Browsers start audio only after a click, so press **Play story** or **Hear wind**. HTTP localhost or HTTPS is recommended for worker and file-download support.
 
 ## Source
 
 - `dist/music.js`: tree → piece, in layers: form, harmony, melody (theme development and answers), countermelody and bass, arrangement for one of eleven ensembles (and which one fits a tree); ABC notation, MIDI file, leaf notes.
 - `dist/player.js`: the sampled ensemble (ES module): loads SpessaSynth and the main sound bank on first Play, and an ensemble's own sounds when it first plays.
 - `dist/diary.js`: offline sentence → block reader.
-- `dist/examples.js` contains the example stories with their readings and musical plans.
+- `dist/examples.js` contains the example stories, symbolic settings and editorial notes. It calls the local reader to generate each musical plan.
 - `dist/example-picker.js` groups the stories and previews their settings and instruments.
 - `dist/arduino.js`: flap timing, Nano ESP32 sketch, wiring diagram and parts list.
 - `server.mjs`: local server for the AI readers (keys from `.env`).

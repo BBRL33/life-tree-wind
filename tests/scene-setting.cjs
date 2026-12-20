@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),M=require('../dist/model.js'),D=requi
 const last=EX.find(e=>e.id==='lasttrain'),scene=M.sceneOf(M.plant(last.plan));
 assert.equal(scene.place,'city','the subway story occupies a city neighbourhood');
 assert(!scene.set.some(p=>['city','window','wall','doorway'].includes(p.part)),'buildings own their windows');
-assert.equal(M.settlementOf(last.text),'city','city context takes precedence over a train');
+assert.equal(M.settlementOf('I came home to my city apartment by train.'),'city','city context takes precedence over a train');
 assert.equal(M.settlementOf('Low houses in a railway town beside a station platform.'),'town');
 assert.equal(M.settlementOf('We train for the race in a meadow.'),'','training is not a railway');
 const old=M.plant({scene:{place:'meadow',set:[{part:'city',at:'far'},{part:'window',at:'left'},{part:'bench',at:'right'}]}});
@@ -19,13 +19,14 @@ assert.equal(M.sceneOf(M.plant({scene:{place:'lake',picture:'A quiet lakeshore i
 assert.equal(M.sceneOf(M.plant({scene:{place:'city',picture:'An old neighbourhood in Prague.'}})).architecture,'european');
 assert.equal(M.sceneOf(M.validate(M.plant({scene:{place:'city',architecture:'contemporary',picture:'An old neighbourhood in Prague.'}}))).architecture,'contemporary');
 assert.equal(M.sceneOf(M.plant({scene:{place:'desert',style:'dali',set:[{part:'window',at:'left'}]}})).set.length,1,'intentional dream scenery remains possible');
-assert.equal(D.chooseScene(last.text).place,'city','offline reader chooses a whole urban place');
+assert.equal(D.chooseScene('My apartment building is in the city. I take the subway home.').place,'city','offline reader chooses a whole urban place');
 assert.equal(D.chooseScene('The railway town grew along the tracks. Our house was beside the village station.').place,'town');
 console.log('PASS scene setting: urban and railway context, legacy migration, manual choices, architecture and natural scenes');
 
 for(const [id,place] of Object.entries({echo:'cave',signal:'orbit',skyline:'rooftop',polar:'aurora',frames:'hill',falls:'waterfall'})){
  const story=EX.find(x=>x.id===id);
- assert.equal(D.chooseScene(story.text).place,place);
+ assert.equal(D.story(story.text).plan.scene.place,place);
+ assert(!story.text.toLowerCase().includes(M.PLACES[place].name.toLowerCase()),'the story leaves the visual interpretation unstated');
  const d=M.plant(story.plan);M.grow(d,story.entries,{node:null,port:0});
  const restored=M.validate(JSON.parse(JSON.stringify(d)));
  assert.equal(M.sceneOf(restored).place,place);

@@ -36,27 +36,30 @@ function catalog(M,Mu,examples){
   const instrument=Mu.leadName(music).replace(/^Violins$/,'Violin');
   const season=M.SEASONS[scene.season].name,weather=M.WEATHER[scene.weather].name;
   const kind=species.name+(tree.form==='bonsai'?' bonsai':''),age=M.STAGES[M.growthStage(tree)];
-  const variants=M.VARIANTS[scene.place];
-  const words=clean([ex.name,ex.blurb,place,region,kind,tree.tree,age,band,ensemble,instrument,season,weather,
+  const setting=M.VARIANTS[scene.place][scene.variant];
+  const words=clean([ex.name,ex.blurb,place,setting,region,kind,tree.tree,age,band,ensemble,instrument,season,weather,
    M.TIMES[scene.time].name,M.STYLES[scene.style].name,Mu.keyName(music.key),ex.text].join(' '));
-  return {ex,scene,place,region,variant:scene.variant,variants,instrument,ensemble,band,weather,season,kind,age,words,leaf:species.leaf};
+  return {ex,scene,place,region,setting,instrument,ensemble,band,weather,season,kind,age,words,leaf:species.leaf};
  });
 }
 function search(rows,query){
  const words=clean(query).trim().split(/\s+/);
- return rows.flatMap(row=>{
-  const missing=words.filter(w=>!row.words.includes(w));
-  if(!missing.length)return [row];
-  const variant=Object.keys(row.variants).find(k=>missing.every(w=>clean(row.variants[k]).includes(w)));
-  return variant?[{...row,variant}]:[];
- });
+ return rows.filter(row=>words.every(w=>row.words.includes(w)));
+}
+function byPlace(rows){
+ const places=new Map();
+ for(const row of rows){
+  if(!places.has(row.scene.place))places.set(row.scene.place,[]);
+  places.get(row.scene.place).push(row);
+ }
+ return places;
 }
 function groups(M,rows,path){
  const [mode,region]=path;
  if(!mode)return Object.entries(modes).map(([id,[name,description,icon]])=>({id,name,description,icon}));
  const by=(key,labels,section,icon)=>labels.map(name=>{
   const matches=rows.filter(r=>r[key]===name);
-  const description=key==='region'?matches.map(r=>r.place).sort().slice(0,3).join(' · '):
+  const description=key==='region'?[...new Set(matches.map(r=>r.place))].sort().slice(0,3).join(' · '):
    matches.length===1?matches[0].ex.name:matches.length+' stories';
   return {id:name,name,description,icon,section,rows:matches};
  }).filter(item=>item.rows.length);
@@ -94,33 +97,60 @@ function mount(M,Mu,examples,leafIcon,select){
  function choose(item){
   path.push(item);field.value='';render(true);
  }
- function card(r){
-  const {ex,scene,variants}=r;
-  const wrap=el('article','example'),where=el('span','example-place',r.place);
-  where.prepend(leafIcon(r.leaf));wrap.append(where);
-  const title=el('strong','',ex.name);
-  const music=el('span','example-music',r.band);music.prepend(icon('music'));
-  const sky=el('span','example-sky'),settings=el('label','example-setting','Scene');
-  const variation=el('select');
-  variation.setAttribute('aria-label','Scene variation for '+r.place);
-  for(const [id,label] of Object.entries(variants))variation.add(new Option(label,id));
-  variation.value=r.variant;
-  const update=()=>{
-   const allowed=M.weatherFor(scene.place,scene.season,variation.value);
-   const weather=allowed.includes(scene.weather)?scene.weather:allowed[0];
-   sky.textContent=[r.season,M.WEATHER[weather].name,M.TIMES[scene.time].name].join(' · ');
-  };
-  variation.onchange=update;update();settings.append(variation);
-  const open=el('button','example-open','Open story');
-  open.setAttribute('aria-label','Open '+ex.name+' in '+r.place);
+ // A scene choice points to an entire reading. Keep the disclosure in the
+ // scrolling grid so even the longest list is reachable on a small screen.
+ function card(initial,choices){
+  const wrap=el('article','example'),where=el('span','example-place');
+  const title=el('strong','example-title'),summary=el('span','example-summary');
+  const tree=el('small'),music=el('span','example-music'),sky=el('span','example-sky');
+  const open=el('button','example-open','Open story'),label=el('span','example-current');
+  const options=[];
+  title.setAttribute('aria-live','polite');
   open.append(icon('play'));
-  open.onclick=()=>{
-   dialog.close();
-   select(ex,variation.value===scene.variant?undefined:variation.value);
-  };
-  wrap.append(title,el('span','example-summary',ex.blurb),el('small','',r.kind+' · '+r.age),music,sky,settings,open);
+  wrap.append(where);
+  function show(r){
+   where.textContent=r.place;where.prepend(leafIcon(r.leaf));
+   title.textContent=r.ex.name;summary.textContent=r.ex.blurb;
+   tree.textContent=r.kind+' · '+r.age;
+   music.textContent=r.band;music.prepend(icon('music'));
+   sky.textContent=[r.season,r.weather,M.TIMES[r.scene.time].name].join(' · ');
+   label.textContent=r.setting;
+   options.forEach((button,i)=>button.setAttribute('aria-pressed',String(choices[i]===r)));
+   open.setAttribute('aria-label','Open '+r.ex.name+' in '+r.place);
+   open.onclick=()=>{dialog.close();select(r.ex);};
+  }
+  if(choices.length>1){
+   const menu=el('details','example-setting'),trigger=el('summary'),panel=el('div','example-options');
+   menu.setAttribute('name','example-scenes');
+   trigger.append(el('span','example-caption','Scene'),label);
+   panel.setAttribute('role','group');
+   panel.setAttribute('aria-label','Stories in '+initial.place);
+   function collapse(){menu.open=false;trigger.focus();}
+   for(const r of choices){
+    const button=el('button','example-option');
+    button.append(el('span','',r.setting),el('span','example-option-title',r.ex.name));
+    button.onclick=()=>{show(r);collapse();};
+    panel.append(button);options.push(button);
+   }
+   menu.onkeydown=e=>{
+    if(e.key==='Escape'&&menu.open){e.preventDefault();e.stopPropagation();collapse();return;}
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+    e.preventDefault();menu.open=true;
+    const i=options.indexOf(e.target),n=options.length;
+    const next=e.key==='Home'?0:e.key==='End'?n-1:e.key==='ArrowDown'?(i+1)%n:i<=0?n-1:i-1;
+    options[next].focus();
+   };
+   menu.append(trigger,panel);wrap.append(menu);
+  }else wrap.append(label);
+  show(initial);
+  wrap.append(title,summary,tree,music,sky,open);
   return wrap;
  }
+ // Let the clicked control act before collapsing a row above it.
+ dialog.onclick=e=>{
+  const menu=list.querySelector('details[open]');
+  if(menu&&!menu.contains(e.target))menu.open=false;
+ };
  function render(focus=false){
   const ids=path.map(p=>p.id),query=field.value.trim(),base=path.at(-1)?.rows||rows;
   const options=query?[]:groups(M,base,ids),home=!path.length&&!query;
@@ -160,18 +190,22 @@ function mount(M,Mu,examples,leafIcon,select){
      const line=document.createElementNS(drawing.namespaceURI,'path');
      line.setAttribute('d',art[item.id]);drawing.append(line);button.append(drawing);
     }
-    if(ids[0]==='location')button.append(el('span','example-total',item.rows.length+' places'));
+    if(ids[0]==='location')button.append(el('span','example-total',byPlace(item.rows).size+' places · '+item.rows.length+' stories'));
     button.onclick=()=>choose(item);list.append(button);
    }
   }else{
    const results=search(base,query);
    if(ids[0]==='location')results.sort((a,b)=>a.place.localeCompare(b.place));
-   count.textContent=results.length?(ids[0]==='location'&&!query?'Choose a location · ':'')+
-    results.length+(results.length===1?' story':' stories'):'No matching stories. Try a shorter search or go back.';
-   for(const result of results)list.append(card(result));
+   // Search picks the first preview. Keep neighbouring scenes available,
+   // but don't escape a chosen instrument, season, region or weather.
+   const places=byPlace(results),available=query?byPlace(base):places;
+   count.textContent=results.length?results.length+(results.length===1?' story':' stories')+
+    (places.size<results.length?' · '+places.size+(places.size===1?' place':' places')+' · Change scenes to see other stories':''):
+    'No matching stories. Try a shorter search or go back.';
+   for(const [place,choices] of places)list.append(card(choices[0],available.get(place)));
   }
   list.scrollTop=0;
-  if(focus)(list.querySelector('button,select')||field).focus({preventScroll:true});
+  if(focus)(list.querySelector('button,summary')||field).focus({preventScroll:true});
  }
  $('closeExamples').onclick=()=>dialog.close();
  all.onclick=()=>{path=[];choose({id:'all',name:'All stories',rows});};

@@ -1,7 +1,10 @@
 'use strict';
 const assert=require('node:assert/strict'),EX=require('../dist/examples.js'),N=require('../dist/narrative.js'),M=require('../dist/model.js');
 const D=require('../dist/diary.js'),Mu=require('../dist/music.js');
-assert.equal(EX.length,Object.keys(M.PLACES).length);
+const scenes=Object.entries(M.VARIANTS).flatMap(([place,variants])=>Object.keys(variants).map(id=>place+'/'+id));
+assert.equal(EX.length,scenes.length);
+assert.deepEqual(new Set(EX.map(({plan:{scene:s}})=>s.place+'/'+s.variant)),new Set(scenes));
+for(const key of ['text','name','blurb'])assert.equal(new Set(EX.map(e=>e[key])).size,EX.length,'each scene has its own '+key);
 assert.equal(new Set(EX.map(e=>e.id)).size,EX.length);
 assert.deepEqual(new Set(EX.map(e=>e.plan.tree)),new Set(Object.keys(M.TREES)));
 assert.equal(EX[0].plan.tree,'mangrove');
@@ -15,6 +18,7 @@ for(const ex of EX){const a=ex.plan.analysis,c=ex.plan.music.composition;
  assert.deepEqual(N.normalize(a,ex.text),a,ex.id+': interpretation survives validation without losing evidence');
  assert.deepEqual(N.composition(c),c,ex.id+': valid musical development plan');
  assert.equal(a.arc.length,ex.entries.length);assert(ex.entries.some(e=>e.role==='turn'),ex.id+': a causal turning point is identified');assert.equal(ex.entries.at(-1).role,'resolution');
+ assert.equal(a.turningPoint,ex.entries.find(e=>e.role==='turn').text,ex.id+': the displayed turning point follows the music');
  assert(new Set(ex.entries.map(e=>e.tension)).size>=4,ex.id+': tension has a shaped arc');
  ex.entries.forEach((entry,i)=>{assert(N.ROLES.includes(entry.role));assert(entry.motivation?.length>(/[㐀-鿿]/.test(entry.motivation)?5:8));assert(entry.tension>=0&&entry.tension<=1);assert.equal(a.arc[i].role,entry.role);assert.equal(a.arc[i].tension,entry.tension);assert.equal(a.arc[i].label,entry.label);assert(a.arc[i].summary.length>8);});
  ideas.add(a.centralIdea);identities.add(c.identity);
@@ -22,15 +26,15 @@ for(const ex of EX){const a=ex.plan.analysis,c=ex.plan.music.composition;
  const restored=M.validate(JSON.parse(JSON.stringify(d)));assert.deepEqual(restored.analysis,a,ex.id+': the whole story survives design save/reload');assert.deepEqual(restored.music.composition,c);
  assert.equal(restored.music.lead,ex.plan.music.lead,ex.id+' keeps the lead on reload');
  habitats.add(M.sceneOf(restored).place);
- trees.add([restored.tree,restored.form,M.growthStage(restored)].join('/'));
+ trees.add([M.sceneOf(restored).place,restored.tree,restored.form,M.growthStage(restored)].join('/'));
  for(const entry of ex.entries){const n=restored.nodes.find(n=>n.note===entry.text);assert(n,ex.id+': moment survives growth');assert.equal(n.role,entry.role);assert.equal(n.tension,entry.tension);assert.equal(n.motivation,entry.motivation);}
 }
 assert.deepEqual(habitats,new Set(Object.keys(M.PLACES)),'every location has its own story');
-assert.equal(trees.size,EX.length,'repeat species vary in form or stage');
+assert.equal(trees.size,EX.length,'repeat species within a place vary in form or stage');
 assert.equal(ideas.size,EX.length,'each example has its own central idea');assert.equal(identities.size,EX.length,'each musical plan follows a different idea');
 // These distinctions are easily lost in emotion-by-emotion classification.
 assert.equal(EX.find(e=>e.id==='clocks').plan.music.composition.ending,'open','the dream keeps its ambiguity');
-assert.equal(EX.find(e=>e.id==='summit').entries.find(e=>e.label==='We turned back').role,'turn','retreat is an active choice, not merely failure');
+assert.equal(EX.find(e=>e.id==='summit').entries.find(e=>e.text==='We turned back.').role,'turn','retreat is an active choice, not merely failure');
 assert(EX.find(e=>e.id==='lighthouse').entries.at(-1).tension>.3,'keeping the light does not erase grief');
 // Compare the library plan with a fresh reading, including layout, tuning and every MIDI event.
 function growStory({plan,entries}){
@@ -48,6 +52,16 @@ for(const ex of EX){
  assert.deepEqual(again.tree,original.tree,ex.id+' same tree and branch layout');
  assert(again.sheet===original.sheet,ex.id+' same sheet music');
  assert(again.midi.length>0&&again.midi.equals(original.midi),ex.id+' same playback');
+ // No library lookup, title, editorial reading, preset instrument or scene.
+ // Exercise shaping, pipe tuning, engraving and playback end to end.
+ const plain=D.generate(ex.text),fresh=growStory(plain);
+ assert.equal(plain.plan.analysis.method,'offline');
+ assert.deepEqual(plain.plan.music,ex.plan.music,ex.id+' musical choices follow the text');
+ assert.deepEqual(plain.entries,ex.entries,ex.id+' the same words produce the same moments');
+ assert(fresh.midi.equals(original.midi),ex.id+' independent generation matches the performance');
+ const musicOnly=sheet=>sheet.replace(/^T:.*$/m,'');
+ assert(musicOnly(fresh.sheet)===musicOnly(original.sheet),ex.id+' independently generated notation');
+ assert(!/\b(?:trees?|sapling|bonsai|branches|bark|trunk|mangrove|maple|juniper|tree roots)\b|柿子树/i.test(ex.text+' '+ex.blurb),ex.id+' leaves the tree to the interpretation');
  reading.plan.music.lead=-1;
  reading.plan.music.composition.identity='A new idea';
  reading.plan.analysis.centralIdea='Changed';
@@ -125,9 +139,11 @@ for(const ex of EX){
   assert.equal(lines[0].staff.length,4);
   assert.equal(s.hands.length,4);
   const [right,left,secondRight,secondLeft]=s.hands;
-  assert.equal(left.bars[2][0].len,8);
-  assert.equal(secondLeft.bars[2][0].len,1);
-  assert.deepEqual(left.bars[2][0].ps,secondLeft.bars[2][0].ps,'independent pianists can strike the same A');
+  assert(left.bars.some((bar,b)=>{
+   const held=bar[0],moving=secondLeft.bars[b][0];
+   return held.len===8&&held.ps&&moving.len<=1&&moving.ps&&
+    held.ps.some(x=>moving.ps.some(y=>x.p+7*left.shift[b]===y.p+7*secondLeft.shift[b]&&x.acc===y.acc));
+  }),'independent pianists split overlapping sustained and moving notes on the same key');
   assert(secondRight.bars.some(bar=>bar.some(e=>e.ps)),'wide chords divide between hands');
   for(const p of s.hands)for(const bar of p.bars)for(const e of bar)if(e.ps){
    const ms=e.ps.map(x=>Mu.midi(x.p,x.acc,s.key));
