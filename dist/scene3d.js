@@ -1033,8 +1033,9 @@ void main(){float y0=mix(uFloor+(uTop-uFloor)*(.4+.6*aSeed.y),uTop,uWide),span=y
   group.traverse(o=>{
    if(!o.isMesh)return;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){
-    if(!(m.isMeshStandardMaterial||m.isMeshLambertMaterial)||dressed.has(m)||m.transparent&&!m.alphaTest)continue;
-    dressed.add(m);
+    if(!(m.isMeshStandardMaterial||m.isMeshLambertMaterial)||dressed.has(m)||m.userData.dressed||m.transparent&&!m.alphaTest)continue;
+    // Marked on the material too: a copy (a fading wall) keeps the dressed shader and must not be dressed twice.
+    dressed.add(m);m.userData.dressed=true;
     const prior=m.onBeforeCompile,key=m.customProgramCacheKey();
     const gem=!!m.userData.gem,rock=!!m.userData.mineral,box=o.geometry.type==='BoxGeometry';
     const grove=m===groveMat,leafy=m===canopyMat||grove;
