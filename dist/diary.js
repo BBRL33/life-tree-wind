@@ -50,7 +50,13 @@ const SPECIES_WORDS={
  olive:/\bolive (?:trees?|groves?|orchards?|bonsai)\b|橄榄树/,magnolia:/\bmagnolias?\b|木兰|玉兰/,jacaranda:/\bjacarandas?\b|蓝花楹/,
  lemon:/\blemon (?:trees?|orchards?|groves?|blossoms?|bonsai)\b|柠檬树/
 };
-function chooseTree(text,entries=read(text)){const low=String(text).toLowerCase(),found=re=>new Set(low.match(re)||[]).size,times=re=>(low.match(re)||[]).length,n=entries.length||1,why=WHY[/[㐀-鿿]/.test(text)?'zh':'en'],as=(tree,reason=tree)=>({tree,treeReason:why[reason]});
+// Ordinary starters only. Species tied to a particular habitat are chosen below.
+const STARTERS=['apple','birch','maple','oak','cedar','ginkgo','cherry','magnolia','jacaranda','pine'];
+function starterTree(previous){
+ const choices=STARTERS.filter(tree=>tree!==previous);
+ return choices[Math.floor(Math.random()*choices.length)];
+}
+function chooseTree(text,entries=read(text),currentTree){const low=String(text).toLowerCase(),found=re=>new Set(low.match(re)||[]).size,times=re=>(low.match(re)||[]).length,n=entries.length||1,why=WHY[/[㐀-鿿]/.test(text)?'zh':'en'],as=(tree,reason=tree)=>({tree,treeReason:why[reason]});
  const catalogue=getModel();
  const species=tree=>({tree,treeReason:catalogue.TREES[tree].meaning});
  const adapted=catalogue?.habitatTree(catalogue.specialPlace(low));
@@ -75,7 +81,15 @@ function chooseTree(text,entries=read(text)){const low=String(text).toLowerCase(
  if(tally.willow>=2&&found(WATER))return as('willow');if(found(MOVE))return as('maple');if(found(HOME)>=2)return as('persimmon');
  // Otherwise the feeling that fills most of the story chooses; when two fill it equally, the one the story ends on.
  const top=Math.max(...Object.values(tally));if(top>=Math.max(1,n*.2)){const tied=Object.keys(tally).filter(k=>tally[k]===top),ending=FEELS[[...entries].reverse().find(e=>FEELS[e.type])?.type];return as(tied.includes(ending)?ending:tied[0]);}
- return as(n<=4?'birch':'oak');}
+ if(n>4)return as('oak');
+ // An unfinished branch keeps its existing species through redraws and save/load.
+ // For a fresh reading, use the same words to break ties consistently.
+ if(/\b(remember|memories|childhood|reminisce)\b|记得|回忆|童年/.test(low))return species('ginkgo');
+ if(/\b(learn\w*|practi[cs]\w*|studied|taught)\b|学习|练习/.test(low))return species('apple');
+ if(/\b(start(?:ed)? (?:over|again)|fresh start|new beginning)\b|重新开始|新的开始/.test(low))return as('birch');
+ if(STARTERS.includes(currentTree))return species(currentTree);
+ return species(STARTERS[hash(storyKey(low))%STARTERS.length]);
+}
 // The ensemble for a story that is itself about making music: the one it names most (a single passing mention does not count, unless the story is only a few lines long).
 // Any other story leaves the choice to the tree once it has grown (TreeMusic.fitEnsemble).
 const PLAYED={silk:/\berhus?\b|\bpipas?\b|\bguzhengs?\b|\bdizi\b|二胡|琵琶|古筝|笛子|扬琴|民乐/g,jazz:/\bjazz\w*|\bsax(?:ophone)?s?\b|\bblues\b|\bvibraphones?\b|\bimprovis\w*|爵士|萨克斯/g,band:/\b(?:marching|wind|concert|brass|pep) bands?\b|\bband (?:camp|practice|room|director)\b|\btrumpets?\b|\btrombones?\b|\btubas?\b|\bclarinets?\b|\bparades?\b|军乐|管乐|铜管|小号|长号|鼓号队/g,
@@ -243,5 +257,5 @@ function generate(text){
   ...(getModel()?.isBonsai(text)?{form:'bonsai'}:{}),music,
   ...(Object.keys(scene).length?{scene}:{}),...chooseTree(text,entries)}};
 }
-return {read,classify,split,score,chooseTree,chooseEnsemble,chooseScene,chooseSet,exampleFor,generate,story};
+return {read,classify,split,score,starterTree,chooseTree,chooseEnsemble,chooseScene,chooseSet,exampleFor,generate,story};
 });

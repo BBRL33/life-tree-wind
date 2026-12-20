@@ -155,7 +155,7 @@ function build(st){
   step();
  }
  try{
-  worker=new Worker('print-worker.js?v=81');
+  worker=new Worker('print-worker.js?v=82');
   worker.onmessage=e=>receive(e.data);
   worker.onerror=e=>{e.preventDefault();fallback();};
   worker.postMessage(design);

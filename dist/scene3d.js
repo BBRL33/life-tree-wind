@@ -4,15 +4,15 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createWalker} from './walk.js?v=81';
+import {createWalker} from './walk.js?v=82';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=81';
-import {createHabitats} from './habitats.js?v=81';
-import {createNature} from './nature.js?v=81';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=81';
-import {createArchitecture} from './architecture.js?v=81';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=82';
+import {createHabitats} from './habitats.js?v=82';
+import {createNature} from './nature.js?v=82';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=82';
+import {createArchitecture} from './architecture.js?v=82';
 
-import {initGraphics} from './graphics.js?v=81';
+import {initGraphics} from './graphics.js?v=82';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);

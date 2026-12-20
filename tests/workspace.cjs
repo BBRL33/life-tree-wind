@@ -36,6 +36,37 @@ storage.setItem('dodona-tree-v1:corrupt','{');
 assert.equal(L.list(()=>skipped++).length,2);
 assert.equal(skipped,1);
 
+// Both blank editor routes start from the same neutral "Beginning" block.
+const D=require('../dist/diary'),app=read('app.js');
+const startup={M,D,localStorage:storage,design:null};
+vm.runInNewContext(app.slice(app.indexOf('let kindToast'),app.indexOf('// ---- The scene:'))+
+ app.slice(app.indexOf('function seedTree()'),app.indexOf("$('fitView').onclick")),startup);
+let previous;
+for(let i=0;i<24;i++){
+ startup.seedTree();
+ const tree=startup.design.tree;
+ assert(M.TREES[tree]);
+ assert.notEqual(tree,previous,'successive new trees use different species');
+ startup.fitKind(true);
+ assert.equal(startup.design.tree,tree,'the first redraw keeps the starter');
+ startup.design=M.validate(startup.design);
+ startup.fitKind(true);
+ assert.equal(startup.design.tree,tree,'reopening a save keeps its species');
+ previous=tree;
+}
+startup.design={...startup.design,tree:'birch',treeBy:'you'};
+startup.fitKind(true);
+assert.equal(startup.design.tree,'birch');
+const short=['A quiet afternoon.','The window opened.','I sat on the steps.'];
+assert(new Set(short.map(text=>D.story(text).plan.tree)).size>1);
+for(const text of short)assert.equal(D.story(text).plan.tree,D.story(text).plan.tree);
+assert.equal(D.chooseTree('I remember the station.').tree,'ginkgo');
+assert.equal(D.chooseTree('I learned to play piano.').tree,'apple');
+assert.equal(D.chooseTree('I started over.').tree,'birch');
+assert.equal(D.chooseTree('We sat beside a birch.').tree,'birch');
+assert.equal(D.chooseTree('We crossed a tidal marsh.').tree,'mangrove');
+console.log('PASS starter variety, stable readings and explicit species');
+
 const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64');
 (async()=>{
  const THREE=await import(moduleURL(read('vendor/three/three.module.min.js')));
