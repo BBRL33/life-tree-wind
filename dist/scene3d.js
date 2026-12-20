@@ -247,6 +247,16 @@ function airField(geometry,count,random=Math.random){
 function start(){
  let quality=graphics?.info()||{ratio:1.5,pixels:2200000,shadow:2048,mirror:768,density:1,fps:60};
  let canvas;
+ // Three already clips out-of-range shadow coordinates. Taper the last
+ // band of the directional shadow, also used by the light-shaft pass.
+ // The first function in this chunk is getShadow. Leave point lights alone.
+ const shadowFade=`vec3 dodonaNDC=2.*shadowCoord.xyz-1.;
+    float coverage=(1.-smoothstep(.71,.987,length(dodonaNDC.xy)))*(1.-smoothstep(.8,.987,abs(dodonaNDC.z)));
+    return mix(1.,shadow,shadowIntensity*coverage);`;
+ const chunks=THREE.ShaderChunk;
+ if(!chunks.shadowmap_pars_fragment.includes('dodonaNDC')){
+  chunks.shadowmap_pars_fragment=chunks.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );',shadowFade);
+ }
  function attach(){
   renderer.setPixelRatio(Math.min(devicePixelRatio,quality.ratio));
   renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1.04;
@@ -302,8 +312,14 @@ void main(){vec3 d=normalize(vDir);vec3 c=mix(uHorizon,uTop,pow(smoothstep(-.02,
  for(const m of [plinth,inset,baseDisc]){m.castShadow=true;m.receiveShadow=true;}
  scene.add(ground,plinth,inset,baseDisc);
  // On the stage the tree grows out of the ground: a low mound of the place's own earth stands where the stone plinth is. The plinth belongs to the printed tree and is shown with it (Make).
- const mound=(()=>{const g=new THREE.LatheGeometry([[0,top+.012],[1.15,top+.012],[1.6,top-.05],[2.15,top-.2],[2.8,top-.4],[3.5,bottom+.06],[4.3,bottom-.03]].map(([x,y])=>new THREE.Vector2(x,y)),96),p=g.attributes.position,uv=g.attributes.uv;for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i)/3,p.getZ(i)/3);
-  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:C.ground,roughness:1,side:THREE.DoubleSide}));m.receiveShadow=true;m.visible=false;return m;})();scene.add(mound);
+ const mound=(()=>{const g=new THREE.LatheGeometry([[0,top+.012],[1.15,top+.012],[1.6,top-.05],[2.15,top-.2],[2.8,top-.4],[3.5,bottom+.06],[4.3,bottom-.03]].map(([x,y])=>new THREE.Vector2(x,y)),96),p=g.attributes.position,uv=g.attributes.uv;for(let i=0;i<p.count;i++){
+   const a=Math.atan2(p.getZ(i),p.getX(i)),r=Math.hypot(p.getX(i),p.getZ(i));
+   const k=1+THREE.MathUtils.smoothstep(r,1.46,4.3)*(.121*Math.sin(a*5)+.085*Math.sin(a*9)+.04*Math.cos(a*14));
+   p.setXYZ(i,p.getX(i)*k,p.getY(i),p.getZ(i)*k);
+   uv.setXY(i,p.getX(i)/3.2,p.getZ(i)/3.2);
+  }
+  g.computeVertexNormals();
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:C.ground,roughness:1,side:THREE.DoubleSide}));m.receiveShadow=true;m.visible=false;return m;})();mound.name='Root soil';scene.add(mound);
  const BARKS={furrow:barkTexture('furrow'),band:barkTexture('band'),plate:barkTexture('plate')},bark=BARKS.furrow,cutTex=ringTexture();for(const t of Object.values(BARKS))t.anisotropy=renderer.capabilities.getMaxAnisotropy();
  // Bark with real depth: colour and normal maps baked in Blender from procedural nodes (tools/blender-bark.py), tiling along and around a limb. Until they load, or if they do not, the drawn bark above is used.
  const RELIEF={},relief=skin=>{const k=Object.keys(BARKS).find(id=>BARKS[id]===skin),n=RELIEF[k];return n?{normalMap:n,normalScale:new THREE.Vector2(1.5,1.5),bumpMap:null}:{bumpMap:skin,bumpScale:1.5};};
@@ -445,10 +461,10 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
    night:{top:'#121a2c',horizon:'#323e58',sun:'#dfe8ff',light:'#a9c4ff',sunI:3.2,hemi:1.25,dir:[-.3,.36,-.88],cloud:.25,cloudCol:'#2a3550',haze:1,dim:.5,exp:1.18,stars:1,disc:1,fire:true}};
  const hemi=scene.children.find(o=>o.isHemisphereLight),K=sky.material.uniforms,now0=performance.now();
  // Water: a lake around the tree's islet, or the sea beyond the shore. It takes the sky's colour, mirrors what stands over it (a second, upside-down view of the scene, drawn first), and breaks in foam along the land.
- const W={drift:{value:nature.flow},uAcid:{value:0},uFlow:{value:0},uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uLand:{value:new THREE.Vector3(0,0,5)},uMirror:{value:0},uWave:{value:1},uFoam:{value:0},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
- const water=new THREE.Mesh(new THREE.CircleGeometry(260,96).rotateX(-Math.PI/2),new THREE.ShaderMaterial({uniforms:W,
-  vertexShader:'uniform mat4 uTex;varying vec3 vW;varying vec4 vR;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
-  fragmentShader:glsl(nature.advect+`uniform float uAcid;uniform sampler2D tRefl,tRip,tSky;uniform vec3 uDeep,uSky,uHorizon,uLand,uSunDir,uSunCol;uniform float uTime,uFlow,uMirror,uWave,uFoam,uDim,uHasSky,uWind,uGust,uRoll,uPhase;uniform vec2 uDirW,uDriftA,uDriftB;varying vec3 vW;varying vec4 vR;
+ const W={drift:{value:nature.flow},uAcid:{value:0},uFlow:{value:0},uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uMirror:{value:0},uWave:{value:1},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
+ const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({uniforms:W,vertexColors:true,
+  vertexShader:'uniform mat4 uTex;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;void main(){vBank=color;vOut=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
+  fragmentShader:glsl(nature.advect+`uniform float uAcid;uniform sampler2D tRefl,tRip,tSky;uniform vec3 uDeep,uSky,uHorizon,uSunDir,uSunCol;uniform float uTime,uFlow,uMirror,uWave,uDim,uHasSky,uWind,uGust,uRoll,uPhase;uniform vec2 uDirW,uDriftA,uDriftB;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;
 // The wind on the water. Still air leaves it nearly a mirror. A breeze brings ripples that run downwind. Gusts cross it in darker patches where the ripples are sharper, and a strong wind raises waves that roll with it.
 void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),across=dot(p,side);
  float paw=(sin(along*.3-uPhase*2.+sin(across*.22)*1.6)*.5+.5)*(sin(along*.11-uPhase*1.2+across*.07)*.5+.5),lively=(.1+1.5*uWind)*(1.+2.2*uGust*paw);
@@ -462,6 +478,11 @@ void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),ac
  vec3 a=texture2D(tRip,p*.11-uDriftA).xyz*2.-1.,b=texture2D(tRip,p*.043-uDriftB).xyz*2.-1.;vec2 n=(a.xy+b.xy)*.5*uWave*lively;
  n+=(eddies.gb-.5)*(.044+.14*uFlow+.12*uAcid);
  float big=uWind*uWind*uWave,w1=along*.9+sin(across*.35)*.8-uRoll,w2=along*.47+across*.12-uRoll*.7;n+=uDirW*(cos(w1)*.9+cos(w2)*.6)*big*1.3+side*cos(across*.6+along*.2-uRoll*.4)*big*.3;
+ float d=vBank.r,nearBank=1.-smoothstep(0.,1.65,d);
+ float crest=.5+.5*sin(d*10.+uTime*2.15+eddies.b*2.6);
+ n-=vOut*dot(n,vOut)*nearBank;
+ n*=.21+.79*smoothstep(.04,1.45,d);
+ n+=vOut*(crest-.5)*nearBank*.33+(eddies.xy-.5)*vBank.g*.62;
  vec3 V=normalize(cameraPosition-vW);float dist=length(cameraPosition-vW),soft=1./(1.+dist*.02);vec3 N=normalize(vec3(n.x*.3*soft,1.,n.y*.3*soft));
  float F=.03+.97*pow(1.-max(dot(N,V),0.),5.);vec3 R=reflect(-V,N);R.y=abs(R.y);
  vec3 skyc=uHasSky>.5?texture2D(tSky,vec2(atan(R.z,R.x)/6.2831853+.5,asin(clamp(R.y,0.,1.))/3.14159265+.5)).rgb:uSky,refl=skyc;
@@ -474,8 +495,11 @@ void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),ac
   c=mix(c*vec3(.51,.72,.26),vec3(.55,.89,.047),scum*.65);
   c+=vec3(.33,.54,.078)*film*(.12+scum)+vec3(.011,.037,.004);
  }
- float d=length(p-uLand.xy)-uLand.z,swell=.5+.5*sin(d*7.-uTime*1.5+sin(p.x*.6)*1.5),foam=smoothstep(1.1,0.,d)*(.3+.7*swell)+smoothstep(.16,0.,d);
- c=mix(c,vec3(.97,.98,.96)*uDim,clamp(foam,0.,1.)*uFoam);c=mix(c,uHorizon,smoothstep(40.,230.,dist));gl_FragColor=vec4(c,1.);`)}));
+ float shoal=(1.-smoothstep(.04,1.36,d))*(.38+.55*eddies.b);
+ c=mix(c,mix(vec3(.24,.36,.27),vec3(.4,.51,.08),uAcid)*uDim,shoal*.48);
+ float foam=vBank.b*(1.-smoothstep(.015,.16+.48*crest,d))*(.31+.69*smoothstep(.29,.7,eddies.b));
+ foam+=vBank.g*(.34+1.13*eddies.b);
+ c=mix(c,vec3(.97,.98,.96)*uDim,clamp(foam,0.,1.));c=mix(c,uHorizon,smoothstep(40.,230.,dist));gl_FragColor=vec4(c,1.);`)}));
  water.visible=false;water.frustumCulled=false;scene.add(water);
  const mirrorSize=quality.mirror,mirror=new THREE.WebGLRenderTarget(mirrorSize,mirrorSize),mirrorCam=new THREE.PerspectiveCamera(),clip=new THREE.Plane(new THREE.Vector3(0,1,0),0);if(mirror)W.tRefl.value=mirror.texture;
  // Baked in Blender (tools/blender-sky.py, tools/blender-ground.py): the sky as a panorama for each kind of sky, tiling ground (sand, snow, earth, rock), and the water's ripples.
@@ -539,7 +563,7 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
    const c=document.createElement('canvas');c.width=64;c.height=32;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(x.image,0,0,64,32);const row=y=>{const d=g.getImageData(0,y,64,1).data;let r=0,gr=0,b=0;for(let i=0;i<64;i++){r+=d[i*4];gr+=d[i*4+1];b+=d[i*4+2];}return new THREE.Color().setRGB(r/16320,gr/16320,b/16320,THREE.SRGBColorSpace);};
    const lit=x.clone();lit.mapping=THREE.EquirectangularReflectionMapping;lit.needsUpdate=true;SKYTEX[name]={tex:x,horizon:row(14),low:row(11),top:row(4),env:lit};then(SKYTEX[name]);});}
  // The ground takes the texture of where it is: sand, snow, rock or earth. Each tile is about three metres of ground at the tree's scale.
- function dressGround(){const g=GT[env.ground];for(const m of [ground.material,islet.material]){m.map=g?g.map:null;m.normalMap=g?g.nor:null;m.normalScale.setScalar(env.ground==='rock'?.33:.78);m.needsUpdate=true;}{const e=env.ground==='paving'?GT.earth:g,m=mound.material;m.map=e?e.map:null;m.normalMap=e?e.nor:null;m.needsUpdate=true;}if(g){g.map.repeat.set(1,1);g.nor.repeat.set(1,1);}}
+ function dressGround(){const g=GT[env.ground];for(const m of [ground.material,islet.material,farMat]){m.map=g?g.map:null;m.normalMap=g?g.nor:null;m.normalScale.setScalar(env.ground==='rock'?.33:.78);m.needsUpdate=true;}{const e=env.ground==='paving'?GT.earth:g,m=mound.material;m.map=e?e.map:null;m.normalMap=e?e.nor:null;m.needsUpdate=true;}if(g){g.map.repeat.set(1,1);g.nor.repeat.set(1,1);}}
  {const uv=ground.geometry.attributes.uv,pos=ground.geometry.attributes.position;for(let i=0;i<uv.count;i++)uv.setXY(i,pos.getX(i)/3.2,pos.getZ(i)/3.2);}
  // Smooth noise for shaping land: fbm rolls, ridged makes crests.
  const hash2=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s);},vnoise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),f=x-i,g=y-j,u=f*f*(3-2*f),v=g*g*(3-2*g);return (hash2(i,j)*(1-u)+hash2(i+1,j)*u)*(1-v)+(hash2(i,j+1)*(1-u)+hash2(i+1,j+1)*u)*v;},
@@ -562,7 +586,6 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
    case 'hoodoos':return -5*ss(-z,1,14)+2.8*sin(x*.36+z*.22)*m+f;
    case 'badlands':return 3.4*sin(.6*x+.24*z+2*m)+2.1*cos(.31*z-.54*x)+.25*f;
    case 'dunes':return -2.6+2.6*cos(x*.46+sin(.32*z))+1.22*sin(z*.44+x*.3);
-   case 'volcano':return -1.7*bell(ridge-4,1.18)+ss(-z,7,23)*(12-9*ss(abs(x+4),2,15))+2*f;
    case 'crater':{const d=hypot(x-4,z+9);return 2.8*bell(d-10,1.8)-7*(1-ss(d,2,9))+f;}
    case 'quarry':return 1.47*(steps(hypot(x*.91,z+6)/2.8)-2);
    case 'karst':return (10+14*m)*(max(0,sin(x*.46+.53)*cos(z*.32)+.11)**3)*ss(r,5,12)+f;
@@ -587,6 +610,10 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
  }
  function reliefAt(x,z,r,pl,farHeight){
   const m=fbm(x*.145+4,z*.145-8,3),rise=ss(r,1.1,11);
+  if(pl.sea){
+   const coast=z+7.6+1.25*Math.sin(.48*x)+.52*Math.cos(1.16*x)+3*(m-.5)+.46*(fbm(x*1.6,z*1.6,3)-.5);
+   return .05+rise*(-.87+1.27*ss(coast,-3.7,1.4)+.48*(m-.44))+farHeight*ss(r,20,51);
+  }
   if(pl.acid){
    // Two crossing channels and asymmetric lobes. Carve a signed bank into
    // the terrain; the same water plane meets every bank at the same height.
@@ -603,14 +630,19 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
    return .06*(1-rise)+Math.max(bank,.14-.86*ss(r,1.5,3.1))*ss(r,1.25,3.5)+farHeight*ss(r,22,54);
   }
   if(pl.basin){
-   const shore=3.8+.55*Math.sin(3*Math.atan2(z,x))+2*(m-.38);
+   const shore=3.8+.55*Math.sin(3*Math.atan2(z,x))+2*(m-.38)+1.1*(fbm(x*.74,z*.74,4)-.46);
    return .09*(1-ss(r,1,3))-.72*ss(r,shore-.65,shore+.8)+ss(r,12,21)*(.9+m)+farHeight*ss(r,26,58);
+  }
+  if(pl.id==='volcano'){
+   const lava=nature.vent.surface(x,z,m),outer=ss(r,35,66);
+   return lava*(1-outer)+outer*(farHeight+.05);
   }
   if(pl.id){
    let near=pl.level?0:landform(pl.id,x,z,r,m)*ss(r,1.35,4.25);
-   if(pl.water)near+=.09*(1-ss(r,1.6,3.8));
+   if(pl.water)near+=.09*(1-ss(r,1.6,3.8))+.38*(fbm(x*.91,z*.91,4)-.46)*ss(r,1.4,2.5);
    let far=farHeight+.05;
    if(pl.id==='skyland')far=-34;
+   if(pl.id==='reef')far=-6.8+1.7*Math.cos(.27*x+.14*z)+3.6*(m-.5);
    if(['atoll','islands','stacks'].includes(pl.id))far=-1.2;
    if(near>0)near*=1-.93*ss(z,2.5,12);
    const blend=ss(r,23,53);
@@ -620,10 +652,17 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
   if(pl.wind)h-=ss(r,1,26)*(4+2*Math.sin(.14*x-.25*z));
   if(pl.precipice)h-=ss(cliffRim(x,z),-.48,1.32)*(9+4*m)+.25*rise*z;
   if(pl.stream){
-   const margin=Math.abs(x-channel(z))-bank(z);
+   const scallop=1.24*(fbm(.57*x,.57*z,4)-.48)+.24*(fbm(2.45*x,2.45*z,3)-.48);
+   const margin=Math.abs(x-channel(z))-bank(z)+scallop-.85*(pl.falls?Math.exp(-((z+8)**2)/5):0);
    h=.04+rise*(.13+m*.8);
    h+=( -.62-h)*(1-ss(margin,-.58,.68));
-   if(pl.falls)h+=ss(-z,10.2,12.6)*(6.3+1.9*m);
+   if(pl.falls){
+    const ledge=10.45+.58*Math.sin(1.7*x)+.34*Math.cos(3.4*x)+1.6*(m-.5);
+    const slot=1-ss(Math.abs(x-channel(-10)),1.82,2.74);
+    h+=ss(-z,ledge,ledge+1.46)*(6.16+2.25*m);
+    // Cut a channel through the crest so the river feeds the lip.
+    h+=(6.68+.25*(m-.5)-h)*slot*ss(-z,9.35,11.5);
+   }
   }
   const blend=ss(r,26,58);
   h=h*(1-blend)+(farHeight+.05)*blend;
@@ -637,25 +676,30 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
  let tidal=false;
  const inlet=(r,z)=>tidal?-.34*(1-ss(r,1.15,2.82))-.23*ss(z,.5,1.7)*(1-ss(Math.sqrt(Math.max(0,r*r-z*z)),1.08,2.52)):0;
  const isleR=(a,R)=>R*(1+.14*Math.sin(a*2+1.3)+.09*Math.sin(a*3+4.1)+.05*Math.sin(a*5+.7)+.03*Math.sin(a*9+2.2)),isleH=q=>-.62*ss(q,.5,1.2)**1.3,SHORE=.72;
+ const isleSurface=(x,z,q,r)=>{
+  const rough=ss(q,.27,.64)*(1-ss(q,.97,1.37));
+  const delta=rough*(.36*(fbm(.78*x,.78*z,4)-.47)+.115*(fbm(3.4*x,3.4*z,3)-.44));
+  return isleH(q+delta)+inlet(r,z)+rough*(.04*(fbm(1.53*x,1.53*z,3)-.46));
+ };
  const islet=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));islet.receiveShadow=true;islet.visible=false;islet.frustumCulled=false;
- function buildIsle(R,grassCol,snowy){const NA=144,NR=30,pos=[],cols=[],uvs=[],idx=[],sand=new THREE.Color(snowy===1?'#e9eef0':'#cfc09a'),deep=new THREE.Color('#56675c'),c=new THREE.Color();
-  for(let i=0;i<=NR;i++){const q=i/NR*1.4;for(let j=0;j<=NA;j++){const a=j/NA*Math.PI*2,r=q*isleR(a,R),x=Math.cos(a)*r,z=Math.sin(a)*r,h=isleH(q)+inlet(r,z)+(q>.3?(fbm(x*.9,z*.9,3)-.5)*.05:0);pos.push(x,GROUND_Y+h,z);uvs.push(x/3.2,z/3.2);
+ function buildIsle(R,grassCol,snowy){const NA=compact?208:328,NR=compact?55:88,pos=[],cols=[],uvs=[],idx=[],sand=new THREE.Color(snowy===1?'#e9eef0':'#cfc09a'),deep=new THREE.Color('#56675c'),c=new THREE.Color();
+  for(let i=0;i<=NR;i++){const q=i/NR*1.4;for(let j=0;j<=NA;j++){const a=j/NA*Math.PI*2,r=q*isleR(a,R),x=Math.cos(a)*r,z=Math.sin(a)*r,h=isleSurface(x,z,q,r);pos.push(x,GROUND_Y+h,z);uvs.push(x/3.2,z/3.2);
     c.copy(grassCol).lerp(sand,ss(-h,.015,.05)).lerp(deep,ss(-h,.1,.3));cols.push(c.r,c.g,c.b);}}
   for(let i=0;i<NR;i++)for(let j=0;j<NA;j++){const k=i*(NA+1)+j;idx.push(k,k+1,k+NA+1,k+1,k+NA+2,k+NA+1);}
   const g=islet.geometry;g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.setIndex(idx);g.computeVertexNormals();}
  // What lies beyond: real land out to the horizon, lit by the same sun and fading into the air. Mountains with snow on the heights, rolling wooded hills, or dunes. By the sea it sinks under the water on the seaward side; by a lake it rises from the far shore.
  const far=new THREE.Group();scene.add(far);let terrainHeight=()=>0;const hazeU={uHaze:{value:new THREE.Color(C.horizon)},uHazeFar:{value:230}};
- const farMat=new THREE.MeshLambertMaterial({vertexColors:true,fog:false}),hazed=m=>{m.fog=false;m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,hazeU);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vFar;').replace('#include <project_vertex>','#include <project_vertex>\nvFar=length(mvPosition.xyz);');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uHaze;uniform float uHazeFar;varying float vFar;').replace('#include <tonemapping_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze,(.19*smoothstep(16.,68.,vFar)+.61*smoothstep(35.,uHazeFar,vFar)));\n#include <tonemapping_fragment>');};m.customProgramCacheKey=()=>'life-tree-haze';return weather(m,m===farMat||m===ground.material||m===islet.material?'ground':'masonry');};
+ const farMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,fog:false}),hazed=m=>{m.fog=false;m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,hazeU);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vFar;').replace('#include <project_vertex>','#include <project_vertex>\nvFar=length(mvPosition.xyz);');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uHaze;uniform float uHazeFar;varying float vFar;').replace('#include <tonemapping_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze,(.19*smoothstep(16.,68.,vFar)+.61*smoothstep(35.,uHazeFar,vFar)));\n#include <tonemapping_fragment>');};m.customProgramCacheKey=()=>'life-tree-haze';return weather(m,m===farMat||m===ground.material||m===islet.material||m===mound.material?'ground':'masonry');};
  // The near ground fades into the same air as the far land, so there is no bright seam of fog between them.
- weather(mound.material,"ground");weather(stone,"masonry");weather(rootMat,"wood");
- hazed(farMat);hazed(ground.material);hazed(islet.material);
+ weather(stone,"masonry");weather(rootMat,"wood");
+ hazed(farMat);hazed(ground.material);hazed(islet.material);hazed(mound.material);
  // Keep the soil used for plant placement and the drawn terrain in sync.
  function buildTerrain(groundCol,pl){
-  const g=islet.geometry,N=compact?126:204,verts=[],colors=[],uv=[],indices=[];
+  const g=islet.geometry,N=pl.id==='volcano'?(compact?214:316):(pl.stream||pl.water||pl.sea)?(compact?174:268):(compact?126:204),verts=[],colors=[],uv=[],indices=[];
   // A denser grid close to the subject, with a skirt below the far mesh.
   const axis=i=>{const u=2*i/N-1;return u*(17+30*u*u);};
-  const rock=new THREE.Color('#827c70'),shore=new THREE.Color(pl.acid?'#a5bc46':'#b6a17d'),c=new THREE.Color();
+  const heatTint=new THREE.Color('#bd4520'),rock=new THREE.Color('#827c70'),shore=new THREE.Color(pl.acid?'#a5bc46':'#b6a17d'),c=new THREE.Color();
   for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){
    const x=axis(i),z=axis(j),r=Math.hypot(x,z),h=terrainHeight(x,z,r)-.05;
    const skirt=ss(r,38,45);
@@ -663,9 +707,16 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
    c.copy(groundCol).multiplyScalar(.76+.53*fbm(.44*x,.44*z,3));
    if(pl.water)c.lerp(shore,1-ss(h,-.16,.32));
    if(pl.biome==='stone')c.multiplyScalar(1+.13*Math.sin(5.6*h)+.075*Math.sin(12*h+x*.25+z*.1));
+   if(pl.id==='volcano'){
+    const u=Math.abs(x-nature.vent.path(z))/nature.vent.width(z);
+    const clinker=fbm(x*.95,z*.95,3);
+    c.lerp(rock,.33*clinker).multiplyScalar(.68+.72*clinker);
+    if(z>=-26&&z<=19)c.lerp(heatTint,.77*(1-ss(u,.72,1.96)));
+   }
    if(pl.biome==='ice')c.lerp(new THREE.Color('#3983b9'),1-ss(h,-5,0));
    if(pl.id==='paddies'&&r>3)c.lerp(new THREE.Color('#89bdb8'),.58*(1-ss(Math.abs(h/.82-Math.round(h/.82)),.04,.31)));
-   if(pl.stream)c.lerp(shore,1-ss(h,-.15,.16));
+   if(pl.stream||pl.sea)c.lerp(shore,.73*(1-ss(h,-.15,.19)));
+   if(pl.water||pl.sea||pl.stream)c.multiplyScalar(.64+.36*ss(h+.052*(fbm(x*2,z*2,3)-.5),-.062,.07));
    if(pl.precipice)c.lerp(rock,ss(cliffRim(x,z),-.9,.15)*(1-ss(r,18,32)));
    if(pl.falls)c.lerp(rock,ss(-z,9.8,11)*(1-ss(-z,12.8,14)));
    colors.push(c.r,c.g,c.b);
@@ -725,18 +776,29 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
     else h=ss(r,36,90)*(1+16*fbm(x*.017+5,z*.017,5)**1.3+2.8*ridged(x*.055,z*.055,4))+ss(r,120,220)*10*fbm(x*.006,z*.006+2,3);
     // Leave sky above the ridge for the two moons, even with a tall crown.
     if(env.pl?.cosmic)h*=.19;
-    if(landOnly){const m=ss(coastZ,-24,10);h=h*m-(1-m)*1.6;}if(lake)h=h*ss(r,46,80)-1.1*(1-ss(r,42,52));return env.rolling&&r<145?reliefAt(origX,coastZ,r,env.pl,h)+.05:h;};terrainHeight=height;
+    if(landOnly){const m=ss(coastZ,-24,10);h=h*m-(1-m)*1.6;}if(lake)h=h*ss(r,46,80)-1.1*(1-ss(r,42,52));if(!env.rolling||r>=170)return h;
+    const blend=ss(r,106,170);return (reliefAt(origX,coastZ,r,env.pl,h)+.05)*(1-blend)+h*blend;};terrainHeight=height;
   for(let i=0;i<=NR;i++){const r=r0*(r1/r0)**(i/NR);for(let j=0;j<=NA;j++){const a=j/NA*Math.PI*2,x=Math.cos(a)*r,z=Math.sin(a)*r,h=env.rolling?height(x,z,r)-.62*(1-ss(r,32,41)):i?height(x,z,r):-.3;pos.push(x,GROUND_Y-.05+h,z);hs.push(h);}}
   for(let i=0;i<NR;i++)for(let j=0;j<NA;j++){const k=i*(NA+1)+j;idx.push(k,k+1,k+NA+1,k+1,k+NA+2,k+NA+1);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();const nor=g.attributes.normal,cols=new Float32Array(pos.length),c=new THREE.Color();
-  const base=new THREE.Color(col),low=groundCol.clone(),wood=new THREE.Color(season==='autumn'?'#8a6a3a':season==='winter'?'#7f8a86':'#48644c'),snow=new THREE.Color('#f3f6f7'),rock2=new THREE.Color('#5f6468'),line=season==='winter'?5:season==='summer'?34:22;
+  // Carry world-space UVs through the overlap, including the outer rings.
+  // Mipmaps then soften the very same material instead of cutting it off.
+  const uv=new Float32Array(hs.length*2);
+  for(let i=0;i<hs.length;i++){uv[i*2]=pos[3*i]/3.2;uv[i*2+1]=pos[3*i+2]/3.2;}
+  g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  const base=new THREE.Color(col),low=groundCol.clone(),nearColor=new THREE.Color(),wood=new THREE.Color(season==='autumn'?'#8a6a3a':season==='winter'?'#7f8a86':'#48644c'),snow=new THREE.Color('#f3f6f7'),rock2=new THREE.Color('#5f6468'),line=season==='winter'?5:season==='summer'?34:22;
   for(let k=0;k<hs.length;k++){const x=pos[k*3],z=pos[k*3+2],h=hs[k],up=Math.abs(nor.getY(k)),v=fbm(x*.06,z*.06,3);
    if(kind==='peaks'){c.copy(low).lerp(base,ss(h,2,9)).lerp(rock2,ss(1-up,.25,.6)*.7);c.multiplyScalar(.85+.3*v);c.lerp(snow,ss(h,line-3+8*(v-.5),line+5+8*(v-.5))*ss(up,.35,.7));}
    else if(kind==='dunes'){c.copy(base).multiplyScalar(.9+.2*v);if(sc.white)c.lerp(snow,.75*ss(up,.5,.9));}
    else{c.copy(low).lerp(base,ss(h,.5,4)).lerp(wood,ss(v,.42,.6)*ss(h,1,5)*.85);c.multiplyScalar((.78+.38*fbm(x*.2,z*.2,3))*(1-.23*ss(fbm(x*.067,z*.067,3),.38,.55)));if(sc.white)c.lerp(snow,.82*ss(up,.6,.95));}
+   const fade=1-ss(Math.hypot(x,z),38,68);
+   if(fade){
+    const near=env.rolling?1.12*(.76+.53*fbm(.44*x,.44*z,3)):sc.stars?.5:sc.dim<.8?.95:1.18;
+    c.lerp(nearColor.copy(low).multiplyScalar(near),fade);
+   }
    cols[k*3]=c.r;cols[k*3+1]=c.g;cols[k*3+2]=c.b;}
   g.setAttribute('color',new THREE.BufferAttribute(cols,3));
-  const terrain=new THREE.Mesh(g,farMat);terrain.frustumCulled=false;far.add(terrain);
+  const terrain=new THREE.Mesh(g,farMat);terrain.name='Outer terrain';terrain.receiveShadow=true;terrain.frustumCulled=false;far.add(terrain);
   if(kind==='dunes'||env.pl?.urban||env.pl?.barren)return;
   // Group trees by elevation and moisture. Keep a separate mesh so terrain
   // normals are never reused for the forest. All stands share one draw call.
@@ -899,6 +961,10 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  function setGroundAt(x,z){const pl=env.pl||{},r=Math.hypot(x,z);
   if(pl.roof)return {height:r<1.64?.31:0,land:Math.abs(x)<8.45&&Math.abs(z)<7.5&&r>1.85};
   if(pl.cave)return {height:0,land:r<8.4};
+  if(pl.id==='volcano'){
+   const v=nature.vent,clear=z<v.summit.z||z>v.basin.z||Math.abs(x-v.path(z))>v.width(z)*1.55;
+   return {height:terrainHeight(x,z,r)-.05,land:clear&&Math.hypot(x-v.summit.x,z-v.summit.z)>5&&Math.hypot(x-v.basin.x,z-v.basin.z)>5.3};
+  }
   if(env.rolling){
    const height=terrainHeight(x,z,r)-.05;
    return {height,land:(!pl.id||pl.id!=='skyland'||r<5)&&(!(pl.stream||pl.water)||height>-.035)&&(!pl.precipice||cliffRim(x,z)<-.32||cliffRim(x,z)>1.7)&&(!pl.falls||z>-10||z<-13)};
@@ -911,7 +977,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    if(!court&&Math.abs(edge-4.2)<.42&&Math.abs(z-2.9)<.9)return {height:.14,land:false};
    const road=settlement?.g.userData.settlement.kind===pl.urban&&settlement.g.userData.settlement.roads.some(r=>Math.abs(x-r.x)<r.w*.5&&Math.abs(z-r.z)<r.d*.5);
    return {height:road?.0735:.14,land:Math.abs(x)<105&&Math.abs(z)<105&&!road};
-  }if(pl.isle&&r<30){const q=r/isleR(Math.atan2(z,x),pl.isle),height=isleH(q)+inlet(r,z)+(q>.3?(fbm(x*.9,z*.9,3)-.5)*.05:0);return {height,land:q<1.4&&height>-.045};}
+  }if(pl.isle&&r<30){const q=r/isleR(Math.atan2(z,x),pl.isle),height=isleSurface(x,z,q,r);return {height,land:q<1.4&&height>-.045};}
   const flat=!pl.isle&&Math.hypot(x,z-(pl.sea?72:0))<80,h=r>=30?terrainHeight(x,z,r)-.05:-1.6,height=flat?Math.max(0,h):h;return {height,land:height>-.045};}
  function placeSet(){
   const pl=env.pl||{},list=env.painted?[]:env.set||[];
@@ -997,7 +1063,12 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  const dropOrigins=new Float32Array((compact?360:940)*3);
  const lipX=z=>(1.7-.52*z+.54*Math.sin(z*.82)+.3*Math.sin(z*1.55))/.87;
  function waterfallEdge(cliff,offset,t,side,step){
-  if(!cliff)return [channel(-10)+offset*(.9+t*.12)+side,GROUND_Y+7.5-7.65*t*t,-12.8+(3.5+step)*t];
+  if(!cliff){
+   const lip=-11.35+.16*Math.sin(3*offset),height=7.06+.034*Math.sin(7*offset);
+   const x=channel(-10)+offset*(.94+.14*Math.max(0,t))+side;
+   if(t<0)return [x,GROUND_Y+height,lip+11*t];
+   return [x,GROUND_Y+height-(height+.22)*t*t,lip+(2.38+step)*t];
+  }
   const z=-4+offset+side,lip=lipX(z);
   const start=lip-.98,high=setGroundAt(start,z).height+.105;
   if(t<0){
@@ -1009,8 +1080,76 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  land.add(neighbours);
  const spray=new THREE.BufferGeometry(),drops=new Float32Array(dropOrigins.length);
  spray.setAttribute('position',new THREE.BufferAttribute(drops,3));
- const cascade=new THREE.Points(spray,new THREE.PointsMaterial({size:.089,color:'#efffff',transparent:true,opacity:.64,depthWrite:false}));
+ const cascade=new THREE.Points(spray,new THREE.PointsMaterial({size:.037,color:'#efffff',transparent:true,opacity:.64,depthWrite:false}));
  cascade.frustumCulled=false;land.add(cascade);
+ // Sample the same bed used by the terrain. Two sweeps find distance to
+ // dry ground, then finite differences give the bank normal for each wave.
+ function buildWater(pl,clear){
+  const N=compact?148:212,L=N+1,size=L*L,level=pl.cliffFalls?-8.7:-.06;
+  const axis=Array.from({length:L},(_,i)=>{
+   const a=i*2/N-1;
+   return a*(15+13*a*a+234*a**16);
+  });
+  const dist=new Float32Array(size),bed=new Float32Array(size),pos=[],colors=[],uv=[],idx=[];
+  for(let j=0;j<L;j++)for(let i=0;i<L;i++){
+   const x=axis[i],z=axis[j],k=j*L+i;
+   const h=setGroundAt(x,z).height-level;
+   bed[k]=h;dist[k]=h>=0?0:8;pos.push(x,0,z);
+  }
+  for(const dir of [1,-1])for(let row=1;row<L;row++)for(let col=1;col<N;col++){
+   const j=dir===1?row:N-row,i=dir===1?col:N-col,k=j*L+i;
+   if(!dist[k])continue;
+   const up=k-L*dir,dx=Math.abs(axis[i]-axis[i-dir]),dz=Math.abs(axis[j]-axis[j-dir]);
+   dist[k]=Math.min(dist[k],dist[k-dir]+dx,dist[up]+dz,dist[up-dir]+Math.hypot(dx,dz),dist[up+dir]+Math.hypot(dx,dz));
+  }
+  const falls=pl.falls||pl.cliffFalls;
+  const splash=falls?waterfallEdge(!!pl.cliffFalls,0,1,0,.21):null;
+  const rand=seeded('strand '+storyKey),pebbles=[],stems=[];
+  for(let j=0;j<L;j++)for(let i=0;i<L;i++){
+   const k=j*L+i,x=axis[i],z=axis[j];
+   const a=i&&i<N?(dist[k+1]-dist[k-1])/(axis[i+1]-axis[i-1]):0;
+   const b=j&&j<N?(dist[k+L]-dist[k-L])/(axis[j+1]-axis[j-1]):0;
+   const len=Math.max(.001,Math.hypot(a,b));
+   const dx=a/len,dz=b/len;
+   const impact=splash?Math.exp(-((x-splash[0])**2/(pl.falls?4:1.65)+(z-splash[2])**2/(pl.falls?1.65:4))):0;
+   uv.push(dx,dz);
+   colors.push(Math.max(0,dist[k]-.076),impact,(1-ss(Math.hypot(x,z),34,81))*(pl.sea?1:pl.acid?.28:pl.stream?.58:.41));
+   if(i<N&&j<N)idx.push(k,k+L,k+1,k+1,k+L,k+L+1);
+   if(!dist[k]||dist[k]>.27||Math.hypot(x,z)>22||!clear(x,z)||bed[k]<-.55)continue;
+   const patch=fbm(.83*x,1.08*z,3);
+   if(rand()>.12+.67*patch)continue;
+   const count=2+Math.round(rand()*6);
+   for(let n=0;n<count;n++){
+    const t=rand()*.62-.17,px=x-t*dx+(rand()-.5)*.42,pz=z-t*dz+(rand()-.5)*.42;
+    const y=setGroundAt(px,pz).height;
+    if(Math.abs(y-level)>.32||!clear(px,pz))continue;
+    const r=.025+.24*rand()**3*(.51+patch);
+    if(!pl.acid&&!pl.sea&&!pl.cliffFalls&&patch>.51&&rand()<.41&&y>level-.13){
+     for(let h=0;h<5;h++){
+      const H=.18+rand()*.44;
+      stems.push([px+rand()*.08,y+H*.42,pz+rand()*.08,.01,H,.014,.84+rand()*.44,rand()-.5,rand()*6]);
+     }
+    }else if(y-level>-.94*r)pebbles.push([px,y-.12*r,pz,r*(1+rand()),r*.73,r,.55+rand()*.82,rand()*.6,rand()*6]);
+   }
+  }
+  const geo=new THREE.BufferGeometry();
+  for(const [name,arr,w] of [['position',pos,3],['color',colors,3],['uv',uv,2]])geo.setAttribute(name,new THREE.Float32BufferAttribute(arr,w));
+  geo.setIndex(idx);water.geometry.dispose();water.geometry=geo;
+  water.name='Bank currents';
+  const scatter=(rows,g,color,name)=>{
+   if(!rows.length){g.dispose();return;}
+   const material=new THREE.MeshStandardMaterial({color,roughness:.68});
+   material.userData.mineral=rows===pebbles;
+   const mesh=new THREE.InstancedMesh(g,material,rows.length),dummy=new THREE.Object3D();
+   rows.forEach(([x,y,z,w,h,d,v,rz,ry],i)=>{
+    dummy.position.set(x,GROUND_Y+y,z);dummy.rotation.set(rz*.7,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix();
+    mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new THREE.Color().setScalar(v));
+   });
+   mesh.name=name;mesh.receiveShadow=mesh.castShadow=true;neighbours.add(mesh);
+  };
+  scatter(pebbles,nature.rock(2,3),pl.sea?'#b09775':pl.acid?'#575343':'#797568','Waterline shingle');
+  scatter(stems,new THREE.ConeGeometry(1,1,5),'#819049','Bank sedges');
+ }
  function populate(pl,season,snowy,clear){
   for(const s of screens)clearFade(s.g);
   screens.length=0;
@@ -1022,6 +1161,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   });
   for(const r of resources)r.dispose();
   neighbours.clear();cascade.visible=!!(pl.falls||pl.cliffFalls);
+  if(pl.isle||pl.sea||pl.stream||pl.cliffFalls||pl.water)buildWater(pl,clear);
   if(!env.rolling||pl.barren)return;
   const rand=seeded(storyKey+' stands '+env.place),shade=new THREE.Color();
   const guard=(g,x,z,w,h,y)=>{neighbours.add(g);screens.push({g,x,z,w,h,y});};
@@ -1045,32 +1185,47 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   }
   if(pl.falls||pl.cliffFalls){
    const cliff=!!pl.cliffFalls,x=cliff?lipX(-4):channel(-10);
-   if(!cliff)for(let j=-10;j<=10;j++){
-    if(Math.abs(j)<2)continue;
-    block(x+j*1.63,-11.4+rand(),1.34,3.6+rand(),1.6,3+rand());
+   if(!cliff)for(const sign of [-1,1]){
+    // Offset bedding planes and scattered talus, with an open plunge pool.
+    for(let j=0;j<4;j++){
+     let u=1.7+rand()*.58;
+     while(u<17){
+      const w=.81+rand()*1.98,d=.88+rand()*.97;
+      block(x+sign*(u+w*.82),-9.31-j*.69+rand()*1.15,w,1.03+rand()*.92,d,.66+1.63*j+rand()*.64);
+      u+=w*1.52;
+     }
+    }
+    for(let i=0;i<9;i++){
+     const s=.23+rand()*.67;
+     block(x+sign*(1.66+rand()*3.4),-9.4+rand()*2.65,s,s*(.53+rand()*.48),s*1.23,.02);
+    }
    }
    // Curved ribbons follow the lip out over the plunge pool. Falling
    // droplets travel on ballistic arcs and spread into foam at the foot.
    const points=[],colors=[],uvs=[];
    if(cliff)for(let i=0;i<dropOrigins.length;i+=3)dropOrigins.set(waterfallEdge(true,1.91*Math.sin(i*13.25),0,0,0),i);
-   const velocity=x=>.21+.08*Math.sin(5*x)+.045*Math.cos(11*x);
-   for(let j=0;j<80;j++){
-    const width=3.85/80,offset=j*width-1.925,step=velocity(offset);
+   const velocity=u=>.19+.22*Math.sin(4*u)+.16*Math.cos(10*u)+.047*Math.sin(22*u);
+   for(let j=0;j<96;j++){
+    const strand=j>=72,width=strand?.024+rand()*.055:3.85/72;
+    const offset=strand?3.71*(rand()-.5):j*width-1.925,step=velocity(offset);
+    const speed=strand?.28+.89*rand():0;
     const edge=(t,side)=>{
-     const u=offset+width*side;
-     return waterfallEdge(cliff,u,t,0,velocity(u));
+     const u=offset+width*side,fall=Math.max(0,t);
+     const gap=strand?.12*Math.sin(offset*16):.063*Math.sin(u*9);
+     return waterfallEdge(cliff,u,t,gap*fall,velocity(u)+speed);
     };
-    for(let k=cliff?-42:0;k<32;k++){
+    for(let k=strand?0:cliff?-42:-25;k<32;k++){
      const a=k/(k<0?42:32),b=(k+1)/(k<0?42:32);
      points.push(...edge(a,0),...edge(b,0),...edge(a,1),...edge(b,0),...edge(b,1),...edge(a,1));
      uvs.push(offset,a,offset,b,offset+width,a,offset,b,offset+width,b,offset+width,a);
-     for(let l=0;l<6;l++)colors.push(.09+step*.27,.29+step*.39,.39+step*.43);
+     for(let l=0;l<6;l++)colors.push(...(strand?[.68,.86,.93]:[.043+step*.09,.19+step*.16,.24+step*.16]));
     }
    }
    const g=new THREE.BufferGeometry();
    g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();
    const veil=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:.76,depthWrite:false}));
    g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+   veil.material.forceSinglePass=true;
    veil.material.userData.cascade=true;
    veil.material.onBeforeCompile=shader=>{
     shader.uniforms.uRush=rushTime;
@@ -1084,11 +1239,13 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
      vec2 st=vec2(vRush.x*.51,t*.73);
      vec4 field=turbulence(st,uRush*.62,vec2(.016,.67));
      vec4 streaks=turbulence(st*vec2(3.1,1.4)+field.rg*.21,uRush*.83,vec2(0.,.65));
-     float sheet=.42*field.r+.58*streaks.b;
-     float foam=.58*smoothstep(.57,1.,vRush.y)+.79*smoothstep(.4,.81,sheet)+.11*field.a;
-     float margin=1.-smoothstep(1.48,1.96,abs(vRush.x)+.35*(field.b-.5));
+     float filament=.5+.5*sin(vRush.x*55.+field.g*7.+streaks.r*4.);
+     float sheet=.32*field.r+.46*streaks.b+.22*filament;
+     float plunge=smoothstep(.02,.27,vRush.y);
+     float foam=.52*smoothstep(.39,1.,vRush.y)+mix(.23,.8,plunge)*smoothstep(.41,.77,sheet)+.06*field.a;
+     float margin=1.-smoothstep(1.39,1.96,abs(vRush.x)+.44*(field.b-.5));
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.96,1.),min(1.,foam));
-     diffuseColor.a*=smoothstep(.07,.69,sheet+.16+foam*.32)*margin;
+     diffuseColor.a*=mix(1.,smoothstep(.07,.69,sheet+.16+foam*.32),plunge)*margin;
      if(diffuseColor.a<.035)discard;`);
    };
    const impact=[];
@@ -1172,9 +1329,10 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
     drops[i+2]=dropOrigins[i+2]+u*.52;
     continue;
    }
-   drops[i]=x+2.05*Math.sin(i*13.25)+q*t*.22;
-   drops[i+1]=GROUND_Y+(foam?(.3+.25*q)*4*t*(1-t):7.56*(1-t*t));
-   drops[i+2]=foam?-9.42+t*(1.9+q):-12.78+(3.85+.34*q)*t;
+   const u=1.93*Math.sin(i*13.25),fall=foam?1:t;
+   drops[i]=x+u*(.94+.14*fall)+q*t*.16;
+   drops[i+1]=GROUND_Y+(foam?(.3+.25*q)*4*t*(1-t):7.06*(1-t*t));
+   drops[i+2]=-11.35+.16*Math.sin(3*u)+(2.8+.55*q)*fall+(foam?t*(1.3+q):0);
   }
   spray.attributes.position.needsUpdate=true;
  }
@@ -1330,6 +1488,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    if(s.time==='night'){sc.sunI*=.36;sc.hemi*=.66;sc.light='#91b6fc';}
    if(s.time==='golden'||s.time==='dawn')sc.light=s.time==='dawn'?'#ffccc1':'#ffb876';
    if(pl.interior){sc.sunI*=.5;sc.amb=s.variant==='tomb'?'#ce9975':'#fff1b8';}
+   if(s.variant==='backrooms')Object.assign(sc,{hemi:1.86,dim:.93,light:'#fff6d2',horizon:'#b59f56',top:'#ac9857'});
   }
   if(s.style==='anime'&&s.time==='night'){
    sc.hemi=Math.max(1.15,sc.hemi);
@@ -1338,7 +1497,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   const climate=seeded(storyKey+'-weather');
   surfaceShift.value.set(climate(),climate());if(!snowy||calm||snowy<1)frost.value=snowy;
   else if(frost.value<.65)frost.value=.65;
-  moss.value=pl.dry||pl.cosmic||pl.polar||pl.interior||pl.biome==='moon'?0:pl.stream||pl.trees?.87:.35;wetSurface.value=sc.fall==='rain'?1:s.weather==='mist'?.37:0;
+  moss.value=pl.id==='volcano'||pl.dry||pl.cosmic||pl.polar||pl.interior||pl.biome==='moon'?0:pl.stream||pl.trees?.87:.35;wetSurface.value=sc.fall==='rain'?1:s.weather==='mist'?.37:0;
   K.uDrift.value.copy(surfaceShift.value);
   // Sky and light.
   K.uTop.value.set(sc.top);horizon.set(sc.horizon);scene.fog.color.copy(horizon);K.uSun.value.set(sc.sun);sunDir.set(...sc.dir).normalize();K.uCloud.value=sc.cloud;K.uCloudCol.value.set(sc.cloudCol);K.uStars.value=sc.stars||0;K.uDisc.value=sc.disc?1:.55;
@@ -1346,7 +1505,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   // Ground, grass and rocks.
   const groundCol=new THREE.Color(pl.ground),open=new THREE.Color(PLACE.meadow.ground);for(const c of pl.built||pl.urban?[open]:[groundCol])if(!pl.dry&&!pl.cave&&!pl.barren){if(season==='spring')c.lerp(new THREE.Color('#8fa56f'),.6);if(season==='autumn')c.lerp(new THREE.Color('#a39a6a'),.6);}if(snowy)for(const c of [groundCol,open])c.lerp(new THREE.Color('#eef1f1'),snowy===1?.94:snowy);
   ground.visible=!isle&&!pl.roof&&!pl.urban;ground.position.z=sea?72:0;env.ground=snowy===1?'snow':pl.built||pl.urban||pl.id==='greenhouse'?'paving':pl.dry||pl.biome==='sand'||['atoll','salt','zen'].includes(pl.id)?'sand':s.place==='mountain'||pl.cave||pl.cosmic||['stone','moon'].includes(pl.biome)?'rock':'earth';{const bright=groundCol.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18);ground.material.color.copy(bright);}inset.material.color.set(snowy===1?'#eef1f1':C.inset);mound.material.color.copy(pl.built&&snowy!==1?new THREE.Color('#6f6250').multiplyScalar(sc.stars?.5:1):ground.material.color);
-  env.pl=pl;env.rolling=!!(pl.far&&!isle&&!sea&&!pl.built&&!pl.urban&&!painted&&!pl.dry);
+  env.pl=pl;env.rolling=!!(pl.far&&!isle&&!pl.built&&!pl.urban&&!painted&&(!pl.dry||pl.sea));
   // Establish the current road plan before testing the space for props.
   const districtKey=pl.urban?pl.urban+':'+env.architecture+':'+env.variant:'';if(districtKey!==settlementKey){if(settlement){land.remove(settlement.g);settlement.dispose();settlement=null;}settlementKey=districtKey;if(districtKey){settlement=buildSettlement(pl.urban,env.architecture,{hazed,seeded,glowTex,groundTextures:GT,compact,variant:env.variant});settlement.g.position.y=GROUND_Y;land.add(settlement.g);}}
   if(!painted&&pl.far)horizonLine(pl.far,pl.farCol,sc,season,sea,!!isle,groundCol);else terrainHeight=()=>0;env.originalHeight=terrainHeight;env.terrainColor=groundCol.clone().multiplyScalar(1.12);placeSet();const clear=(x,z)=>{
@@ -1354,7 +1513,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    if(pl.cliffFalls&&x<lipX(z)&&x>-14&&Math.abs(z+4)<2.5)return false;
    return !stageSet||!stageSet.covers(x,z);
   };
-  const onLand0=isle?(x,z)=>Math.hypot(x,z)<isleR(Math.atan2(z,x),isle)*SHORE-.3:sea?(x,z)=>Math.hypot(x,z-72)<79.2:()=>true,onLand=(x,z)=>onLand0(x,z)&&(!env.rolling||setGroundAt(x,z).land)&&inlet(Math.hypot(x,z),z)>-.04&&clear(x,z),tones=pl.cosmic?['#59b7ab','#85dcdf','#ab7bdf']:pl.cave?['#476150','#668572']:snowy===1?TURF.winter:pl.dry?TURF.dry:TURF[season]||TURF.summer;env.lawn=pl.urban?0:painted?.2:snowy===1?.3:pl.dry?.25:pl.built?.55:1;
+  const onLand0=isle?(x,z)=>Math.hypot(x,z)<isleR(Math.atan2(z,x),isle)*SHORE-.3:sea?(x,z)=>setGroundAt(x,z).height>0:()=>true,onLand=(x,z)=>onLand0(x,z)&&(!env.rolling||setGroundAt(x,z).land)&&inlet(Math.hypot(x,z),z)>-.04&&clear(x,z),tones=pl.cosmic?['#59b7ab','#85dcdf','#ab7bdf']:pl.cave?['#476150','#668572']:snowy===1?TURF.winter:pl.dry?TURF.dry:TURF[season]||TURF.summer;env.lawn=pl.urban?0:painted?.2:snowy===1?.3:pl.dry?.25:pl.built?.55:1;
   env.sow=[painted||pl.urban?0:pl.dry?Math.max(pl.grass,.1):pl.grass*(tidal?.37:snowy===1?.2:season==='autumn'?.85:1),tones,onLand,isle?isle*.8:pl.built?5.6:painted?6.5:env.rolling?23:12.5,tidal||!!pl.dry||snowy===1||!!pl.built];sow(...env.sow);grassMat.color.set(sc.stars?'#c9d4f0':sc.dim<.6?'#b4c2ba':sc.dim<.8?'#cfd8d2':'#ffffff');canopyMat.color.set(sc.stars?'#ffffff':sc.dim<.6?'#d0d8d3':sc.dim<.8?'#e4e9e5':'#ffffff');env.tint=sc.dim<.8;
   {const rand=seeded('rocks:'+s.place+storyKey),tone=new THREE.Color(pl.rock||'#888');let k=0;for(let i=0;i<(pl.rocks||0);i++){const r=isle?isle*(SHORE-.12)+rand()*isle*.1:2.4+rand()**1.3*13,a=rand()*6.28,x=Math.cos(a)*r,z=Math.sin(a)*r,sz=(.12+rand()**2*.55)*(isle?.6:1);if(!onLand(x,z))continue;
     e.set(rand()*.5,rand()*6.28,rand()*.5);m4.compose(new THREE.Vector3(x,GROUND_Y+setGroundAt(x,z).height+sz*.12,z),q.setFromEuler(e),new THREE.Vector3(sz*(.8+rand()*.7),sz*(.5+rand()*.5),sz*(.8+rand()*.6)));rocks.setMatrixAt(k,m4);rocks.setColorAt(k,col.copy(tone).multiplyScalar(.8+rand()*.35).lerp(new THREE.Color('#f2f4f4'),snowy===1?.45:0));k++;}
@@ -1370,7 +1529,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    key:storyKey,snow:snowy};
   plantGroundDetails();
   // Water and the far ground.
-  water.visible=!!(isle||sea||pl.stream||pl.cliffFalls||pl.water);W.uLand.value.set(0,sea?72:0,isle||80);W.uMirror.value=water.visible?(isle?1:sea?.5:pl.acid?.53:.86):0;W.uWave.value=sea?1.5:sc.hard?1.4:sc.fall==='rain'?1:.5;W.uFoam.value=sea?1:0;W.uDim.value=sc.dim;
+  water.visible=!!(isle||sea||pl.stream||pl.cliffFalls||pl.water);W.uMirror.value=water.visible?(isle?1:sea?.5:pl.acid?.53:.86):0;W.uWave.value=sea?1.5:sc.hard?1.4:sc.fall==='rain'?1:.5;W.uDim.value=sc.dim;
   // Reflected skylight from the nearest bank, attenuated at night.
   W.uAcid.value=pl.acid?1:0;
   W.uFlow.value=pl.acid?.72:pl.stream||pl.cliffFalls?1:0;
@@ -1462,6 +1621,8 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   magnolia:{size:1.45,tuft:2,tints:['#457154','#609061','#225d3e'],bark:'#7e685a',barkTex:'band',reach:1.08,lift:.43,dens:1,crown:'oval',blossom:['#fffdf2','#f8dbe6'],flowering:.7,bloomSize:2,cluster:3,fruit:['#c66341'],fruitShape:'cone',fruitSize:1.1},
   jacaranda:{size:.74,tuft:4,tints:['#548755','#72954f'],bark:'#645047',reach:1.05,lift:.22,dens:1.1,crown:'broad',aim:'arch',blossom:['#ae91f4','#8371d6','#cbafff'],flowering:.96,cluster:5,bloomSize:1.45,fruit:['#945a36'],fruitSize:.86},
   lemon:{size:1.01,tuft:2,tints:['#488c43','#367438','#789838'],bark:'#75563b',reach:1.03,lift:.12,dens:1.26,crown:'round',blossom:['#fff7ea'],flowering:.25,fruit:['#ffd83b','#f7ef46'],fruitSize:1.69,fruiting:.67},
+  tideglass:{size:1.6,tuft:2,tints:['#54dcd4','#77dcbe','#459ca9','#4766a4'],bark:'#41626e',barkTex:'band',barkMix:.82,girth:.86,reach:1.19,lift:.46,dens:1.1,crown:'pads',tiers:5,blossom:['#ffafb6','#ef6c88'],flowering:.5,cluster:4,fruit:['#ddf7ed','#a5f9f4'],fruitSize:1.92,fruiting:.3,mood:.13},
+  ember:{size:1.1,tuft:2,tints:['#c95325','#a12718','#f88a37','#783536'],bark:'#281f25',barkTex:'plate',barkMix:.99,girth:1.52,reach:1.03,lift:.1,dens:.83,crown:'broad',aim:'arch',blossom:['#ffb34a','#f9531c'],flowering:.34,cluster:3,fruit:['#ffab30','#f67224'],fruitShape:'cone',fruitSize:2.1,fruiting:.48,mood:.18},
   litmus:{size:1.72,tuft:2,tints:['#2fa181','#679727','#bad461','#18c8ac','#589737'],bark:'#30283e',barkTex:'plate',barkMix:.98,girth:1.24,reach:1.06,lift:.2,dens:1.08,crown:'pads',aim:'arch',tiers:4,pendent:true,blossom:['#ff695f','#f2988c'],flowering:.21,cluster:3,fruit:['#dbff8d','#bbff12'],fruitShape:'cone',fruitSize:2.66,fruiting:.43,mood:.23},
   alien:{size:1.38,tuft:3,tints:['#49dfd6','#64efff','#9067ee','#dca1ff'],bark:'#513069',barkMix:.96,barkTex:'band',reach:1.12,lift:.31,dens:1.12,crown:'helix',tiers:3,blossom:['#f6d8ff','#d9fffc'],flowering:.44,cluster:3,fruit:['#e0fa89','#fed3ff'],fruitShape:'cone',fruitSize:1.55,fruiting:.26,mood:.19},
   apple:{size:1.15,tuft:2,tints:['#5f9448','#76a857','#4f8540','#6b9d4f'],bark:'#6b5a4c',reach:1,lift:.05,dens:1.05,crown:'round',blossom:['#fbe6e8','#f6cdd3','#fff3f0','#f3b9c4'],flowering:.12,fruit:['#c8372d','#d6492f','#b52b2b','#dd6a3a'],fruitSize:1.9,fruiting:.3},
@@ -1481,7 +1642,9 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  // The seasons on the tree. Summer is each kind as it is known. In spring the leaves are new and pale and every kind that flowers is in blossom. In autumn each kind turns its own colour and thins;
  // in winter the boughs are bare but for a few brown leaves (a persimmon keeps some fruit), and a pine stays green under frost.
  const AUTUMN={apple:['#d9a33a','#c9772e','#b9a04a','#a85a2a'],oak:['#9a5a2c','#b0703a','#7d4a26','#c08a3e'],willow:['#d9c24a','#c9b040','#e2cf62','#b9a53a'],cherry:['#d2452c','#e0702e','#b8321f','#e8a03a'],maple:['#c8402c','#b3301f','#dd6a2a','#9c2a1c','#e89a2e'],ginkgo:['#f0c93a','#e6bb2e','#f6d95a','#d9b83a'],persimmon:['#c9612a','#b8472a','#d98a2e'],birch:['#e9c93a','#f0d655','#d9b030','#e2b83a']},shade=(list,to,k)=>list.map(c=>'#'+mix(c,to,k).getHexString());
- function seasonal(sp,kind,season){const ever=['juniper','sequoia','cypress','palm','banyan','olive','lemon','litmus','alien','pine','spruce','cedar','jungle','mangrove'].includes(kind);
+ function seasonal(sp,kind,season){
+  if(kind==='tideglass'||kind==='ember')return sp;
+  const ever=['juniper','sequoia','cypress','palm','banyan','olive','lemon','litmus','alien','pine','spruce','cedar','jungle','mangrove'].includes(kind);
   if(season==='spring')return {...sp,tints:ever?sp.tints:shade(sp.tints,'#bfe07c',.4),leaves:sp.leaves*(ever?1:.8),flowering:ever?0:Math.max(sp.flowering,.55),cluster:Math.max(sp.cluster,2),fruiting:0};
   if(season==='autumn')return ever?sp:{...sp,tints:AUTUMN[kind]||sp.tints,leaves:sp.leaves*(kind==='persimmon'?.5:kind==='ginkgo'?.85:.62),flowering:0,fruiting:Math.min(.6,sp.fruiting*1.4),mood:sp.mood*.6};
   if(season==='winter')return ever?{...sp,tints:shade(sp.tints,'#e4ecea',.24),fruiting:sp.fruiting*.6}:{...sp,tints:['#8a6a45','#7a5a3a','#9a7a52'],leaves:sp.leaves*.07,flowering:0,fruiting:kind==='persimmon'?.07:0,mood:.2};
@@ -1654,15 +1817,21 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    sp.fruiting*=.26;
    sp.flowering*=.22;
   }
-  const luminous=d.tree==='alien'&&!bare,litmus=d.tree==='litmus'&&!bare;
-  canopyMat.emissive.set(litmus?'#226334':luminous?'#103848':'#000000');
-  blossomMat.emissive.set(litmus?'#ef4927':luminous?'#865082':'#000000');
-  appleMat.emissive.set(litmus?'#bdff2a':luminous?'#266f66':'#000000');
-  appleMat.emissiveIntensity=litmus?2.5:1;
-  if(litmus){
+  const lights=!bare&&({
+   litmus:['#226334','#ef4927','#bdff2a','#adfd4c'],
+   alien:['#103848','#865082','#266f66'],
+   ember:['#591805','#ffa530','#fa4812','#ff7f24'],
+   tideglass:['#064447','#c2595a','#87f9ea','#44ded8']
+  })[d.tree];
+  canopyMat.emissive.set(lights?.[0]||'#000000');
+  blossomMat.emissive.set(lights?.[1]||'#000000');
+  appleMat.emissive.set(lights?.[2]||'#000000');
+  appleMat.emissiveIntensity=lights?.[3]?2.5:1;
+  if(lights?.[3]){
    sp.fruiting=stage==='sapling'?.12:sp.fruiting;
-   const glow=new THREE.PointLight('#adfd4c',2.4,6);
+   const glow=new THREE.PointLight(lights[3],2.4,6);
    glow.position.set(.36,Math.max(1.18,top*.34),.76);tree.add(glow);
+
   }
   if(!bare&&stage==='dying'){sp.leaves*=.18;sp.lift-=.44;sp.dens*=.8;sp.flowering=sp.fruiting=0;sp.tints=shade(sp.tints,'#936137',.71);}
   if(!bare){top=.3;reach=0;for(const it of st.layout.values())for(const path of it.paths)for(const v of path){const p=v3(v);top=Math.max(top,p.y);reach=Math.max(reach,Math.hypot(p.x,p.z));}}
@@ -1679,7 +1848,11 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
     islet.geometry.dispose();islet.geometry=new THREE.BufferGeometry();buildTerrain(env.terrainColor,env.pl);
    }
    if(env.sow)sow(...env.sow);}}
-  const k=Math.min(1,Math.max(.4,(reach*.55+.4)/1.5)),lift=form.bonsai&&!bare?0:(1-k)/.6*(env.pl?.urban?.35:.5);plinth.scale.set(k,1,k);inset.scale.set(k,1,k);{const bare=document.body.dataset.mode==='print';mound.scale.set(k,1,k);mound.visible=!bare&&!form.bonsai&&!env.rolling&&!env.pl?.urban&&!env.pl?.roof&&!env.pl?.cave&&!form.stilt&&!form.cliff;plinth.visible=inset.visible=bare;lawn.visible=bare;if(!st.guide)baseDisc.visible=bare;}fire.position.set(-(1.5*k+.9),GROUND_Y,1.5*k+.35);fire.scale.setScalar(1.7);ground.position.y=GROUND_Y+lift;grass.position.y=lawn.position.y=land.position.y=far.position.y=lift;water.position.y=GROUND_Y+lift-(env.pl.cliffFalls?8.7:.06);if(settlement)settlement.root(BASE_Y-GROUND_Y-lift+.012,k,!bare&&!form.bonsai);{const cut=lawnR.findIndex(r=>r<1.5*k+.14),all=cut<0?lawnR.length:cut;lawn.count=Math.round(all*env.lawn);}
+  const k=Math.min(1,Math.max(.4,(reach*.55+.4)/1.5)),lift=form.bonsai&&!bare?0:(1-k)/.6*(env.pl?.urban?.35:.5);plinth.scale.set(k,1,k);inset.scale.set(k,1,k);{const bare=document.body.dataset.mode==='print';mound.scale.set(k,1,k);
+   const p=mound.geometry.attributes.position,uv=mound.geometry.attributes.uv;
+   for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i)*k/3.2,p.getZ(i)*k/3.2);
+   uv.needsUpdate=true;
+   mound.visible=!bare&&!form.bonsai&&!env.rolling&&!env.pl?.urban&&!env.pl?.roof&&!env.pl?.cave&&!form.stilt&&!form.cliff;plinth.visible=inset.visible=bare;lawn.visible=bare;if(!st.guide)baseDisc.visible=bare;}fire.position.set(-(1.5*k+.9),GROUND_Y,1.5*k+.35);fire.scale.setScalar(1.7);ground.position.y=GROUND_Y+lift;grass.position.y=lawn.position.y=land.position.y=far.position.y=lift;water.position.y=GROUND_Y+lift-(env.pl.cliffFalls?8.7:.06);if(settlement)settlement.root(BASE_Y-GROUND_Y-lift+.012,k,!bare&&!form.bonsai);{const cut=lawnR.findIndex(r=>r<1.5*k+.14),all=cut<0?lawnR.length:cut;lawn.count=Math.round(all*env.lawn);}
   {const wide=env.fall==='sand'||env.fall==='rain'||env.fall==='snow',tones=env.fall==='leaves'?(AUTUMN[d.tree]||sp.tints):env.fall==='petals'?sp.blossom:null,reach=Math.max(1.6,...[.3,.5,.7,.9].map(f=>crownR(crownH*f)));A.uFloor.value=GROUND_Y+lift+(env.pl?.urban?.145:0);A.uTop.value=wide?Math.max(9,crownH+3.5):crownH*.96;A.uRad.value=reach*.9;
    if(tones){[A.uA,A.uB,A.uC].forEach((u,i)=>u.value.set(tones[i%tones.length]));if(d.tree==='pine'&&env.fall==='leaves')falling.visible=false;}
    // What has already fallen lies under the tree: leaves in autumn, petals in spring, a few brown leaves on the snow.
@@ -1702,20 +1875,59 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
     const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:.86}));
     m.castShadow=m.receiveShadow=true;m.position.set(x,y,z);group.add(m);return m;
    };
+   const bees=[];
    if(hive){
-    put(new THREE.SphereGeometry(.165,18,10),'#a76219',0,-.22,0).scale.y=1.4;
-    for(let j=0;j<6;j++)put(new THREE.TorusGeometry(.094+.077*Math.sin(j*Math.PI/5),.038,7,21),j%2?'#c38026':'#e1a13e',0,-.069-j*.06,0).rotation.x=1.57;
-    put(new THREE.SphereGeometry(.045,12,8),'#392511',.018,-.287,.181).scale.z=.6;
-   }else{
-    put(new THREE.SphereGeometry(.18,20,10),'#60422e',0,.061,0).scale.set(1,.44,1);
-    for(let j=0;j<10;j++){
-     const twig=put(new THREE.TorusGeometry(.126+j*.008,.018,5,11),['#684228','#93663a','#b08854'][j%3],0,.024+.013*j,0);
-     twig.rotation.set(1.57+.14*Math.sin(j*3),.12*Math.cos(j*2),j*.8);
+    group.name='Wild honeycomb';
+    const profile=[];
+    for(let j=0;j<=72;j++){
+     const t=j/72,r=Math.sin(t*Math.PI)**.53*(.175+.034*t+.009*Math.sin(t*53));
+     profile.push(new THREE.Vector2(r,.46*(t-1)));
     }
-    for(let j=-1;j<=1;j++)put(new THREE.SphereGeometry(.049,12,9),'#abcfc2',j*.091,.159,j===0?.04:-.014).scale.y=1.31;
+    const skin=new THREE.LatheGeometry(profile,44),p=skin.attributes.position,colors=[],wax=new THREE.Color();
+    for(let i=0;i<p.count;i++){
+     const u=i%73/72,a=Math.floor(i/73)*Math.PI/22,x=p.getX(i),z=p.getZ(i);
+     const r=1+.041*Math.sin(4*a+u*4)+.026*Math.cos(7*a-u*3);
+     p.setXYZ(i,x*r+.021*Math.sin(5*u),p.getY(i)+.013*Math.sin(3*a+4*u)*Math.sin(u*Math.PI),z*r);
+     wax.set('#b36720').lerp(new THREE.Color('#f5bc57'),.42+.31*Math.sin(u*53)+.19*Math.cos(a*14+u*32));
+     colors.push(wax.r,wax.g,wax.b);
+    }
+    skin.computeVertexNormals();skin.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    const comb=put(skin,'#ffffff',0,0,0);comb.material.vertexColors=true;
+    put(new THREE.TorusGeometry(.049,.011,9,25),'#94511b',.015,-.28,.188).scale.y=.78;
+    put(new THREE.SphereGeometry(.048,22,12),'#37210b',.015,-.28,.196).scale.set(1,.76,.37);
+    for(let k=0;k<4;k++){
+     const bee=new THREE.Group();bees.push(bee);group.add(bee);
+     const segment=(u,v,w,size,c,stretch)=>{
+      const m=put(new THREE.SphereGeometry(size,10,7),c,u,v,w);
+      bee.add(m);m.scale.set(...stretch);
+     };
+     segment(0,0,0,.016,'#f2ac2c',[1.7,1,1]);
+     for(const s of [-1,1]){
+      segment(.011*s,0,0,.015,'#2e241c',[.34,1.04,1.04]);
+      segment(-.004,.014,s*.014,.013,'#cfdfe2',[1.32,.28,1]);
+     }
+     segment(.022,0,0,.011,'#372519',[1,1,1]);
+    }
+   }else{
+    group.name='Woven nest';
+    const random=seeded(rec.id+' weave');
+    put(new THREE.SphereGeometry(.18,23,12),'#523928',0,.063,0).scale.set(1,.39,1);
+    for(let j=0;j<23;j++){
+     const points=[],start=random()*6.28,r=.098+Math.sqrt(j/23)*.117;
+     for(let k=0;k<=12;k++){
+      const a=start+k*.39,w=r+.011*Math.sin(7*a+j)+.008*random()+(k===12?.067:0);
+      points.push(new THREE.Vector3(w*Math.cos(a),.025+.0055*j+.024*Math.sin(3*a+j),w*Math.sin(a)));
+     }
+     put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),28,.006+random()*.009,5),
+      ['#624024','#815225','#bb9466','#a76d38'][j%4],0,0,0);
+    }
+    for(let j=-1;j<=1;j++){
+     const egg=put(new THREE.SphereGeometry(.047,18,12),'#a9cfc6',j*.088,.156,j===0?.047:-.023);
+     egg.scale.y=1.39;egg.rotation.z=-.35*j;
+    }
    }
    tree.add(group);ornaments.add(rec.id);
-   rec.ends.push({id:rec.id,mesh:group,tip:pt.p.clone(),s:pt.s,phase:0,sv:new THREE.Vector3(scale,scale,scale),kind:'fruit'});
+   rec.ends.push({id:rec.id,mesh:group,bees,tip:pt.p.clone(),s:pt.s,phase:0,sv:new THREE.Vector3(scale,scale,scale),kind:'fruit'});
   }
   for(const item of st.layout.values()){const n=item.node,traits=M.crownTraits(n),meta=M.TYPES[n.type],L=app.look(item),first=tree.children.length,split=kit&&M.printPlan(n,L.gi)==='split',grow={value:1e9},s0=n.parent?st.layout.get(n.parent).outputs[n.port].distance:0,depth=bendable(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}),grow);
    const mat=bendable(new THREE.MeshStandardMaterial({color:barkOf(L.bark),vertexColors:!bare,map:skin,...relief(skin),roughness:sp.barkTex==='band'?.6:.9,side:THREE.DoubleSide}),grow),rec={id:n.id,parent:n.parent,rate:traits.rate,beat:n.beat,grow,mat,base:new THREE.Color(meta.color),glow:0,s0:s0*MM,s1:Math.max(...item.outputs.map(o=>o.distance))*MM,depth:st.score?.notes.get(n.id)?.depth??-2,ends:[]};if(!bare)weather(mat,'wood');items.push(rec);{const tag=document.createElement('div'),path=clean(item.paths[0]),mid=path[Math.floor(path.length*.55)];tag.className='kind-tag';tag.appendChild(Object.assign(document.createElement('span'),{textContent:meta.label}));tag.style.setProperty('--block-color',meta.color);labels.appendChild(tag);Object.assign(rec,{tag,at:v3(mid),sAt:(s0+L.tb[0].L*.55)*MM,order:items.length});}
@@ -1817,7 +2029,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
        }
       }else if(level<2&&L>.45){const twigs=Math.min(level?4:10,2+Math.floor(L/.32));for(let j=0;j<twigs;j++){const at=B[Math.min(B.length-2,1+Math.floor((.22+.72*(j+rand()*.7)/twigs)*(B.length-2)))];around(at.d,j*2.4+rand()*1.5,side);spray(at.p,at.d.clone().multiplyScalar(.6).addScaledVector(side,.85),L*(.3+.3*rand())*(1-.3*j/twigs),at.r*.62,at.s,level+1);}}
       dress(B,level?1:3,level?2:3);
-      if(!level&&L>.32&&from.y>.46&&dir.z>-.12&&!ornaments.has(n.id)&&(n===troubled||n===home))
+      if(!M.habitatTree(env.place)&&!level&&L>.32&&from.y>.46&&dir.z>-.12&&!ornaments.has(n.id)&&(n===troubled||n===home))
        ornament(rec,B[Math.floor(segs*.66)],n===troubled);
       if(sp.aerial&&!level&&L>.55&&tip.p.y>1.18&&rand()<.56){
        const at=B[Math.floor(segs*.7)],ground=setGroundAt(at.p.x,at.p.z);
@@ -2112,11 +2324,13 @@ vec3 sunlight(vec2 uv,float depth){
   float t=(float(i)+jitter)*stride;
   vec3 q=origin+delta*t;
   float y=start.y+dir.y*t-uBase;
-  if(max(abs(q.x-.5),abs(q.y-.5))>.49||q.z<.0||q.z>1.||y<-.4||y>14.)continue;
+  vec3 ndc=q*2.-1.;
+  float coverage=(1.-smoothstep(.71,.987,length(ndc.xy)))*(1.-smoothstep(.8,.987,abs(ndc.z)));
+  if(coverage<=0.||y<-.4||y>14.)continue;
   float visibility=step(q.z-.0003,unpackRGBAToDepth(texture2D(uShadowDepth,q.xy)));
   float mist=(1.-smoothstep(4.,14.,y))*smoothstep(-.4,.6,y);
   float shaft=smoothstep(.39,.83,vn(q.xy*35.+uTime*.009));
-  energy+=visibility*mist*(.06+.94*shaft);
+  energy+=coverage*visibility*mist*(.06+.94*shaft);
  }
  return uRayTint*vec3(1.,.96,.79)*(1.-exp(-energy*stride*.075))*.45;
 }
@@ -2255,6 +2469,11 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
    // In the guide a Voice leaf rides on its part, bud caps go on in the last step, and unprinted adornments are put away.
    if(gd){const o=kitOff.get(L.id);if(!o||L.kind!=='voice'&&L.kind!=='bud')L.mesh.visible=false;else if(L.kind==='voice'){L.mesh.position.add(o.body);L.mesh.visible=o.on;}
     else{L.mesh.position.add(o.base).addScaledVector(tmp.set(0,1,0).applyQuaternion(L.base),(1-capS)*.3+kitE*.14);L.mesh.visible=capS>0;}}
+   if(L.bees?.length)for(const [k,bee] of L.bees.entries()){
+    const a=now*motion*(2.41+k*.34)+k*3.47,r=.27+.103*(1+Math.sin(1.63*a+k));
+    bee.position.set(Math.sin(a)*r,-.23+.16*Math.sin(a*1.38)+.043*Math.cos(a*5),r*Math.cos(a));
+    bee.rotation.set(.09*Math.cos(a*9),a,.24*Math.sin(1.38*a));
+   }
    if(L.kind==='fruit'){L.mesh.rotation.set(Math.sin(now*1.3+L.phase)*.1*U.uTurb.value*motion,0,(U.uBend.value.x*.9+Math.sin(now*1.7+L.phase)*(.04+.25*U.uTurb.value))*motion);continue;}
    const voice=L.kind==='voice',level=voice?(L.level+=((app.levels.get(L.id)||0)-L.level)*Math.min(1,dt*5)):0,amp=voice?.1+.45*level+.35*U.uTurb.value:L.kind==='leaf'?.12+.5*U.uTurb.value:.04+.14*U.uTurb.value;
    const flutter=Math.sin(now*(4.2+L.phase*.4)+L.phase*6)*amp*motion,tilt=Math.sin(now*3.1+L.phase*4)*(.04+.18*U.uTurb.value)*motion;
@@ -2273,7 +2492,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   if(goal.t<1&&goal.from){goal.t=Math.min(1,goal.t+dt/.9);const e=1-(1-goal.t)**3;camera.position.lerpVectors(goal.from.pos,goal.pos,e);controls.target.lerpVectors(goal.from.target,goal.target,e);}
   controls.update();understory?.update(camera.position);habitat.tick(camera.position,dt,calm?0:now);updateSurroundings(camera.position,dt,calm?0:now);sky.position.copy(camera.position);backdrop.position.copy(camera.position);if(backdrop.visible){camera.getWorldDirection(tmp);BD.uTilt.value=.62*Math.max(0,-tmp.y)/Math.max(.2,Math.hypot(tmp.x,tmp.z));floor.position.y=ground.position.y;}if(yard.visible&&yardKit)yardKit.open(camera.position,dt);if(settlement&&settlement.g.visible)settlement.open(camera.position,dt);if(stageSet&&stageSet.count){stageSet.open(camera.position,dt);stageSet.tick(now);}
   // Haze starts just in front of the tree at any zoom, so a distant camera (a tall phone screen) does not fog it out.
-  const cd=camera.position.distanceTo(controls.target);/* mist is carried by the land's own haze; the tree and the grass keep their colour */{const hz=Math.max(env.fall==='sand'?.22:.6,env.haze);scene.fog.near=cd-2-4*(1-hz);scene.fog.far=cd+2+25*hz;}S.uFogNear.value=cd*.6;S.uFogFar.value=cd*1.8;updateHover(st);
+  const cd=camera.position.distanceTo(controls.target);/* mist is carried by the land's own haze; the tree and the grass keep their colour */{const hz=Math.max(env.fall==='sand'?.22:.6,env.haze);scene.fog.near=cd-2-4*(1-hz);scene.fog.far=cd+4+(env.pl.interior?27:env.pl.id==='reef'?45:77)*hz;}S.uFogNear.value=cd*.6;S.uFogFar.value=cd*1.8;updateHover(st);
   placeTags(st,gd);
   // The water's mirror: the scene seen from below the surface, looking up, drawn before the real view.
   if(water.visible&&mirror&&W.uMirror.value>0){const h=water.position.y;mirrorCam.fov=Math.min(110,camera.fov*2);mirrorCam.aspect=1;mirrorCam.near=.1;mirrorCam.far=300;mirrorCam.position.set(camera.position.x,2*h-camera.position.y,camera.position.z);tmp.copy(controls.target);tmp.y=2*h-tmp.y;mirrorCam.lookAt(tmp);mirrorCam.updateProjectionMatrix();mirrorCam.updateMatrixWorld();

@@ -17,7 +17,18 @@ function node(){return design.nodes.find(n=>n.id===selected);}
 function checkpoint(){history.push(JSON.stringify(design));if(history.length>40)history.shift();$('undo').disabled=false;}
 function dirty(){if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}$('readyDownload').hidden=true;saveDirty=true;$('save').classList.add('dirty');}
 // A tree whose kind nobody has chosen (built by hand, or saved before there were kinds) takes the kind that fits what it holds: a tree its notes keep naming, else the feeling that fills most of its blocks.
-let kindToast=false;function fitKind(quiet){if(design.treeBy||!design.nodes.length)return;const own=design.nodes.filter(n=>n.type!=='branch'&&!(n.type==='leaf'&&/^Their voice in your song|^你的歌里/.test(n.note))),f=D.chooseTree(own.map(n=>n.note||n.label).join('. '),own.map(n=>({type:n.type})));if(f.tree===design.tree)return;design.tree=f.tree;/* said a moment later, so it is not lost under the message for whatever was just added */if(!quiet&&kindToast)setTimeout(()=>toast(`Your tree is now ${aTree(f.tree)}. ${f.treeReason} Change it under Scene.`),900);}
+let kindToast=false;function fitKind(quiet){
+ if(design.treeBy==='you')return;
+ const place=design.scene?.place||M.sceneOf(design).place,adapted=M.habitatTree(place);
+ if(adapted){
+  if(design.tree!==adapted){
+   if(!design.beforeHabitat&&!M.habitatTree(sceneNow?.place))design.beforeHabitat=design.tree;
+   design.tree=adapted;M.arrange(design,design.nodes.map(n=>n.id));}
+  return;
+ }
+ if(design.treeBy||!design.nodes.length)return;
+ const own=design.nodes.filter(n=>n.type!=='branch'&&!(n.type==='leaf'&&/^Their voice in your song|^你的歌里/.test(n.note))),f=D.chooseTree(own.map(n=>n.note||n.label).join('. '),own.map(n=>({type:n.type})));
+ if(f.tree===design.tree)return;design.tree=f.tree;/* said a moment later, so it is not lost under the message for whatever was just added */if(!quiet&&kindToast)setTimeout(()=>toast(`Your tree is now ${aTree(f.tree)}. ${f.treeReason} Change it under Scene.`),900);}
 // ---- The scene: where the tree stands, the season and the sky. Each is fitted to the tree and its story's mood unless chosen. ----
 let sceneNow=M.sceneOf(design);
 const sceneFields={place:'scenePlace',variant:'sceneVariant',style:'sceneStyle',architecture:'sceneArchitecture',season:'sceneSeason',time:'sceneTime',weather:'sceneWeather'};
@@ -29,8 +40,14 @@ function options(id,items,value){
 }
 function changeScene(change){
  checkpoint();
- const s={...design.scene};
+ const s={...design.scene},previous=M.habitatTree(sceneNow.place);
  change(s);
+ if(previous&&s.place!==design.scene?.place&&!M.habitatTree(s.place)&&design.treeBy!=='you'&&design.tree===previous){
+  // Leaving a special habitat restores the storyteller's original choice.
+  design.tree=design.beforeHabitat||M.DEFAULT_TREE;
+  delete design.beforeHabitat;
+  M.arrange(design,design.nodes.map(n=>n.id));
+ }
  // Editing the physical scene reveals it even when a painted picture was selected.
  delete s.painted;
  if(Object.keys(s).length)design.scene=s;else delete design.scene;
@@ -150,7 +167,7 @@ function leaf(parent,x,y,deg,size,fill,stretch=1){const l=svg('g',{transform:`tr
 // Screen-only detail (never printed): foliage shows each block's health, a snapped stub marks failure, knots mark conflict, rings mark a pruning cut.
 // With a sink, the same adornments are collected as data for the 3D stage instead of being drawn.
 function decorate(n,item,tb,g,behind,ord,sink){const sz=n.size,put=(i,f,side,ang,size,fill,stretch)=>{if(ord==='trunk')return;const t=tb[i],p=along(item.paths[i],t.s,f),w=t.radius(p.at)*.85,x=p.x+p.nx*w*side,y=-(p.wy+p.ny*w*side),deg=ang??p.deg-side*50;if(sink)sink.push({kind:'leaf',x,y,deg,size:size*sz*1.8,fill,stretch:stretch||1,arm:i,s:p.at});else {
- const stage=M.growthStage(design),colour=design.tree==='litmus'?(side>0?'#789916':'#009881'):stage==='dying'?'#946741':design.tree==='alien'?(side>0?'#178c97':'#8b63c9'):sceneNow.season==='autumn'?'#c48439':sceneNow.season==='winter'?'#648582':fill;
+ const stage=M.growthStage(design),colour=design.tree==='tideglass'?(side>0?'#007a8c':'#dd5274'):design.tree==='ember'?(side>0?'#d47714':'#aa3633'):design.tree==='litmus'?(side>0?'#789916':'#009881'):stage==='dying'?'#946741':design.tree==='alien'?(side>0?'#178c97':'#8b63c9'):sceneNow.season==='autumn'?'#c48439':sceneNow.season==='winter'?'#648582':fill;
  const turns=['spruce','pine','cedar','cypress','juniper','sequoia'].includes(design.tree)?[-22,-11,0,11,22]:[0];
  for(const angle of turns)leaf(g,x,y,deg+angle,size*sz*(stage==='sapling'?1.21:1.96),colour,stretch);
  }};
@@ -283,7 +300,7 @@ function leafIcon(name){const s=document.createElementNS(NS,'svg'),p=document.cr
 let treeAsk=null;const aTree=id=>(/^[aeiou]/i.test(M.TREES[id].name)?'an ':'a ')+M.TREES[id].name.toLowerCase();
 function askTree(title,hint,current,done){treeAsk=done;$('treeDialogTitle').textContent=title;$('treeDialogHint').textContent=hint;$('treeChoices').replaceChildren(...[['auto',{name:'Choose for me',meaning:'The kind that fits what the tree holds. It can change as the tree grows.',leaf:M.TREES[design.tree].leaf}],...Object.entries(M.TREES)].map(([id,tr])=>{const b=document.createElement('button'),text=document.createElement('span'),name=document.createElement('strong'),why=document.createElement('small');b.className='tree-card';b.type='button';b.dataset.tree=id;b.setAttribute('aria-pressed',id===current);name.textContent=tr.name;why.textContent=tr.meaning;text.append(name,why);b.append(leafIcon(tr.leaf),text);b.onclick=()=>{const f=treeAsk;treeAsk=null;$('treeDialog').close();f?.(id);};return b;}));$('treeDialog').showModal();}
 $('treeCancel').onclick=()=>$('treeDialog').close();
-$('treeKind').onclick=()=>askTree('Choose your tree','The kind of tree sets its shape, bark, leaves, blossom and fruit, and the leaves that are printed. The story and the music stay the same.',design.treeBy?design.tree:'auto',id=>{const was=design.tree;if(id==='auto'?!design.treeBy:id===was&&design.treeBy==='you')return;checkpoint();if(id==='auto'){design.treeBy='';fitKind(true);}else{design.tree=id;design.treeBy='you';}if(design.tree!==was)M.arrange(design,design.nodes.map(n=>n.id));dirty();updateAll(false);toast(id==='auto'?`Chosen for you: ${aTree(design.tree)}. It follows what the tree holds.`:`Now growing as ${aTree(id)}.`);});
+$('treeKind').onclick=()=>askTree('Choose your tree','The kind of tree sets its shape, bark, leaves, blossom and fruit, and the leaves that are printed. The story and the music stay the same.',design.treeBy?design.tree:'auto',id=>{const was=design.tree;if(id==='auto'?!design.treeBy:id===was&&design.treeBy==='you')return;checkpoint();delete design.beforeHabitat;if(id==='auto'){design.treeBy='';fitKind(true);}else{design.tree=id;design.treeBy='you';}if(design.tree!==was)M.arrange(design,design.nodes.map(n=>n.id));dirty();updateAll(false);toast(id==='auto'?`Chosen for you: ${aTree(design.tree)}. It follows what the tree holds.`:`Now growing as ${aTree(id)}.`);});
 $('newTree').onclick=()=>askTree('Plant a new tree','Choose the kind of tree to plant. You can change it later under Scene.',null,id=>{checkpoint();design=M.empty();if(id!=='auto'){design.tree=id;design.treeBy='you';}const seed=M.newNode('growth');seed.size=.65;seed.label='Beginning';design.nodes.push(seed);selected=seed.id;attachment=null;$('storyEntries').replaceChildren();dirty();updateAll();setMode('build');toast(`${M.TREES[design.tree].name} planted${id==='auto'?'; its kind will follow what you grow':''}. Choose what grows from its bud, or tell a story. Undo brings back your previous tree.`);});
 $('fitView').onclick=()=>refit();$('save').onclick=()=>{try{localStorage.setItem('life-tree-builder-v2',JSON.stringify(design));saveDirty=false;$('save').classList.remove('dirty');toast('Tree saved in this browser. Download a design file for a portable copy.');}catch{toast('Browser storage is unavailable. Download your design instead.');}};
 function download(bytes,name,type){const blob=new Blob([bytes],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}

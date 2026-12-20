@@ -211,11 +211,13 @@ async function makeStage(T,d,failed){
    if(o===falling)return 25;if(o===seeds)return 26;
    if(o.isSprite)return 20;
    if(o.isPoints){
+    if(m.userData.plume==='ash')return 34;
     if(m.uniforms?.smoke)return m.userData.plume==='falls'?22:m.userData.plume==='lava'?23:24;
     return m.uniforms?.time?21:27;
    }
    if(m===flameMat)return 13;
    if(m.userData.cascade)return 9;
+   if(m.userData.fish)return 33;
    if(m.isShaderMaterial)return m.uniforms?.drift?10:m.uniforms?.tint?12:7;
    if(m.isShadowMaterial)return 14;
    if(o.geometry.attributes.aLeaf)return 2;
@@ -228,7 +230,7 @@ async function makeStage(T,d,failed){
    if(m.userData.finish==='effluent')return 32;
    if(m.userData.finish)return 18;
    if(o.geometry.attributes.aS)return 1;
-   if(o===ground||o===islet)return 19;
+   if(o===ground||o===islet||o.name==='Outer terrain'||o.name==='Root soil')return 19;
    if(m.isMeshBasicMaterial)return 15;
    if(o.geometry.type==='BoxGeometry')return 16;
    return 0;

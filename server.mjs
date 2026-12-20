@@ -69,6 +69,7 @@ FOR EACH EVENT ALSO GIVE:
 THE KIND OF TREE:
 - tree: the one kind of tree this life grows as. Choose by what the whole story is finally about, not by a tree it happens to mention in passing; but if a particular tree is at the heart of the story, choose that one. Weigh all nine. Most stories hold some hardship and some loss; that alone does not make them a pine or a willow. Never invent a detail (water, a garden, a home) to justify the choice.
 ${Object.entries(Model.TREES).map(([id, tr]) => `  - ${id}: ${tr.meaning}`).join('\n')}
+  Match the species to extreme habitats. For a reef choose tideglass, for a volcano choose ember, for acid waste choose litmus, and for the moon or an alien world choose alien.
 - treeReason: one short sentence saying why this tree fits this story, about the story and not about trees in general. If the text is told in the first person, speak to the teller as "you"; otherwise speak about the main character by name.
 
 THE MUSIC FOR THE WHOLE STORY:
@@ -142,8 +143,10 @@ function clean(data, source) {
   if(!Model.PLACES[place]?.land && !['west','waste','apocalypse','liminal','city','town','courtyard','rooftop','cave','orbit','aurora'].includes(place) && (Model.setOf(chosen.set).some(p=>p.part==='city') || place==='meadow' && namedPlace))place=namedPlace||'city';
   const integrated = ['city', 'house', 'window', 'doorway', 'wall', 'rails', 'platform'], built = ['city','town','rooftop'].includes(place);
   const set = Array.isArray(chosen.set) ? spare(Model.setOf(chosen.set).filter(p => (built ? !integrated.includes(p.part) : !['city', 'window', 'doorway', 'wall'].includes(p.part)))) : null;
+  const adapted = Model.habitatTree(place);
   return { entries, analysis: Narrative.normalize(data?.analysis, source), title: typeof data?.title === 'string' ? data.title.slice(0, 90) : null,
-    tree: Object.hasOwn(Model.TREES,data?.tree) ? data.tree : null, treeReason: typeof data?.treeReason === 'string' ? data.treeReason.slice(0, 200) : '',
+    tree: adapted || (Object.hasOwn(Model.TREES,data?.tree) ? data.tree : null),
+    treeReason: adapted && data?.tree !== adapted ? Model.TREES[adapted].meaning : typeof data?.treeReason === 'string' ? data.treeReason.slice(0, 200) : '',
     music: { composition: Narrative.composition(m.composition), key: KEY_IDS.includes(m.key) ? m.key : null, tempo: Number.isFinite(Number(m.tempo)) ? Math.max(50, Math.min(140, Math.round(Number(m.tempo)))) : null, theme: cleanTheme(m.theme), mood: typeof m.mood === 'string' ? m.mood.slice(0, 120) : '', ensemble: Object.hasOwn(Music.ENSEMBLES, m.ensemble) ? m.ensemble : null },
     scene: { ...Model.sceneDetails(place,source,chosen.sky), ...(Object.hasOwn(Model.STYLES, chosen.style) ? { style: chosen.style } : {}), ...(place ? { place } : {}), ...(Object.hasOwn(Model.SEASONS, chosen.season) ? { season: chosen.season } : {}), ...(Object.hasOwn(Model.SKIES, chosen.sky) ? { sky: chosen.sky } : {}), ...(picture ? { picture } : {}), ...(set ? { set } : {}) } };
 }

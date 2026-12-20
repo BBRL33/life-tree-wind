@@ -102,11 +102,18 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const coral=places.root.getObjectByName(name);
   assert(coral.isInstancedMesh&&coral.geometry.attributes.position.count>100,name);
  }
+ for(const name of ['Blue tang','Bannerfish','Anemonefish']){
+  const fish=places.root.getObjectByName(name);
+  assert(fish.material.userData.fish&&fish.material.map.image.width>=512);
+  assert(fish.geometry.attributes.position.count>3000,'shaped fish with fins, eyes and gills');
+ }
+ assert(places.root.getObjectByName('Outer reef')?.count>100);
+ assert(places.root.getObjectByName('Kelp beds')?.isInstancedMesh);
  places.build('meadow','test',false);
  assert.equal(places.root.children.length,0);
  const locations=require('../dist/model.js').PLACES;
  const sceneField=new Function('THREE','seeded','fadeObstruction','clearFade','locations','nature',
-  'const compact=true,GROUND_Y=-.8,storyKey="test",hazed=m=>m,GT={},env={rolling:true},land=new THREE.Group(),far=new THREE.Group(),farMat=new THREE.MeshLambertMaterial(),islet={};let terrainHeight;'+
+  'const compact=true,GROUND_Y=-.8,storyKey="test",hazed=m=>m,GT={},env={rolling:true},land=new THREE.Group(),far=new THREE.Group(),farMat=new THREE.MeshLambertMaterial(),islet={},water={geometry:new THREE.BufferGeometry()};let terrainHeight;'+
   section(' const PLACE=', '  TURF=').trim().slice(0,-1)+';'+
   section(' const hash2=', ' // The islet in the lake')+
   section(' function buildTerrain(', ' // A campfire')+
@@ -118,10 +125,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
     horizonLine(pl.far,pl.farCol,{},'summer',false,false,c);
     buildTerrain(c,pl);populate(pl,'summer',0,()=>true);
     updateSurroundings(new THREE.Vector3(2,4,19),.04,1.5);
-    return {sample:setGroundAt,channel,mesh:islet.geometry,screens,cascade};
+    return {sample:setGroundAt,channel,mesh:islet.geometry,screens,cascade,water:water.geometry};
   }`)(THREE,seeded,S.fadeObstruction,S.clearFade,locations,nature);
  for(const place of ['river','waterfall','hill','cliff','forest','meadow','orbit','aurora']){
-  const {sample,channel,mesh,screens,cascade}=sceneField(place);
+  const {sample,channel,mesh,screens,cascade,water}=sceneField(place);
+  if(place==='river'||place==='waterfall'){
+   const {position,color,uv}=water.attributes;
+   let shore=0,plunge=0;
+   for(let i=0;i<position.count;i++){
+    const x=position.getX(i),z=position.getZ(i),distance=color.getX(i);
+    if(Math.abs(z)>14||Math.abs(x)>14)continue;
+    if(sample(x,z).height>=-.06)assert.equal(distance,0,'no incoming wave on dry ground');
+    if(distance>0&&distance<.6&&Math.hypot(uv.getX(i),uv.getY(i))>.9)shore++;
+    if(color.getY(i)>.5)plunge++;
+   }
+   assert(shore>50,'a changing bank normal guides surf');
+   assert.equal(plunge>0,place==='waterfall','impact foam follows the cascade');
+  }
   for(const key of ['position','color','normal'])assert(mesh.attributes[key].array.every(Number.isFinite));
   assert(Math.abs(sample(0,0).height)<.06,place+' soil at the trunk');
   assert.equal(cascade.visible,place==='waterfall');
@@ -193,6 +213,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
   'return {scene,tree,frame,setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+ const chunk=THREE.ShaderChunk.shadowmap_pars_fragment;
+ assert(chunk.includes('shadowIntensity*coverage'),'WebGL shadow edge feathering');
+ assert(!chunk.slice(chunk.indexOf('float getPointShadow(')).includes('dodonaNDC'));
  function loadScene(place,variant,settings={}){
   const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
   live.setScene(s);live.dressSurfaces(live.scene);
@@ -209,6 +232,22 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   for(const variant of Object.keys(ids)){
    if(variant==='original')continue;
    loadScene(place,variant);
+   const find=name=>live.habitat.root.getObjectByName(name);
+   if(variant==='suburbs'){
+    assert.equal(live.habitat.root.children.filter(g=>g.name==='Central roundabout').length,1);
+    assert(find('Street grid').count>500&&find('Distant houses').count>500);
+    assert(find('Garden hedges').count>100);
+   }
+   if(variant==='backrooms'){
+    for(let k=1;k<=3;k++)assert(find('Gallery '+k).userData.wall);
+    assert(!find('Gallery 4')&&find('Damask wallpaper').material.map.isDataTexture);
+    assert(find('Failing ballast'));
+   }
+   if(place==='rooftop')assert(find('Curtain wall')&&find('Rooftop access'));
+   if(place==='town')assert(find('Platform café')&&find('Catenary'));
+   if(place==='volcano')assert(find('Volcano monitoring station'));
+   if(place==='apocalypse')assert(find('Fractured tenement'));
+   if(place==='west')assert(find('Saguaro arms')?.geometry.attributes.position.count>800);
    if(place==='city'&&variant==='parking'){
     assert.equal(live.habitat.root.children.filter(g=>g.name==='Parked car').length,4);
     assert(!live.setGroundAt(4.6,1.2).land,'occupied parking bays exclude props');
@@ -261,6 +300,18 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const lava=live.habitat.root.getObjectByName('Lava channel');
  assert(lava.geometry.index.count>10000&&lava.material.uniforms.clock.value===4);
  assert(live.habitat.root.getObjectByName('Rising embers').isPoints);
+ for(const label of ['Caldera','Lava lake','Eruption column','Columnar basalt','Cooled flows'])
+  assert(live.habitat.root.getObjectByName(label),label);
+ const {vent}=nature,stream=lava.geometry.attributes.position;
+ assert(live.setGroundAt(vent.summit.x+4.5,vent.summit.z).height>vent.summit.y);
+ let lastHeight=Infinity;
+ for(let i=6;i<stream.count;i+=13){
+  const x=stream.getX(i),y=stream.getY(i),z=stream.getZ(i);
+  assert(y>=live.setGroundAt(x,z).height,'molten surface above its bed');
+  assert(y<lastHeight+.035,'no uphill reaches');
+  assert(!live.setGroundAt(x,z).land,'no props on flowing lava');
+  lastHeight=y;
+ }
  loadScene('forest','pines',{time:'night',weather:'snow',set:[{part:'flag',at:'left'}]});
  assert.equal(live.state.snowy,1);assert.equal(live.state.fall,'snow');assert(live.state.sc.stars);
  assert(live.neighbours.children.length>0);
@@ -456,7 +507,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   }
  }
  const transform=M.growthForm;
- assert.equal(Object.keys(M.TREES).length,26);
+ assert.equal(Object.keys(M.TREES).length,28);
  assert.equal(new Set(Object.values(M.DISTRICTS).flat()).size,54);
  for(const species of Object.keys(M.TREES)){
   const d=M.validate(M.plant({tree:species,stage:'adult',form:'bonsai'}));

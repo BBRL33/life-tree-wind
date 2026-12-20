@@ -51,11 +51,12 @@ const SPECIES_WORDS={
  lemon:/\blemon (?:trees?|orchards?|groves?|blossoms?|bonsai)\b|柠檬树/
 };
 function chooseTree(text,entries=read(text)){const low=String(text).toLowerCase(),found=re=>new Set(low.match(re)||[]).size,times=re=>(low.match(re)||[]).length,n=entries.length||1,why=WHY[/[㐀-鿿]/.test(text)?'zh':'en'],as=(tree,reason=tree)=>({tree,treeReason:why[reason]});
- if(/\b(starblooms?|alien trees?|extraterrestrial trees?)\b|外星树/.test(low)||getModel()?.specialPlace(low)==='orbit')return {tree:'alien',treeReason:/[㐀-鿿]/.test(text)?'发光的星叶在陌生的星球上寻找同伴。':'A twisting Starbloom reaches for light in an unfamiliar world.'};
  const catalogue=getModel();
  const species=tree=>({tree,treeReason:catalogue.TREES[tree].meaning});
+ const adapted=catalogue?.habitatTree(catalogue.specialPlace(low));
+ if(adapted&&adapted!=='alien')return species(adapted);
+ if(adapted==='alien'||/\b(starblooms?|alien trees?|extraterrestrial trees?)\b|外星树/.test(low))return {tree:'alien',treeReason:/[㐀-鿿]/.test(text)?'发光的星叶在陌生的星球上寻找同伴。':'A twisting Starbloom reaches for light in an unfamiliar world.'};
  for(const [id,re] of Object.entries(SPECIES_WORDS))if(re.test(low))return species(id);
- if(catalogue?.specialPlace(low)==='waste')return species('litmus');
  if(catalogue?.isBonsai(text)){
   for(const [tree,re] of Object.entries(NAMED))if(times(re))return as(tree,'named');
   return species('juniper');

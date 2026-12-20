@@ -35,6 +35,15 @@ for(const [id,place] of Object.entries({echo:'cave',signal:'orbit',skyline:'roof
 assert.equal(D.chooseScene('I planted a tree on top of a skyscraper in the city.').place,'rooftop');
 assert.equal(D.chooseTree('We escaped the acid lagoon.').tree,'litmus');
 assert.equal(M.sceneOf(M.plant({tree:'litmus'})).place,'waste');
+for(const [place,tree,text] of [['reef','tideglass','I watched pine needles drift underwater on the coral reef.'],['volcano','ember','I saw a pine tree beside the volcanic fissure.'],['moon','alien','We went to the lunar colony.']]){
+ assert.equal(D.chooseTree(text).tree,tree);
+ assert.equal(M.plant({scene:{place},tree:'pine'}).tree,tree);
+ assert.equal(M.plant({scene:{place},tree:'pine',treeBy:'you'}).tree,'pine');
+ for(const e of EX.filter(e=>e.plan.scene.place===place)){
+  assert.equal(e.plan.tree,tree);
+  assert.equal(D.story(e.text).plan.tree,tree);
+ }
+}
 for(const id of ['field-waste','waste-refinery'])assert.equal(EX.find(e=>e.id===id).plan.tree,'litmus');
 assert.equal(D.chooseTree('A luminous alien tree grew in a cave.').tree,'alien');
 assert.equal(D.chooseScene('A luminous alien tree grew in a cave.').place,'cave');

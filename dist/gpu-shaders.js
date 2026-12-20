@@ -13,6 +13,12 @@ struct Frame {
 fn project(p:vec4f)->vec4f{return vec4f(p.xy,(p.z+p.w)*.5,p.w);}
 fn screen(p:vec4f)->vec2f{return p.xy/p.w*vec2f(.5,-.5)+.5;}
 fn sat(x:f32)->f32{return clamp(x,0.,1.);}
+// Light-space z is still in [-1,1] here. A comparison past the far
+// plane would fail even against clear depth and paint a solid rectangle.
+fn shadowCoverage(q:vec4f)->f32{
+ let p=q.xyz/q.w;
+ return (1.-smoothstep(.71,.987,length(p.xy)))*(1.-smoothstep(.8,.987,abs(p.z)));
+}
 fn hash(p:vec2f)->f32{
  var v=fract(p.xyx*vec3f(.1031,.103,.0973));v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);
 }
@@ -81,6 +87,11 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  let h=v.uv.y;let seed=v.data;
  var s=v.rgbS.w;
  if(mode==1){ p+=bend(s,p); }
+ if(mode==33){
+  let phase=t*(6.8+.41*sin(v.col3.x))+3.6*v.col3.z+p.x*5.;
+  p.z+=.176*smoothstep(.0,1.,.21-p.x)*sin(phase);
+  p.y+=.048*sin(phase*.34);
+ }
  if(mode==2){
   let song=(1.-step(.5,abs(seed.z-f.growth.z)))*f.growth.w;
   let size=smoothstep(0.,.28,f.growth.x-seed.x);
@@ -128,7 +139,7 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
   wp+=width/max(.001,length(width))*v.p.y*span;
   opacity*=(.3+.7*seed.w)*sqrt(thin/span);
  }
- if(mode>=20&&mode<=27){
+ if((mode>=20&&mode<=27)||mode==34){
   wp=m[3].xyz;
   var radius=obj.extra.x;
   if(mode==20){radius=length(obj.world[0].xyz)*.5;}
@@ -147,6 +158,14 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
    radius=select(select(.028,.017,mode==22),.34+.44*life,mist)*(.5+seed.z);
    opacity*=sin(life*3.14159)*select(.94,select(.17,.052,mode==22),mist);
    color=select(obj.tint.rgb,obj.emit.rgb,mist);
+  }
+  if(mode==34){
+   let life=fract(seed.y+t*.081*(.78+.41*seed.w));
+   let a=seed.z*6.28;
+   wp+=vec3f(5.*life*life+life*sin(a)*4.,life*15.,life*cos(a)*3.);
+   radius=(1.35+4.2*life)*(.6+seed.z);
+   opacity*=sin(life*3.14159)*.49;
+   color=mix(obj.tint.rgb,obj.emit.rgb,smoothstep(.02,.32,life));
   }
   if(mode==25){
    color=select(select(f.petalC.rgb,f.petalB.rgb,seed.x<.67),color,seed.x<.34);
@@ -189,15 +208,16 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
 }
 fn lighting(p:vec3f,n:vec3f)->f32{
  let q=f.lightVP*vec4f(p+n*.016,1.);
+ let coverage=shadowCoverage(q);
+ if(coverage<=0.){return 1.;}
  let uv=screen(q);
- if(max(abs(uv.x-.5),abs(uv.y-.5))>.498){return 1.;}
- let pix=1./f.size.z;let depth=q.z*.5+.49948;
+ let pix=1./f.size.z;let depth=q.z/q.w*.5+.49948;
  var total=0.;
  for(var i=0;i<4;i++){
   let off=vec2f(f32(i%2)-.5,f32(i/2)-.5)*pix*1.48;
   total+=textureSampleCompareLevel(depthMap,depthSampler,uv+off,depth);
  }
- return total*.25;
+ return mix(1.,total*.25,coverage);
 }
 fn depthClouds(d:vec3f)->f32{
  let st=d.xz/max(.12,d.y+.13)+vec2f(.006*f.eye.w,.0008*f.eye.w);
@@ -243,7 +263,7 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  }
  var c=tex.rgb*v.color.rgb;var alpha=tex.a*v.color.a;
  if(mode==29){return vec4f(c,alpha*pow(sat(sin(3.14159*uv.x)),1.6)*(1.-smoothstep(10.,30.,dist)));}
- if(mode>=20&&mode<=27){
+ if((mode>=20&&mode<=27)||mode==34){
   if(mode!=20){
    let r=length(uv*2.-1.);
    if(mode==25&&f.weather.z==0.){alpha*=1.-smoothstep(.75,1.,r);}
@@ -254,10 +274,16 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  if(mode==7){return vec4f(vec3f(.012,.016,.006),alpha*.55*exp(-4.2*dot(uv*2.-1.,uv*2.-1.)));}
  if(mode==8){
   let flow=current(p.xz*.12-vec2f(.019,f.system.x*.16)*t);
-  let ripple=textureSampleLevel(bumpTex,repeatSampler,p.xz*.12+flow.xy*.17-vec2f(t*.017,0.),0.).xy-.5;
-  let w=(flow.xy-.5)*.129+ripple*(.14+f.wind.w*.24);
+  let ripple=textureSampleLevel(bumpTex,repeatSampler,p.xz*.12+flow.xy*.17-vec2f(t*.017,0.),clamp(log2(max(1.,dist*.18)),0.,5.)).xy-.5;
+  let bank=v.color.rgb;
+  let nearBank=1.-smoothstep(0.,1.65,bank.r);
+  let crest=.5+.5*sin(bank.r*10.+t*2.15+flow.z*2.6);
+  var w=(flow.xy-.5)*.129+ripple*(.14+f.wind.w*.24);
+  w-=uv*dot(w,uv)*nearBank;
+  w*=(.21+.79*smoothstep(.04,1.45,bank.r))*(1.-.75*smoothstep(9.,47.,dist));
+  w+=uv*(crest-.5)*nearBank*.087+(flow.xy-.5)*bank.g*.23;
   let norm=normalize(vec3f(w.x,1.,w.y));let r=reflect(-view,norm);
-  let coord=clamp(screen(f.reflection*vec4f(p,1.))+w*.17,vec2f(.002),vec2f(.998));
+  let coord=clamp(screen(f.reflection*vec4f(p,1.))+w*.082,vec2f(.002),vec2f(.998));
   let refl=mix(sky(r),textureSampleLevel(reflectionTex,repeatSampler,coord,0.).rgb,.89);
   let fresnel=.21+.78*pow(1.-sat(dot(norm,view)),4.);
   c=mix(f.water.rgb*f.horizon.w,refl,fresnel);
@@ -267,22 +293,31 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
    let scum=smoothstep(.48,.81,.47*flow.z+.53*film.g);
    c=mix(c*.77,vec3f(.47,.89,.05),scum*.72)+vec3f(.05,.134,.006)*flow.w*film.r;
   }
+  let shoal=(1.-smoothstep(.04,1.36,bank.r))*(.38+.55*flow.z);
+  c=mix(c,mix(vec3f(.24,.36,.27),vec3f(.4,.51,.08),f.system.y)*f.horizon.w,shoal*.48);
+  let foam=bank.b*(1.-smoothstep(.015,.16+.48*crest,bank.r))*(.31+.69*smoothstep(.29,.7,flow.z));
+  c=mix(c,vec3f(.94,.97,.91)*f.horizon.w,sat(foam+bank.g*(.34+1.13*flow.z)));
   return vec4f(mix(c,f.horizon.rgb,smoothstep(38.,186.,dist)),1.);
  }
  if(mode==9){
   let st=vec2f(uv.x*.43,uv.y*.78-t*.72);
   let flow=current(st);let fine=current(st*vec2f(1.72,1.15)+flow.xy*.23);
   let spray=textureSampleLevel(grain,repeatSampler,uv*vec2f(.42,1.25)-vec2f(.0,t*.84)+fine.xy*.073,1.);
-  let froth=.58*smoothstep(.54,1.,uv.y)+.86*smoothstep(.39,.86,.52*fine.z+.48*spray.g)+.08*flow.w;
+  let filament=.5+.5*sin(uv.x*55.+flow.y*7.+fine.x*4.);
+  let sheet=.35*fine.z+.43*spray.g+.22*filament;
+  let plunge=smoothstep(.02,.27,uv.y);
+  let froth=.52*smoothstep(.39,1.,uv.y)+mix(.23,.8,plunge)*smoothstep(.41,.77,sheet)+.06*flow.w;
   c=mix(c,vec3f(.91,.97,1.),sat(froth))*f.horizon.w;
-  alpha*=1.-smoothstep(1.51,1.96,abs(uv.x)+.24*(fine.z-.5));
+  alpha*=mix(1.,smoothstep(.07,.69,sheet+.16+froth*.32),plunge)*(1.-smoothstep(1.39,1.96,abs(uv.x)+.44*(fine.z-.5)));
   return vec4f(c,alpha);
  }
  if(mode==10){
   let st=uv*vec2f(.45,.29)-vec2f(0.,t*.16);
   let flow=current(st);let crust=current(st*1.63+flow.xy*.29).w;
-  let heat=(1.-smoothstep(.47,1.18,abs(uv.x)))*(.32+flow.z*.94)*(1.-.84*smoothstep(.46,.87,crust));
-  c=mix(vec3f(.053,.016,.006),vec3f(2.8,.18,.004),smoothstep(.03,.58,heat));
+  let side=abs(uv.x);
+  let shell=smoothstep(.44,.63,.71*crust+.29*flow.y+.145*side);
+  let heat=(1.-smoothstep(.54,1.08,side))*(.41+flow.z*.78)*(1.-.98*shell);
+  c=mix(vec3f(.038,.014,.012),vec3f(2.63,.15,.004),smoothstep(.03,.58,heat));
   return vec4f(c+vec3f(.66,1.1,.14)*smoothstep(.44,.89,heat),1.);
  }
  if(mode==12||mode==13){
@@ -466,9 +501,10 @@ fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
     light+=(1.-smoothstep(.35,3.8-.14*y,length(offset)))*(.38+.62*noise(offset*2.7+f.eye.w*.026));
    }else{
     let q=f.lightVP*vec4f(at,1.);let l=screen(q);
-    if(max(abs(l.x-.5),abs(l.y-.5))>.49){continue;}
+    let coverage=shadowCoverage(q);
+    if(coverage<=0.){continue;}
     let sd=textureLoad(shadow,vec2i(l*f.size.z),0);
-    light+=step(q.z*.5+.4997,sd)*(1.-smoothstep(4.,14.,y))*(.06+.94*smoothstep(.39,.83,noise(l*35.+f.eye.w*.009)));
+    light+=coverage*step(q.z/q.w*.5+.4997,sd)*(1.-smoothstep(4.,14.,y))*(.06+.94*smoothstep(.39,.83,noise(l*35.+f.eye.w*.009)));
    }
   }
   c+=(1.-exp(-light*stride*.075))*(mix(vec3f(1.,.92,.71),vec3f(.49,.71,1.),f.atmosphere.z)*.45*f.effects.y+vec3f(.62,.84,1.)*.69*f.effects.z);

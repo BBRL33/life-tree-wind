@@ -79,7 +79,10 @@ Reading the unchanged text of any example with **Read my story** uses the same s
 | --- | --- | --- | --- |
 | Above the Rain | Forest | Jungle tree | Violin and piano |
 | The Third Echo | Crystal cavern | Birch sapling | Trumpet and orchestra |
-| The Second Moon | Alien world | Starbloom | Vibraphone and jazz combo |
+| The Second Moon | Alien world | Tideglass | Shelter and life in a current | Spreading turquoise fans with pearl-like light along the branches. |
+| Emberheart | Renewal after a fire | Basalt bark, copper leaves and ember-like buds. |
+| Litmus lantern | A warning of danger | Luminous pods over acid pools. |
+| Starbloom | Vibraphone and jazz combo |
 | The Forty-Ninth Floor | Skyscraper roof | Ginkgo | Jazz combo |
 | Six Minutes of Green | Aurora glacier | Elder spruce | Jazz combo |
 | The Summer We Outran Time | Windswept hill | Cherry | J-pop |
@@ -89,7 +92,7 @@ The offline reader recognizes phrases such as “on top of a skyscraper,” “i
 
 ## Kinds of tree
 
-The 26 species include the fictional Litmus lantern, whose luminous pods warn of contamination in Acid waste. Each species has its own growth habit, bark and foliage. In the 3D view, roots fork into the local soil, bark ridges change the outline of the trunk, and leaves have folded blades or clusters of needles. These surfaces live in `dist/botany.js` and leave the printed dimensions unchanged. **Scene → Growth form → Bonsai** gives any species a miniature, potted form. You can choose its growth stage independently. **Growth stage** applies to any species. A sapling has a slender stem, an adult carries the full crown, and a dying tree sheds leaves and keeps more bare wood. Automatic staging follows the story and can change as you add moments. Manual choices stay with the design.
+Dodona has 28 species. Automatic selection pairs Coral shelf with Tideglass, Volcanic fissure with Emberheart, Acid waste with Litmus lantern, and lunar and alien landscapes with Starbloom. You can override these pairings in Scene. Each species has its own growth habit, bark and foliage. In the 3D view, roots fork into the local soil, bark ridges change the outline of the trunk, and leaves have folded blades or clusters of needles. These surfaces live in `dist/botany.js` and leave the printed dimensions unchanged. **Scene → Growth form → Bonsai** gives any species a miniature, potted form. You can choose its growth stage independently. **Growth stage** applies to any species. A sapling has a slender stem, an adult carries the full crown, and a dying tree sheds leaves and keeps more bare wood. Automatic staging follows the story and can change as you add moments. Manual choices stay with the design.
 
 | Tree | Stands for | Looks like |
 |---|---|---|

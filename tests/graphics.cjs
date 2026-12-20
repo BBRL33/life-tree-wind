@@ -8,6 +8,14 @@ const read=file=>fs.readFileSync(path.join(folder,file),'utf8');
 const fromSource=src=>import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 
 async function rendering(){
+ // Directional shadow tests must reject out-of-depth samples even when
+ // xy lies inside the map. This affects both surfaces and light shafts.
+ const shaders=await fromSource(read('gpu-shaders.js'));
+ for(const pass of [shaders.scene,shaders.finish]){
+  assert.match(pass,/abs\(p\.z\)/);
+  assert.match(pass,/let coverage=shadowCoverage\(q\)/);
+  assert.match(pass,/if\(coverage<=0\.\)/);
+ }
  const source=read('graphics.js')
   .replace(/^import .*$/m,'const createUnderstory=null;')
   .replace(/import\('\.\/gpu-stage\.js\?v=\d+'\)/,'loadGPU()')

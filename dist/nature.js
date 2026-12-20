@@ -243,9 +243,9 @@ export function createNature(T,compact){
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('seed',new T.Float32BufferAttribute(a,4));
-  const wet=type==='falls',hot=type==='lava';
+  const wet=type==='falls',hot=type==='lava',ash=type==='ash';
   const m=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:hot?T.AdditiveBlending:T.NormalBlending,
-   uniforms:{clock:time,smoke:{value:new T.Color(wet?'#e2f8ff':hot?'#ac5336':'#c0de98')},spark:{value:new T.Color(wet?'#ffffff':hot?'#ff973a':'#e0ff67')}},
+   uniforms:{clock:time,smoke:{value:new T.Color(ash?'#352f38':wet?'#e2f8ff':hot?'#ac5336':'#c0de98')},spark:{value:new T.Color(ash?'#f07634':wet?'#ffffff':hot?'#ff973a':'#e0ff67')}},
    vertexShader:`attribute vec4 seed;uniform float clock;varying float fade,haze;
     void main(){
      haze=step(.57,seed.x);
@@ -255,17 +255,49 @@ export function createNature(T,compact){
      p.xz+=vec2(sin(a),cos(a))*t*(${wet?'1.85':'.51'}+seed.w);
      p.x+=haze*t*t*(.5+sin(clock+seed.y*13.));
      p.y+=mix(${wet?'4.9*t*(1.-t)':hot?'t*2.9':'1.5*t*(1.-t)'},t*2.45,haze)*(.35+seed.w);
+     ${ash?`t=fract(seed.y+clock*.081*(.78+.41*seed.w));
+     p=position+vec3(5.*t*t+t*sin(a)*4.,t*15.,t*cos(a)*3.);
+     haze=smoothstep(.02,.32,t);`:''}
      vec4 view=modelViewMatrix*vec4(p,1.);
      gl_Position=projectionMatrix*view;
      fade=sin(t*3.14159)*mix(.91,${wet?'.068':hot?'.14':'.22'},haze);
      gl_PointSize=clamp(mix(${wet?'39.':hot?'67.':'52.'},590.+850.*t,haze)*(.5+seed.z)/max(.2,-view.z),1.,180.);
+     ${ash?`fade=sin(t*3.14159)*.49;gl_PointSize=clamp((2200.+6400.*t)*(.6+seed.z)/max(.2,-view.z),1.,256.);`:''}
     }`,
    fragmentShader:`uniform vec3 spark,smoke;varying float fade,haze;
     void main(){float d=length(gl_PointCoord*2.-1.);
-     float a=mix(${!hot&&!wet?'1.-smoothstep(.07,.34,abs(d-.62))':'1.-smoothstep(.25,1.,d)'},pow(max(0.,1.-d*d),3.),haze);
+     float a=mix(${!hot&&!wet&&!ash?'1.-smoothstep(.07,.34,abs(d-.62))':'1.-smoothstep(.25,1.,d)'},pow(max(0.,1.-d*d),3.),haze);
      gl_FragColor=vec4(mix(spark,smoke,haze),fade*a);}`});
   m.userData.plume=type;
   const obj=new T.Points(g,m);obj.frustumCulled=false;return obj;
  }
- return {plant,leaves,rock,masonry,contact,flow,advect,plume,displace};
+ // A monotone flow profile shared by the ground, molten surface and
+ // rock placement. The rim is breached on the downhill side of the vent.
+ const ease=(x,a,b)=>{const k=Math.min(1,Math.max(0,(x-a)/(b-a)));return k*k*(3-2*k);};
+ const vent={
+  summit:{x:1,z:-26,y:7.96,r:3.47},basin:{x:5,z:19,y:-2.28,r:4.53},
+  path(z){
+   const x=4.19-1.17*Math.sin(z*.32)+.62*Math.sin(.7*z);
+   return 1+(x-1)*ease(z,-25,-12)+(5-x)*ease(z,11,19);
+  },
+  width:z=>1.04+.13*Math.sin(.82*z)+.08*Math.sin(z*2.4)+.45*ease(-z,9,20)+.77*ease(z,11,19),
+  level:z=>7.96-8.12*ease(z,-23,-1)-2.12*ease(z,-1,17),
+  shore(a){return 1+.082*Math.sin(a*5)+.054*Math.cos(a*9)+.028*Math.sin(a*15);},
+  surface(x,z,m){
+   const {summit:v,basin:b}=this;
+   const a=Math.atan2(z-v.z,x-v.x),d=Math.hypot(x-v.x,z-v.z),t=d/this.shore(a);
+   const ravine=.39*Math.sin(12*a+d*.3)+.22*Math.sin(28*a-d*.4)+.16*Math.sin(42*a);
+   const slope=(1-ease(d,2,25))**1.43;
+   const bed=(m-.5)*2.8+.52*Math.cos(x*.62+z*.4)+.24*Math.sin(x*1.6-z*.76);
+   let h=bed*ease(Math.hypot(x,z),1.68,6.8)+slope*(9.55+ravine*1.58+3.33*(m-.44));
+   h+=1.46*Math.exp(-(((t-4.35)/1.21)**2));
+   h+=(v.y-.98-h)*(1-ease(t,2.81,4.39));
+   const pool=Math.hypot(x-b.x,z-b.z)/this.shore(Math.atan2(z-b.z,x-b.x));
+   h+=(b.y-.74-h)*(1-ease(pool,3.8,6.01));
+   const w=this.width(z),u=Math.abs(x-this.path(z))/w,reach=ease(z,-26,-23)*(1-ease(z,16,20));
+   const bank=this.level(z)-.41+(.82+.44*m)*ease(u,.43,1.28);
+   return h+(bank-h)*reach*(1-ease(u,1.16,2.1));
+  }
+ };
+ return {plant,leaves,rock,masonry,contact,flow,advect,plume,displace,vent};
 }
