@@ -80,7 +80,7 @@ THE MUSIC FOR THE WHOLE STORY:
 ${Object.entries(Music.ENSEMBLES).map(([id, e]) => `  - ${id} (${e.name.toLowerCase()}): ${e.fits}.`).join('\n')}
 
 Also choose the scene the tree stands in, as a picture of the whole story's feeling. Start with the actual setting: downtown streets, apartments and a subway belong in city; a small railway town, village station or rural rail line belongs in town. City evidence takes precedence over the mere presence of a train. City and town are complete built environments with connected streets, paving and buildings: never suggest a skyline or isolated building fragments scattered in a field. A town has two- and three-storey shops and homes beside a station and railway; a city has varied connected blocks around a planted square. If the story plainly belongs at sea, in mountains, in a desert, by a lake or river, or in a courtyard, use that place; otherwise choose by feeling. The season and the sky are the story's emotional weather, weighted toward how it ends: do not leave a story of loss or defeat in summer under a clear sky.
-- style (the hand the scene is painted in; real is the usual choice; choose another only where the story plainly calls for it by where it comes from or how it is told):
+- style (the hand the scene is painted in; vary the style with the era, emotion and references of the story. Choose forest for pure growth, cliff for a hard start above a valley, river for a riverbank or waterfall for a cascade unless a specific setting takes precedence):
 ${Object.entries(Model.STYLES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
 - place:
 ${Object.entries(Model.PLACES).map(([id, e]) => `  - ${id}: ${e.fits}.`).join('\n')}
@@ -134,15 +134,17 @@ function clean(data, source) {
   const entries = list.slice(0, 30).filter(e => e && TYPES.includes(e.type) && typeof e.text === 'string' && e.text.trim())
     .map(e => ({ ...Narrative.event(e), type: e.type, label: String(e.label || e.text).slice(0, 60), text: e.text.slice(0, 600), friend: typeof e.friend === 'string' && e.friend.trim() ? brief(e.friend.trim(), 30) : null, reason: String(e.reason || '').slice(0, 120), intensity: [1, 2, 3].includes(e.intensity) ? e.intensity : 2, bloom: BLOOMS.includes(e.bloom) ? e.bloom : 'none', thread: typeof e.thread === 'string' && e.thread.trim() ? e.thread.trim().slice(0, 30) : 'life' }));
   const m = data?.music || {}, chosen = data?.scene || {}, picture = typeof chosen.picture === 'string' ? chosen.picture.trim().slice(0, 900) : '';
-  const namedPlace = Model.settlementOf(picture) || Model.settlementOf(source);
+  const special = Model.specialPlace(source) || Model.specialPlace(picture);
+  const namedPlace = special || Model.settlementOf(picture) || Model.settlementOf(source) || Model.landscapeOf(source);
   let place = Object.hasOwn(Model.PLACES, chosen.place) ? chosen.place : namedPlace;
-  if(chosen.style !== 'dali' && !['city','town','courtyard'].includes(place) && (Model.setOf(chosen.set).some(p=>p.part==='city') || place==='meadow' && namedPlace))place=namedPlace||'city';
-  const integrated = ['city', 'house', 'window', 'doorway', 'wall', 'rails', 'platform'], built = place === 'city' || place === 'town';
-  const set = Array.isArray(chosen.set) ? spare(Model.setOf(chosen.set).filter(p => chosen.style === 'dali' || (built ? !integrated.includes(p.part) : !['city', 'window', 'doorway', 'wall'].includes(p.part)))) : null;
+  if(special && ['meadow','city','town'].includes(place))place=special;
+  if(!Model.PLACES[place]?.land && !['west','waste','apocalypse','liminal','city','town','courtyard','rooftop','cave','orbit','aurora'].includes(place) && (Model.setOf(chosen.set).some(p=>p.part==='city') || place==='meadow' && namedPlace))place=namedPlace||'city';
+  const integrated = ['city', 'house', 'window', 'doorway', 'wall', 'rails', 'platform'], built = ['city','town','rooftop'].includes(place);
+  const set = Array.isArray(chosen.set) ? spare(Model.setOf(chosen.set).filter(p => (built ? !integrated.includes(p.part) : !['city', 'window', 'doorway', 'wall'].includes(p.part)))) : null;
   return { entries, analysis: Narrative.normalize(data?.analysis, source), title: typeof data?.title === 'string' ? data.title.slice(0, 90) : null,
     tree: Object.hasOwn(Model.TREES,data?.tree) ? data.tree : null, treeReason: typeof data?.treeReason === 'string' ? data.treeReason.slice(0, 200) : '',
     music: { composition: Narrative.composition(m.composition), key: KEY_IDS.includes(m.key) ? m.key : null, tempo: Number.isFinite(Number(m.tempo)) ? Math.max(50, Math.min(140, Math.round(Number(m.tempo)))) : null, theme: cleanTheme(m.theme), mood: typeof m.mood === 'string' ? m.mood.slice(0, 120) : '', ensemble: Object.hasOwn(Music.ENSEMBLES, m.ensemble) ? m.ensemble : null },
-    scene: { ...(Object.hasOwn(Model.STYLES, chosen.style) ? { style: chosen.style } : {}), ...(place ? { place } : {}), ...(Object.hasOwn(Model.SEASONS, chosen.season) ? { season: chosen.season } : {}), ...(Object.hasOwn(Model.SKIES, chosen.sky) ? { sky: chosen.sky } : {}), ...(picture ? { picture } : {}), ...(set ? { set } : {}) } };
+    scene: { ...Model.sceneDetails(place,source,chosen.sky), ...(Object.hasOwn(Model.STYLES, chosen.style) ? { style: chosen.style } : {}), ...(place ? { place } : {}), ...(Object.hasOwn(Model.SEASONS, chosen.season) ? { season: chosen.season } : {}), ...(Object.hasOwn(Model.SKIES, chosen.sky) ? { sky: chosen.sky } : {}), ...(picture ? { picture } : {}), ...(set ? { set } : {}) } };
 }
 
 async function readWithAnthropic(text, reader) {
@@ -196,7 +198,7 @@ async function paint(picture, hints, again) {
 // A cap on AI readings, so a shared link (for example through ngrok) cannot run up the bill.
 const READS_PER_HOUR = Number(process.env.READS_PER_HOUR) || 20, reads = [];
 
-const TYPES_BY_EXT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
+const TYPES_BY_EXT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
 // The app's own files are never cached, so a new version is never mixed with an old one. Vendored libraries and the instrument sounds do not change, and are large, so the browser keeps them.
 function send(res, status, body, type = 'application/json', cache = 'no-store') { res.writeHead(status, { 'content-type': type, 'cache-control': cache }); res.end(typeof body === 'string' || body instanceof Buffer ? body : JSON.stringify(body)); }
 
@@ -227,7 +229,7 @@ const server = http.createServer(async (req, res) => {
       const asked = JSON.parse(raw || '{}'), picture = typeof asked.picture === 'string' ? asked.picture.trim().slice(0, 900) : '';
       if (!picture) return send(res, 400, { error: 'There is no picture to paint yet. Read a story first.' });
       if (!PAINTER.ready) return send(res, 400, { error: 'The painter is not set up on this copy of the app.' });
-      const hints = [Model.SEASONS[asked.season] && `It is ${Model.SEASONS[asked.season].name.toLowerCase()}.`, Model.SKIES[asked.sky] && `The sky: ${Model.SKIES[asked.sky].about}`, Model.STYLES[asked.style] && asked.style !== 'real' && `Painted as: ${Model.STYLES[asked.style].about}`].filter(Boolean).join(' ');
+      const hints = [Model.SEASONS[asked.season] && `It is ${Model.SEASONS[asked.season].name.toLowerCase()}.`, Model.TIMES[asked.time] && `Time of day is ${Model.TIMES[asked.time].name.toLowerCase()}.`, Model.WEATHER[asked.weather]?.about || Model.SKIES[asked.sky]?.about, Model.STYLES[asked.style] && asked.style !== 'real' && Model.STYLES[asked.style].about].filter(Boolean).join(' ');
       try { return send(res, 200, { painted: await paint(picture, hints, Number.isInteger(asked.again) && asked.again > 0 ? asked.again : 0) }); }
       catch (error) { const [status, message] = errorStatus(error); console.error('[painter]', error?.message || error); return send(res, status, { error: status === 400 ? 'The painter would not paint this picture. Change the scene or try again.' : message }); }
     }

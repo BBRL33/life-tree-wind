@@ -4,7 +4,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const read=f=>fs.readFileSync(path.join(__dirname,'../dist',f),'utf8'),url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
  const T=globalThis.__settlementTHREE=await import(url(read('vendor/three/three.module.min.js'))),drawing=new Proxy({},{get:()=>()=>{},set:()=>true});globalThis.document={createElement:()=>({getContext:()=>drawing})};
  const {createArchitecture}=await import(url(read('architecture.js').replace("import * as THREE from 'three';",'const THREE=globalThis.__settlementTHREE;'))),source=read('scene3d.js'),start=source.indexOf('function buildSettlement('),end=source.indexOf('// End settlement builder.',start);
- assert(start>=0&&end>start);const build=new Function('THREE','createArchitecture',source.slice(start,end)+'\nreturn buildSettlement;')(T,createArchitecture);
+ assert(start>=0&&end>start);const fades=read('setkit.js').split('const fades=new WeakMap();')[1].split('export function blocksTree')[0].replaceAll('export function','function ');
+ const build=new Function('THREE','createArchitecture','const fades=new WeakMap();'+fades+source.slice(start,end)+'\nreturn buildSettlement;')(T,createArchitecture);
  const intersects=(a,b)=>Math.abs(a.x-b.x)<(a.w+b.w)/2-.02&&Math.abs(a.z-b.z)<(a.d+b.d)/2-.02;
  const summaries=[];
  for(const kind of ['town','city'])for(const compact of [false,true]){
@@ -20,6 +21,29 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   for(let i=0;i<rectangles.length;i++)for(let j=i+1;j<rectangles.length;j++)assert(!intersects(rectangles[i],rectangles[j]),'building footprints do not overlap');assert.equal(meta.buildings,buildingCount);assert(draws<260&&triangles<800000,'detail stays within the district draw budget');
   s.root(.58,.8,true);assert(s.pit.visible);assert(s.pit.scale.y>.5,'the tree grows from a raised planted pit');s.root(.58,.8,false);assert(!s.pit.visible,'printing can show its own base');
   s.dress({stars:true,dim:.2},1);s.open(new T.Vector3(4,5,17));assert(archGroups.some(g=>g.visible),'the district remains visible around the tree');assert(archGroups.every(g=>g.scale.x===1&&g.scale.y===1&&g.scale.z===1),'street buildings retain their actual scale');
+  // Follow a real instanced facade from inside the building back to
+  // the square. Walls must still occlude the interior on every frame.
+  const block=archGroups[0],inside=new T.Box3().setFromObject(block).getCenter(new T.Vector3());
+  const outside=new T.Vector3(0,1.61,0);
+  const wall=block.children.find(o=>o.name==='Architecture wall box');
+  assert(wall?.isInstancedMesh);
+  for(let i=0;i<20;i++)s.open(outside,.05);
+  const original=wall.material;
+  for(let i=0;i<20;i++)s.open(inside,.05);
+  assert.equal(wall.material.opacity,0);
+  const shader={fragmentShader:T.ShaderLib.standard.fragmentShader};
+  wall.material.onBeforeCompile(shader);
+  assert(shader.fragmentShader.includes('coverageRank>=opacity'));
+  assert.notEqual(wall.material.customProgramCacheKey(),original.customProgramCacheKey());
+  let opacity=0;
+  for(let i=0;i<48;i++){
+   s.open(outside,.02);
+   const mat=wall.material;
+   assert(mat.depthWrite&&!mat.transparent,'keep the front wall in the opaque pass');
+   assert(mat.opacity>=opacity&&mat.opacity-opacity<.2,'continuous recovery');
+   opacity=mat.opacity;
+  }
+  assert.equal(wall.material,original);
   summaries.push(`${kind}${compact?' compact':''}: ${buildingCount} buildings, ${draws} draws`);s.dispose();
  }
  assert(source.includes("far.visible=!painted&&!!pl.far"),'a city does not fall back to rural hills');

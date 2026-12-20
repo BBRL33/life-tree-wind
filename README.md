@@ -8,7 +8,7 @@ This revision connects whole-story interpretation to composition, improves the p
 
 - **Story:** review a central idea, protagonist, desire, obstacle, stakes, decisive choice, change and resolution before growing. Source evidence is retained; unsupported quotes are removed. AI readers are asked for a causal account before event labels. The offline reader provides a deliberately tentative extraction with unanswered questions. Edit the musical gesture/ending and each moment’s dramatic role/tension to change the generated composition; prose edits record your interpretation.
 - **Music:** newly interpreted trees use a dramatic form: sparse statement, pressure, a selected climax, consequences and a returning theme. Sections vary in length, instruments enter and withdraw, phrases breathe, and quartet/trio players are not assigned conflicting simultaneous jobs. A story’s musical identity remains stable when node IDs change. Old trees without narrative annotations retain the legacy composition path. MIDI/score tests establish structure and consistency, not professional performance quality; listening review is still needed.
-- **Scene:** city stories now inhabit connected streets and building blocks around a planted square; railway towns have two- and three-storey shops and homes beside a station and tracks. Buildings have recessed openings, entrances, cornices, balconies and varied roofs. Real mesh footprints, consistent scale, furniture relationships, terrain contact and shoreline clearance keep story objects grounded. A boat moors beside its pier; courtyard objects use the existing paving.
+- **Scene** lets you browse 54 places in six groups, then pick a variation. Use the Forest campsite for a tent and lantern, find a mineshaft under Cave, or explore the Backrooms under Liminal spaces. Season controls foliage. Time of day and weather are independent, so you can set a rainy dawn or a snowy night. Weather choices depend on the location and season.
 - **Make:** upright parts that exceed build height become accessible hollow shells. The planner counts every physical copy, preserves print orientation, reserves bed margins and gaps, and supports in-plane rotation. **Preview print plates** shows conservative bounds; the exported `print-plates.svg` and `print-plan.json` use measured STL dimensions. Oversized parts stop export. This does not slice or automatically cut every oversized object into arbitrary segments; use a larger bed or a smaller complete kit when shells still cannot fit.
 - **Electronics:** **Simulation + PCB kit** includes the sketch, standalone simulation runner and traces, wiring, BOM, connectivity schematic, carrier placement proposal and KiCad netlist. The simulator is checked against compiled firmware. The PCB is an unrouted prototype: routing, ERC/DRC, component footprints, power/servo loading and bench measurements remain work for a board revision.
 - **Woods:** use **More → Connect trees · Woods**, or open `/woods.html`. Import up to 12 trees, connect pairs with the meaning of their relationship, and export one portable woods file. Playback traverses the connected group once, in a common key and tempo while preserving each tree’s ensemble and motif. The digital transposition never retunes saved trees or printed pipes. This preview is local to the browser; multi-user editing and networked board synchronisation are not implemented.
@@ -40,24 +40,46 @@ The 3D view (the default for Story, Build and Music) shows the tree as a living 
 - **Controls:** drag to look around, scroll to zoom, click a block to select it, click a bud to grow from it.
 
 - **Labels:** each block carries a small tag with its kind (Growth, Sadness, Failure…). The **Labels** button turns them off. In Build, *Every moment* lists the blocks in the order the music plays them, and you can change a block's kind there or in its own panel; a kind that has no room for the limbs already growing from the block is greyed out.
-- **Scene:** the tree stands in a place (meadow, lakeside, mountains, desert, seashore, city neighbourhood, railway town, or a Chinese courtyard house, 四合院), in a season and under a sky (clear, golden evening, overcast, mist, rain, snow, storm or night). The season is on the tree itself: new leaf and blossom in spring, each kind's own colours and falling leaves in autumn, bare boughs and snow in winter (a pine stays green). Both readers use an explicit setting before fitting a landscape to the story's mood. Downtown, apartments and subway stories choose the city; a village station or railway town chooses the low-rise town. A train mentioned in a city story does not move it to the countryside. Anything not chosen is fitted to the tree and its story: autumn for loss, winter for an ending without comfort, spring for recovery, summer for happiness; a storm for conflict, rain or mist for sorrow, evening light for friendship. The **Scene** button changes the setting, season and sky. The lake mirrors the tree.
+- **Scene:** the tree stands in one of 50 places, in a season and under a sky (clear, golden evening, overcast, mist, rain, snow, storm or night). The season is on the tree itself: new leaf and blossom in spring, each kind's own colours and falling leaves in autumn, bare boughs and snow in winter (a pine stays green). Both readers use an explicit setting before fitting a landscape to the story's mood. Downtown, apartments and subway stories choose the city; a village station or railway town chooses the low-rise town. A train mentioned in a city story does not move it to the countryside. Anything not chosen is fitted to the tree and its story: autumn for loss, winter for an ending without comfort, spring for recovery, summer for happiness; a storm for conflict, rain or mist for sorrow, evening light for friendship. The **Scene** button changes the setting, season and sky. The lake mirrors the tree.
 - **City and railway town:** buildings belong to a continuous place, with streets, pavements and a planted tree square. The town has low-rise main-street buildings, a station shelter, platforms and tracks; the city has varied connected blocks. Contemporary brick and stepped office buildings or European masonry façades share real entrances, recessed windows with jambs and sills, cornices, balconies and roof details. Pitched roofs, dormers, chimneys and parapets change the silhouettes. `dist/architecture.js` builds these from deterministic geometry, batches repeated pieces and lights selected windows at dusk. `dist/scene3d.js` places the blocks and street infrastructure together. Old city-skyline props are absorbed into a city setting instead of standing as towers in a meadow.
-- **A set built for each story:** the reader can add a few meaningful objects (`scene.set`) to the chosen place: a bicycle beside the pavement, luggage by a station, or a boat at its pier. It chooses one to four parts in two near positions at most and one far position; the server enforces these limits. City and town already supply their architecture and infrastructure, so separate buildings, windows, doors, rails and platforms are absorbed into the setting. New reader outputs omit detached windows and building fragments in natural landscapes. Other parts come from `TreeModel.PARTS`, with a position (`left`, `right`, `back-left`, `far`, ...) and a tone. `dist/setkit.js` builds them in the tree's world, sharing its light, shadows and painting style. Parts at the same position form a group; locations without enough ground or clearance are omitted. The offline reader selects a small group from the words it finds. The tree grows from earth in natural places and from a planted opening in built streets; the stone plinth is shown only with the printed tree in Make. A set is taken away under Scene.
-- **Painting styles are brushed, not filtered:** a style other than Photograph or Hyper-real draws the scene to a picture and works it up in two passes (`scene3d.js`, `HANDS`). The brush takes for each point the calmest of eight wedges around it, so leaves and grass gather into strokes with clean edges. The finish raises the paint where strokes meet, as impasto does (the two oil styles), draws a line of varying width where depth or tone breaks, and for 青绿 lays every colour in its mineral: malachite for green, azurite for blue and shade, ochre for warm things, vermilion for strong red, ink for grey, bare silk for sky and mist, a gold line on far ridges. Dalí is not brushed: it is too clear, in hard warm light with cold shadows. Wind specks are left out of brushed styles.
-- **A painted backdrop, only when asked for:** the reader also writes the setting in words (`scene.picture`). Under Scene, *Paint the setting* sends those words to an image service once (`POST /api/paint`) and hangs the picture behind the tree in place of the set. It is off unless pressed: a flat picture cannot share the tree's light or ground. The scene menu shows the words that were painted, and can paint again or go back to the plain place. The eight examples include reviewed settings matched to their stories; The Last Train uses the city neighbourhood.
+- **A set built for each story:** the reader can add a few meaningful objects (`scene.set`) to the chosen place: a bicycle beside the pavement, luggage by a station, or a boat at its pier. It chooses one to four parts in two near positions at most and one far position; the server enforces these limits. City and town already supply their architecture and infrastructure, so separate buildings, windows, doors, rails and platforms are absorbed into the setting. New reader outputs omit detached windows and building fragments in natural landscapes. Other parts come from `TreeModel.PARTS`, with a position (`left`, `right`, `back-left`, `far`, ...) and a tone. `dist/setkit.js` builds them in the tree's world, sharing its light, shadows and painting style. Parts at the same position form a group; locations without enough ground or clearance are omitted. The offline reader selects a small group from the words it finds. The tree grows from earth in natural places and from a planted opening in built streets; the stone plinth is shown only with the printed tree in Make. Use Scene → Objects to add an object, position it, choose its colour or remove it. You can keep up to ten objects. On slopes the terrain can form a small level spot beneath them.
+- **Filter** offers Photo, Old photo, Realistic, Old tale and Anime. Photo and Realistic use screen-space contact shading. Old photo uses warm film grain. Old tale paints mineral colours and ink on silk. Anime uses distinct colour bands and ink outlines. The 3D scene uses branching woodland meshes, textured stone, drifting particles, snow on exposed surfaces and a depth-limited beam in caves.
+- **A painted backdrop, only when asked for:** the reader also writes the setting in words (`scene.picture`). Under Scene, *Paint the setting* sends those words to an image service once (`POST /api/paint`) and hangs the picture behind the tree in place of the set. It is off unless pressed: a flat picture cannot share the tree's light or ground. The scene menu shows the words that were painted, and can paint again or go back to the plain place. The 30 examples include settings matched to their stories. *The Last Train* uses the city neighbourhood.
 - **Courtyard:** a story set in a Chinese home stands in a courtyard house: a hall to the north, wing rooms east and west, a wall and gate to the south, with the roofs of the neighbouring lanes around it. The side between you and the tree is left out as you turn the view. At night the paper windows and the lanterns are lit; in winter the roofs carry snow. The brick and the paving are baked by `tools/blender-courtyard.py` into `dist/vendor/courtyard/`; the buildings themselves are built in `dist/scene3d.js` (`buildYard`). The offline reader chooses it when a story says 院子, 四合院, 胡同, courtyard or hutong more than in passing.
 
 The motion is slowed and exaggerated so it reads clearly. It is a visualisation, not a structural or aerodynamic simulation. With reduced motion turned on, sway is smaller and drifting streaks and seeds are hidden. If WebGL is unavailable the app stays in the plan view.
 
 ## Examples
 
-The Story tab has three examples: *Come up laughing* (a rower's year, a willow, D major, for wind band), *Two kitchens* (a move from Chengdu to Ohio, a ginkgo, F major, for folk band) and *院子里的柿子树* (in Chinese, a persimmon, G major, for piano trio). Clicking one loads its story, shows how the story was read into moments, grows its tree and sets its music, with no AI key needed. Press **Play story** to hear it. The first visit opens on the first example; after that the app opens on your saved tree. The examples live in `dist/examples.js`.
+**Story → Browse examples** opens a searchable library with 54 stories, one for every location across six regions. Choose **Location** and a region, then use the scene dropdown on each card to try any of 116 variations. **Instrument** lists ensembles and lead instruments separately. **Weather** and **Season** cover seven weather options and all four seasons. The first visit opens *The Last Train* with a jazz combo in a city square at night. A saved design takes priority on your next visit.
+
+Try *Tea at platform two* for solo piano in a snowy railway town, *Above the Rain* for a violin and piano duet under jungle vines, or *The Room of Soft Clocks* for two pianos. All examples run offline.
+
+Each example keeps its interpretation, key, tempo, lead and ensemble. The current composer generates the melody and phrase lengths whenever the tree grows. This keeps the examples in sync with changes to the composer. Run `node tests/examples-analysis.cjs` after a music change to check all 54 openings, instruments, scores and MIDI exports.
+
+Reading the unchanged text of any example with **Read my story** uses the same saved interpretation locally, even with an AI reader selected. Leave **Start a new tree** checked and the settings unchanged to reproduce the tree, sheet music and playback. Extra whitespace and smart quotes are fine. Edit the wording to get a new interpretation from the selected reader.
 
 **New tree** (in the ⋯ menu) asks which kind of tree to plant, then starts with a sapling on the lawn with one bud, so there is always something to grow from.
 
+### New settings to explore
+
+**Scene → Location** groups 54 places into six collections with 116 variations in total. There are 22 level sites and 32 with varied terrain. When a wall blocks the tree or the camera enters it, that section fades away completely. Smaller obstructing objects remain faintly visible at 5% opacity.
+
+| Story | Setting | Tree | Music |
+| --- | --- | --- | --- |
+| Above the Rain | Forest | Jungle tree | Violin and piano |
+| The Third Echo | Crystal cavern | Birch sapling | Cello-led piano trio |
+| The Second Moon | Alien world | Starbloom | Chamber ensemble |
+| The Forty-Ninth Floor | Skyscraper roof | Ginkgo | Jazz combo |
+| Six Minutes of Green | Aurora glacier | Elder spruce | String quartet |
+| The Summer We Outran Time | Windswept hill | Cherry | J-pop |
+| The Missing Beat | Waterfall | Willow sapling | Trombone and wind band |
+
+The offline reader recognizes phrases such as “on top of a skyscraper,” “inside a cave,” “an alien tree” and “under the northern lights.” **Scene** lets you choose the setting separately from the tree. Starbloom is a fictional species with a spiral trunk, luminous foliage and star-shaped printable sprays. The scene effects stay on screen.
+
 ## Kinds of tree
 
-A life grows as one of nine kinds of tree. Each kind should be known at a glance: the kind sets how wide the tree holds its limbs, its bark, its leaves, and the blossom and fruit it bears on its own, in the 3D view; and the limb angles and leaf shapes that are printed. It does not change the story or the music.
+Each of the 25 species has its own growth habit, bark and foliage. In the 3D view, roots fork into the local soil, bark ridges change the outline of the trunk, and leaves have folded blades or clusters of needles. These surfaces live in `dist/botany.js` and leave the printed dimensions unchanged. **Scene → Growth form → Bonsai** gives any species a miniature, potted form. You can choose its growth stage independently. **Growth stage** applies to any species. A sapling has a slender stem, an adult carries the full crown, and a dying tree sheds leaves and keeps more bare wood. Automatic staging follows the story and can change as you add moments. Manual choices stay with the design.
 
 | Tree | Stands for | Looks like |
 |---|---|---|
@@ -70,6 +92,22 @@ A life grows as one of nine kinds of tree. Each kind should be known at a glance
 | Persimmon | Home and family tables: a sweet harvest after patience. | Black boughs, almost bare, heavy with orange fruit. |
 | Pine | Perseverance: staying green through hard seasons, often alone. | Tiers of dark needle tufts on plated red-brown bark; cones. |
 | Birch | Fresh starts: light, quick growth on cleared ground. | Slender and white-barked with black marks, airy, limbs held close; catkins. |
+| Spruce | Persistence through winter | A single tall leader and tiers of needles. |
+| Cedar | Shelter across generations | Broad, level evergreen boughs. |
+| Acacia | Offering shade after hardship | A wide umbrella of small leaves. |
+| Jungle tree | Interwoven lives | An extended trunk and vines hanging from a high canopy. |
+| Mangrove | Mutual support amid change | Low spreading branches and prop roots that reach into the water. |
+| Juniper | Patience and careful shaping | Twisting stem and blue-green needle pads. |
+| Giant sequoia | Time across generations | A towering crown over red bark. |
+| Italian cypress | Remembrance | A tall, narrow evergreen column. |
+| Baobab | Reserves through drought | A thick trunk with an open crown. |
+| Banyan | A home shared by many | A spreading canopy with aerial roots. |
+| Coconut palm | Following the wind | Arching fronds on a bent stem. |
+| Olive | Peace and continuity | A gnarled trunk and silver leaves. |
+| Magnolia | A first brave step | Large ivory blossoms. |
+| Jacaranda | A familiar street in bloom | A violet canopy. |
+| Lemon | The reward of steady care | Flowers and bright yellow fruit. |
+| Starbloom | Encounters with unfamiliar life | A spiralling stem and luminous star leaves. |
 
 Each kind has its own outline, and its boughs grow from the limbs out to that outline, so the crown is wide and full whatever the story's limbs are: an oak's broad dome, a willow's hanging dome with strands falling toward the ground, a cherry's low spreading dome, a ginkgo's pyramid, a pine's cone, a birch's oval. Each kind also keeps its stem as straight as that kind does (a pine's is a mast; a willow's may lean and wind).
 
@@ -77,8 +115,8 @@ A moment still colours its own part of the tree (dry leaves for a failure, greye
 
 How the kind is chosen. A tree always has a kind that fits it; none is a default:
 - **From a story:** an AI reader chooses the tree for the whole story and says why in one sentence. The offline reader chooses a tree the story keeps returning to; otherwise it goes by the story (loss by water: willow; a move: maple; home and food: persimmon; otherwise the feeling that fills most of it: loss, willow; hard seasons, pine; friendship and hope, cherry; things won, apple). Before you press Grow my tree you can choose another.
-- **From scratch, or a tree nobody chose a kind for:** the app fits the kind to what the tree holds, in the same way, and refits it as the tree grows. The Tree button then reads "chosen for you". This also applies to a tree saved before kinds existed.
-- **Any time:** the **Tree** button at the top of the blocks opens the chooser. Pick a kind and it stays; pick **Choose for me** to hand the choice back.
+- For a tree you build by hand, automatic selection follows the words and feelings in its blocks.
+- After **Read my story**, review the suggested species and stage under **Customize your tree**. For an existing tree, use **Scene** at the top right. The living view can add a hive during pressure, a nest at a bond and a rocky ledge for difficult beginnings. Stage, props and ornaments leave printed pipe dimensions unchanged.
 
 A whole story (five moments or more) starts a new tree with the reader's title, kind and music. A few lines are added to the tree you have and leave its kind alone, unless you pick another kind in the story panel.
 
@@ -118,14 +156,14 @@ Voice typing uses the browser's speech service; in Chrome, audio is sent to Goog
 The tree is the score, and the piece is composed in layers, the way a piece is written.
 
 **1. Form.**
-- Each block is one moment. A moment with a feeling is a whole phrase in 4/4: its theme, an answer, the theme taken higher or lower in another rhythm, and a close. That is four bars, or eight in a story of six moments or fewer (the first four end open, the opening comes again, and the last two close). **Phrases** in the Music tab sets two, four or eight bars yourself. A pause, a turning point and a Voice leaf take two bars.
+- Story moments share musical sections, typically 8–16 bars long. The melody can carry a pickup into the next moment, then change the harmony beneath a returning motif. **Phrases** sets a fixed length of 2, 4, 8 or 16 bars per developed moment. Pauses and Voice leaves remain short.
 - A two-bar introduction opens the piece and a closing cadence ends it, where every Voice leaf sounds its own pitch in the last chord.
 - A tree grown from a story plays the story in order: one moment after another, whichever limb each grew on, and the ending last. The glow on the tree follows the story from limb to limb.
 - A tree built by hand has no story order, so it plays from the roots to the tips, and blocks at the same height sound together.
 
-**2. Harmony.** Every two bars of a moment take a short chord pattern of its kind (the last column below), or the whole moment takes a four-bar progression of its kind: a failure's bass that steps down, a hope that climbs to the dominant and waits. The pattern is chosen so that it follows on from the one before: dominants resolve, pre-dominants lead to a dominant, and the piece does not stand still. A phrase sets out from rest and stays open at its end; a period closes with a cadence where the moment's own patterns allow one. A printed leaf can only sing its own pitch, so the chords under a leaf are chosen to contain it. Leaves are tuned to notes of the home chord (in a major key the sixth as well), so the last chord, where every leaf sounds, is clean.
+**2. Harmony.** The generator adapts shorter progressions to their place in the section. Interior phrases can lead directly to the next downbeat. A 16-bar phrase takes a detour through related chords before the theme returns. The harmony beneath a tuned Voice leaf must accommodate its pitch.
 
-**3. Melody.** One **theme** runs through the piece. The introduction states it, and the first moment of every period develops the theme itself, so it keeps returning. In the first bar of its phrase a block develops the theme by its meaning; in the second bar it answers. The tune runs on from the last note of one moment into the next, whichever limb each is on. Notes on strong beats are chord tones, and a note held for a beat or more is never a semitone from one.
+**3. Melody.** The introduction pairs the story’s theme with an answering bar. This two-bar phrase returns during the piece, usually about eight bars apart. The opening rhythm stays recognizable while the notes follow the chords. The strongest moment has space to develop separately. Open **Music → How this piece develops** and select **Opening** or a numbered bar to compare the tune across sections. An edited phrase, a pause or a tuned pipe keeps its own music.
 
 | Moment | First bar: the theme is… | Second bar: the answer… | Harmony |
 |---|---|---|---|
@@ -143,21 +181,25 @@ The tree is the score, and the piece is composed in layers, the way a piece is w
 Flowers add a grace note, fruit an octave, and intensity sets the dynamics.
 
 **4. Counterpoint.**
-- A **countermelody** (viola) answers the tune from below. On each half bar it takes a chord tone a third, a sixth or a tenth under the tune, by preference moving the other way, never in parallel fifths or octaves with it and never a semitone from a held note. Where the tune holds, it moves on in quarters. It enters with the second moment and rests in a pause and under a Voice leaf.
+- A **countermelody** can step forward for one or two bars at a strong emotional moment. Listen for the English horn answering the clarinet in *The Tide Marks*. Its longer notes leave a fast tune room to move. When the tune slows down, the other player borrows its opening shape. The backing softens during the exchange, and the score gives each instrument its own staff.
+- **Piano** uses right-hand chords and octave leaps for emphasis. Short, quiet sketches can stay with one pianist. In *The Room of Soft Clocks*, Piano I holds the bass while Piano II plays the moving figure. Listen to the two attacks on the same A in bar 3. The second pianist can pass fast arpeggios between hands.
 - The **bass** gives each chord its root, then the fifth, then a step toward the next root. It drives in quarters in success and conflict and holds in still moments.
 
-**5. Arrangement.** The piece is set for one of eight ensembles. The tune, the harmony and the form are the same in each; who plays, and how the accompaniment moves, are the ensemble's own.
+**5. Arrangement.** Eleven ensembles give the same theme different colours. The choice determines who leads each thread and how the accompaniment moves.
 
 | Ensemble | Who carries the tune (one per thread) | Underneath | Suits |
 |---|---|---|---|
-| Chamber ensemble | violin, clarinet, cello, flute, English horn, horn | viola countermelody, held strings, a harp figure, bass | an intimate story of several people or strands |
+| Chamber ensemble | violin, clarinet, cello, flute, English horn, horn | English horn countermelody, held strings, a harp figure, bass | an intimate story of several people or strands |
 | Orchestra | violins, oboe, horn, flute, clarinet, trumpet | cellos, full strings, harp, basses; horns, timpani and the tune doubled an octave higher at the strongest moments | a large story with great heights and depths |
 | Wind band | trumpet, clarinet, alto saxophone, flute, trombone, oboe | tenor saxophone, clarinets (trombones when it drives), horns after the beat, tuba, bass drum, snare and cymbal | striving in company: a school, a team, a celebration |
-| Piano | one piano | an inner voice, broken chords and a ringing bass in the left hand | one person alone with their thoughts |
+| Piano | one or more pianists | right-hand octaves and chords, broken chords and a ringing bass in the left hand | one person alone with their thoughts |
+| Violin & piano | violin and piano | piano bass and right-hand replies | two people in conversation |
 | Piano trio | violin, cello, piano | cello, the piano's broken chords and bass | two or three people close to one another |
 | String quartet | violin, cello, viola, second violin | viola, the second violin's off-beat pulse, cello | a grief, a quiet tragedy |
 | Jazz combo | tenor saxophone, trumpet, vibraphone, trombone, alto saxophone, clarinet | guitar, a piano placing chords off the beat, a walking bass, ride cymbal and hi-hat; the eighths swing | a city story, wit, irony, restlessness |
-| Folk band | fiddle, recorder, accordion, harmonica, clarinet, cello | viola, a picked guitar (strummed when it drives), a plucked bass on root and fifth | home, the countryside, childhood, a fable |
+| Silk and bamboo | erhu, bamboo flute, pipa, yangqin | guzheng and plucked bass | family or folk stories with a Chinese setting |
+| Song band | electric piano, guitar, flute, clarinet | acoustic guitar, bass guitar and drums | pop and contemporary stories |
+| Folk band | fiddle, recorder, accordion, harmonica, clarinet, cello | harmonica, a picked guitar (strummed when it drives), a plucked bass on root and fifth | home, the countryside, childhood, a fable |
 
 - **Who chooses.** An AI reader chooses the ensemble with the key and the tempo. The offline reader chooses one only when the story is itself about making music (it names a jazz band, a piano, an orchestra); otherwise, and for a tree built by hand, the tree chooses: its kind sets a leaning (an oak toward the orchestra, a willow toward the quartet, a maple toward jazz) and the story decides, by what it is mostly made of, how long it is, how fast, how dark, and how often its mood turns. A band and a jazz combo need a lively tempo. You can choose another under **Ensemble** in the Music tab, or before growing in the Story tab; **Choose for me** gives the choice back to the tree.
 - Each thread of the story has its own instrument, in the order the threads appear, and a thread that returns is heard returning. A tree built by hand gives each voice an instrument the same way. A Voice leaf keeps the sound of its pipe (pan flute), except where the ensemble has no place for one (piano, vibraphone, violin).
@@ -180,7 +222,7 @@ Flowers add a grace note, fruit an octave, and intensity sets the dynamics.
 A slower moment is reached by slowing into it, and every phrase takes a little time at its end. The swell within a moment is sent as MIDI expression, so a held chord grows and fades too. While the music plays, the stage names the moment that is sounding, its kind and how that kind is played.
 - The piece rises to its strongest moment and eases after it.
 
-**Playing.** The arrangement is written out as MIDI and played by [SpessaSynth](https://github.com/spessasus/spessasynth_lib) (Apache-2.0) with instruments from the MuseScore_General and FluidR3 sound banks (both MIT), cut down to the ones used. All are served from `dist/vendor/`, so playing needs no internet connection. The main sounds (about 7 MB) load the first time you press Play. The others load the first time an ensemble needs them: the piano (15 MB, for piano, piano trio and jazz), the band's and the jazz combo's winds (7 MB) and their bass, vibraphone, guitar and drums (7 MB), and the folk band's accordion, harmonica and recorder (3 MB). In jazz the second eighth of each beat is played late, as a swing. Dynamics follow each moment's intensity, phrases swell and relax, the timing is slightly uneven as a player's would be, and the close slows down. If the browser cannot run the sampled instruments, abcjs's own synth plays the same notes with sounds from the internet.
+**Playing.** The arrangement is written out as MIDI and played by [SpessaSynth](https://github.com/spessasus/spessasynth_lib) (Apache-2.0) with instruments from the MuseScore_General and FluidR3 sound banks (both MIT), cut down to the ones used. All are served from `dist/vendor/`, so playing needs no internet connection. The main sounds (about 7 MB) load the first time you press Play. The others load the first time an ensemble needs them: the piano (15 MB, for piano, violin and piano, piano trio and jazz), the band's and the jazz combo's winds (7 MB) and their bass, vibraphone, guitar and drums (7 MB), and the folk band's accordion, harmonica and recorder (3 MB). In jazz the second eighth of each beat is played late, as a swing. Dynamics follow each moment's intensity, phrases swell and relax, the timing is slightly uneven as a player's would be, and the close slows down. If the browser cannot run the sampled instruments, abcjs's own synth plays the same notes with sounds from the internet.
 
 **Taking it away.** In the score's header:
 - **Recording** renders the whole piece offline (a two-minute piece takes about ten seconds) and shows a picture of its sound, drawn by [wavesurfer.js](https://wavesurfer.xyz/) (BSD-3-Clause), with every moment marked in its kind's colour. Click anywhere to hear from there, and download it as a WAV file.
@@ -189,7 +231,9 @@ A slower moment is reached by slowing into it, and every phrase takes a little t
 
 **Play it yourself.** In the Music tab, eight keys (A S D F G H J K, or on screen) play the notes of the piece's key on a plucked voice made with [Tone.js](https://tonejs.github.io/) (MIT), so whatever you play fits. It is loaded the first time a key is pressed.
 
-**The sheet.** The score sheet shows the tree's voices with the life events and chord symbols above them. **Full score** adds the ensemble parts, with drums on a percussion staff. Print it, or download it as ABC notation or as a MIDI file to open in MuseScore, GarageBand or any music program. Sheet music is drawn by [abcjs](https://www.abcjs.net/) (MIT), served from `dist/vendor/`.
+**The sheet.** The full concert-pitch score opens by default, with separate solo parts, percussion and accompaniment. Each pianist has a labeled grand staff. The full score, playback and MIDI export use the same hand assignments. When story voices occupy all four hands, the backing can rest. Additional independent story voices can require another keyboard. Toggle **Full score** for a lead sheet with chord symbols. Printing and ABC downloads always use the full arrangement. The MIDI file includes performance timing and dynamics. The app uses the bundled [abcjs](https://www.abcjs.net/) engraver.
+
+Scroll through the score during playback to read ahead or look back. The music and note highlights continue while the page stays where you leave it. Select **Follow** to return to the current bar and resume automatic scrolling.
 
 Select any block to rewrite the notes of its first bar: pitch, sharp or flat, length, rest, split and merge. You can also generate a variation, or hear the block's phrase with the ensemble. Choose the key, tempo and ensemble; play with the tree lighting up as it plays.
 
@@ -350,10 +394,11 @@ Open http://localhost:8000. Browsers start audio only after a click, so press **
 
 ## Source
 
-- `dist/music.js`: tree → piece, in layers: form, harmony, melody (theme development and answers), countermelody and bass, arrangement for one of eight ensembles (and which one fits a tree); ABC notation, MIDI file, leaf notes.
+- `dist/music.js`: tree → piece, in layers: form, harmony, melody (theme development and answers), countermelody and bass, arrangement for one of eleven ensembles (and which one fits a tree); ABC notation, MIDI file, leaf notes.
 - `dist/player.js`: the sampled ensemble (ES module): loads SpessaSynth and the main sound bank on first Play, and an ensemble's own sounds when it first plays.
 - `dist/diary.js`: offline sentence → block reader.
-- `dist/examples.js`: the example stories with their readings and musical plans.
+- `dist/examples.js` contains the example stories with their readings and musical plans.
+- `dist/example-picker.js` groups the stories and previews their settings and instruments.
 - `dist/arduino.js`: flap timing, Nano ESP32 sketch, wiring diagram and parts list.
 - `server.mjs`: local server for the AI readers (keys from `.env`).
 - `dist/model.js`: graph validation, life-event paths, connection layout, dimensions, pitch estimates, the kinds of tree with their leaf outlines, the layout of the printed leaf sprays, and the assembly steps.

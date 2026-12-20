@@ -43,6 +43,300 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const raised=S.placeGroup({W:1,D:1,x:5,z:0},[],{groundAt:()=>({height:.27,land:true})});assert(Math.abs(raised.y-.272)<1e-8,'placement follows the sampled terrain');
  const front={x:0,z:5,y:0,W:2,D:1,H:.8,r:5,ry:0};assert(!S.blocksTree(front,{x:0,z:15,y:5}),'a low bench need not disappear when orbiting');assert(S.blocksTree({...front,H:5},{x:0,z:15,y:5}),'a tall object crossing the tree sightline is hidden');
  for(const s of a){const inside=[s.x,s.z];assert(S.insideFootprint(...inside,s));}
+ const home=[{part:'house',at:'left'}];
+ kit.set(home,{groundAt:flat,architecture:'european'});
+ assert.equal(findArchitecture().userData.architecture.profile,'cottage');
+ kit.set(home,{groundAt:flat,architecture:'contemporary'});
+ assert.equal(findArchitecture().userData.architecture.profile,'modern-house');
+ // Exercise the live terrain and tree buffers with real Three geometry.
+ const stage=fs.readFileSync(path.join(__dirname,'../dist/scene3d.js'),'utf8');
+ const section=(start,end)=>stage.slice(stage.indexOf(start),stage.indexOf(end,stage.indexOf(start)));
+ const far=new THREE.Group(),landscape=new Function('THREE','seeded','far',
+  'const env={place:"lakeside",pl:{}},compact=true,GROUND_Y=-.8,storyKey="test",hazed=m=>m,farMat=new THREE.MeshLambertMaterial();let terrainHeight;'+
+  section(' const hash2=', ' // The islet in the lake')+
+  section(' let groveMat;', ' // A campfire')+'return horizonLine;')(THREE,seeded,far);
+ landscape('hills','#554433',{},'autumn',false,true,new THREE.Color('#67835a'));
+ assert.equal(far.children.length,2);
+ for(const mesh of far.children){
+  const {position,normal,color}=mesh.geometry.attributes;
+  assert(position.count>0);
+  assert.equal(normal.count,position.count,'every landscape vertex has a normal');
+  assert.equal(color.count,position.count);
+  for(const v of normal.array)assert(Number.isFinite(v));
+ }
+ landscape('dunes','#877655',{},'summer',false,false,new THREE.Color('#887766'));
+ assert.equal(far.children.length,1,'no forest on dunes');
+ // Exercise the complete near-field surface and its real scene objects.
+ const {createHabitats}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/habitats.js'),'utf8')));
+ const places=createHabitats(THREE,new THREE.Group(),{seeded,compact:true,fadeObstruction:S.fadeObstruction,clearFade:S.clearFade});
+ for(const name of ['cave','rooftop','orbit','aurora']){
+  places.build(name,'test',true,()=>({height:0}));
+  assert(places.root.children.length>1,name);
+  places.tick(new THREE.Vector3(3,6,19),.033,10);
+  places.root.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(places.root);
+  assert(!bounds.isEmpty()&&Number.isFinite(bounds.max.y),name);
+  if(name==='rooftop')assert(bounds.min.y < -80);
+  if(name==='cave')assert(bounds.max.y>14);
+  if(name==='orbit')assert(bounds.min.z < -65);
+ }
+ places.build('meadow','test',false);
+ assert.equal(places.root.children.length,0);
+ const locations=require('../dist/model.js').PLACES;
+ const sceneField=new Function('THREE','seeded','fadeObstruction','clearFade','locations',
+  'const compact=true,GROUND_Y=-.8,storyKey="test",hazed=m=>m,GT={},env={rolling:true},land=new THREE.Group(),far=new THREE.Group(),farMat=new THREE.MeshLambertMaterial(),islet={};let terrainHeight;'+
+  section(' const PLACE=', '  TURF=').trim().slice(0,-1)+';'+
+  section(' const hash2=', ' // The islet in the lake')+
+  section(' function buildTerrain(', ' // A campfire')+
+  section(' function setGroundAt(', ' function placeSet(')+
+  section(' const neighbours=', ' const habitat=createHabitats')+
+  `return place=>{
+    const pl=env.pl=PLACE[place]||locations[place].land,c=new THREE.Color(pl.ground);env.place=place;
+    islet.geometry=new THREE.BufferGeometry();
+    horizonLine(pl.far,pl.farCol,{},'summer',false,false,c);
+    buildTerrain(c,pl);populate(pl,'summer',0,()=>true);
+    updateSurroundings(new THREE.Vector3(2,4,19),.04,1.5);
+    return {sample:setGroundAt,channel,mesh:islet.geometry,screens,cascade};
+  }`)(THREE,seeded,S.fadeObstruction,S.clearFade,locations);
+ for(const place of ['river','waterfall','hill','cliff','forest','meadow','orbit','aurora']){
+  const {sample,channel,mesh,screens,cascade}=sceneField(place);
+  for(const key of ['position','color','normal'])assert(mesh.attributes[key].array.every(Number.isFinite));
+  assert(Math.abs(sample(0,0).height)<.06,place+' soil at the trunk');
+  assert.equal(cascade.visible,place==='waterfall');
+  if(place==='waterfall')assert(sample(channel(-13),-13).height>5&&sample(channel(-8),-8).height<-.06);
+  if(place==='river')for(let z=-90;z<90;z+=2)assert(sample(channel(z),z).height<-.06,'continuous channel at '+z);
+  if(place==='cliff')assert(sample(5,1).height < -6,'a valley below the ledge');
+  if(place==='forest')assert(screens.length>25,'surrounding woodland');
+  if(place==='hill')assert(screens.length>=12&&sample(15,10).height < -1);
+ }
+ // Test the sampled surface and all actual instanced meshes, including
+ // the geometry that disappears when the camera passes through a wall.
+ assert.equal(Object.keys(locations).length,54);
+ assert(Object.values(locations).filter(p=>p.level).length<=25);
+ let uneven=0;
+ for(const [name,loc] of Object.entries(locations)){
+  if(!loc.land)continue;
+  const {mesh,sample}=sceneField(name);
+  assert(mesh.attributes.position.array.every(Number.isFinite),name);
+  let lo=0,hi=0;
+  for(let x=-14;x<=14;x++)for(let z=-14;z<=14;z++){
+   const y=sample(x,z).height;lo=Math.min(lo,y);hi=Math.max(hi,y);
+  }
+  assert.equal(hi-lo>1,!loc.level,name+' elevation relief');
+  if(!loc.level)uneven++;
+  places.build(name,'garden',false,sample);
+  places.tick(new THREE.Vector3(0,2,12),.05,3);
+  assert(places.root.children.length,name+' furnishings');
+  places.root.traverse(o=>{
+   if(o.isInstancedMesh)assert(o.instanceMatrix.array.every(Number.isFinite),name+' instances');
+  });
+ }
+ assert.equal(uneven,26);
+ for(const place of ['cave','greenhouse']){
+  places.build(place,'inside',false,()=>({height:0,land:true}));
+  for(let j=0;j<35;j++)places.tick(new THREE.Vector3(0,2,11.4),.05,j);
+  const walls=places.root.children.filter(o=>o.userData.wall);
+  assert(walls.some(w=>w.children[0].material.opacity===0),place+' wall fully disappears');
+  assert(walls.some(w=>w.children.some(child=>child.material.opacity===1)),place+' distant wall remains');
+ }
+ const shared=new THREE.MeshBasicMaterial({alphaTest:.35}),obstacle=new THREE.Mesh(new THREE.BoxGeometry(),shared);
+ S.fadeObstruction(obstacle,true,.02);assert(obstacle.material.opacity<1&&obstacle.material.opacity>.05);
+ for(let i=0;i<60;i++)S.fadeObstruction(obstacle,true,.02);
+ assert.equal(obstacle.material.opacity,.05);assert.equal(shared.opacity,1);
+ for(let i=0;i<60;i++)S.fadeObstruction(obstacle,false,.02);
+ assert.equal(obstacle.material,shared);
+ // Assemble the actual scene, stubbing just the browser and GPU interfaces.
+ // This also checks lighting/material changes between consecutive selections.
+ const {rootWood,blade:leafBlade,bole,joinWood}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/botany.js'),'utf8')));
+ const dummy={setAttribute(){},prepend(){},append(){},appendChild(){},replaceChildren(){},addEventListener(){},classList:{add(){}}};
+ const startup={open:true,addEventListener(){},close(){this.open=false;}};
+ const mockThree={...THREE,DefaultLoadingManager:{},TextureLoader:class{load(){return new THREE.Texture();}},
+  PMREMGenerator:class{fromScene(){return {texture:null};}},
+  WebGLRenderer:class{
+   domElement=dummy;shadowMap={};capabilities={getMaxAnisotropy:()=>1};
+   setPixelRatio(){}getPixelRatio(){return 1}
+   setRenderTarget(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);}
+  }};
+ const fakeContext=new Proxy({},{get:(_,k)=>k==='createRadialGradient'||k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{}});
+ let fontsLoaded;
+ const mockDoc={fonts:{ready:new Promise(resolve=>{fontsLoaded=resolve;})},getElementById:id=>id==='startup'?startup:dummy,createElement:()=>({getContext:()=>fakeContext,appendChild(){},style:{setProperty(){}},classList:{add(){}}}),body:{dataset:{mode:'story'}}};
+ const model=require('../dist/model.js');
+ const stageArgs={THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
+  rootWood,leafBlade,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
+  window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()})}},
+  createHabitats,...S,...globalThis.__sceneTestArchitecture};
+ const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
+  'return {scene,tree,frame,setScene,setHand,post,dressSurfaces,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+ function loadScene(place,variant,settings={}){
+  const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
+  live.setScene(s);live.dressSurfaces(live.scene);
+  if(variant==='tomb'||variant==='backrooms')assert(live.habitat.root.children.some(g=>g.userData.wall),'enclosed variation');
+  if(variant==='flood'||place==='waste')assert(live.state.pl.water);
+  assert.equal(live.state.variant,variant);
+  live.updateSurroundings(new THREE.Vector3(3,4,17),.016,4);
+  live.habitat.tick(new THREE.Vector3(3,4,17),.016,4);
+  live.habitat.root.traverse(o=>{
+   if(o.isInstancedMesh)assert(o.instanceMatrix.array.every(Number.isFinite),place+' '+variant);
+  });
+ }
+ for(const [place,ids] of Object.entries(model.VARIANTS)){
+  for(const variant of Object.keys(ids)){
+   if(variant==='original')continue;
+   loadScene(place,variant);
+   if(model.variationSet(place,variant).length)assert(live.props.count>0,place+' visible variant');
+  }
+ }
+ loadScene('forest','pines',{time:'night',weather:'snow',set:[{part:'flag',at:'left'}]});
+ assert.equal(live.state.snowy,1);assert.equal(live.state.fall,'snow');assert(live.state.sc.stars);
+ assert(live.neighbours.children.every(g=>!g.material.map&&g.geometry.index&&g.geometry.attributes.normal));
+ assert(live.props.count);
+ const snowMaterial=live.neighbours.children[0].material;
+ const shader={...THREE.ShaderLib.lambert,uniforms:{}};
+ snowMaterial.onBeforeCompile(shader);
+ assert.equal(shader.uniforms.uFrost.value,1);
+ assert(shader.fragmentShader.includes('float coat'));
+ loadScene('west','wild',{weather:'sandstorm'});assert.equal(live.state.fall,'sand');
+ assert.equal(shader.uniforms.uFrost.value,0,'changing scene clears the snow');
+ loadScene('cliff','cascade');
+ assert(live.cascade.visible);assert(live.cascade.geometry.attributes.position.array.every(Number.isFinite));
+ loadScene('river','detail',{time:'day'});
+ const crossing=live.props.placement.find(p=>p.parts.includes('bridge'));
+ assert(crossing&&crossing.D>5,'river bridge spans the channel');
+ loadScene('river','original',{time:'night',weather:'clear'});
+ assert(live.habitat.root.getObjectByName('Bank fireflies'));
+ loadScene('river','original',{time:'day'});
+ assert(!live.habitat.root.getObjectByName('Bank fireflies'));
+ live.setHand('anime');assert(live.post.u.uPoster.value&&live.post.u.uEdge.value&&!live.post.u.uPaint.value);
+ live.setHand('real');assert(live.post.u.uAO.value&&!live.post.u.uPoster.value);
+ const design=model.sample(),layout=model.layout(design);
+ Object.assign(stageArgs.window.LifeTree,{
+  wind:()=>({speed:3,angle:0,gust:.5}),pulses:[],levels:new Map(),
+  state:()=>({design,layout,scene:model.sceneOf(design),playing:-1}),
+  insets:()=>({w:1100,h:800,l:0,r:0,t:0,b:0}),
+  look({node}){
+   const gi=model.girth(design,node,design.print,layout);
+   return {gi,ord:'branch',tb:model.tubes(node,design.print,gi),deco:[],bark:'#654321'};
+  }
+ });
+ design.scene={place:'forest',time:'night',weather:'snow',style:'real',variant:'camp'};
+ live.frame();assert(startup.open,'keep the page covered while textures load');
+ mockThree.DefaultLoadingManager.onLoad();
+ live.frame();live.frame();assert(startup.open,'wait for the font');
+ fontsLoaded();await mockDoc.fonts.ready;
+ live.frame();assert(startup.open);
+ mockThree.DefaultLoadingManager.onStart();
+ live.frame();assert(startup.open,'a second asset batch delays the reveal');
+ mockThree.DefaultLoadingManager.onLoad();
+ live.frame();live.frame();assert(!startup.open,'reveal the rendered scene');
+ let coated=0;
+ live.tree.traverse(o=>{
+  if(!o.material?.isMeshStandardMaterial)return;
+  const shader={...THREE.ShaderLib.standard,uniforms:{}};
+  o.material.onBeforeCompile(shader);
+  if(shader.uniforms.uFrost?.value===1&&shader.fragmentShader.includes('float coat'))coated++;
+ });
+ assert(coated>0,'snow reaches the main tree');
+ design.scene={place:'cave',variant:'crystal',time:'day',style:'anime'};
+ live.frame();assert.equal(live.post.u.uShaft.value,1);assert(live.post.u.uPoster.value);
+ design.scene={place:'city',architecture:'contemporary'};
+ live.frame();assert.equal(live.state.architecture,'contemporary');assert.equal(live.post.u.uShaft.value,0);
+ design.scene.architecture='european';
+ live.frame();assert.equal(live.state.architecture,'european');
+ console.log('PASS scene variations, atmosphere, live scene rebuilds and snow material bindings');
+ const scheduleGrowth=new Function(section('function scheduleGrowth(', 'function start(){')+'return scheduleGrowth;')();
+ const trunk={id:'a',s0:0,s1:2,rate:.65,beat:0,grow:{}};
+ const limb={id:'b',parent:'a',s0:1,s1:6,rate:1.28,beat:1,grow:{}};
+ const bud={id:'b',phase:5,s:6},end={id:'b'};
+ const growth=scheduleGrowth([limb,trunk],[end],[[bud]]);
+ assert.equal(limb.begin,trunk.timeAt(1),'child waits for its socket even when listed first');
+ assert.equal(end.clock,limb);
+ assert(growth.budTime(bud)>limb.timeAt(6),'foliage opens after the twig arrives');
+ assert(growth.finish>=growth.budTime(bud)+.28,'the last bud finishes unfolding');
+ assert(scheduleGrowth([],[],[]).budTime(bud)<0,'existing leaves remain visible');
+ const M=require('../dist/model.js'),traits=role=>M.crownTraits({type:'growth',role,tension:.8,strand:1});
+ assert(traits('pressure').reach<traits('turn').reach);
+ assert(traits('pressure').rate<traits('turn').rate);
+ assert(traits('resolution').lift>0);
+ assert.equal(traits('pressure').tint,traits('turn').tint,'a returning strand retains its colour');
+ assert(M.crownTraits({type:'friendship'}).paired);
+ // Check the ends of real root meshes against the same sampled soil height
+ // they receive in the browser. Test lifted ground and a submerged inlet.
+
+ const base=new Function('THREE','seeded','rootWood','mound',
+  'const MM=.01,BASE_Y=-.22,roots=new THREE.Group(),rootMat=new THREE.MeshBasicMaterial(),baseDisc=new THREE.Object3D(),stem=new THREE.Object3D(),storyKey="base",GT={},env={place:"mountain",season:"winter"};let soil=0;const setGroundAt=()=>({height:soil});'+
+  section('function taperTube(', '// In the assembly guide a bent part')+
+  'return (form,floor,depth)=>{soil=depth;rebuildBase(16,false,form,floor,true);return roots.children;}')(THREE,seeded,rootWood,{visible:false});
+ for(const [form,floor,depth] of [[{},-.8,0],[{},-.3,0],[{cliff:true},-.76,0],[{stilt:true},-.7,-.34]]){
+  const meshes=base(form,floor,depth);
+  assert(new THREE.Box3().setFromObject(meshes[0]).max.y>0,'trunk collar overlaps the first limb');
+  const wood=meshes[0].geometry;
+  for(const attr of Object.values(wood.attributes))assert(attr.array.every(Number.isFinite));
+  // Each disconnected strip in the batch is a collar, root or fork.
+  let last=-1,ends=0;
+  for(let i=0;i<wood.index.count;i+=3){
+   const triangle=wood.index.array.subarray(i,i+3);
+   if(Math.min(...triangle)>last&&last>=0){
+    if(ends>0)assert(wood.attributes.position.getY(last)<floor+depth,'each root tip enters the soil');
+    ends++;
+   }
+   last=Math.max(last,...triangle);
+  }
+  assert(ends>=8&&wood.attributes.position.getY(last)<floor+depth);
+ }
+ for(const [name,outline] of Object.entries(M.LEAVES)){
+  const g=leafBlade(THREE,name,outline);
+  g.computeBoundingBox();
+  assert(g.boundingBox.max.z-g.boundingBox.min.z>.08,name+' has a folded blade');
+  for(const attr of Object.values(g.attributes))assert(attr.array.every(Number.isFinite),name);
+  assert(g.index.array.every(k=>k<g.attributes.position.count));
+  assert(Math.max(...g.attributes.color.array)-Math.min(...g.attributes.color.array)>.2);
+ }
+ const testTube=new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(),new THREE.Vector3(0,2,0)),32,.2,40);
+ bole(THREE,testTube,32,40,()=>.2,.7,1,true);
+ const ring=Array.from({length:41},(_,j)=>new THREE.Vector3().fromBufferAttribute(testTube.attributes.position,41*16+j));
+ assert(ring[0].distanceTo(ring.at(-1))<1e-6);
+ const radii=ring.map(v=>Math.hypot(v.x,v.z));
+ assert(Math.max(...radii)-Math.min(...radii)>.04,'bark changes the silhouette');
+ const fork=new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(0,2,0),new THREE.Vector3(.7,2.45,.4)),18,.2,40);
+ joinWood(THREE,testTube,fork,40,18,.2,1);
+ for(const key of ['position','normal']){
+  const parent=testTube.attributes[key],child=fork.attributes[key];
+  for(let j=0;j<=40;j++){
+   const v=new THREE.Vector3().fromBufferAttribute(child,j);
+   assert(Array.from({length:40},(_,k)=>new THREE.Vector3().fromBufferAttribute(parent,32*41+k)).some(q=>q.distanceTo(v)<1e-5),'branch joins the trunk without a seam');
+  }
+ }
+ const transform=M.growthForm;
+ assert.equal(Object.keys(M.TREES).length,25);
+ assert.equal(new Set(Object.values(M.DISTRICTS).flat()).size,54);
+ for(const species of Object.keys(M.TREES)){
+  const d=M.validate(M.plant({tree:species,stage:'adult',form:'bonsai'}));
+  assert.equal(d.form,'bonsai');
+  const small=transform(d,'zen',6,'adult'),tall=transform({...d,form:'natural'},'zen',6,'adult');
+  assert(small.point(0,6)[1]<tall.point(0,6)[1],species);
+  assert.deepEqual(small.point(0,0),[0,0,0]);
+ }
+
+ const D=require('../dist/diary.js');
+ assert(!M.TREES.sapling);
+ for(const [source,tree] of [['a tidal marsh','mangrove'],['a tropical rainforest','jungle'],['the alpine summit','spruce'],['a long drought','acacia'],['our ancestors','cedar']])
+  assert.equal(D.chooseTree(source).tree,tree);
+ for(const tree of Object.keys(M.TREES)){
+  const size={};
+  for(const stage of Object.keys(M.STAGES)){
+   const planted=M.plant({tree,stage});planted.nodes.push(M.newNode('growth'));
+   const d=M.validate(JSON.parse(JSON.stringify(planted)));
+   assert.equal(M.growthStage(d),stage);assert.equal(d.tree,tree);
+   const form=transform(d,'meadow',6,stage);
+   assert.deepEqual(form.point(0,0),[0,0,0]);size[stage]=form.point(0,6)[1];
+   assert.equal(form.stilt,tree==='mangrove');
+  }
+  assert(size.sapling<size.dying&&size.dying<size.adult);
+ }
+ assert(transform({tree:'oak',nodes:[{type:'conflict'}]},'mountain',5,'adult').cliff);
+ assert.equal(M.growthStage({nodes:[{type:'hope'}]}),'sapling');
+ assert.equal(M.growthStage({nodes:[{type:'sadness',note:'In my final days'}]}),'dying');
+ assert.equal(M.growthStage({nodes:[{type:'sadness'},{type:'failure'},{type:'hope'}]}),'adult');
  delete globalThis.__sceneTestArchitecture;delete globalThis.__sceneTestTHREE;delete globalThis.document;
  console.log('PASS scene: measured geometry, furniture support, architecture profiles, night lighting, disposal, terrain contact, shoreline, separation and sightlines');
 })().catch(e=>{console.error(e);process.exitCode=1;});

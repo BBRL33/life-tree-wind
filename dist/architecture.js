@@ -136,7 +136,10 @@ export function createArchitecture({hazed=m=>m,seeded}){
   for(const x of [-width*.18,width*.43]){const z=front+.18;B.box('stone',[.65,.54,.6],[x,.42,z],'#8c9282');for(let j=0;j<3;j++)B.put('ball','wall',[.28,.35,.25],[x+(j-1)*.18,.87,z],'#536e49');B.stats.features.streetDetails++;}
  }
  function city(tone,ctx={}){const european=ctx.architecture==='european',town=ctx.settlement==='town',profile=town?'town':european?'european':'contemporary',palette=european?'european':'contemporary',B=builder('city:'+profile+':'+(tone||'plain')+':'+String(ctx.architectureSeed||'main').slice(0,120));B.stats.profile=profile;B.stats.settlement=town?'town':'city';
-  const specs=town?[
+  const specs=town&&!european?[
+   {w:6.1,d:5.8,floors:2,type:'brick'},{w:7.2,d:6.2,floors:2,type:'apartment'},
+   {w:6.7,d:5.8,floors:3,type:'apartment'},{w:7.4,d:6.8,floors:2,type:'brick'},{w:6,d:5.9,floors:2,type:'apartment'}
+  ]:town?[
    {w:6.1,d:5.8,floors:2,type:european?'townhouse':'brick'},
    {w:7.2,d:6.2,floors:2,type:'townhouse'},
    {w:6.7,d:5.8,floors:3,type:'stone'},
@@ -162,15 +165,24 @@ export function createArchitecture({hazed=m=>m,seeded}){
   specs.forEach((spec,i)=>{let color=PALETTES[palette][i];if(ctx.architectureSeed)color=mix(color,B.rnd()<.5?'#dbd6c7':'#a1917e',B.rnd()*.16);if(Object.hasOwn(TONES,tone))color=mix(color,TONES[tone],.18);const z=-spec.d/2+(i===3?-.5:0);building(B,{...spec,x:x+spec.w/2,z,color,european});x+=spec.w+.11;});
   street(B,width+1.3,1.8,.95);return B.finish(1);
  }
- function house(tone,ctx={}){const B=builder('house:'+(tone||'plain')),wall=Object.hasOwn(TONES,tone)?mix('#d7cbb4',TONES[tone],.45):'#d7cbb4';B.stats.profile='cottage';
+ function house(tone,ctx={}){
+  const modern=ctx.architecture==='contemporary',finish=modern?'#adbfc2':'#d7cbb4';
+  const B=builder('house:'+(tone||'plain')),wall=Object.hasOwn(TONES,tone)?mix(finish,TONES[tone],.45):finish;
+  B.stats.profile=modern?'modern-house':'cottage';
   const w=5.2,d=4.5,body=3.1,base=.4;B.box('stone',[w+.3,.4,d+.3],[0,.2,0],'#999b89');B.box('wall',[w-.48,body-.1,d-.48],[0,base+(body-.1)/2,0],mix(wall,'#485141',.45));
   const sides=[face(B,0,d/2,0,w,d),face(B,w/2,0,Math.PI/2,d,w),face(B,0,-d/2,Math.PI,w,d),face(B,-w/2,0,-Math.PI/2,d,w)];
-  sides.forEach((F,i)=>{const ww=.95,wh=1.35,y=base+1.75,positions=i===0?[-1.65,1.55]:[-F.width*.27,F.width*.27];
+  sides.forEach((F,i)=>{const ww=modern?1.28:.95,wh=modern?2.02:1.35,y=base+1.75,positions=i===0?[-1.65,1.55]:[-F.width*.27,F.width*.27];
    let left=-F.width/2;const holes=[...positions.map(u=>({u,w:ww,bottom:y-wh/2,top:y+wh/2})),...(i===0?[{u:0,w:1.1,bottom:base,top:base+2.35}]:[])].sort((a,b)=>a.u-b.u);for(const hole of holes){const end=hole.u-hole.w/2;if(end>left)F.box('wall',end-left,body,.3,(left+end)/2,base+body/2,-.15,wall);if(hole.bottom>base)F.box('wall',hole.w,hole.bottom-base,.3,hole.u,(hole.bottom+base)/2,-.15,wall);if(hole.top<base+body)F.box('wall',hole.w,base+body-hole.top,.3,hole.u,(base+body+hole.top)/2,-.15,wall);left=hole.u+hole.w/2;}if(left<F.width/2)F.box('wall',F.width/2-left,body,.3,(left+F.width/2)/2,base+body/2,-.15,wall);
-   positions.forEach((u,j)=>window(B,F,u,y,ww,wh,{color:wall,shutters:i<2,lit:(i+j)%3===0}));if(i===0)entrance(B,F,0,base,{width:1.1,height:2.35,stone:'#c4b89f',canopy:false});
+   positions.forEach((u,j)=>window(B,F,u,y,ww,wh,{color:wall,shutters:!modern&&i<2,lit:(i+j)%3===0}));if(i===0)entrance(B,F,0,base,{width:1.1,height:2.35,stone:'#c4b89f',canopy:false});
    for(const side of [-1,1])for(let j=0;j<6;j++)F.box('stone',.28,.25,.1,side*(F.width/2-.14),base+.2+j*.48,.025,mix(wall,'#b3aa92',.25));F.box('stone',F.width+.12,.12,.42,0,base+body-.02,.04,'#b2ab98');if(i<2)F.rod([F.width/2-.1,.18,.18],[F.width/2-.1,body+.2,.18],.035,'#5c6859');
   });
-  const rise=roof(B,{x:0,z:0,w,d,y:body+base+.08,color:'#81634e',wallColor:wall,dormers:1});
+  const rise=modern?.86:roof(B,{x:0,z:0,w,d,y:body+base+.08,color:'#81634e',wallColor:wall,dormers:1});
+  if(modern){
+   B.box('roof',[w+.8,.26,d+.8],[0,base+body+.12,0],'#404952');
+   B.box('stone',[w+.54,.12,d+.54],[0,base+body+.32,0],'#ccd7cf');
+   for(let i=-1;i<=1;i++)B.box('roof',[1.26,.09,2],[i*1.36,base+body+.62,-.45],'#284759',[.19,0,0]);
+   for(let i=0;i<8;i++)B.box('wood',[.082,body,.15],[w*.5-.69+i*.09,base+body/2,d/2+.1],'#895739');
+  }
   // A small timber porch gives the front a human scale and casts real shade.
   B.box('stone',[1.9,.13,1.1],[0,.065,d/2+.52],'#aaa995');B.box('stone',[1.55,.12,.83],[0,.19,d/2+.44],'#b8b49e');for(const side of [-1,1]){B.box('wood',[.12,2.46,.12],[side*.85,1.43,d/2+.9],'#6d7460');B.rod([side*.85,2.38,d/2+.9],[side*.51,2.78,d/2+.9],.035,'#656e5b','wood');}B.box('wood',[1.94,.13,1.2],[0,2.7,d/2+.45],'#6c775f',[.12,0,0]);B.box('roof',[2.03,.08,1.3],[0,2.81,d/2+.43],'#6c6d5a',[.12,0,0]);
   for(const side of [-1,1]){B.box('stone',[.64,.36,.5],[side*1.65,.38,d/2+.42],'#8d927c');for(let j=0;j<3;j++)B.put('ball','wall',[.2,.22,.17],[side*1.65+(j-1)*.15,.66,d/2+.42],'#5b754e');}

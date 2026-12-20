@@ -2,7 +2,7 @@
    Every part is real geometry in the same world as the tree: the same sun lights it, it casts and takes the same shadows, the same haze and the same
    painting hand fall on it. Units are the stage's: 1 is about a metre beside the tree. A part is built facing +z with its feet on y = 0. */
 import * as THREE from 'three';
-import {createArchitecture} from './architecture.js?v=59';
+import {createArchitecture} from './architecture.js?v=74';
 
 const TONES={wood:'#8a6a48',white:'#e8e2d4',red:'#a5382c',blue:'#3f6c92',green:'#4f7b5c',yellow:'#d0a640',grey:'#8c8e8b',black:'#2e2d2c'};
 // Where a part may stand, seen from the front of the stage: x to the right, z toward the viewer.
@@ -95,9 +95,11 @@ export function makeSet({hazed,glowTex,seeded}){
   lantern(t){const g=G(),m=mat('#5a4636',.8),paper=()=>glowing(tone(t,'red'),'#ff5a2a',.25,2.4);rod(g,[0,0,0],[0,2.6,0],.04,m);rod(g,[-.6,2.5,0],[.6,2.5,0],.03,m);for(const s of [-1,1]){const l=G(),b=ball(l,.2,paper());b.scale.y=.85;for(const y of [-.17,.17])cyl(l,.09,.09,.04,brass(),0,y,0,12);rod(l,[0,.17,0],[0,.38,0],.006,brass());cyl(l,.02,.008,.22,paper(),0,-.3,0,6);halo(l,'#ff7a3a',1.5,0,0,0,.05);add(g,l,s*.52,2.1,0);anim.push(tm=>{l.rotation.z=Math.sin(tm*1.3+s)*.07;});}lamp(g,'#ff9a5a',0,2,.3,12);return{g,w:1.4,d:.5};},
   tent(t){const g=G(),s=new THREE.Shape();s.moveTo(-1.1,0);s.lineTo(0,1.35);s.lineTo(1.1,0);s.closePath();const geo=new THREE.ExtrudeGeometry(s,{depth:2.1,bevelEnabled:false});geo.translate(0,0,-1.05);g.add(sh(new THREE.Mesh(geo,mat(tone(t,'yellow'),.9))));const door=new THREE.Shape();door.moveTo(-.38,0);door.lineTo(0,.95);door.lineTo(.38,0);door.closePath();add(g,new THREE.Mesh(new THREE.ShapeGeometry(door),glowing('#2a2622','#ffb060',0,.9)),0,0,1.06);
    for(const sx of [-1,1])for(const sz of [-1,1])rod(g,[sx*.55,.68,sz*1.05],[sx*1.5,0,sz*1.45],.006,mat('#c8b890',.9));return{g,w:2.6,d:2.6};},
-  bridge(t){const g=G(),m=mat(tone(t,'red'),.7),N=12,L=3.4,rise=.55,y=u=>rise*Math.sin(u*Math.PI);add(g,new THREE.Mesh(new THREE.PlaneGeometry(1.7,6).rotateX(-Math.PI/2),mat('#35505a',.08,{metalness:.3})),0,.015,0).rotation.y=Math.PI/2*0;
+  bridge(t,ctx){const span=ctx?.span||3.4,g=G(),m=mat(tone(t,'red'),.7),N=Math.ceil(span*3.5/2)*2,L=span,rise=.55,y=u=>rise*Math.sin(u*Math.PI);
+   for(const end of [-1,1])for(const side of [-1,1])
+    rod(g,[end*(L/2-.18),span>3.4?-.86:0,side*.42],[end*(L/2-.18),.16,side*.42],.081,m);
    for(let i=0;i<N;i++){const u=(i+.5)/N,p=box(g,L/N+.02,.06,1.1,mat('#8a6a48',.8),-L/2+u*L,y(u)+.1,0);p.rotation.z=Math.atan2(rise*Math.PI*Math.cos(u*Math.PI),L);}
-   for(const s of [-1,1])for(let i=0;i<=N;i+=2){const u=i/N,x=-L/2+u*L;rod(g,[x,y(u)+.1,s*.52],[x,y(u)+.75,s*.52],.03,m);if(i<N){const u2=(i+2)/N;rod(g,[x,y(u)+.72,s*.52],[-L/2+u2*L,y(u2)+.72,s*.52],.025,m);}}g.rotation.y=Math.PI/2;const o=G();o.add(g);return{g:o,w:1.8,d:3.6};},
+   for(const s of [-1,1])for(let i=0;i<=N;i+=2){const u=i/N,x=-L/2+u*L;rod(g,[x,y(u)+.1,s*.52],[x,y(u)+.75,s*.52],.03,m);if(i<N){const u2=(i+2)/N;rod(g,[x,y(u)+.72,s*.52],[-L/2+u2*L,y(u2)+.72,s*.52],.025,m);}}g.rotation.y=Math.PI/2;const o=G();o.add(g);return{g:o,w:1.8,d:L+.2};},
   boat(t){const g=G(),L=3.3,N=18,Mx=10,pos=[],idx=[];for(let i=0;i<=N;i++){const u=i/N*2-1,b=.58*Math.pow(1-Math.abs(u)**2.6,.75)+.005,dp=.4*(1-.35*u*u),sheer=.14*u*u;for(let j=0;j<=Mx;j++){const a=j/Mx*Math.PI;pos.push(u*L/2,sheer-Math.sin(a)**.7*dp,-Math.cos(a)*b);}}
    for(let i=0;i<N;i++)for(let j=0;j<Mx;j++){const k=i*(Mx+1)+j;idx.push(k,k+1,k+Mx+1,k+1,k+Mx+2,k+Mx+1);}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setIndex(idx);geo.computeVertexNormals();
    const hull=G();hull.add(sh(new THREE.Mesh(geo,mat(tone(t,'white'),.6,{side:THREE.DoubleSide}))));const w=mat('#8a6a48',.7);for(const x of [-.7,0,.75])box(hull,.16,.03,1,w,x,-.08,0);for(const s of [-1,1]){rod(hull,[.1,.02,s*.56],[-.9,-.12,s*1.75],.018,w);const bl=box(hull,.5,.015,.12,w,-1.1,-.15,s*1.95);bl.rotation.y=-s*.86;}hull.position.y=.4;g.add(hull);return{g,w:3.4,d:1.4,water:1,hull};},
@@ -144,12 +146,19 @@ export function makeSet({hazed,glowTex,seeded}){
  return {group:root,kinds,
   // Terrain samples use height relative to the ground plane and land=true only
   // where a prop can stand. The same sampler is used to build the visible land.
-  set(list,ctx={}){const k=JSON.stringify([list,ctx.isle,ctx.sea,ctx.built,ctx.terrainKey,ctx.architecture,ctx.architectureSeed,ctx.settlement,Math.round((ctx.reach||2.5)*2)]);if(k===key)return;key=k;for(const c of [...root.children]){root.remove(c);disposeObject(c);}lit=[];anim=[];slots=[];omitted=[];lamps=0;
-   const by={};for(const p of list){if(!P[p.part])continue;const probe=p.part==='lighthouse'||p.part==='city'?1:p.part==='house'?2:0,water=p.part==='boat'||p.part==='pier';let at=SPOTS[p.at]?p.at:'left';if(probe===1&&FAR[at])at=FAR[at];if(!probe&&NEAR[at])at=NEAR[at];const id=water&&(ctx.isle||ctx.sea)?'~'+at+p.part:probe===2&&SPOTS[at][1]>-20?'^'+at:at;(by[id]||(by[id]={at,items:[],water:id[0]==='~',mid:id[0]==='^'})).items.push(p);}
+  set(list,ctx={}){const k=JSON.stringify([list,ctx.isle,ctx.sea,ctx.built,ctx.terrainKey,ctx.architecture,ctx.architectureSeed,ctx.settlement,Math.round((ctx.reach||2.5)*2)]);if(k===key)return;key=k;for(const s of slots)clearFade(s.g);for(const c of [...root.children]){root.remove(c);disposeObject(c);}lit=[];anim=[];slots=[];omitted=[];lamps=0;
+   const by={};for(const p of list){if(!P[p.part])continue;const probe=p.part==='lighthouse'||p.part==='city'?1:p.part==='house'?2:0,water=p.part==='boat'||p.part==='pier';let at=SPOTS[p.at]?p.at:'left';if(probe===1&&FAR[at])at=FAR[at];if((!probe||ctx.enclosed||ctx.terrainKey==='rooftop'||ctx.terrainKey==='cave')&&NEAR[at])at=NEAR[at];const id=p.part==='bridge'&&ctx.channel?'_'+at:water&&(ctx.isle||ctx.sea||ctx.channel||ctx.openWater)?'~'+at+p.part:probe===2&&SPOTS[at][1]>-20?'^'+at:at;(by[id]||(by[id]={at,items:[],crossing:id[0]==='_',water:id[0]==='~',mid:id[0]==='^'})).items.push(p);}
    const spread=Math.max(1,(Number(ctx.reach||2.5)+2)/5.2),ground=ctx.groundAt||(()=>({height:0,land:true}));
    for(const s of Object.values(by)){let [x,z]=SPOTS[s.at];const far=z<-20,a=Math.atan2(x,z);
+    if(s.crossing){
+     z=z<0?-4.7:2.5;x=ctx.channel(z);
+     const span=ctx.bank(z)*2+1.68,ry=Math.PI/2;
+     const b=P.bridge(s.items[0].tone,{span}),y=Math.max(ground(x-span/2,z).height,ground(x+span/2,z).height);
+     b.g.rotation.y=ry;add(root,b.g,x,y,z);
+     slots.push({g:b.g,x,z,y,ry,r:Math.hypot(x,z),W:b.w,D:b.d,H:1.5,parts:['bridge']});continue;
+    }
     if(s.water){const part=s.items[0].part,b=P[part](s.items[0].tone),p=waterPlacement(part,s.at,ctx,list);b.g.rotation.y=p.ry;
-     if(b.hull){b.hull.position.y=.02;const h=b.hull;anim.push(t=>{h.position.y=.02+Math.sin(t*1.1)*.025;h.rotation.x=Math.sin(t*.8)*.025;});}add(root,b.g,p.x,p.y,p.z);slots.push({g:b.g,...p,r:0,parts:s.items.map(p=>p.part),water:true});continue;}
+     if(b.hull){b.hull.position.y=.245;const h=b.hull;anim.push(t=>{h.position.y=.245+Math.sin(t*1.1)*.025;h.rotation.x=Math.sin(t*.8)*.025;});}add(root,b.g,p.x,p.y,p.z);slots.push({g:b.g,...p,r:0,parts:s.items.map(p=>p.part),water:true});continue;}
     const before={lit:lit.length,anim:anim.length,lamps},grp=group(s.items,ctx);let chosen;
     if(far||s.mid){if(s.items.some(p=>p.part==='city')){x*=1.9;z*=1.9;}else if(s.mid){x*=2.1*spread;z=z*2.1*spread-3;}
      // A distant building belongs on the far bank, never suspended over a lake.
@@ -168,13 +177,34 @@ export function makeSet({hazed,glowTex,seeded}){
   covers(x,z){return slots.some(s=>s.W&&insideFootprint(x,z,s,.12));},
   // Glows come up as the light goes; snow and night are the stage's own doing.
   dress(sc){const k=sc.stars?1:sc.dim<.6?.6:sc.dim<.8?.25:0;for(const f of lit)f(k);},
-  // A group standing between the eye and the tree is left out, so the tree is never hidden by its own setting.
-  open(p){for(const s of slots)s.g.visible=!blocksTree(s,p);},
+  // A group standing between the eye and the tree fades until the sightline clears.
+  open(p,dt){for(const s of slots){
+    const wall=s.parts.some(id=>['house','wall','window','doorway'].includes(id));
+    fadeObstruction(s.g,blocksTree(s,p)||wall&&insideFootprint(p.x,p.z,s,.4),dt,wall?0:.05);
+   }},
   tick(t){for(const f of anim)f(t);}};
 }
 // Geometry-only placement helpers are also exercised in the scene regression tests.
 export function waterPlacement(part,at,ctx={},list=[]){const [sx,sz]=SPOTS[at]||SPOTS.left,a=Math.atan2(sx,sz),paired=part==='boat'&&list.some(p=>p.part==='pier'&&p.at===at);let x,z,ry;
- if(ctx.isle){const r=part==='boat'?ctx.isle+2.2:ctx.isle-.7;x=Math.sin(a)*r;z=Math.cos(a)*r;ry=part==='boat'?a+Math.PI/2:a+Math.PI;if(paired){x+=Math.cos(a)*3.1;z-=Math.sin(a)*3.1;}}
+ if(ctx.openWater){
+  // Trace out from the tree to the first shoreline in the chosen direction.
+  for(let j=0;j<20;j++){
+   const heading=a+(j%2?1:-1)*Math.ceil(j/2)*.305;
+   const dx=Math.sin(heading),dz=Math.cos(heading);
+   for(let r=2;r<19;r+=.25){
+    if(ctx.groundAt(dx*r,dz*r).height>-.06)continue;
+    const k=part==='boat'?r+(paired?4:2):r-.52;
+    if(part==='boat'&&ctx.groundAt(dx*k,dz*k).height>-.06)break;
+    return {x:k*dx,z:k*dz,y:part==='boat'?-.06:0,ry:part==='boat'?heading+Math.PI/2:heading+Math.PI};
+   }
+  }
+ }
+ if(ctx.channel){
+  z=paired?-6:sz<0?-3:1;const center=ctx.channel(z);
+  x=part==='boat'?center:center-ctx.bank(z)-.45;
+  ry=part==='boat'?Math.PI/2+Math.atan(ctx.channel(z+.5)-ctx.channel(z-.5)):-Math.PI/2;
+ }
+ else if(ctx.isle){const r=part==='boat'?ctx.isle+2.2:ctx.isle-.7;x=Math.sin(a)*r;z=Math.cos(a)*r;ry=part==='boat'?a+Math.PI/2:a+Math.PI;if(paired){x+=Math.cos(a)*3.1;z-=Math.sin(a)*3.1;}}
  else{x=Math.sign(sx||1)*5.5;z=part==='boat'?-9.2:-6.4;ry=part==='boat'?Math.PI/2:0;if(paired)x+=Math.sign(sx||1)*3.1;}
  return {x,z,y:part==='boat'?-.06:0,ry};}
 export function footprint(s,pad=0){const c=Math.cos(s.ry||0),n=Math.sin(s.ry||0),out=[];for(const [sx,sz] of [[-1,-1],[1,-1],[1,1],[-1,1]]){const x=sx*(s.W/2+pad),z=sz*(s.D/2+pad);out.push([s.x+x*c+z*n,s.z-x*n+z*c]);}return out;}
@@ -182,10 +212,68 @@ export function insideFootprint(x,z,s,pad=0){const dx=x-s.x,dz=z-s.z,c=Math.cos(
 export function overlaps(a,b,gap=.25){const A=footprint(a,gap/2),B=footprint(b,gap/2);for(const poly of [A,B])for(let i=0;i<2;i++){const v=poly[(i+1)%4],u=poly[i],axis=[u[1]-v[1],v[0]-u[0]],project=p=>p[0]*axis[0]+p[1]*axis[1],pa=A.map(project),pb=B.map(project);if(Math.max(...pa)<=Math.min(...pb)||Math.max(...pb)<=Math.min(...pa))return false;}return true;}
 export function placeGroup(group,placed,ctx={}){const ground=ctx.groundAt||(()=>({height:0,land:true})),a=Math.atan2(group.x,group.z),start=Math.hypot(group.x,group.z),candidates=[],clear=Math.max(1.8,Math.min(3.1,(ctx.reach||2.5)*.5+.9));
  for(const distance of ctx.isle?[start,3.4,3,4,2.7]:[start,start+1.25,start+2.5,start+4])for(const da of [0,-.18,.18,-.36,.36,-.65,.65,-1,1,-1.35,1.35])candidates.push({x:Math.sin(a+da)*distance,z:Math.cos(a+da)*distance});
+ let grade,score=Infinity;
+ if(ctx.canGrade)for(const distance of [4.25,3.45,2.85,5.6])
+  for(const da of [0,-.38,.38,-.8,.8,-1.45,1.45,2.16,-2.16,Math.PI])
+   candidates.push({x:Math.sin(a+da)*distance,z:Math.cos(a+da)*distance});
  for(const p of candidates){const s={...group,...p,ry:Math.atan2(-p.x,7.5-p.z)},corners=footprint(s,.1),samples=[...corners,[s.x,s.z],...corners.map((v,i)=>[(v[0]+corners[(i+1)%4][0])/2,(v[1]+corners[(i+1)%4][1])/2])];
   // The nearest point of the rectangle, not its centre, must clear the trunk.
   const c=Math.cos(s.ry),n=Math.sin(s.ry),lx=-s.x*c+s.z*n,lz=-s.x*n-s.z*c,dx=Math.max(0,Math.abs(lx)-s.W/2),dz=Math.max(0,Math.abs(lz)-s.D/2);if(Math.hypot(dx,dz)<clear)continue;
-  if(placed.some(v=>v.W&&overlaps(s,v,.35)))continue;const surfaces=samples.map(([x,z])=>ground(x,z));if(surfaces.some(v=>!v.land||!Number.isFinite(v.height)))continue;const hi=Math.max(...surfaces.map(v=>v.height)),lo=Math.min(...surfaces.map(v=>v.height));if(hi-lo>.09)continue;
-  return {...s,y:hi+.002};}return null;}
+  if(placed.some(v=>v.W&&overlaps(s,v,.35)))continue;const surfaces=samples.map(([x,z])=>ground(x,z));if(surfaces.some(v=>!v.land||!Number.isFinite(v.height)))continue;const hi=Math.max(...surfaces.map(v=>v.height)),lo=Math.min(...surfaces.map(v=>v.height));if(hi-lo>.09){
+   if(ctx.canGrade&&hi-lo<2.5){
+    // Prefer natural level ground, then a small cut into the gentlest slope.
+    const cost=hi-lo+.14*Math.hypot(p.x-group.x,p.z-group.z);
+    if(cost<score){score=cost;grade={...s,y:surfaces[4].height+.002,grade:true};}
+   }
+   continue;
+  }
+  return {...s,y:hi+.002};}return grade||null;}
+// Materials can be shared between buildings. Only a group crossing the
+// sightline gets translucent copies. Release them once the view clears.
+const fades=new WeakMap();
+export function clearFade(group){
+ const f=fades.get(group);if(!f)return;
+ for(const [o,m,shadow] of f.objects){o.material=m;o.castShadow=shadow;}
+ for(const m of f.copies.values())m.dispose();
+ fades.delete(group);
+}
+export function fadeObstruction(group,blocked,dt=1/60,minimum=.05){
+ let f=fades.get(group);if(!blocked&&!f)return;
+ if(!f){
+  f={alpha:1,copies:new Map(),objects:[]};fades.set(group,f);
+  const copy=m=>{
+   if(!f.copies.has(m)){
+     const c=m.clone();
+    c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey;
+     // Instanced panels cannot be depth-sorted individually. Cover the
+     // same pixels on every layer, keeping the nearest surface visible.
+     if(minimum===0&&m.depthWrite&&!m.transparent&&m.opacity===1&&
+        (m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshBasicMaterial||m.isMeshPhongMaterial)){
+      const key=m.customProgramCacheKey();
+      c.customProgramCacheKey=()=>key+'-wall-coverage';
+      c.onBeforeCompile=function(shader,renderer){
+       m.onBeforeCompile.call(this,shader,renderer);
+       shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+        float coverageRank=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+        if(coverageRank>=opacity)discard;`);
+      };
+     }else{c.transparent=true;c.depthWrite=false;}
+    f.copies.set(m,c);
+   }
+   return f.copies.get(m);
+  };
+  group.traverse(o=>{
+   if(!o.material)return;
+   f.objects.push([o,o.material,o.castShadow]);
+   if(minimum!==0)o.castShadow=false;
+   o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
+  });
+ }
+ const goal=blocked?minimum:1;
+ f.alpha+=(goal-f.alpha)*(1-Math.exp(-Math.min(dt,.08)*(blocked?12:9)));
+ if(Math.abs(f.alpha-goal)<.002)f.alpha=goal;
+ if(f.alpha===1){clearFade(group);return;}
+ for(const [m,c] of f.copies){c.opacity=m.opacity*f.alpha;c.alphaTest=m.alphaTest*f.alpha;c.color?.copy(m.color);c.emissiveIntensity=m.emissiveIntensity;}
+}
 export function blocksTree(s,p){if(!s.r||!s.W)return false;const distance=Math.hypot(p.x,p.z);if(distance<.1)return false;const along=(s.x*p.x+s.z*p.z)/distance;if(along<=0||along>=distance)return false;const lateral=Math.abs(s.x*p.z-s.z*p.x)/distance,radius=Math.hypot(s.W,s.D)/2;if(lateral>radius+.25)return false;const sightY=1.3+(p.y-1.3)*along/distance;return (s.y||0)+(s.H||0)>sightY&&insideFootprint(p.x*along/distance,p.z*along/distance,s,.2);}
 export {TONES,SPOTS};

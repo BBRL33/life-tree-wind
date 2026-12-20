@@ -48,8 +48,8 @@ for(const [name,pts]of Object.entries(M.LEAVES)){assert(pts.length>=12);assert(M
  assert.deepEqual(M.sceneOf(lost),M.sceneOf(structuredClone(lost)),'the fit is the same every time');assert.equal(lost.scene,undefined,'a fitted scene is not stored');
  // What is chosen is kept, piece by piece, and the rest is still fitted; unknown names are dropped.
  const set=grow(['growth','failure','sadness'],'oak',{place:'shore',sky:'nowhere'});assert.deepEqual(set.scene,{place:'shore'});assert.equal(M.sceneOf(set).place,'shore');assert(M.sceneOf(set).chosen.place&&!M.sceneOf(set).chosen.season);assert(M.SEASONS[M.sceneOf(set).season]&&M.SKIES[M.sceneOf(set).sky]);
- // The hand it is painted in: seven of them; hyper-real unless another is chosen; a chosen hand is kept.
- assert.equal(Object.keys(M.STYLES).length,7);assert.equal(M.sceneOf(grow(['growth','hope','success'],'birch')).style,'real');assert.equal(M.sceneOf(M.empty()).style,'real');{const g=grow(['growth','hope','success'],'apple');assert(!M.sceneOf(g).chosen.style);g.scene={style:'anime'};assert.equal(M.validate(g).scene.style,'anime');assert(M.sceneOf(M.validate(g)).chosen.style);}
+ // The hand it is painted in: five of them; realistic unless another is chosen; a chosen hand is kept.
+ assert.equal(Object.keys(M.STYLES).length,5);assert.equal(M.sceneOf(grow(['growth','hope','success'],'birch')).style,'real');assert.equal(M.sceneOf(M.empty()).style,'real');{const g=grow(['growth','hope','success'],'apple');assert(!M.sceneOf(g).chosen.style);g.scene={style:'anime'};assert.equal(M.validate(g).scene.style,'anime');assert(M.sceneOf(M.validate(g)).chosen.style);}
  for(const table of [M.PLACES,M.SEASONS,M.SKIES,M.STYLES])for(const v of Object.values(table))assert(v.name&&v.about&&v.fits);assert(M.PLACES[M.sceneOf(M.empty()).place]);
  // The offline reader takes a scene only from a story that names it.
  // A story's own setting: the reader's picture of it and the painting made from it are kept with the tree; anything that is not one of the app's own painting files is dropped.

@@ -3,7 +3,7 @@ const M=TreeModel,Mu=TreeMusic,D=TreeDiary,A=TreeArduino,N=TreeNarrative,$=id=>d
 // If any script fails to load or run, say so instead of leaving a half-working page.
 addEventListener('error',e=>{if(e.filename&&!e.filename.startsWith(location.origin))return;const t=$('toast');if(!t)return;t.textContent='Life Tree could not finish loading. Reload the page. If this message stays, clear this site\u2019s cached files and reload.';t.classList.add('show');});
 const EXAMPLES=window.TreeExamples||[],DRAFT='life-tree-story-draft';
-let storyPlan=null,board=null,lastMask=-1,flapPlan=null,autoPlayed=false,calmSince=0,score=null,scoreVisual=null,playback=null,playToken=0,loadingPlay=false,fullScore=false,musicCtx=null,noteIndex=0,diaryEntries=[];
+let storyPlan=null,board=null,lastMask=-1,flapPlan=null,autoPlayed=false,calmSince=0,score=null,scoreVisual=null,playback=null,playToken=0,loadingPlay=false,fullScore=true,musicCtx=null,noteIndex=0,diaryEntries=[];
 let design=M.sample(),selected=null,attachment=null,mode='build',layout=new Map(),history=[],toastTimer,worker=null,busy=false,saveDirty=false,exportUrl=null;
 let stageView='plan',viewFor={story:'scene',build:'scene',listen:'scene',print:'plan'},scoreFor={story:false,build:false,listen:true,print:false},playingMeasure=-1,restored=false;
 const leafLevel=new Map(),pulses=[];
@@ -17,25 +17,117 @@ function node(){return design.nodes.find(n=>n.id===selected);}
 function checkpoint(){history.push(JSON.stringify(design));if(history.length>40)history.shift();$('undo').disabled=false;}
 function dirty(){if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}$('readyDownload').hidden=true;saveDirty=true;$('save').classList.add('dirty');}
 // A tree whose kind nobody has chosen (built by hand, or saved before there were kinds) takes the kind that fits what it holds: a tree its notes keep naming, else the feeling that fills most of its blocks.
-let kindToast=false;function fitKind(quiet){if(design.treeBy||!design.nodes.length)return;const own=design.nodes.filter(n=>n.type!=='branch'&&!(n.type==='leaf'&&/^Their voice in your song|^你的歌里/.test(n.note))),f=D.chooseTree(own.map(n=>n.note||n.label).join('. '),own.map(n=>({type:n.type})));if(f.tree===design.tree)return;design.tree=f.tree;/* said a moment later, so it is not lost under the message for whatever was just added */if(!quiet&&kindToast)setTimeout(()=>toast(`Your tree is now ${aTree(f.tree)}. ${f.treeReason} The Tree button changes it.`),900);}
+let kindToast=false;function fitKind(quiet){if(design.treeBy||!design.nodes.length)return;const own=design.nodes.filter(n=>n.type!=='branch'&&!(n.type==='leaf'&&/^Their voice in your song|^你的歌里/.test(n.note))),f=D.chooseTree(own.map(n=>n.note||n.label).join('. '),own.map(n=>({type:n.type})));if(f.tree===design.tree)return;design.tree=f.tree;/* said a moment later, so it is not lost under the message for whatever was just added */if(!quiet&&kindToast)setTimeout(()=>toast(`Your tree is now ${aTree(f.tree)}. ${f.treeReason} Change it under Scene.`),900);}
 // ---- The scene: where the tree stands, the season and the sky. Each is fitted to the tree and its story's mood unless chosen. ----
-let sceneNow=M.sceneOf(design);const SCENE_KEYS=[['style','sceneStyle',M.STYLES],['place','scenePlace',M.PLACES],['architecture','sceneArchitecture',M.ARCHITECTURES],['season','sceneSeason',M.SEASONS],['sky','sceneSky',M.SKIES]];
-for(const [key,id,table]of SCENE_KEYS){for(const [k,v]of [['auto',{name:'Choose for me'}],...Object.entries(table)]){const o=document.createElement('option');o.value=k;o.textContent=v.name;$(id).appendChild(o);}
- $(id).onchange=()=>{checkpoint();const s={...design.scene},v=$(id).value;if(table[v])s[key]=v;else delete s[key];if(key==='place'){if(table[v])s.placeBy='you';else delete s.placeBy;}if(Object.keys(s).length)design.scene=s;else delete design.scene;dirty();updateAll(false);};}
+let sceneNow=M.sceneOf(design);
+const sceneFields={place:'scenePlace',variant:'sceneVariant',style:'sceneStyle',architecture:'sceneArchitecture',season:'sceneSeason',time:'sceneTime',weather:'sceneWeather'};
+const groupOf=place=>Object.keys(M.DISTRICTS).find(name=>M.DISTRICTS[name].includes(place));
+function options(id,items,value){
+ const select=$(id);
+ select.replaceChildren(...items.map(([key,name])=>new Option(name,key)));
+ if(items.some(([key])=>key===value))select.value=value;
+}
+function changeScene(change){
+ checkpoint();
+ const s={...design.scene};
+ change(s);
+ // Editing the physical scene reveals it even when a painted picture was selected.
+ delete s.painted;
+ if(Object.keys(s).length)design.scene=s;else delete design.scene;
+ dirty();updateAll(false);
+}
+function selectScene(key,value){
+ changeScene(s=>{
+  if(key==='place'||key==='variant'){
+   const extras=M.variationSet(sceneNow.place,sceneNow.variant);
+   if(s.customSet&&s.set)s.set=s.set.filter(p=>!extras.some(q=>q.part===p.part&&q.at===p.at));
+   delete s.customSet;
+   if(key==='place'){delete s.variant;if(value==='auto')delete s.placeBy;else s.placeBy='you';}
+   else {s.place=sceneNow.place;s.placeBy='you';}
+  }
+  if(key==='time'||key==='weather'){
+   if(s.sky){
+    if(sceneNow.chosen.time)s.time=sceneNow.time;
+    if(sceneNow.chosen.weather)s.weather=sceneNow.weather;
+    delete s.sky;
+   }
+  }
+  if(value==='auto')delete s[key];else s[key]=value;
+ });
+}
+for(const [key,id] of Object.entries(sceneFields))$(id).onchange=()=>selectScene(key,$(id).value);
+$('sceneGroup').onchange=()=>selectScene('place',M.DISTRICTS[$('sceneGroup').value]?.[0]||'auto');
+const spotLabels={left:'Left',right:'Right',back:'Behind','back-left':'Back left','back-right':'Back right','front-left':'Front left','front-right':'Front right',far:'Far behind','far-left':'Far left','far-right':'Far right'};
+options('setSpot',Object.entries(spotLabels),'left');
+options('setTone',[['','Natural'],...M.TONES.map(t=>[t,t[0].toUpperCase()+t.slice(1)])],'');
+function setObjects(items){changeScene(s=>{s.set=M.setOf(items);s.customSet=true;});}
+$('setAdd').onclick=()=>{
+ const part=$('setPart').value,at=$('setSpot').value,tone=$('setTone').value;
+ if(sceneNow.set.length>=10||!M.canPlace(sceneNow.place,part,sceneNow.variant))return;
+ setObjects([...sceneNow.set,{part,at,tone}]);
+};
+$('setOff').onclick=()=>setObjects([]);
 // The setting painted for the story: the reader's picture of it (design.scene.picture) goes to the painter once, and the painting's file comes back (design.scene.painted). Without a painter the tree stands in the plain place.
 let painter=null,painting='',paintAgain=0;const paintAsked=new Set(),paintHeld=new Set();fetch('/api/painter').then(r=>r.ok?r.json():{ready:false}).then(p=>{painter=!!p.ready;updateSceneControls();paintIfNeeded();}).catch(()=>{painter=false;});
-async function paintScene(again=false){const s=design.scene,picture=s?.picture;if(!picture||painting)return;if(again)paintAgain++;painting=picture;updateSceneControls();
- try{const res=await fetch('/api/paint',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({picture,season:sceneNow.season,sky:sceneNow.sky,style:sceneNow.style,again:paintAgain})}),data=await res.json();if(!res.ok)throw Error(data.error||'The setting could not be painted.');
-  if(design.scene?.picture===picture){design.scene={...design.scene,painted:data.painted};paintHeld.delete(picture);dirty();painting='';updateAll(false);}}
+async function paintScene(again=false){const s=design.scene,picture=s?.picture;if(!picture||painting)return;const requested=s;if(again)paintAgain++;painting=picture;updateSceneControls();
+ try{const res=await fetch('/api/paint',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({picture,season:sceneNow.season,sky:sceneNow.sky,weather:sceneNow.weather,time:sceneNow.time,style:sceneNow.style,again:paintAgain})}),data=await res.json();if(!res.ok)throw Error(data.error||'The setting could not be painted.');
+  if(design.scene===requested&&design.scene?.picture===picture){design.scene={...design.scene,painted:data.painted};paintHeld.delete(picture);dirty();painting='';updateAll(false);}}
  catch(e){toast(e.message);}finally{painting='';updateSceneControls();}}
 /* A painted setting is only made when asked for: the tree stands in the built place unless the Paint button is pressed. */
 function paintIfNeeded(){}
 $('paintBtn').onclick=()=>{if(design.scene?.painted)checkpoint();paintScene(!!design.scene?.painted);};$('paintOff').onclick=()=>{if(!design.scene?.painted)return;checkpoint();paintHeld.add(design.scene.picture);const s={...design.scene};delete s.painted;design.scene=s;dirty();updateAll(false);};
-$('setOff').onclick=()=>{if(!design.scene?.set)return;checkpoint();const s={...design.scene};delete s.set;if(Object.keys(s).length)design.scene=s;else delete design.scene;dirty();updateAll(false);};
-function updateSceneControls(){sceneNow=M.sceneOf(design);{const names=[...new Set(sceneNow.set.map(p=>M.PARTS[p.part].name.toLowerCase()))];$('setBox').hidden=!names.length;$('setNote').textContent=names.length?'Around the tree, from the story: '+names.join(', ')+'.':'';}{const has=!!sceneNow.picture,on=!!sceneNow.painted;$('paintBox').hidden=!has;$('paintNote').textContent=painting?'Painting the setting of this story. It takes about a minute.':has?sceneNow.picture:'';$('paintBtn').hidden=!has||(!painter&&!on)||!!painting;$('paintBtn').textContent=on?'Paint it again':'Paint the setting';$('paintOff').hidden=!on||!!painting;}document.body.dataset.season=sceneNow.season;document.body.dataset.sky=sceneNow.sky;for(const [key,id,table]of SCENE_KEYS){$(id).options[0].textContent='Choose for me · '+table[sceneNow.fit[key]].name;$(id).value=sceneNow.chosen[key]?sceneNow[key]:'auto';}
- $('sceneBtnLabel').textContent=`${M.STYLES[sceneNow.style].name.split(' · ')[0]} · ${sceneNow.painted?'Painted setting':M.PLACES[sceneNow.place].name} · ${M.SEASONS[sceneNow.season].name}`;$('sceneNote').textContent=[M.STYLES[sceneNow.style].about,M.PLACES[sceneNow.place].about,M.SEASONS[sceneNow.season].about,M.SKIES[sceneNow.sky].about].join(' ');}
-function updateAll(fit=true){fitKind();updateSceneControls();paintIfNeeded();layout=M.layout(design);score=Mu.score(design,M.leafSteps(layout));stopPlay();if(selected&&!layout.has(selected))selected=design.nodes[0]?.id||null;if(attachment&&(M.occupied(design,attachment.node,attachment.port)||!layout.has(attachment.node)))attachment=null;if(!attachment&&selected){const n=node(),p=Array.from({length:M.outputCount(n)},(_,i)=>i).find(i=>!M.occupied(design,n.id,i));if(p!==undefined)attachment={node:n.id,port:p};}draw(fit);updateEditor();updateWindControls();updateParts();updateVoices();$('treeTitle').value=design.title;$('treeKindName').textContent=M.TREES[design.tree].name;$('treeKind').querySelector('small').textContent={you:'Tree',story:'Tree · from your story'}[design.treeBy]||'Tree · chosen for you';$('treeKindIcon').replaceChildren(leafIcon(M.TREES[design.tree].leaf));$('treeMeta').textContent=`${M.TREES[design.tree].name} · ${design.nodes.length} blocks · ${design.nodes.filter(n=>n.type==='leaf').length} voice${design.nodes.filter(n=>n.type==='leaf').length===1?'':'s'} · ${M.freePorts(design).length} open path${M.freePorts(design).length===1?'':'s'}`;$('emptyState').hidden=design.nodes.length>0;syncAudio();renderScore();if(!diaryEntries.length)renderAnalysis(true);updateMusicControls();updateFlaps();if(guide.on){if(!design.nodes.length)closeGuide();else{guide.steps=guideSteps();guide.pos=guide.at=guide.to=Math.min(guide.pos,guide.steps.length);guide.playing=false;guideShown='';renderGuide();}}}
-function setMode(next){const changed=next!==mode;if(next!=='print')closeGuide();mode=next;document.body.dataset.mode=mode;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('chosen',b.dataset.mode===mode));for(const p of ['story','build','listen','print'])$(p+'Panel').hidden=p!==mode;$('palette').hidden=mode==='print';$('partList').hidden=mode!=='print';$('attachmentHint').hidden=mode==='print';$('libraryHeading').textContent=mode==='print'?'Parts':'Blocks';$('libraryIntro').hidden=mode!=='print';$('libraryIntro').textContent='Select a part to export it. Bent parts print as two halves.';if(changed){setView(viewFor[mode]);setScore(scoreFor[mode]);}}
+let omittedProps=[];
+function reportPlacement(parts){
+ omittedProps=parts;
+ const labels=[...new Set(parts.map(id=>M.PARTS[id]?.name).filter(Boolean))];
+ $('setNote').textContent=labels.length?labels.join(', ')+' could not fit here. Try another position or remove a nearby object.':
+  sceneNow.set.length>=10?'Remove an object to make room.':'Positions adjust to the terrain and available space.';
+}
+function updateSceneControls(){
+ const s=sceneNow=M.sceneOf(design),group=groupOf(s.place),names=table=>Object.entries(table).map(([key,v])=>[key,v.name]);
+ options('sceneGroup',[['auto','Follow story'],...Object.keys(M.DISTRICTS).map(n=>[n,n])],group);
+ function choose(key,rows,autoName){
+  const automatic=s.chosen[key]?autoName:rows.find(([id])=>id===s[key])?.[1];
+  options(sceneFields[key],[['auto',automatic?'Auto · '+automatic:'Follow story'],...rows],s.chosen[key]?s[key]:'auto');
+ }
+ choose('place',M.DISTRICTS[group].map(id=>[id,M.PLACES[id].name]),M.PLACES[s.fit.place].name);
+ choose('variant',Object.entries(M.VARIANTS[s.place]),M.VARIANTS[s.place][s.fit.variant]);
+ choose('style',names(M.STYLES),M.STYLES[s.fit.style].name);
+ choose('season',names(M.SEASONS),M.SEASONS[s.fit.season].name);
+ choose('time',names(M.TIMES),M.TIMES[s.fit.time].name);
+ choose('weather',M.weatherFor(s.place,s.season,s.variant).map(id=>[id,M.WEATHER[id].name]),M.WEATHER[s.fit.weather].name);
+ choose('architecture',names(M.ARCHITECTURES),M.ARCHITECTURES[s.fit.architecture].name);
+ $('sceneArchitecture').parentElement.hidden=!['city','town','rooftop'].includes(s.place)&&!s.set.some(p=>p.part==='house');
+ const parts=names(M.PARTS).filter(([id])=>M.canPlace(s.place,id,s.variant)).sort((a,b)=>a[1].localeCompare(b[1]));
+ options('setPart',parts,$('setPart').value||'flag');
+ $('setBox').hidden=!s.set.length;
+ $('setItems').replaceChildren(...s.set.map((p,i)=>{
+  const row=document.createElement('div'),name=document.createElement('span'),at=document.createElement('small'),button=document.createElement('button');
+  name.textContent=M.PARTS[p.part].name;
+  at.textContent=[spotLabels[p.at],p.tone].filter(Boolean).join(' · ');
+  button.type='button';button.setAttribute('aria-label','Remove '+name.textContent+' '+spotLabels[p.at]);button.textContent='×';
+  button.onclick=()=>setObjects(s.set.filter((_,j)=>i!==j));
+  name.append(at);row.append(name,button);return row;
+ }));
+ $('setAdd').disabled=s.set.length>=10;
+ reportPlacement(omittedProps);
+ const has=!!s.picture,on=!!s.painted;
+ $('paintBox').hidden=!has;$('paintNote').textContent=painting?'Painting the setting of this story. It takes about a minute.':s.picture;
+ $('paintBtn').hidden=!has||(!painter&&!on)||!!painting;$('paintBtn').textContent=on?'Paint it again':'Paint the setting';$('paintOff').hidden=!on;
+ document.body.dataset.season=s.season;document.body.dataset.sky=s.time==='night'?'night':s.sky;
+ $('sceneBtnLabel').textContent=[M.STYLES[s.style].name,on?'Painted setting':M.PLACES[s.place].name,M.SEASONS[s.season].name].join(' · ');
+ $('sceneNote').textContent=on?'Editing the scene returns to the 3D setting.':[M.PLACES[s.place].about,M.WEATHER[s.weather].about].join(' ');
+}
+function stageOptions(select,source){
+  const auto=M.growthStage({nodes:source.nodes});
+  select.replaceChildren(new Option('Auto · '+M.STAGES[auto],'auto'),...Object.entries(M.STAGES).map(([value,label])=>new Option(label,value)));
+  select.value=source.stage||'auto';
+ }
+ function setStage(target,value){if(value==='auto')delete target.stage;else target.stage=value;}
+ $('treeForm').onchange=()=>{checkpoint();design.form=$('treeForm').value;dirty();updateAll();};
+ $('treeStage').onchange=()=>{checkpoint();setStage(design,$('treeStage').value);dirty();updateAll();};
+function updateAll(fit=true){$('treeForm').value=design.form||'natural';stageOptions($('treeStage'),design);fitKind();updateSceneControls();paintIfNeeded();layout=M.layout(design);score=Mu.score(design,M.leafSteps(layout));stopPlay();if(selected&&!layout.has(selected))selected=design.nodes[0]?.id||null;if(attachment&&(M.occupied(design,attachment.node,attachment.port)||!layout.has(attachment.node)))attachment=null;if(!attachment&&selected){const n=node(),p=Array.from({length:M.outputCount(n)},(_,i)=>i).find(i=>!M.occupied(design,n.id,i));if(p!==undefined)attachment={node:n.id,port:p};}draw(fit);updateEditor();updateWindControls();updateParts();updateVoices();$('treeTitle').value=design.title;$('treeKindName').textContent=M.TREES[design.tree].name+(design.form==='bonsai'?' · Bonsai':'');$('treeKind').querySelector('small').textContent={you:'Tree',story:'Tree · from your story'}[design.treeBy]||'Tree · chosen for you';$('treeKindIcon').replaceChildren(leafIcon(M.TREES[design.tree].leaf));$('treeMeta').textContent=`${M.TREES[design.tree].name} · ${M.STAGES[M.growthStage(design)]} · ${design.nodes.length} blocks · ${design.nodes.filter(n=>n.type==='leaf').length} voice${design.nodes.filter(n=>n.type==='leaf').length===1?'':'s'} · ${M.freePorts(design).length} open path${M.freePorts(design).length===1?'':'s'}`;$('emptyState').hidden=design.nodes.length>0;syncAudio();renderScore();if(!diaryEntries.length)renderAnalysis(true);updateMusicControls();updateFlaps();if(guide.on){if(!design.nodes.length)closeGuide();else{guide.steps=guideSteps();guide.pos=guide.at=guide.to=Math.min(guide.pos,guide.steps.length);guide.playing=false;guideShown='';renderGuide();}}}
+function setMode(next){const changed=next!==mode;if(next!=='print')closeGuide();mode=next;document.body.dataset.mode=mode;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('chosen',b.dataset.mode===mode));for(const p of ['story','build','listen','print'])$(p+'Panel').hidden=p!==mode;$('palette').hidden=mode==='print';$('partList').hidden=mode!=='print';$('attachmentHint').hidden=mode==='print';$('libraryHeading').textContent=mode==='print'?'Parts':'Blocks';$('libraryIntro').hidden=mode!=='print';$('libraryIntro').textContent='Select a part to export it. Bent parts print as two halves.';if(changed){$('inspectorBody').scrollTop=0;setView(viewFor[mode]);setScore(scoreFor[mode]);}}
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
 function choose(id,port){selected=id;attachment=null;const n=node();if(port!==undefined)attachment={node:id,port};else {const free=Array.from({length:M.outputCount(n)},(_,p)=>p).find(p=>!M.occupied(design,id,p));if(free!==undefined)attachment={node:id,port:free};}draw(false);updateEditor();updateParts();}
 // A block's own shape as a small icon: paths come from the model's centreline, endings are drawn by hand.
@@ -54,10 +146,14 @@ function add(type){if(design.nodes.length>=48){toast('This prototype supports up
 function pathD(ps){return ps.map(p=>p.map((v,i)=>(i?'L':'M')+v.x.toFixed(3)+' '+(-v.y).toFixed(3)).join(' ')).join(' ');}
 function outline(pts,s,rad,f=1){const left=[],right=[];pts.forEach((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],l=Math.hypot(b.x-a.x,b.y-a.y)||1,nx=(a.y-b.y)/l,ny=(b.x-a.x)/l,w=rad(s[i])*f;left.push((p.x+nx*w).toFixed(2)+' '+(-(p.y+ny*w)).toFixed(2));right.push((p.x-nx*w).toFixed(2)+' '+(-(p.y-ny*w)).toFixed(2));});return f===1?'M'+left.join('L')+'L'+right.reverse().join('L')+'Z':'M'+left.join('L')+'M'+right.join('L');}
 function along(pts,s,f){const at=f*s[s.length-1];let i=1;while(i<pts.length-1&&s[i]<at)i++;const a=pts[i-1],b=pts[i],u=M.clamp((at-s[i-1])/((s[i]-s[i-1])||1),0,1),l=Math.hypot(b.x-a.x,b.y-a.y)||1;return {x:a.x+(b.x-a.x)*u,wy:a.y+(b.y-a.y)*u,deg:Math.atan2(b.x-a.x,b.y-a.y)*180/Math.PI,nx:(a.y-b.y)/l,ny:(b.x-a.x)/l,at};}
-function leaf(parent,x,y,deg,size,fill,stretch=1){const l=svg('g',{transform:`translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${deg.toFixed(1)}) scale(${(size*.75).toFixed(2)},${(size*stretch).toFixed(2)})`,class:'foliage'},parent);svg('path',{d:'M0 0Q-.42 -.45 0 -1Q.42 -.45 0 0Z',fill},l);svg('path',{d:'M0 0L0 -.85',class:'vein','vector-effect':'non-scaling-stroke'},l);}
+function leaf(parent,x,y,deg,size,fill,stretch=1){const l=svg('g',{transform:`translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${deg.toFixed(1)}) scale(${(size*.75).toFixed(2)},${(size*stretch).toFixed(2)})`,class:'foliage'},parent);svg('path',{d:'M'+M.LEAVES[M.TREES[design.tree].leaf].map(([x,y])=>x+' '+(-y)).join('L')+'Z',fill},l);svg('path',{d:'M0 0L0 -.85',class:'vein','vector-effect':'non-scaling-stroke'},l);}
 // Screen-only detail (never printed): foliage shows each block's health, a snapped stub marks failure, knots mark conflict, rings mark a pruning cut.
 // With a sink, the same adornments are collected as data for the 3D stage instead of being drawn.
-function decorate(n,item,tb,g,behind,ord,sink){const sz=n.size,put=(i,f,side,ang,size,fill,stretch)=>{if(ord==='trunk')return;const t=tb[i],p=along(item.paths[i],t.s,f),w=t.radius(p.at)*.85,x=p.x+p.nx*w*side,y=-(p.wy+p.ny*w*side),deg=ang??p.deg-side*50;if(sink)sink.push({kind:'leaf',x,y,deg,size:size*sz*1.8,fill,stretch:stretch||1,arm:i,s:p.at});else leaf(g,x,y,deg,size*sz*1.8,fill,stretch);};
+function decorate(n,item,tb,g,behind,ord,sink){const sz=n.size,put=(i,f,side,ang,size,fill,stretch)=>{if(ord==='trunk')return;const t=tb[i],p=along(item.paths[i],t.s,f),w=t.radius(p.at)*.85,x=p.x+p.nx*w*side,y=-(p.wy+p.ny*w*side),deg=ang??p.deg-side*50;if(sink)sink.push({kind:'leaf',x,y,deg,size:size*sz*1.8,fill,stretch:stretch||1,arm:i,s:p.at});else {
+ const stage=M.growthStage(design),colour=stage==='dying'?'#946741':design.tree==='alien'?(side>0?'#178c97':'#8b63c9'):sceneNow.season==='autumn'?'#c48439':sceneNow.season==='winter'?'#648582':fill;
+ const turns=['spruce','pine','cedar','cypress','juniper','sequoia'].includes(design.tree)?[-22,-11,0,11,22]:[0];
+ for(const angle of turns)leaf(g,x,y,deg+angle,size*sz*(stage==='sapling'?1.21:1.96),colour,stretch);
+ }};
  if(behind){if(n.type!=='failure')return;const P=item.paths[0],a=P[11],p=P[12],l=Math.hypot(p.x-a.x,p.y-a.y),ux=(p.x-a.x)/l,uy=(p.y-a.y)/l,nx=-uy,ny=ux,w0=tb[0].radius(tb[0].s[12])*.8,w1=w0*.45,L=30*sz,pt=(along_,side)=>(p.x+ux*along_+nx*side).toFixed(2)+' '+(-(p.y+uy*along_+ny*side)).toFixed(2);if(sink){sink.push({kind:'stub',x:p.x,y:-p.y,ux,uy,w:w0,L,arm:0,s:tb[0].s[12]});return;}svg('path',{d:`M${pt(0,w0)}L${pt(L,w1)}L${pt(L+5,w1*.2)}L${pt(L-2,0)}L${pt(L+4,-w1*.5)}L${pt(L,-w1)}L${pt(0,-w0)}Z`,class:'dead-stub'},g);return;}
  const t=tb[0],P=item.paths[0];
  switch(n.type){
@@ -85,9 +181,77 @@ function look(item,withDeco=true){const n=item.node,gi=M.girth(design,n,design.p
 function insets(){const s=document.querySelector('.canvas-wrap').getBoundingClientRect(),o={l:0,r:0,t:0,b:0};
  for(const e of document.querySelectorAll('[data-inset]')){if(e.dataset.open==='false')continue;const r=e.getBoundingClientRect();if(!r.width||r.bottom<=s.top||r.top>=s.bottom||r.right<=s.left||r.left>=s.right)continue;const k=e.dataset.inset;o[k]=Math.max(o[k],k==='l'?r.right-s.left:k==='r'?s.right-r.left:k==='t'?r.bottom-s.top:s.bottom-r.top);}
  return {...o,w:s.width,h:s.height};}
-function draw(fit=true){const scene=$('scene');scene.replaceChildren();const R=design.print.bore/2+design.print.wall;const entries=[...layout.values()];let minX=-70,maxX=70,minY=-30,maxY=100;for(const item of entries)for(const p of item.paths)for(const v of p){minX=Math.min(minX,v.x-R-25);maxX=Math.max(maxX,v.x+R+25);minY=Math.min(minY,v.y-R-35);maxY=Math.max(maxY,v.y+R+35);}if(fit){const I=insets(),m=16,fw=Math.max(120,I.w-I.l-I.r-2*m),fh=Math.max(160,I.h-I.t-I.b-2*m),k=Math.min(fw/(maxX-minX),fh/(maxY-minY),2.4);view={w:I.w/k,h:I.h/k,x:(minX+maxX)/2-(I.l+m+fw/2)/k,y:-(minY+maxY)/2-(I.t+m+fh/2)/k};}$('tree').setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);for(const [k,v]of Object.entries({x:view.x,y:view.y,width:view.w,height:view.h}))$('background').setAttribute(k,v);svg('ellipse',{cx:0,cy:22,rx:43,ry:9,fill:'#d9ddcc',stroke:'#9cab8f','stroke-width':1},scene);const root=design.nodes.find(n=>!n.parent),rr=root?M.girth(design,root,design.print,layout).in:R,bark=BARK.trunk;for(const k of [-1,1])svg('path',{d:`M${k*rr*.6} 14Q${k*rr*1.9} 18 ${k*rr*2.8} 24`,class:'root',stroke:bark,'stroke-width':rr*.35},scene);svg('path',{d:`M${-rr*1.7} 20Q${-rr} 10 ${-rr} 0L${rr} 0Q${rr} 10 ${rr*1.7} 20Z`,fill:bark},scene);
-for(const item of entries){const n=item.node,meta=M.TYPES[n.type],g=svg('g',{class:'tree-node'+(n.id===selected?' selected':''),tabindex:0,role:'button','aria-label':`Select ${n.label}, ${n.id}`},scene),{ord,bark,tb}=look(item,false),d=tb.map((t,i)=>outline(item.paths[i],t.s,t.radius)).join(' ');g.classList.add(ord);decorate(n,item,tb,g,true,ord);svg('path',{d,class:'highlight',stroke:meta.color,'stroke-width':12},g);svg('path',{d,class:'tube',fill:bark,stroke:bark},g);tb.forEach((t,i)=>{const P=item.paths[i];for(const [v,w]of [[P[0],t.radius(0)],[P[P.length-1],t.radius(t.L)]])svg('circle',{cx:v.x,cy:-v.y,r:w,fill:bark},g);for(const f of {trunk:[.6,.25,-.1,-.45],branch:[.4,-.3],twig:[]}[ord])svg('path',{d:outline(P,t.s,t.radius,f).split('M')[f>0?1:2].replace(/^/,'M'),class:'grain'},g);});decorate(n,item,tb,g,false,ord);const p=item.paths[0],mid=p[Math.floor(p.length/2)],cx=mid.x,cy=-mid.y;svg('circle',{cx,cy,r:7,class:'node-id-dot',fill:meta.color},g);const num=svg('text',{x:cx,y:cy+2,'text-anchor':'middle',class:'node-number'},g);num.textContent=design.nodes.indexOf(n)+1;const label=svg('text',{x:cx+tb[0].radius(tb[0].L/2)+5,y:cy-8,class:'node-label'},g);label.textContent=n.id===selected&&n.label!==meta.label?(meta.label+' · '+n.label).slice(0,40):meta.label;if(n.type==='leaf'){const e=p[p.length-1],a=item.outputs[0].angle*180/Math.PI;const leaf=svg('g',{transform:`translate(${e.x},${-e.y}) rotate(${-a})`,class:'voice-leaf','data-id':n.id},g);svg('path',{d:'M0 8Q-18 -7 0 -25Q18 -7 0 8Z',fill:'#dce5cb',stroke:meta.color,'stroke-width':1.5},leaf);svg('rect',{x:-4,y:-14,width:8,height:5,rx:1,fill:meta.color},leaf);}g.addEventListener('click',()=>choose(n.id));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(n.id);}});item.group=g;}
-for(const f of M.freePorts(design)){const item=layout.get(f.node),out=item.outputs[f.port],g=svg('g',{class:'port'+(attachment?.node===f.node&&attachment.port===f.port?' active':''),role:'button',tabindex:0,'aria-label':`Attach to ${item.node.label}, outlet ${f.port+1}`},scene);const x=out.point.x,y=out.point.y,dx=-Math.sin(out.angle),dy=Math.cos(out.angle);svg('circle',{cx:x+dx*14,cy:-(y+dy*14),r:20,class:'port-hit'},g);svg('path',{d:'M0 3C-7 0 -8 -10 0 -19C8 -10 7 0 0 3Z',class:'bud',transform:`translate(${x.toFixed(2)},${(-y).toFixed(2)}) rotate(${(-out.angle*180/Math.PI).toFixed(1)})`},g);svg('circle',{cx:x+dx*29,cy:-(y+dy*29),r:8,class:'badge'},g);const t=svg('text',{x:x+dx*29,y:-(y+dy*29)},g);t.textContent='+';g.onclick=e=>{e.stopPropagation();choose(f.node,f.port);setMode('build');};g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(f.node,f.port);setMode('build');}};}
+// Project the same growth field as the living tree. Keep the physical
+// layout in millimetres for export, the Make drawing, and all tuning.
+function planLayout(){
+ if(mode==='print')return layout;
+ let top=.3;
+ for(const item of layout.values())for(const path of item.paths)for(const v of path)top=Math.max(top,v.y*.01);
+ const form=M.growthForm(design,sceneNow.place,top,M.growthStage(design));
+ const project=p=>{const [x,y]=form.point(p.x*.01,p.y*.01);return {x:x*100,y:y*100};};
+ const result=new Map();
+ for(const [id,item] of layout){
+  const outputs=item.outputs.map(o=>{
+   const point=project(o.point),tip=project({x:o.point.x-Math.sin(o.angle),y:o.point.y+Math.cos(o.angle)});
+   return {...o,point,angle:Math.atan2(point.x-tip.x,tip.y-point.y)};
+  });
+  result.set(id,{...item,paths:item.paths.map(path=>path.map(project)),outputs});
+ }
+ return result;
+}
+function planGround(scene,minX,maxX,rr){
+ const g=svg('g',{'pointer-events':'none','aria-hidden':'true'},scene);
+ const print=mode==='print',place=sceneNow.place,cliff=place==='cliff',water=['lake','waterfall','river','shore'].includes(place);
+ const base=print?'#5b7774':water?'#40868c':sceneNow.season==='autumn'?'#ab7245':sceneNow.season==='winter'?'#6b8697':'#628567';
+ const x=minX-28,w=maxX-minX+56;
+ if(print){
+  const k=M.scaleOf(design),H=M.printSize(design,layout).height/k;
+  const guide=svg('g',{stroke:base,'stroke-width':1,fill:'none'},g);
+  svg('path',{d:`M${x} 0h${w}M${x} 0V${-H}h${w}`,'stroke-dasharray':'4 5'},guide);
+  for(let y=0;y<=H;y+=50/k)svg('path',{d:`M${x-4} ${-y}h8`},guide);
+  svg('text',{x:x+7,y:-H-9,fill:base,'font-size':12},g).textContent=Math.round(H*k)+' mm  ·  '+Math.round(k*100)+'%';
+  return;
+ }
+ if(design.form==='bonsai'){
+  svg('path',{d:'M-67 17H67L52 44H-52Z',fill:'#41635f',stroke:'#2f504b','stroke-width':2},g);
+  svg('ellipse',{cx:0,cy:17,rx:69,ry:8,fill:'#847052',stroke:'#547977','stroke-width':4},g);
+  svg('path',{d:`M${-rr} 0Q${-rr} 12 ${-rr*1.5} 17H${rr*1.5}Q${rr} 12 ${rr} 0Z`,fill:BARK.trunk},g);
+  svg('path',{d:'M-48 45h16M32 45h16',stroke:'#314f49','stroke-width':6},g);
+  return;
+ }
+ if(place==='rooftop'){
+  for(let j=-7;j<=7;j++){
+   const height=25+18*Math.sin(j*39);
+   svg('rect',{x:j*29-12,y:19-height,width:24,height,fill:'#637791',opacity:.16},g);
+  }
+  svg('path',{d:'M-200 50V19H200V50M-200 25H200',stroke:'#637791',fill:'none','stroke-width':2},g);
+ }else if(place==='orbit'){
+  const planet=svg('g',{transform:'translate(-125 -58) rotate(-24)',opacity:.62},g);
+  svg('circle',{r:24,fill:'#c49abb'},planet);
+  svg('ellipse',{rx:44,ry:6,stroke:'#9277a9','stroke-width':3,fill:'none'},planet);
+ }
+ if(place==='cave'||place==='aurora')for(const sign of [-1,1])for(let i=0;i<7;i++){
+  const h=17+18*Math.sin(i*14)**2;
+  svg('path',{d:`M${(62+i*18)*sign} 20l${-sign*4} ${-h} 18 -10 5 ${h+10}Z`,fill:i%2?'#5aa9aa':'#8180b9',opacity:.26},g);
+ }
+ const d=cliff?'M-200 -21L-94 -13L-37 17L31 19L45 66L68 112':
+  water?'M-214 21Q-73 12 -22 20T81 21T215 22':'M-220 31Q-150 6 -37 18T119 18T222 22';
+ if(place!=='rooftop')for(let i=0;i<5;i++)svg('path',{d,transform:`translate(${6*i} ${i*6})`,stroke:base,opacity:.65-i*.12,fill:'none','stroke-width':1.4},g);
+ if(place==='forest')for(let j=-5;j<=5;j++){
+  if(!j)continue;
+  const h=30+Math.sin(j*27)*19;
+  svg('path',{d:`M${j*39} 18l-13 0 13 ${-h} 13 ${h}Z`,fill:base,opacity:.16},g);
+ }
+ const stilt=design.tree==='mangrove';
+ for(const side of [-1,1])for(let i=1;i<=3;i++){
+  const end=side*(rr*(1.15+i*.86)+(stilt?14:0));
+  svg('path',{d:`M0 ${stilt?-9:5}Q${end*.87} ${stilt?-12+i*6:17} ${end} ${17+4*i}`,class:'root',stroke:BARK.trunk,'stroke-width':Math.max(2,rr*(.67-.1*i))},g);
+ }
+ if(!stilt)svg('path',{d:`M${-rr*1.7} 20Q${-rr} 10 ${-rr} 0L${rr} 0Q${rr} 10 ${rr*1.7} 20Z`,fill:BARK.trunk},g);
+}
+function draw(fit=true){const scene=$('scene');scene.replaceChildren();const R=design.print.bore/2+design.print.wall;const projection=planLayout(),entries=[...projection.values()];let minX=-70,maxX=70,minY=-55,maxY=100;for(const item of entries)for(const p of item.paths)for(const v of p){minX=Math.min(minX,v.x-R-25);maxX=Math.max(maxX,v.x+R+25);minY=Math.min(minY,v.y-R-35);maxY=Math.max(maxY,v.y+R+35);}if(mode==='print'){minX-=18;maxY+=20;}if(fit){const I=insets(),m=16,fw=Math.max(120,I.w-I.l-I.r-2*m),fh=Math.max(160,I.h-I.t-I.b-2*m),k=Math.min(fw/(maxX-minX),fh/(maxY-minY),2.4);view={w:I.w/k,h:I.h/k,x:(minX+maxX)/2-(I.l+m+fw/2)/k,y:-(minY+maxY)/2-(I.t+m+fh/2)/k};}$('tree').setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);for(const [k,v]of Object.entries({x:view.x,y:view.y,width:view.w,height:view.h}))$('background').setAttribute(k,v);const root=design.nodes.find(n=>!n.parent);if(root)planGround(scene,minX,maxX,M.girth(design,root,design.print,layout).in);
+for(const item of entries){const n=item.node,meta=M.TYPES[n.type],g=svg('g',{class:'tree-node'+(n.id===selected?' selected':''),tabindex:0,role:'button','aria-label':`Select ${n.label}, ${n.id}`},scene),{ord,bark,tb}=look(item,false),d=tb.map((t,i)=>outline(item.paths[i],t.s,t.radius)).join(' ');g.classList.add(ord);decorate(n,item,tb,g,true,ord);svg('path',{d,class:'highlight',stroke:meta.color,'stroke-width':12},g);svg('path',{d,class:'tube',fill:bark,stroke:bark},g);tb.forEach((t,i)=>{const P=item.paths[i];for(const [v,w]of [[P[0],t.radius(0)],[P[P.length-1],t.radius(t.L)]])svg('circle',{cx:v.x,cy:-v.y,r:w,fill:bark},g);for(const f of {trunk:[.6,.25,-.1,-.45],branch:[.4,-.3],twig:[]}[ord])svg('path',{d:outline(P,t.s,t.radius,f).split('M')[f>0?1:2].replace(/^/,'M'),class:'grain'},g);});decorate(n,item,tb,g,false,ord);const p=item.paths[0],mid=p[Math.floor(p.length/2)],cx=mid.x,cy=-mid.y;svg('circle',{cx,cy,r:7,class:'node-id-dot',fill:meta.color},g);const num=svg('text',{x:cx,y:cy+2,'text-anchor':'middle',class:'node-number'},g);num.textContent=design.nodes.indexOf(n)+1;const label=svg('text',{x:cx+tb[0].radius(tb[0].L/2)+5,y:cy-8,class:'node-label'},g);label.textContent=n.id===selected&&n.label!==meta.label?(meta.label+' · '+n.label).slice(0,40):meta.label;if(n.type==='leaf'){const e=p[p.length-1],a=item.outputs[0].angle*180/Math.PI;const leaf=svg('g',{transform:`translate(${e.x},${-e.y}) rotate(${-a})`,class:'voice-leaf','data-id':n.id},g);svg('path',{d:'M0 8Q-18 -7 0 -25Q18 -7 0 8Z',fill:'#dce5cb',stroke:meta.color,'stroke-width':1.5},leaf);svg('rect',{x:-4,y:-14,width:8,height:5,rx:1,fill:meta.color},leaf);}g.addEventListener('click',()=>choose(n.id));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(n.id);}});layout.get(n.id).group=g;}
+for(const f of M.freePorts(design)){const item=projection.get(f.node),out=item.outputs[f.port],g=svg('g',{class:'port'+(attachment?.node===f.node&&attachment.port===f.port?' active':''),role:'button',tabindex:0,'aria-label':`Attach to ${item.node.label}, outlet ${f.port+1}`},scene);const x=out.point.x,y=out.point.y,dx=-Math.sin(out.angle),dy=Math.cos(out.angle);svg('circle',{cx:x+dx*14,cy:-(y+dy*14),r:20,class:'port-hit'},g);svg('path',{d:'M0 3C-7 0 -8 -10 0 -19C8 -10 7 0 0 3Z',class:'bud',transform:`translate(${x.toFixed(2)},${(-y).toFixed(2)}) rotate(${(-out.angle*180/Math.PI).toFixed(1)})`},g);svg('circle',{cx:x+dx*29,cy:-(y+dy*29),r:8,class:'badge'},g);const t=svg('text',{x:x+dx*29,y:-(y+dy*29)},g);t.textContent='+';g.onclick=e=>{e.stopPropagation();choose(f.node,f.port);setMode('build');};g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(f.node,f.port);setMode('build');}};}
 {const from=attachment&&layout.get(attachment.node)?.node,n=node();$('attachmentHint').textContent=!design.nodes.length?'Plant your first block':from?`Growing from ${from.label}${M.outputCount(from)>1?', bud '+(attachment.port+1):''}`:n&&M.outputCount(n)?`Inserting after ${n.label}`:M.freePorts(design).length?'Growing from the first open bud':'Select a block to insert after it';}}
 // ---- What kind each block is: shown on the tree, listed in order, and yours to change ----
 let showKinds=true;try{showKinds=localStorage.getItem('life-tree-kinds')!=='off';}catch{}
@@ -101,7 +265,7 @@ function renderMoments(){const box=$('momentList');box.replaceChildren();const w
  for(const n of order){const info=score?.notes.get(n.id),row=document.createElement('div'),sel=document.createElement('select'),text=document.createElement('p'),meta=document.createElement('small');row.className='story-entry'+(n.id===selected?' chosen':'');row.style.setProperty('--block-color',M.TYPES[n.type].color);
   sel.setAttribute('aria-label','Kind of moment: '+n.label);for(const [k,v]of Object.entries(M.TYPES)){const o=document.createElement('option');o.value=k;o.textContent=v.label;o.disabled=!M.canRetype(design,n.id,k);sel.appendChild(o);}sel.value=n.type;sel.onclick=e=>e.stopPropagation();sel.onchange=()=>setKind(n.id,sel.value);
   text.textContent=n.label!==M.TYPES[n.type].label?n.label:n.note||'';meta.textContent=info?`Bars ${info.at/8+1} to ${info.at/8+info.bars} · ${Mu.MANNER[n.type]?.says||''}`:'';row.append(sel,text,meta);row.onclick=()=>choose(n.id);box.appendChild(row);}}
-function updateEditor(){renderMoments();const n=node();$('nodeEditor').hidden=!n;$('noSelection').hidden=!!n;if(!n)return;const m=M.TYPES[n.type];$('blockKind').value=n.type;for(const o of $('blockKind').options)o.disabled=!M.canRetype(design,n.id,o.value);$('blockKindNote').textContent=m.description+' In the music: '+(Mu.MANNER[n.type]?.says||'').toLowerCase()+'.';$('selectedIcon').replaceChildren(shapeIcon(n.type));$('selectedType').textContent=m.label;$('selectedId').textContent=n.id;$('blockLabel').value=n.label;$('blockNote').value=n.note;$('blockSize').value=Math.round(n.size*100);$('sizeOut').textContent=Math.round(n.size*100)+'%';$('mirror').checked=n.mirror;$('blockIntensity').value=n.intensity;$('blockBloom').value=n.bloom;{const up=n.parent&&design.nodes.find(v=>v.id===n.parent);$('connectionText').textContent=up?`Grows from ${up.label}${M.outputCount(up)>1?', bud '+(n.port+1):''}.`:'Stands on the root base.';}$('portButtons').replaceChildren();const total=M.outputCount(n);if(!total){const p=document.createElement('p');p.textContent=n.type==='pause'?'This is a closed end. Remove it to continue the path.':'This voice finishes the path.';$('portButtons').appendChild(p);}for(let i=0;i<total;i++){const used=M.occupied(design,n.id,i),b=document.createElement('button');b.textContent=used?`Bud ${i+1} taken`:total>1?`Grow from bud ${i+1}`:'Grow from its bud';b.disabled=used;b.onclick=()=>choose(n.id,i);$('portButtons').appendChild(b);}const bounds=M.componentBounds(n,design.print,M.girth(design,n,design.print,layout));$('selectedDimensions').textContent=`Part envelope: ${bounds.width.toFixed(0)} × ${bounds.depth.toFixed(0)} × ${bounds.height.toFixed(0)} mm. Socket size stays constant.`;updateBlockMusic();fillRanges();}
+function updateEditor(){renderMoments();const n=node();$('nodeEditor').hidden=!n;$('noSelection').hidden=!!n;if(!n)return;const m=M.TYPES[n.type];$('blockKind').value=n.type;for(const o of $('blockKind').options)o.disabled=!M.canRetype(design,n.id,o.value);$('blockKindNote').textContent=[m.description,M.crownTraits(n).meaning,n.motivation].filter(Boolean).join(' ')+' In the music, '+(Mu.MANNER[n.type]?.says||'').toLowerCase()+'.';$('selectedIcon').replaceChildren(shapeIcon(n.type));$('selectedType').textContent=m.label;$('selectedId').textContent=n.id;$('blockLabel').value=n.label;$('blockNote').value=n.note;$('blockSize').value=Math.round(n.size*100);$('sizeOut').textContent=Math.round(n.size*100)+'%';$('mirror').checked=n.mirror;$('blockIntensity').value=n.intensity;$('blockBloom').value=n.bloom;{const up=n.parent&&design.nodes.find(v=>v.id===n.parent);$('connectionText').textContent=up?`Grows from ${up.label}${M.outputCount(up)>1?', bud '+(n.port+1):''}.`:'Stands on the root base.';}$('portButtons').replaceChildren();const total=M.outputCount(n);if(!total){const p=document.createElement('p');p.textContent=n.type==='pause'?'This is a closed end. Remove it to continue the path.':'This voice finishes the path.';$('portButtons').appendChild(p);}for(let i=0;i<total;i++){const used=M.occupied(design,n.id,i),b=document.createElement('button');b.textContent=used?`Bud ${i+1} taken`:total>1?`Grow from bud ${i+1}`:'Grow from its bud';b.disabled=used;b.onclick=()=>choose(n.id,i);$('portButtons').appendChild(b);}const bounds=M.componentBounds(n,design.print,M.girth(design,n,design.print,layout));$('selectedDimensions').textContent=`Part envelope: ${bounds.width.toFixed(0)} × ${bounds.depth.toFixed(0)} × ${bounds.height.toFixed(0)} mm. Socket size stays constant.`;updateBlockMusic();fillRanges();}
 let typingCheckpoint=null;for(const [field,key]of [['blockLabel','label'],['blockNote','note']]){$(field).addEventListener('focus',()=>typingCheckpoint=null);$(field).addEventListener('input',()=>{const n=node();if(!n)return;if(typingCheckpoint!==field){checkpoint();typingCheckpoint=field;}n[key]=$(field).value;dirty();if(key==='label'){draw(false);updateParts();updateVoices();}});}
 $('blockSize').addEventListener('pointerdown',()=>{if(node())checkpoint();});$('blockSize').addEventListener('keydown',()=>{if(node())checkpoint();});$('blockSize').oninput=()=>{if(!node())return;node().size=Number($('blockSize').value)/100;dirty();updateAll();};$('mirror').onchange=()=>{if(!node())return;checkpoint();node().mirror=$('mirror').checked;dirty();updateAll();};
 $('blockShape').onclick=()=>{const n=node();if(!n)return;checkpoint();n.variant=((n.variant||0)+1)%3;dirty();updateAll(false);};
@@ -116,7 +280,7 @@ let treeAsk=null;const aTree=id=>(/^[aeiou]/i.test(M.TREES[id].name)?'an ':'a ')
 function askTree(title,hint,current,done){treeAsk=done;$('treeDialogTitle').textContent=title;$('treeDialogHint').textContent=hint;$('treeChoices').replaceChildren(...[['auto',{name:'Choose for me',meaning:'The kind that fits what the tree holds. It can change as the tree grows.',leaf:M.TREES[design.tree].leaf}],...Object.entries(M.TREES)].map(([id,tr])=>{const b=document.createElement('button'),text=document.createElement('span'),name=document.createElement('strong'),why=document.createElement('small');b.className='tree-card';b.type='button';b.dataset.tree=id;b.setAttribute('aria-pressed',id===current);name.textContent=tr.name;why.textContent=tr.meaning;text.append(name,why);b.append(leafIcon(tr.leaf),text);b.onclick=()=>{const f=treeAsk;treeAsk=null;$('treeDialog').close();f?.(id);};return b;}));$('treeDialog').showModal();}
 $('treeCancel').onclick=()=>$('treeDialog').close();
 $('treeKind').onclick=()=>askTree('Choose your tree','The kind of tree sets its shape, bark, leaves, blossom and fruit, and the leaves that are printed. The story and the music stay the same.',design.treeBy?design.tree:'auto',id=>{const was=design.tree;if(id==='auto'?!design.treeBy:id===was&&design.treeBy==='you')return;checkpoint();if(id==='auto'){design.treeBy='';fitKind(true);}else{design.tree=id;design.treeBy='you';}if(design.tree!==was)M.arrange(design,design.nodes.map(n=>n.id));dirty();updateAll(false);toast(id==='auto'?`Chosen for you: ${aTree(design.tree)}. It follows what the tree holds.`:`Now growing as ${aTree(id)}.`);});
-$('newTree').onclick=()=>askTree('Plant a new tree','Choose the kind of tree to plant. You can change it later from the Tree button above the blocks.',null,id=>{checkpoint();design=M.empty();if(id!=='auto'){design.tree=id;design.treeBy='you';}const seed=M.newNode('growth');seed.size=.65;seed.label='Beginning';design.nodes.push(seed);selected=seed.id;attachment=null;$('storyEntries').replaceChildren();dirty();updateAll();setMode('build');toast(`${M.TREES[design.tree].name} planted${id==='auto'?'; its kind will follow what you grow':''}. Choose what grows from its bud, or tell a story. Undo brings back your previous tree.`);});
+$('newTree').onclick=()=>askTree('Plant a new tree','Choose the kind of tree to plant. You can change it later under Scene.',null,id=>{checkpoint();design=M.empty();if(id!=='auto'){design.tree=id;design.treeBy='you';}const seed=M.newNode('growth');seed.size=.65;seed.label='Beginning';design.nodes.push(seed);selected=seed.id;attachment=null;$('storyEntries').replaceChildren();dirty();updateAll();setMode('build');toast(`${M.TREES[design.tree].name} planted${id==='auto'?'; its kind will follow what you grow':''}. Choose what grows from its bud, or tell a story. Undo brings back your previous tree.`);});
 $('fitView').onclick=()=>stageView==='scene'?window.LifeTree.refit?.():draw(true);$('save').onclick=()=>{try{localStorage.setItem('life-tree-builder-v2',JSON.stringify(design));saveDirty=false;$('save').classList.remove('dirty');toast('Tree saved in this browser. Download a design file for a portable copy.');}catch{toast('Browser storage is unavailable. Download your design instead.');}};
 function download(bytes,name,type){const blob=new Blob([bytes],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 $('downloadDesign').onclick=()=>download(JSON.stringify(design,null,2),'life-tree-design.json','application/json');$('load').onclick=()=>$('designFile').click();$('designFile').onchange=async()=>{const f=$('designFile').files[0];if(!f)return;try{if(f.size>300000)throw Error('This design file is too large.');const imported=M.validate(JSON.parse(await f.text()));checkpoint();design=imported;selected=design.nodes[0]?.id||null;attachment=null;dirty();updateAll();toast('Editable tree opened.');}catch(e){toast(e.message);}$('designFile').value='';};
@@ -125,7 +289,7 @@ for(const k of ['speed','gust','direction'])$(k).oninput=()=>{design.wind[k]=Num
 for(const b of document.querySelectorAll('[data-preset]'))b.onclick=()=>{const p=b.dataset.preset;design.wind.speed=p==='still'?0:p==='breeze'?5:9;design.wind.gust=p==='still'?0:p==='breeze'?45:85;document.querySelectorAll('[data-preset]').forEach(v=>v.classList.toggle('chosen',v===b));dirty();updateWindControls();};
 function updateVoices(){$('voiceList').replaceChildren();$('leafVoices').replaceChildren();const leafItems=[...layout.values()].filter(i=>i.node.type==='leaf');$('leafChord').textContent=leafItems.length?'Printed chord: '+Mu.chordOf(leafItems.map(i=>69+12*Math.log2(M.resonance(i,design)/440))):'No printed voices yet';$('airTemp').value=design.temp;for(const item of layout.values()){if(item.node.type!=='leaf')continue;const f=M.resonance(item,design)*2**design.octave,n=M.note(f),exact=item.tuned?.exact,b=document.createElement('button');b.className='voice-chip';b.dataset.voice=item.node.id;b.textContent=n.name;b.title=item.node.label+': '+f.toFixed(1)+' Hz';b.onclick=()=>{choose(item.node.id);setMode('build');};$('voiceList').appendChild(b);const row=document.createElement('div');row.className='leaf-row';const title=document.createElement('strong');title.textContent=item.node.label;const value=document.createElement('span');value.textContent=n.name+(n.cents?` ${n.cents>0?'+':''}${n.cents}¢`:'')+' · '+f.toFixed(1)+' Hz'+(exact?' · tuned':' · approximate, path too long');row.append(title,value);$('leafVoices').appendChild(row);}if(!$('leafVoices').children.length){const p=document.createElement('p');p.className='hint';p.textContent='No voices yet. Attach a Voice leaf to an open +.';$('leafVoices').appendChild(p);}}
 function potentialOverlaps(){const vals=[...layout.values()],rad=new Map(vals.map(v=>[v.node.id,M.girth(design,v.node,design.print,layout).in]));let count=0;for(let i=0;i<vals.length;i++)for(let j=i+1;j<vals.length;j++){const a=vals[i],b=vals[j];if(a.node.parent===b.node.id||b.node.parent===a.node.id)continue;const aa=a.paths.flat(),bb=b.paths.flat();let near=false;for(let ai=0;ai<aa.length&&!near;ai+=2)for(let bi=0;bi<bb.length;bi+=2)if(Math.hypot(aa[ai].x-bb[bi].x,aa[ai].y-bb[bi].y)<rad.get(a.node.id)+rad.get(b.node.id)){near=true;break;}if(near)count++;}return count;}
-function updateParts(){$('partList').replaceChildren();let oversized=0;const K=M.scaleOf(design),size=M.printSize(design,layout);for(const n of design.nodes){const full=M.printBounds(n,design.print,M.girth(design,n,design.print,layout)),b={width:full.width*K,depth:full.depth*K,height:full.height*K},fits=M.bedFit(b,design.print),split=M.printPlan(n,M.girth(design,n,design.print,layout),design.print)==='split';if(!fits)oversized++;const row=document.createElement('button');row.className='part-row'+(n.id===selected?' selected':'');row.style.setProperty('--block-color',M.TYPES[n.type].color);const icon=shapeIcon(n.type),text=document.createElement('span');text.textContent=String(design.nodes.indexOf(n)+1).padStart(2,'0')+' · '+n.label;const sm=document.createElement('small');sm.textContent=`${b.width.toFixed(0)} × ${b.depth.toFixed(0)} × ${b.height.toFixed(0)} mm${split?' · 2 halves':' · upright'}${fits?(M.bedDiagonal(b,design.print)?' · lay it corner to corner':''):' · exceeds bed'}`;text.appendChild(sm);row.append(icon,text);row.onclick=()=>choose(n.id);$('partList').appendChild(row);}for(const k of ['bore','wall','clearance','bedX','bedY','bedZ'])$(k).value=design.print[k];$('printScale').value=K;const overlaps=potentialOverlaps();
+function updateParts(){$('partList').replaceChildren();let oversized=0;const K=M.scaleOf(design),size=M.printSize(design,layout);for(const n of design.nodes){const full=M.printBounds(n,design.print,M.girth(design,n,design.print,layout)),b={width:full.width*K,depth:full.depth*K,height:full.height*K},fits=M.bedFit(b,design.print),split=M.printPlan(n,M.girth(design,n,design.print,layout),design.print)==='split';if(!fits)oversized++;const row=document.createElement('button');row.className='part-row'+(n.id===selected?' selected':'');row.style.setProperty('--block-color',M.TYPES[n.type].color);const icon=shapeIcon(n.type),text=document.createElement('span');text.textContent=String(design.nodes.indexOf(n)+1).padStart(2,'0')+' · '+n.label;const sm=document.createElement('small');sm.textContent=`${b.width.toFixed(0)} × ${b.depth.toFixed(0)} × ${b.height.toFixed(0)} mm${split?' · 2 halves':' · upright'}${fits?(M.bedDiagonal(b,design.print)?' · lay it corner to corner':''):' · exceeds bed'}`;text.appendChild(sm);row.append(icon,text);row.onclick=()=>choose(n.id);$('partList').appendChild(row);}for(const k of ['bore','wall','clearance','bedX','bedY','bedZ'])$(k).value=design.print[k];$('printer').value=TreeFabrication.printerName(design.print);$('printScale').value=K;const overlaps=potentialOverlaps();
  $('printSizeInfo').textContent=design.nodes.length?`${M.SCALES.find(s=>s.k===K).hint} This tree stands about ${size.height>=995?(size.height/1000).toFixed(1)+' m':Math.round(size.height/10)+' cm'} tall and takes roughly ${size.grams>=950?(size.grams/1000).toFixed(1)+' kg':Math.round(size.grams/10)*10+' g'} of filament${size.leafGrams>=1?', plus about '+Math.max(5,Math.round(size.leafGrams/5)*5)+' g for the leaves':''}.${K<1?' Too small to sound in the wind. Bore and wall below are full-size values.':''}`:M.SCALES.find(s=>s.k===K).hint;$('printChecks').replaceChildren();for(const [txt,warn]of [[`${design.nodes.length} blocks + 1 root base in the kit.`,false],[oversized?`${oversized} parts exceed this bed envelope. Resize them in Build before printing.`:'Individual block envelopes fit this build volume.',!!oversized],[overlaps?`${overlaps} possible planar overlaps. Inspect the tree before assembly.`:'No sampled non-adjacent path overlaps detected.',!!overlaps],['Print orientation, fit and sound require testing.',false]]){const line=document.createElement('div');line.textContent=(warn?'△ ':'· ')+txt;if(warn)line.className='warn';$('printChecks').appendChild(line);}{const fabrication=TreeFabrication.plan(design);$('plateSummary').textContent=`${fabrication.pieceCount} physical pieces on ${fabrication.plates.length} estimated plates · 5 mm bed edge clearance.`+(fabrication.issues.length?' '+fabrication.issues[0]:'');const plan=M.foliagePlan(design,layout),clips=[...plan.clips.values()].reduce((s,c)=>s+c.qty,0),sprays=[...plan.sprays.values()].reduce((s,c)=>s+c.qty,0),on=design.print.foliage!==false;$('foliage').checked=on;
   $('foliageInfo').textContent=!on?'Off: the kit has plain clips and no leaves.':clips?`${clips} leaf clip${clips===1?'':'s'} and ${sprays} sprays in ${plan.sprays.size} shape${plan.sprays.size===1?'':'s'}, with ${M.TREES[design.tree].name.toLowerCase()} leaves. They print flat and push into slots at the joints.${[...plan.sprays.values()].some(({kind})=>{const b=M.spray(kind).bounds;return Math.min(b.width,b.depth)*K>Math.min(design.print.bedX,design.print.bedY)||Math.max(b.width,b.depth)*K>Math.max(design.print.bedX,design.print.bedY);})?' Some sprays are larger than this bed.':''}`:'Grow a second block to get a joint that can carry leaves.';
   $('sprayPreview').replaceChildren(...[...plan.sprays.values()].map(({kind,qty})=>{const S=M.spray(kind),b=S.bounds,fig=document.createElement('figure'),cap=document.createElement('figcaption'),svg=document.createElementNS(NS,'svg'),leaf='M'+M.LEAVES[S.leaf].map(([x,y])=>`${x.toFixed(3)} ${y.toFixed(3)}`).join('L')+'Z',el=(tag,attrs)=>{const e=document.createElementNS(NS,tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);svg.appendChild(e);};
@@ -134,14 +298,21 @@ function updateParts(){$('partList').replaceChildren();let oversized=0;const K=M
    for(const o of S.blooms)el('circle',{cx:o.x,cy:-o.y,r:o.kind==='fruit'?o.r:o.r*.9,stroke:'none'});el('rect',{x:S.tab.u0,y:-S.tab.v1,width:S.tab.u1-S.tab.u0,height:S.tab.v1-S.tab.v0,stroke:'none'});
    cap.textContent=`${kind.habit}${kind.bloom==='none'?'':', '+kind.bloom} × ${qty} · ${Math.round(b.width*K)} × ${Math.round(b.depth*K)} mm`;fig.append(svg,cap);return fig;}));}
  $('exportSelected').disabled=!node()||busy;$('exportAll').disabled=!design.nodes.length||busy;$('fitTest').disabled=busy;}
-for(const k of ['bore','wall','clearance','bedX','bedY','bedZ']){const input=$(k);let editing=false;input.onfocus=()=>{editing=false;};input.oninput=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)||value===design.print[k])return;if(!editing){checkpoint();editing=true;}design.print[k]=value;dirty();updateAll(false);};input.onchange=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)){input.value=design.print[k];toast('Use a value within the displayed range.');}};}
+for(const name of Object.keys(TreeFabrication.printers))$('printer').add(new Option(name,name));
+$('printer').onchange=()=>{
+ const name=$('printer').value,p=design.print;
+ checkpoint();if(name==='Custom')delete p.printer;
+ else {p.printer=name;[p.bedX,p.bedY,p.bedZ]=TreeFabrication.printers[name];}
+ dirty();updateAll(false);
+};
+for(const k of ['bore','wall','clearance','bedX','bedY','bedZ']){const input=$(k);let editing=false;input.onfocus=()=>{editing=false;};input.oninput=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)||value===design.print[k])return;if(!editing){checkpoint();editing=true;}if(k.startsWith('bed'))delete design.print.printer;design.print[k]=value;dirty();updateAll(false);};input.onchange=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)){input.value=design.print[k];toast('Use a value within the displayed range.');}};}
 function assemblySvg(){const src=$('tree').cloneNode(true);src.querySelector('#wind')?.remove();src.querySelectorAll('.port,.highlight').forEach(e=>e.remove());src.setAttribute('xmlns',NS);src.setAttribute('width','1000');src.setAttribute('height','1200');const style=document.createElementNS(NS,'style');style.textContent='.tube{fill:none;stroke-linecap:round;stroke-linejoin:round}.seam{fill:none;stroke:#eee;stroke-width:1}.node-label{font-size:7px;fill:#344}.node-number{font-size:6px;fill:white}';src.prepend(style);return new XMLSerializer().serializeToString(src);}
-function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=59');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
+function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=74');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
 for(const s of M.SCALES)$('printScale').appendChild(Object.assign(document.createElement('option'),{value:s.k,textContent:s.k===1?s.name:`${s.name} · ${s.k*100}%`}));
 $('printScale').onchange=()=>{checkpoint();design.print.scale=Number($('printScale').value);dirty();updateAll(false);};
 $('foliage').onchange=()=>{checkpoint();design.print.foliage=$('foliage').checked;dirty();updateAll(false);};
 // Check the print: the worker measures every part (air channel, walls, joints, overhangs) and says what it found.
-$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=59');
+$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=74');
  w.onmessage=e=>{const data=e.data;if(data.progress){box.textContent=data.progress;return;}busy=false;w.terminate();if(data.error){box.textContent='The check failed: '+data.error;return;}const c=data.check,list=(items,cls)=>{const ul=document.createElement('ul');if(cls)ul.className=cls;for(const t of items)ul.appendChild(Object.assign(document.createElement('li'),{textContent:t}));return ul;},head=t=>Object.assign(document.createElement('h4'),{textContent:t});
   box.replaceChildren(...(c.problems.length?[head(`${c.problems.length} thing${c.problems.length===1?'':'s'} to fix before printing`),list(c.problems,'bad')]:[head('Nothing found that would stop a print')]),head('What was measured'),list(c.fine),Object.assign(document.createElement('p'),{className:'hint',textContent:'Measured from the same solids the STL files are cut from. It cannot tell how your printer and filament behave: print the socket fit test before the kit.'+(JSON.stringify(design)!==asked?' The tree has changed since this check.':'')}));};
  w.postMessage({design,mode:'check'});};
@@ -166,39 +337,231 @@ if(tick++%3===0){$('wind').replaceChildren();if(stageView==='plan'&&speed>.1)for
 // ---- Music: the tree as a score (abcjs draws, plays and prints it) ----
 for(const k of Object.keys(Mu.KEYS)){const o=document.createElement('option');o.value=k;o.textContent=Mu.keyName(k);$('musicKey').appendChild(o);}
 // The ensemble: the one someone chose, or (first in the list) the one the tree chooses for itself.
-for(const [k,v]of [['auto',{name:'Choose for me'}],...Object.entries(Mu.ENSEMBLES)]){const o=document.createElement('option');o.value=k;o.textContent=v.name;$('musicEnsemble').appendChild(o);}
+const soloPiano='One pianist plays melody and accompaniment. Independent overlapping parts may need a second piano.';
+function ensembleChoices(select,automatic){
+ select.add(new Option(automatic,'auto'));
+ for(const [id,band] of Object.entries(Mu.ENSEMBLES)){
+  select.add(new Option(band.name,id));
+  if(id==='piano')select.add(new Option('Piano solo','solo'));
+ }
+}
+function ensembleValue(m){return m.ensemble==='piano'&&m.solo?'solo':Mu.ENSEMBLES[m.ensemble]?m.ensemble:'auto';}
+function setEnsemble(m,value){
+ delete m.lead;delete m.solo;delete m.ensemble;
+ if(value==='solo'){m.ensemble='piano';m.solo=true;}
+ else if(Mu.ENSEMBLES[value])m.ensemble=value;
+ m.ensembleBy='you';
+}
+ensembleChoices($('musicEnsemble'),'Choose for me');
 // How long a phrase each moment gets: as many bars as suit the length of the story, or as many as you choose.
-for(const [k,v]of [['auto','Choose for me'],[2,'Short: 2 bars a moment'],[4,'Full: 4 bars a moment'],[8,'Long: 8 bars a moment']]){const o=document.createElement('option');o.value=k;o.textContent=v;$('musicPhrase').appendChild(o);}
-function updateMusicControls(){const band=Mu.ENSEMBLES[score.ensemble];$('musicPhrase').options[0].textContent='Choose for me · '+Mu.fitPhrase(design.nodes.filter(n=>!['pause','leaf','branch'].includes(n.type)).length)+' bars a moment';$('musicPhrase').value=score.phraseChosen?score.phrase:'auto';$('musicKey').value=score.key;$('musicEnsemble').options[0].textContent='Choose for me · '+Mu.ENSEMBLES[Mu.fitEnsemble(design)].name;$('musicEnsemble').value=score.chosen?score.ensemble:'auto';$('ensembleNote').textContent=band.about+(score.chosen?design.music.ensembleBy==='story'?' Chosen for your story.':'':' Chosen to suit this tree and its story.');$('musicTempo').value=score.tempo;$('musicTempoOut').textContent='♩ = '+score.tempo;fillRanges();renderKeys();}
-$('musicKey').onchange=()=>{checkpoint();design.music.key=$('musicKey').value;dirty();updateAll(false);};$('musicEnsemble').onchange=()=>{checkpoint();const id=$('musicEnsemble').value;if(Mu.ENSEMBLES[id]){design.music.ensemble=id;design.music.ensembleBy='you';}else{delete design.music.ensemble;delete design.music.ensembleBy;}stopPlay();dirty();updateAll(false);};
+for(const [k,v]of [['auto','Follow the story'],[2,'2 bars per moment'],[4,'4 bars per moment'],[8,'8 bars per moment'],[16,'16 bars per moment']]){const o=document.createElement('option');o.value=k;o.textContent=v;$('musicPhrase').appendChild(o);}
+function keyboardLabel(s){return Mu.instrumentation(s);}
+function updateMusicControls(){$('musicPhrase').options[0].textContent=score.periods?.length?'Auto · 8–16 bar sections':'Auto · '+score.per+' bars per moment';$('musicPhrase').value=score.phraseChosen?score.phrase:'auto';$('musicKey').value=score.key;$('musicEnsemble').options[0].textContent='Choose for me · '+Mu.ENSEMBLES[Mu.fitEnsemble(design)].name;$('musicEnsemble').value=score.chosen?ensembleValue(score):'auto';$('ensembleNote').textContent=(score.culture?score.culture.name+' · '+Math.round(score.culture.strength*100)+'% influence. ':'')+Mu.performanceNote(score)+(score.chosen?design.music.ensembleBy==='story'?' Chosen for your story.':'':' Chosen to suit this tree and its story.');$('musicTempo').value=score.tempo;$('musicTempoOut').textContent='♩ = '+score.tempo;fillRanges();renderKeys();}
+$('musicKey').onchange=()=>{checkpoint();design.music.key=$('musicKey').value;dirty();updateAll(false);};$('musicEnsemble').onchange=()=>{checkpoint();setEnsemble(design.music,$('musicEnsemble').value);if(!design.music.ensemble)delete design.music.ensembleBy;stopPlay();dirty();updateAll(false);};
 $('musicPhrase').onchange=()=>{checkpoint();const n=Number($('musicPhrase').value);if(n)design.music.phrase=n;else delete design.music.phrase;stopPlay();dirty();updateAll(false);};
 $('musicTempo').oninput=()=>{design.music.tempo=Number($('musicTempo').value);$('musicTempoOut').textContent='♩ = '+design.music.tempo;dirty();};$('musicTempo').onchange=()=>updateAll(false);
-function renderScore(){const secs=Math.round(Mu.seconds(score));$('compositionPlan').textContent=score.dramaturgy?.active?score.dramaturgy.centralIdea+' · '+score.sections.map(x=>`${x.role}: bars ${x.start+1}–${x.start+x.bars}, ${x.texture}`).join(' · '):'Read a story to shape the musical form around its choices and tension.';$('scoreMeta').textContent=score.measures?`${score.bars} bars · ${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')} · ${score.voices} voice${score.voices===1?'':'s'} · ${Mu.keyName(score.key)} · ${Mu.ENSEMBLES[score.ensemble].name} · ♩ = ${score.tempo}`:'Add a block or tell your story to begin the score.';if(!ABC()){$('scoreFallback').hidden=false;return null;}$('scoreFallback').hidden=true;$('scoreFull').setAttribute('aria-pressed',fullScore);$('scoreFull').classList.toggle('active',fullScore);scoreVisual=ABC().renderAbc('score',Mu.abc(design,score,fullScore),{add_classes:true,responsive:'resize',staffwidth:fullScore?1180:score.voices>3?960:820,paddingtop:4,paddingbottom:4})[0];return scoreVisual;}
+// Score coordinates are measured in performed eighths, including swing.
+let cursor8=0,indexedPiece=null,followMusic=true,scoreRows=[],activeNotes=[],scrubbing=false;
+const page=$('scoreWrap'),viewport=$('pageScroll'),seek=$('scoreSeek'),zoomPage=$('scalePage');
+const followButton=$('followPage');
+let pageX=0,pageY=0,browsingScore=false;
+function rememberScorePosition(){
+ pageX=viewport.scrollLeft;pageY=viewport.scrollTop;
+}
+function setFollowing(on,browsing=false){
+ followMusic=on;browsingScore=browsing;
+ followButton.setAttribute('aria-pressed',String(on));
+ followButton.textContent=on?'Following':'Follow';
+ followButton.title=on?'Scroll the score freely to pause following':'Jump to the current bar and follow playback';
+}
+// Scroll events also fire after our own jumps. Compare the actual offsets
+// after layout and clamping so wheel, touch, keys and scrollbar all work.
+function checkScoreScroll(){
+ if(viewport.scrollLeft===pageX&&viewport.scrollTop===pageY)return;
+ rememberScorePosition();
+ if(followMusic&&(playback||loadingPlay)&&!scrubbing&&page.dataset.open==='true')setFollowing(false,true);
+}
+viewport.addEventListener('scroll',checkScoreScroll,{passive:true});
+// Size a page in staff units on wide monitors. At normal zoom a short
+// system should leave room for the next line, even in expanded view.
+function sizeScore(){
+ const percent=Number(zoomPage.value),width=fullScore?1420:1160;
+ // abcjs calculates its height from the width of its parent. Scale that parent.
+ $('scorePage').style.width='min('+percent+'%, '+width*percent/100+'px)';
+ $('fitPage').textContent=percent+'%';
+ zoomPage.style.setProperty('--p',(percent-50)/2.5+'%');
+}
+function indexScore(vo){
+ if(indexedPiece!==score){cursor8=0;indexedPiece=score;viewport.scrollTo(0,0);if(browsingScore)setFollowing(true);}
+ sizeScore();
+ scoreRows=Array.from({length:score.bars},()=>[]);activeNotes=[];
+ let system=0;
+ for(const line of vo?.lines||[]){
+  if(!line.staff)continue;
+  for(const staff of line.staff)for(const voice of staff.voices){
+   let b=system*4,at=0,mul=1;
+   for(const note of voice){
+    if(note.el_type==='bar'){if(at>0)b++;at=0;continue;}
+    if(note.el_type!=='note')continue;
+    if(note.startTriplet)mul=note.tripletMultiplier;
+    const performed=x=>b*8+x+(score.swing?Math.min(x%2,2-x%2)/3:0);
+    const begin=performed(at);at+=note.duration*8*mul;
+    if(note.endTriplet)mul=1;
+    for(const el of note.abselem?.elemset||[]){
+     if(!el?.setAttribute||!scoreRows[b])continue;
+     el.setAttribute('data-eighth',begin);
+     scoreRows[b].push({el,begin,end:performed(at)});
+    }
+   }
+  }
+  system++;
+ }
+ seek.max=Math.max(.01,score.bars*8-.01);
+ for(const id of ['scoreRun','scoreNext','scoreBack','scoreSeek'])$(id).disabled=!score.measures;
+ showCursor(cursor8,false);
+ rememberScorePosition();
+}
+function secondsAt(x){return Mu.secondsAt(score,x);}
+function showCursor(x,scroll=true){
+ cursor8=Math.max(0,Math.min(x,score.bars*8-.001));
+ const b=Math.floor(cursor8/8);
+ if(!scrubbing)seek.value=cursor8;
+ seek.style.setProperty('--p',100*cursor8/Number(seek.max)+'%');
+ const text=score.measures?'Bar '+(b+1)+' / '+score.bars+' · ♩ '+score.bpm[Math.floor(cursor8/2)]:'No music';
+ if($('scorePos').textContent!==text)$('scorePos').textContent=text;
+ const next=(scoreRows[b]||[]).filter(a=>cursor8+.00001>=a.begin&&cursor8+.00001<a.end);
+ const changed=next.length!==activeNotes.length||next.some((a,i)=>a!==activeNotes[i]);
+ if(!changed)return;
+ for(const a of activeNotes)a.el.classList.remove('abcjs-playing');
+ activeNotes=next;
+ for(const a of next)a.el.classList.add('abcjs-playing');
+ if(scroll&&followMusic&&page.dataset.open==='true'){
+  // A scroll may have moved the page just before this playback tick.
+  checkScoreScroll();
+  if(followMusic)revealScoreCursor();
+ }
+}
+function revealScoreCursor(){
+ if(page.dataset.open!=='true')return;
+ const bar=Math.floor(cursor8/8),notes=activeNotes.length?activeNotes:scoreRows[bar];
+ if(!notes?.length)return;
+ const target=activeNotes.length?notes.reduce((l,r)=>l.begin>=r.begin?l:r):notes[0];
+ const hit=target.el.getBoundingClientRect(),top=notes[0].el.getBoundingClientRect().top,v=viewport.getBoundingClientRect();
+ if(hit.left<v.left+8||hit.right>v.right-12)viewport.scrollLeft+=hit.left-v.left-v.width*.22;
+ if(top<v.top+8||top>v.bottom-35)viewport.scrollTop+=top-v.top-Math.min(85,v.height*.32);
+ rememberScorePosition();
+}
+function startAt(x){
+ if(!score.measures)return;
+ stopPlay();showCursor(Math.min(score.bars*8-.05,Math.max(0,x)));play(cursor8);
+}
+function skipBar(delta){
+ const x=Math.max(0,Math.min(score.bars*8-8,Math.floor(cursor8/8+1e-6)*8+delta*8));
+ startAt(x);
+}
+$('score').addEventListener('click',e=>{
+ const hit=e.target.closest('[data-eighth]');
+ if(hit){startAt(+hit.dataset.eighth);return;}
+ // Whitespace between notes selects the nearest onset on this staff.
+ let best=Infinity,x;
+ for(const row of scoreRows)for(const a of row){
+  const r=a.el.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;
+  const distance=dx*dx+dy*dy*3;
+  if(distance<best){best=distance;x=a.begin;}
+ }
+ if(x!=null&&best<16000)startAt(x);
+});
+function runSheet(){
+ if(playback||loadingPlay){const saved=cursor8;stopPlay();showCursor(saved,false);setPlayButtons();}
+ else startAt(cursor8);
+}
+$('scoreRun').onclick=runSheet;
+$('scoreNext').onclick=()=>skipBar(1);$('scoreBack').onclick=()=>skipBar(-1);
+seek.oninput=()=>{scrubbing=true;showCursor(+seek.value);};
+seek.onchange=()=>{scrubbing=false;startAt(+seek.value);};
+seek.onpointercancel=()=>{scrubbing=false;};
+followButton.onclick=()=>{
+ setFollowing(!followMusic);
+ if(followMusic)revealScoreCursor();
+};
+function expandPage(on){
+ page.classList.toggle('expanded',on);$('expandPage').textContent=on?'Restore':'Expand';
+ $('expandPage').setAttribute('aria-pressed',on);
+ rememberScorePosition();
+}
+$('expandPage').onclick=()=>expandPage(!page.classList.contains('expanded'));
+function magnify(value){
+ const w=viewport.scrollWidth,h=viewport.scrollHeight,x=(viewport.scrollLeft+viewport.clientWidth/2)/(w||1),y=(viewport.scrollTop+viewport.clientHeight/2)/(h||1);
+ zoomPage.value=value;sizeScore();
+ viewport.scrollTop=y*viewport.scrollHeight-viewport.clientHeight/2;viewport.scrollLeft=x*viewport.scrollWidth-viewport.clientWidth/2;
+ rememberScorePosition();
+}
+zoomPage.oninput=()=>magnify(zoomPage.value);$('fitPage').onclick=()=>magnify(100);
+viewport.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();magnify(+zoomPage.value-Math.sign(e.deltaY)*10);}},{passive:false});
+addEventListener('keydown',e=>{
+ if(page.dataset.open!=='true'||e.altKey||e.ctrlKey||e.metaKey||e.target.isContentEditable||e.target.closest('input,textarea,select,[role=slider],dialog'))return;
+ if(e.key==='Escape'){expandPage(false);return;}
+ if(!['ArrowLeft','ArrowRight',' ','Home'].includes(e.key)||e.key===' '&&e.target.closest('button,a'))return;
+ e.preventDefault();if(e.repeat)return;
+ if(e.key===' ')runSheet();else if(e.key==='Home')startAt(0);else skipBar(e.key==='ArrowLeft'?-1:1);
+});
+
+function renderReturns(){
+ const menu=$('themeReturns'),starts=score.returns||[];
+ menu.replaceChildren();menu.hidden=!starts.length;
+ if(menu.hidden)return;
+ const label=document.createElement('p');
+ label.textContent='Hear the opening melody and its returns';
+ menu.append(label);
+ const bars=[0,...starts.map(x=>x.bar)];
+ if(score.reprise>=0)bars.push(score.reprise);
+ for(const b of bars){
+  const button=document.createElement('button');
+  button.type='button';button.className='btn small';
+  button.textContent=b?'Bar '+(b+1):'Opening';
+  button.title='Play from bar '+(b+1);
+  button.onclick=()=>startAt(8*b);
+  menu.append(button);
+ }
+}
+function renderScore(){renderReturns();const secs=Math.round(Mu.seconds(score));$('compositionPlan').textContent=score.dramaturgy?.active?score.dramaturgy.centralIdea+' · '+score.sections.map(x=>`${x.role}: bars ${x.start+1}–${x.start+x.bars}, ${x.texture}`).join(' · '):'Read a story to shape the musical form around its choices and tension.';$('scoreMeta').textContent=score.measures?`${score.bars} bars · ${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')} · ${fullScore?'Concert pitch':'Lead sheet'} · ${Mu.keyName(score.key)} · ${keyboardLabel(score)} · ♩ = ${score.tempo}`:'Add a block or tell your story to begin the score.';if(!ABC()){$('scoreFallback').hidden=false;return null;}$('scoreFallback').hidden=true;$('scoreFull').setAttribute('aria-pressed',fullScore);$('scoreFull').classList.toggle('active',fullScore);scoreVisual=ABC().renderAbc('score',Mu.abc(design,score,fullScore),{add_classes:true,oneSvgPerLine:true,responsive:'resize',staffwidth:fullScore?1180:score.voices>3?960:820,paddingtop:4,paddingbottom:4})[0];indexScore(scoreVisual);return scoreVisual;}
 // The sheet shows the tree's own voices; the full score adds the ensemble parts under them.
-$('scoreFull').onclick=()=>{fullScore=!fullScore;stopPlay();renderScore();};
+$('scoreFull').onclick=()=>{fullScore=!fullScore;renderScore();};
 function context(){if(!musicCtx)musicCtx=new (window.AudioContext||window.webkitAudioContext)();musicCtx.resume();return musicCtx;}
 async function synthFor(visualObj,program=-1){const synth=new (ABC().synth.CreateSynth)();await synth.init({visualObj,audioContext:context(),options:program>=0?{program,chordsOff:true}:{chordsOff:true}});await synth.prime();return synth;}
 // The sampled ensemble plays the arrangement as MIDI; without it (an old browser, or the sounds failed to load) abcjs's own synth plays the same notes.
-async function engineFor(from,to,request=playToken){const P=window.TreePlayer,current=()=>request===playToken,cancelled=()=>({cancelled:true,stop(){}}),piece=score,tree=design;if(!current())return cancelled();if(P)try{const started=await P.play(context(),Mu.midiFile(piece,{from,to}),{banks:Mu.ENSEMBLES[piece.ensemble].banks});if(!current()||started===false)return cancelled();return {stop:()=>{if(current())P.stop();}};}catch(e){if(!current())return cancelled();console.warn('Sampled ensemble unavailable, using the built-in synth:',e);}
- if(!current())return cancelled();if(!ABC())throw Error('the instrument sounds could not be loaded');const part=from===undefined?Mu.playAbc(tree,piece):null;if(!part)throw Error('the instrument sounds could not be loaded');const synth=await synthFor(ABC().renderAbc(document.createElement('div'),part)[0]);if(!current()){synth.stop();return cancelled();}synth.start();return {stop:()=>synth.stop()};}
-function setPlayButtons(text){document.querySelectorAll('.play-btn').forEach(b=>{b.querySelector('.play-label').textContent=text||(playback?'Stop':'Play story');b.classList.toggle('active',!!playback);b.setAttribute('aria-label',playback?'Stop the music':'Play story');});}
+async function engineFor(from,to,request=playToken,offset=0){const P=window.TreePlayer,current=()=>request===playToken,cancelled=()=>({cancelled:true,stop(){}}),piece=score,tree=design;if(!current())return cancelled();if(P)try{const started=await P.play(context(),Mu.midiFile(piece,{from,to,skip:offset%8}),{banks:Mu.ENSEMBLES[piece.ensemble].banks});if(!current()||started===false)return cancelled();return {stop:()=>{if(current())P.stop();}};}catch(e){if(!current())return cancelled();console.warn('Sampled ensemble unavailable, using the built-in synth:',e);}
+ if(!current())return cancelled();if(!ABC())throw Error('the instrument sounds could not be loaded');const part=from===undefined||offset>0?Mu.playAbc(tree,piece):null;if(!part)throw Error('the instrument sounds could not be loaded');const synth=await synthFor(ABC().renderAbc(document.createElement('div'),part)[0]);if(!current()){synth.stop();return cancelled();}if(offset)synth.seek(secondsAt(offset),'seconds');synth.start();return {stop:()=>synth.stop()};}
+function setPlayButtons(text){
+ $('scoreRun').textContent=text?'Cancel':playback?'Pause':cursor8?'Resume':'Play';
+ document.querySelectorAll('.play-btn').forEach(b=>{b.querySelector('.play-label').textContent=text||(playback?'Stop':'Play story');b.classList.toggle('active',!!playback);b.setAttribute('aria-label',playback?'Stop the music':'Play story');});}
 // While the music plays, the stage says which moment is sounding, what kind it is and how that kind is played.
 let captionFor=null;function caption(m){const key=m<0?null:m+':'+score.bars;if(key===captionFor)return;captionFor=key;const box=$('nowPlaying');if(m<0){box.hidden=true;return;}
  const rank=n=>({leaf:1,pause:2,branch:3})[n.type]||0,n=design.nodes.filter(x=>score.notes.get(x.id)?.depth===m).sort((a,b)=>rank(a)-rank(b))[0];if(!n){box.hidden=true;return;}const t=M.TYPES[n.type],b=score.starts[m];
  box.style.setProperty('--block-color',t.color);box.children[0].textContent=t.label;box.children[1].textContent=n.label!==t.label?n.label:'';box.children[2].textContent=`${Mu.MANNER[n.type]?.says||''} · ♩ = ${score.tempi[b]}`;box.hidden=false;}
 function lightMeasure(m){playingMeasure=m;caption(m);for(const item of layout.values())item.group?.classList.toggle('playing',score.notes.get(item.node.id)?.depth===m);}
-function stopPlay(){sendMask(0);autoPlayed=false;playToken++;loadingPlay=false;window.TreePlayer?.stop();stopPlay.preview?.stop();stopPlay.preview=null;if(playback){playback.engine.stop();playback.timing?.stop();clearInterval(playback.clock);playback.lit.forEach(e=>e.classList.remove('abcjs-playing'));playback=null;}lightMeasure(-1);setPlayButtons();}
-async function play(){if(playback||loadingPlay){stopPlay();loadingPlay=false;setPlayButtons();return;}if(!score.measures){toast('Add a block or tell your story first.');return;}stopPlay.preview?.stop();stopPlay.preview=null;const vo=renderScore(),token=++playToken;setPlayButtons('Loading sounds…');loadingPlay=true;let engine;
- try{engine=await engineFor(undefined,undefined,token);}catch(e){if(token===playToken){loadingPlay=false;setPlayButtons();toast('Could not play: '+(e?.message||e));}return;}
+function stopPlay(){if(typeof showCursor==="function"&&score?.clock)showCursor(0,false);sendMask(0);autoPlayed=false;playToken++;loadingPlay=false;window.TreePlayer?.stop();stopPlay.preview?.stop();stopPlay.preview=null;if(playback){playback.engine.stop();playback.timing?.stop();clearInterval(playback.clock);playback.lit.forEach(e=>e.classList.remove('abcjs-playing'));playback=null;}lightMeasure(-1);setPlayButtons();}
+async function play(offset=0){if(playback||loadingPlay){stopPlay();loadingPlay=false;setPlayButtons();return;}if(!score.measures){toast('Add a block or tell your story first.');return;}stopPlay.preview?.stop();stopPlay.preview=null;if(typeof showCursor==='function')showCursor(offset,false);
+ const token=++playToken;setPlayButtons('Loading sounds…');loadingPlay=true;let engine;
+ try{engine=await engineFor(offset?Math.floor(offset/8):undefined,undefined,token,offset);}catch(e){if(token===playToken){loadingPlay=false;setPlayButtons();toast('Could not play: '+(e?.message||e));}return;}
  if(token!==playToken)return;if(engine.cancelled){loadingPlay=false;setPlayButtons();return;}loadingPlay=false;
  // The notes on the sheet light up as they sound; the tree and the Arduino flaps follow the same clock.
- const lit=[],timing=vo?new (ABC().TimingCallbacks)(vo,{eventCallback:ev=>{lit.splice(0).forEach(e=>e.classList.remove('abcjs-playing'));if(!ev)return;for(const group of ev.elements||[])for(const e of group){e.classList.add('abcjs-playing');lit.push(e);}const sheet=$('scoreWrap'),e=lit[0];if(e&&sheet.dataset.open==='true'){const r=e.getBoundingClientRect(),v=sheet.getBoundingClientRect();if(r.bottom>v.bottom-12||r.top<v.top+48)sheet.scrollTop+=r.top-v.top-64;}}}):null;
- const t0=performance.now(),total=Mu.seconds(score)*1000,clock=setInterval(()=>{const ms=performance.now()-t0;if(ms>total+2800){stopPlay();return;}const eighth=Math.floor(Mu.eighthAt(score,ms+5));lightMeasure(ms<total?Mu.depthAt(score,eighth):-1);if(flapPlan)sendMask(ms<total?A.maskAt(flapPlan,eighth):0);},40);
- playback={engine,timing,lit,clock};timing?.start();setPlayButtons();}
-document.querySelectorAll('.play-btn').forEach(b=>b.onclick=play);
-$('printScore').onclick=()=>{if(!renderScore()){toast('The score needs the abcjs library from the internet.');return;}window.print();};
+ const t0=performance.now(),base=offset?secondsAt(offset)*1000:0,total=Mu.seconds(score)*1000;
+ const clock=setInterval(()=>{
+  const ms=base+performance.now()-t0;
+  if(ms>total+2800){stopPlay();return;}
+  const eighth=Mu.eighthAt(score,ms+5);
+  if(!scrubbing)showCursor(eighth);
+  lightMeasure(ms<total?Mu.depthAt(score,Math.floor(eighth)):-1);
+  if(flapPlan)sendMask(ms<total?A.maskAt(flapPlan,eighth):0);
+ },30);
+ playback={engine,lit:[],clock};setPlayButtons();
+ if(followMusic)revealScoreCursor();
+}
+document.querySelectorAll('.play-btn').forEach(b=>b.onclick=()=>play());
+$('printScore').onclick=()=>{fullScore=true;if(!renderScore()){toast('The score needs the abcjs library from the internet.');return;}window.print();};
 const fileStem=()=>(design.title||'life-tree').replace(/[^\w一-鿿-]+/g,'-').slice(0,40);
-$('downloadAbc').onclick=()=>download(Mu.abc(design,score,fullScore),fileStem()+'.abc','text/vnd.abc');
+$('downloadAbc').onclick=()=>download(Mu.abc(design,score,true),fileStem()+'.abc','text/vnd.abc');
 // ---- Taking the piece away: a recording with a picture of its sound, a video of the tree as it plays, a picture of the tree ----
 // The recording is made offline, faster than it plays. wavesurfer.js draws it, with each moment marked in its kind's colour: click anywhere to hear from there.
 let wave=null,waveUrl=null;
@@ -247,7 +610,7 @@ $('hearBlock').onclick=async()=>{const n=node(),piece=score,info=n&&piece.notes.
 $('varyBlock').onclick=()=>{const n=node();if(!n)return;checkpoint();const before=JSON.stringify(score.notes.get(n.id)?.notes),steps=M.leafSteps(layout);n.notes=null;for(let i=0;i<12;i++){n.seed=(n.seed||0)+1;if(JSON.stringify(Mu.score(design,steps).notes.get(n.id)?.notes)!==before)break;}dirty();updateAll(false);};$('resetBlock').onclick=()=>{const n=node();if(!n||!n.notes)return;checkpoint();n.notes=null;dirty();updateAll(false);};
 // ---- Story: sentences become blocks ----
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let recognizer=null;
-$('mic').onclick=()=>{if(!SR){toast('Voice typing is not available in this browser. Type your story instead.');return;}if(recognizer){recognizer.stop();return;}recognizer=new SR();recognizer.lang=$('storyLang').value;recognizer.continuous=true;recognizer.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){const t=e.results[i][0].transcript.trim(),box=$('storyText');if(t)box.value+=(box.value&&!/\s$/.test(box.value)?' ':'')+t+(/[.!?。！？]$/.test(t)?'':recognizer.lang.startsWith('zh')?'。':'.');}};recognizer.onerror=e=>toast('Voice typing stopped: '+e.error);recognizer.onend=()=>{recognizer=null;$('mic').querySelector('span').textContent='Speak';$('mic').classList.remove('active');};recognizer.start();$('mic').querySelector('span').textContent='Stop';$('mic').classList.add('active');};
+$('mic').onclick=()=>{if(!SR){toast('Voice typing is not available in this browser. Type your story instead.');return;}if(recognizer){recognizer.stop();return;}recognizer=new SR();recognizer.lang=$('storyLang').value;recognizer.continuous=true;recognizer.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){const t=e.results[i][0].transcript.trim(),box=$('storyText');if(t)box.value+=(box.value&&!/\s$/.test(box.value)?' ':'')+t+(/[.!?。！？]$/.test(t)?'':recognizer.lang.startsWith('zh')?'。':'.');}storyNote();};recognizer.onerror=e=>toast('Voice typing stopped: '+e.error);recognizer.onend=()=>{recognizer=null;$('mic').querySelector('span').textContent='Speak';$('mic').classList.remove('active');};recognizer.start();$('mic').querySelector('span').textContent='Stop';$('mic').classList.add('active');};
 function renderAnalysis(readonly=false){const box=$('storyAnalysis');box.replaceChildren();const a=diaryEntries.length?storyPlan?.analysis:design.analysis;box.hidden=!a;if(!a)return;
  const h=document.createElement('h3');h.textContent='What holds this story together';const note=document.createElement('p');note.className='hint';note.textContent=a.method==='offline'?'Draft from local cues. Refine the central idea and motives before growing; unstated details remain open.':'Review the interpretation before growing. The music follows this dramatic shape.';box.append(h,note);
  for(const [key,label]of [['centralIdea','Central idea'],['protagonist','Whose story'],['desire','What they want'],['obstacle','What resists them'],['stakes','What is at stake'],['turningPoint','The decisive choice'],['transformation','What changes'],['resolution','Where it leaves us']]){const row=document.createElement('label');row.className='field';const title=document.createElement('span');title.textContent=label;row.append(title);if(readonly||!diaryEntries.length){const p=document.createElement('p');p.textContent=a[key]||'Not established in this reading.';row.append(p);}else{const input=document.createElement('textarea');input.rows=key==='centralIdea'?3:2;input.maxLength=500;input.value=a[key]||'';input.setAttribute('aria-label',label);input.placeholder='Not established — add your interpretation';input.oninput=()=>{a[key]=input.value;a.method='edited';if(key==='centralIdea'&&storyPlan.music?.composition)storyPlan.music.composition.identity=input.value;};row.append(input);}box.append(row);}
@@ -255,37 +618,72 @@ function renderAnalysis(readonly=false){const box=$('storyAnalysis');box.replace
  for(const q of a.questions||[]){const p=document.createElement('p');p.className='hint';p.textContent=q;box.append(p);}const c=diaryEntries.length?storyPlan?.music?.composition:design.music?.composition;if(c){if(!readonly&&diaryEntries.length){for(const [key,label,values]of [['gesture','Musical gesture',N.GESTURES],['ending','Musical ending',['resolved','open','transformed']]]){const row=document.createElement('label');row.className='field';row.append(label);const select=document.createElement('select');select.setAttribute('aria-label',label);for(const value of values){const option=document.createElement('option');option.value=value;option.textContent=value;select.append(option);}select.value=c[key];select.onchange=()=>{c[key]=select.value;if(key==='gesture')delete storyPlan.music.theme;};row.append(select);box.append(row);}const hint=document.createElement('p');hint.className='hint';hint.textContent='The gesture shapes the motif. Edit each moment’s role and tension below to change the arrangement. Text fields record your interpretation.';box.append(hint);}const p=document.createElement('p');p.className='composition-note';p.textContent='Musical idea: '+c.identity+' '+c.development;box.append(p);}}
 function renderEntries(readonly=false){renderAnalysis(readonly);const box=$('storyEntries');box.replaceChildren();if(readonly&&diaryEntries.length){const p=document.createElement('p');p.className='hint';p.textContent='How this story was read. Each moment is one block of the tree and one phrase of the music.';box.appendChild(p);}
  // The kind of tree the reader chose for this story, and why. Before growing, you can choose another.
- if(diaryEntries.length&&M.TREES[storyPlan?.tree]){const row=document.createElement('div'),text=document.createElement('div'),why=document.createElement('small'),holder=document.createElement('span');row.className='story-tree';holder.id='storyTreeIcon';why.id='storyTreeWhy';holder.appendChild(leafIcon(M.TREES[storyPlan.tree].leaf));why.textContent=storyPlan.treeReason||M.TREES[storyPlan.tree].meaning;
-  if(readonly)text.append(`Grows as ${aTree(storyPlan.tree)}.`,why);else{const sel=document.createElement('select');sel.id='storyTree';sel.setAttribute('aria-label','Kind of tree for this story');for(const [id,tr]of Object.entries(M.TREES)){const o=document.createElement('option');o.value=id;o.textContent=tr.name;sel.appendChild(o);}sel.value=storyPlan.tree;sel.onchange=()=>{storyPlan.tree=sel.value;storyPlan.treeBy='you';storyPlan.treeReason='';why.textContent=M.TREES[sel.value].meaning;holder.replaceChildren(leafIcon(M.TREES[sel.value].leaf));};text.append('Grows as ',sel,why);}
-  row.append(holder,text);box.appendChild(row);}
+ if(diaryEntries.length&&M.TREES[storyPlan?.tree]){
+  if(!readonly){const heading=document.createElement('h3');heading.textContent='Customize your tree';box.append(heading);}
+  const row=document.createElement('div'),text=document.createElement('div'),why=document.createElement('small'),holder=document.createElement('span');row.className='story-tree';holder.id='storyTreeIcon';why.id='storyTreeWhy';holder.appendChild(leafIcon(M.TREES[storyPlan.tree].leaf));why.textContent=storyPlan.treeReason||M.TREES[storyPlan.tree].meaning;
+  if(readonly)text.append(`${M.TREES[storyPlan.tree].name} · ${M.STAGES[M.growthStage(design)]}`,why);else{const sel=document.createElement('select');sel.id='storyTree';sel.setAttribute('aria-label','Kind of tree for this story');for(const [id,tr]of Object.entries(M.TREES)){const o=document.createElement('option');o.value=id;o.textContent=tr.name;sel.appendChild(o);}sel.value=storyPlan.tree;sel.onchange=()=>{storyPlan.tree=sel.value;storyPlan.treeBy='you';storyPlan.treeReason='';why.textContent=M.TREES[sel.value].meaning;holder.replaceChildren(leafIcon(M.TREES[sel.value].leaf));};text.append('Grows as ',sel,why);}
+  row.append(holder,text);box.appendChild(row);
+  if(!readonly){
+   const field=document.createElement('label'),select=document.createElement('select');
+   field.className='field';select.id='storyStage';select.setAttribute('aria-label','Growth stage for this story');
+   stageOptions(select,{nodes:diaryEntries,stage:storyPlan.stage});
+   select.onchange=()=>{setStage(storyPlan,select.value);storyPlan.stageEdited=true;};
+   field.append('Growth stage',select);box.append(field);
+   const formField=document.createElement('label'),form=$('treeForm').cloneNode(true);
+   formField.className='field';form.id='storyForm';form.value=storyPlan.form||'natural';
+   form.onchange=()=>{storyPlan.form=form.value;storyPlan.formEdited=true;};
+   formField.append('Growth form',form);box.append(formField);
+   const key=document.createElement('small');key.className='hint';key.textContent='Young trees have slender stems. Elder trees keep their old wood as leaves fall away. A hive marks pressure, and a nest marks a bond.';box.append(key);
+  }}
  // Who plays the music: the ensemble the reader chose for this story, or the one the tree will choose for itself once it has grown. Before growing, you can choose another.
- if(diaryEntries.length&&storyPlan){const row=document.createElement('div'),text=document.createElement('div'),why=document.createElement('small'),holder=document.createElement('span'),m=storyPlan.music||(storyPlan.music={}),about=id=>Mu.ENSEMBLES[id]?.about||'The tree chooses once it has grown: by its kind, and by how long, how fast and how dark the story is.';row.className='story-tree';holder.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>';
-  if(readonly){const band=Mu.ENSEMBLES[score.ensemble];why.textContent=band.about;text.append(`Played by: ${band.name.toLowerCase()}.`,why);}else{const sel=document.createElement('select');sel.id='storyEnsemble';sel.setAttribute('aria-label','Ensemble for this story');for(const [id,band]of [['auto',{name:'Let the tree choose'}],...Object.entries(Mu.ENSEMBLES)]){const o=document.createElement('option');o.value=id;o.textContent=band.name;sel.appendChild(o);}sel.value=Mu.ENSEMBLES[m.ensemble]?m.ensemble:'auto';why.textContent=about(m.ensemble);sel.onchange=()=>{if(Mu.ENSEMBLES[sel.value]){m.ensemble=sel.value;m.ensembleBy='you';}else{delete m.ensemble;m.ensembleBy='you';}why.textContent=about(m.ensemble);};text.append('Played by ',sel,why);}
+ if(diaryEntries.length&&storyPlan){const row=document.createElement('div'),text=document.createElement('div'),why=document.createElement('small'),holder=document.createElement('span'),m=storyPlan.music||(storyPlan.music={}),about=id=>m.solo?soloPiano:Mu.ENSEMBLES[id]?.about||'The tree chooses once it has grown: by its kind, and by how long, how fast and how dark the story is.';row.className='story-tree';holder.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>';
+  if(readonly){why.textContent=Mu.performanceNote(score);text.append(keyboardLabel(score),why);}else{const sel=document.createElement('select');sel.id='storyEnsemble';sel.setAttribute('aria-label','Ensemble for this story');ensembleChoices(sel,'Let the tree choose');sel.value=ensembleValue(m);why.textContent=about(m.ensemble);sel.onchange=()=>{setEnsemble(m,sel.value);why.textContent=about(m.ensemble);};text.append('Played by ',sel,why);}
   row.append(holder,text);box.appendChild(row);}
  // Where the tree stands: what the reader chose, and the rest fitted to the tree and the story's mood once it has grown.
- if(diaryEntries.length&&storyPlan){const row=document.createElement('div'),text=document.createElement('div'),why=document.createElement('small'),holder=document.createElement('span'),s=readonly?sceneNow:storyPlan.scene||{},pictured=(s.picture||'').split(/(?<=[.!?])\s/)[0],said=[M.PLACES[s.place]?.name,M.SEASONS[s.season]?.name,M.SKIES[s.sky]?.name].filter(Boolean).join(', ').toLowerCase();row.className='story-tree';holder.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>';
-  why.textContent=readonly?'Change the place, the season or the sky under Scene, at the top right.':'Whatever the story does not settle is fitted to the tree and its mood once it has grown: autumn for loss, winter for despair, spring for recovery, a storm for conflict.';text.append(pictured?`Stands in: ${pictured}`:said?`Stands in: ${said}.`:'The scene is chosen once the tree has grown.',why);{const set=M.setOf(s.set);if(set.length)why.textContent='Around the tree, from the story: '+[...new Set(set.map(p=>M.PARTS[p.part].name.toLowerCase()))].join(', ')+'.'+(readonly?' Change the scene under Scene, at the top right.':'');}row.append(holder,text);box.appendChild(row);}
- diaryEntries.forEach((e,i)=>{const row=document.createElement('div');row.className='story-entry';row.style.setProperty('--block-color',M.TYPES[e.type].color);const sel=document.createElement('select');sel.setAttribute('aria-label','Block for: '+e.label);for(const [k,v]of Object.entries(M.TYPES)){const o=document.createElement('option');o.value=k;o.textContent=v.label;sel.appendChild(o);}sel.value=e.type;sel.disabled=readonly;sel.onchange=()=>{e.type=sel.value;row.style.setProperty('--block-color',M.TYPES[e.type].color);};const text=document.createElement('p'),meta=document.createElement('small');text.textContent=e.text;meta.textContent=[e.role,e.tension!==undefined?Math.round(e.tension*100)+'% tension':'',e.motivation,e.reason,e.thread,['','quiet','clear','life-changing'][e.intensity||2],e.bloom&&e.bloom!=='none'?e.bloom:''].filter(Boolean).join(' · ');row.append(sel,text,meta);if(!readonly){const controls=document.createElement('div');controls.className='event-drama';const role=document.createElement('select');role.setAttribute('aria-label','Story role for '+e.label);for(const value of N.ROLES){const option=document.createElement('option');option.value=value;option.textContent=value;role.append(option);}role.value=e.role||'consequence';role.onchange=()=>{e.role=role.value;};const label=document.createElement('label');label.textContent='Tension ';const output=document.createElement('output');output.textContent=Math.round((e.tension??.35)*100)+'%';const slider=document.createElement('input');slider.type='range';slider.min=0;slider.max=1;slider.step=.05;slider.value=e.tension??.35;slider.setAttribute('aria-label','Tension for '+e.label);slider.oninput=()=>{e.tension=Number(slider.value);output.textContent=Math.round(e.tension*100)+'%';const bar=$('storyAnalysis').querySelectorAll('.tension-arc span')[i];if(bar)bar.style.height=(12+48*e.tension)+'px';};label.append(output,slider);controls.append(role,label);row.append(controls);}box.appendChild(row);});$('growStory').hidden=$('storyNewTreeRow').hidden=!diaryEntries.length||readonly;/* a whole story starts its own tree; a few lines are added to the tree you have */if(diaryEntries.length){$('storyNewTree').checked=diaryEntries.length>=5||design.nodes.length<=1||[M.sample().title,...EXAMPLES.map(x=>x.plan.title)].includes(design.title);newTreeHint();}$('growStory').textContent=`Grow my tree · ${diaryEntries.length} moment${diaryEntries.length===1?'':'s'}`;if(diaryEntries.length&&!readonly)$('growStory').scrollIntoView({block:'nearest',behavior:'smooth'});}
-$('readStory').onclick=()=>offlineRead($('storyText').value);
+ if(diaryEntries.length&&storyPlan){const row=document.createElement('div'),text=document.createElement('div'),why=document.createElement('small'),holder=document.createElement('span'),s=readonly?sceneNow:storyPlan.scene||{},pictured=(s.picture||'').split(/(?<=[.!?])\s/)[0],said=[M.PLACES[s.place]?.name,s.variant!=='original'&&M.VARIANTS[s.place]?.[s.variant],M.SEASONS[s.season]?.name,M.TIMES[s.time]?.name,M.WEATHER[s.weather]?.name||M.SKIES[s.sky]?.name].filter(Boolean).join(', ').toLowerCase();row.className='story-tree';holder.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>';
+  why.textContent=readonly?'Change the location, weather or time in Scene at the top right.':'Whatever the story does not settle is fitted to the tree and its mood once it has grown: autumn for loss, winter for despair, spring for recovery, a storm for conflict.';text.append(readonly&&said?`The tree stands in ${said}.`:pictured|| (said?`The tree will stand in ${said}.`:'The scene is chosen once the tree has grown.'),why);{const set=M.setOf(s.set);if(set.length)why.textContent='Around the tree you’ll find '+[...new Set(set.map(p=>M.PARTS[p.part].name.toLowerCase()))].join(', ')+'.'+(readonly?' Change the scene under Scene, at the top right.':'');}row.append(holder,text);box.appendChild(row);}
+ diaryEntries.forEach((e,i)=>{const row=document.createElement('div');row.className='story-entry';row.style.setProperty('--block-color',M.TYPES[e.type].color);const sel=document.createElement('select');sel.setAttribute('aria-label','Block for: '+e.label);for(const [k,v]of Object.entries(M.TYPES)){const o=document.createElement('option');o.value=k;o.textContent=v.label;sel.appendChild(o);}sel.value=e.type;sel.disabled=readonly;sel.onchange=()=>{e.type=sel.value;row.style.setProperty('--block-color',M.TYPES[e.type].color);};const text=document.createElement('p'),meta=document.createElement('small');text.textContent=e.text;meta.textContent=[e.role,e.tension!==undefined?Math.round(e.tension*100)+'% tension':'',e.motivation,e.reason,e.thread,['','quiet','clear','life-changing'][e.intensity||2],e.bloom&&e.bloom!=='none'?e.bloom:''].filter(Boolean).join(' · ');row.append(sel,text,meta);if(!readonly){const controls=document.createElement('div');controls.className='event-drama';const role=document.createElement('select');role.setAttribute('aria-label','Story role for '+e.label);for(const value of N.ROLES){const option=document.createElement('option');option.value=value;option.textContent=value;role.append(option);}role.value=e.role||'consequence';role.onchange=()=>{e.role=role.value;};const label=document.createElement('label');label.textContent='Tension ';const output=document.createElement('output');output.textContent=Math.round((e.tension??.35)*100)+'%';const slider=document.createElement('input');slider.type='range';slider.min=0;slider.max=1;slider.step=.05;slider.value=e.tension??.35;slider.setAttribute('aria-label','Tension for '+e.label);slider.oninput=()=>{e.tension=Number(slider.value);output.textContent=Math.round(e.tension*100)+'%';const bar=$('storyAnalysis').querySelectorAll('.tension-arc span')[i];if(bar)bar.style.height=(12+48*e.tension)+'px';};label.append(output,slider);controls.append(role,label);row.append(controls);}box.appendChild(row);});$('growStory').hidden=$('storyNewTreeRow').hidden=!diaryEntries.length||readonly;/* a whole story starts its own tree; a few lines are added to the tree you have */if(diaryEntries.length){$('storyNewTree').checked=!!D.exampleFor($('storyText').value)||diaryEntries.length>=5||design.nodes.length<=1||[M.sample().title,...EXAMPLES.map(x=>x.plan.title)].includes(design.title);newTreeHint();}$('growStory').textContent=`Grow my tree · ${diaryEntries.length} moment${diaryEntries.length===1?'':'s'}`;if(diaryEntries.length&&!readonly)box.scrollIntoView({block:'start',behavior:'smooth'});}
 function offlineRead(text){const s=D.story(text);diaryEntries=s.entries;storyPlan=s.plan;renderEntries();}
 // A new tree takes the kind the reader chose for the story. Moments added to a tree you have leave its kind alone, so the chooser then shows that kind; choosing another there changes the tree.
-function newTreeHint(){const fresh=$('storyNewTree').checked,made=id=>document.getElementById(id),/* these three are made with the story's entries */sel=made('storyTree');if(sel&&storyPlan&&storyPlan.treeBy!=='you'){const kind=fresh?storyPlan.tree:design.tree;sel.value=kind;made('storyTreeWhy').textContent=fresh?storyPlan.treeReason||M.TREES[kind].meaning:'The kind your tree is now. Choose another here to change it.';made('storyTreeIcon').replaceChildren(leafIcon(M.TREES[kind].leaf));}
- $('storyNewTreeRow').querySelector('small').textContent=fresh?'Title, kind of tree and music come from the reader':'Adds these moments to the tree you have';}
+function newTreeHint(){const fresh=$('storyNewTree').checked,made=id=>document.getElementById(id),/* these three are made with the story's entries */sel=made('storyTree');const form=made('storyForm');if(form&&!storyPlan.formEdited)form.value=(fresh?storyPlan:design).form||'natural';const stage=made('storyStage');if(stage&&!storyPlan.stageEdited)stageOptions(stage,fresh?{nodes:diaryEntries,stage:storyPlan.stage}:design);
+ if(sel&&storyPlan&&storyPlan.treeBy!=='you'){const kind=fresh?storyPlan.tree:design.tree;sel.value=kind;made('storyTreeWhy').textContent=fresh?storyPlan.treeReason||M.TREES[kind].meaning:'The kind your tree is now. Choose another here to change it.';made('storyTreeIcon').replaceChildren(leafIcon(M.TREES[kind].leaf));}
+ $('storyNewTreeRow').querySelector('small').textContent=!fresh?'Adds these moments to the tree you have':
+  D.exampleFor($('storyText').value)?'Keep the original settings to recreate the example.':'Title, kind of tree and music come from the reader';}
 $('storyNewTree').onchange=newTreeHint;
-function grow(entries,example=false){const fresh=$('storyNewTree').checked,was=design.tree;if(fresh){checkpoint();design=M.plant(storyPlan);selected=null;attachment=null;}
+function grow(entries){const fresh=$('storyNewTree').checked,was=design.tree;if(fresh){checkpoint();design=M.plant(storyPlan);selected=null;attachment=null;}
  if(!fresh)checkpoint();const start=placement('growth')||M.reopen(design);if(!start){toast('Every path has ended. Select a growing block to continue from it.');return;}const {count,last,at,cut}=M.grow(design,entries,start);
  // Added to a tree you already have, the moments leave its kind alone unless you chose another in the story panel.
+ if(!fresh&&storyPlan?.formEdited)design.form=storyPlan.form;
+ if(!fresh&&storyPlan?.stageEdited)setStage(design,storyPlan.stage||'auto');
  if(!fresh&&storyPlan?.treeBy==='you'&&M.TREES[storyPlan.tree]){design.tree=storyPlan.tree;design.treeBy='you';if(design.tree!==was)M.arrange(design,design.nodes.map(n=>n.id));}
- if(!fresh&&storyPlan?.music?.ensembleBy==='you'){if(Mu.ENSEMBLES[storyPlan.music.ensemble]){design.music.ensemble=storyPlan.music.ensemble;design.music.ensembleBy='you';}else{delete design.music.ensemble;delete design.music.ensembleBy;}}
+ if(!fresh&&storyPlan?.music?.ensembleBy==='you'){
+  setEnsemble(design.music,ensembleValue(storyPlan.music));
+  if(!design.music.ensemble)delete design.music.ensembleBy;
+ }
  selected=last?.id||selected;attachment=at&&!at.insert?at:null;dirty();updateAll();diaryEntries=[];renderEntries();/* the story stays in its box beside the tree it grew into */toast(cut?`${count} of ${entries.length} moments grew into your tree: it holds up to 48 blocks. Press Play story to hear it.`:`${count} moment${count===1?'':'s'} grew into your tree. Press Play story to hear it.`);}
 $('growStory').onclick=()=>grow(diaryEntries);
 // Examples: a story, how it was read, its tree and its music, loaded in one step and needing no AI key.
-function loadExample(ex,first=false){stopPlay();const interpretation=N.offline(ex.text,ex.entries);diaryEntries=interpretation.entries.map((e,i)=>({...e,...N.event(ex.entries[i])}));storyPlan={analysis:ex.plan.analysis||interpretation.analysis,title:ex.plan.title,music:{composition:interpretation.composition,...ex.plan.music},scene:{...ex.plan.scene},tree:ex.plan.tree,treeReason:ex.plan.treeReason};$('storyNewTree').checked=true;grow(diaryEntries,true);
- $('storyText').value=ex.text;diaryEntries=interpretation.entries.map((e,i)=>({...e,...N.event(ex.entries[i])}));renderEntries(true);diaryEntries=[];
+function loadExample(ex,first=false,variant){
+ stopPlay();
+ $('storyText').value=ex.text;
+ storyNote();
+ const reading=D.story(ex.text);
+ storyPlan=reading.plan;
+ if(variant)storyPlan.scene.variant=variant;
+ $('storyNewTree').checked=true;
+ grow(reading.entries);
+ diaryEntries=reading.entries;
+ renderEntries(true);
+ diaryEntries=[];
  if(first){history.length=0;$('undo').disabled=true;saveDirty=false;$('save').classList.remove('dirty');}
  toast(`Example: ${ex.name}. Its story is in the Story tab. Press Play story to hear it.`);}
-for(const ex of EXAMPLES){const chip=document.createElement('button');chip.className='example';chip.title=ex.blurb;chip.textContent=ex.name;chip.onclick=()=>loadExample(ex);$('examples').appendChild(chip);
- const item=document.createElement('button');item.setAttribute('popovertarget','fileMenu');item.setAttribute('popovertargetaction','hide');item.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg>';item.append('Example: '+ex.name);item.onclick=()=>{loadExample(ex);setMode('story');};$('exampleMenu').appendChild(item);}
+const openExamples=TreeExamplePicker.mount(M,Mu,EXAMPLES,leafIcon,(ex,variant)=>{
+ setMode('story');loadExample(ex,false,variant);$('inspectorBody').scrollTop=0;
+});
+$('exampleMenu').onclick=$('showExamples').onclick=()=>{
+ if($('fileMenu').matches(':popover-open'))$('fileMenu').hidePopover();
+ openExamples();
+};
 // Keep an unfinished story across reloads, in this browser only.
 $('storyText').addEventListener('input',()=>{try{localStorage.setItem(DRAFT,$('storyText').value.slice(0,60000));}catch{}});
 // ---- Arduino: live wind in over Web Serial, flap commands out while the score plays ----
@@ -325,7 +723,13 @@ $('arduinoKit').onclick=()=>{const plan=arduinoPlan(),parts=flapParts();download
 $('viewWiring').onclick=()=>{const url=URL.createObjectURL(new Blob([A.wiring(arduinoPlan())],{type:'image/svg+xml'}));window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000);};
 // AI readers live behind the local server (keys stay in .env); offline keywords always work.
 let serverUp=false;
-function storyNote(){const r=$('storyReader').value,n=$('storyText').value.trim().length;$('readerNote').textContent=(r==='offline'?'Runs in this browser. Nothing is sent.'+(serverUp?'':' AI readers need the app started with npm start.'):`${$('storyReader').selectedOptions[0]?.title||''} Your story is sent to an outside AI service to be read.`.trim())+(n>36000?' Only the first 36,000 characters are read.':'');}
+function storyNote(){
+ const text=$('storyText').value,example=D.exampleFor(text);
+ if(example){
+  $('readerNote').textContent=`“${example.name}” matches a built-in story. You’ll get the same tree and score as in the picker. Edit the wording for a new reading.`;
+  return;
+ }
+ const r=$('storyReader').value,n=text.trim().length;$('readerNote').textContent=(r==='offline'?'Runs in this browser. Nothing is sent.'+(serverUp?'':' AI readers need the app started with npm start.'):`${$('storyReader').selectedOptions[0]?.title||''} Your story is sent to an outside AI service to be read.`.trim())+(n>36000?' Only the first 36,000 characters are read.':'');}
 $('storyReader').onchange=storyNote;$('storyText').addEventListener('input',storyNote);storyNote();
 fetch('/api/readers').then(r=>r.ok?r.json():Promise.reject()).then(list=>{serverUp=true;for(const r of list){const o=document.createElement('option');o.value=r.id;o.textContent=r.ready?r.label:`${r.label} · not set up`;o.title=r.about||'';o.disabled=!r.ready;$('storyReader').appendChild(o);}const first=list.find(r=>r.ready);if(first)$('storyReader').value=first.id;storyNote();}).catch(()=>{});
 // Upload a story: plain text, Markdown or a Word .docx, unzipped here in the browser.
@@ -340,9 +744,9 @@ async function loadStoryFile(f){if(!f)return;try{const name=f.name.toLowerCase()
   const text=(name.endsWith('.docx')?await docxText(await f.arrayBuffer()):await f.text()).trim();if(!text)throw Error('That file has no text.');const box=$('storyText');box.value=(box.value.trim()?box.value.trim()+'\n\n':'')+text;storyNote();toast(`Added ${f.name}. Press Read my story.`);}catch(e){toast(e.message);}}
 $('storyUpload').onclick=()=>$('storyFile').click();$('storyFile').onchange=()=>{loadStoryFile($('storyFile').files[0]);$('storyFile').value='';};
 {const box=$('storyText');box.addEventListener('dragover',e=>{e.preventDefault();box.classList.add('dropping');});box.addEventListener('dragleave',()=>box.classList.remove('dropping'));box.addEventListener('drop',e=>{box.classList.remove('dropping');const f=e.dataTransfer?.files[0];if(f){e.preventDefault();loadStoryFile(f);}});}
-$('readStory').onclick=async()=>{const text=$('storyText').value,reader=$('storyReader').value,button=$('readStory');if(!text.trim()){toast('Write or speak a few sentences first.');return;}if(reader==='offline'){offlineRead(text);return;}
- button.disabled=true;button.textContent='Reading…';try{const res=await fetch('/api/read',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,36000),reader})}),data=await res.json();if(!res.ok)throw Error(data.error||'Reading failed.');diaryEntries=data.entries;storyPlan={analysis:N.normalize(data.analysis,text)||N.offline(text,data.entries).analysis,title:data.title,scene:{...D.chooseScene(text),...data.scene},music:{...data.music,ensemble:data.music?.ensemble||D.chooseEnsemble(text)||undefined},...(M.TREES[data.tree]?{tree:data.tree,treeReason:data.treeReason||''}:D.chooseTree(text,diaryEntries))};if(data.music?.mood)toast(`Music: ${Mu.keyName(data.music.key||score.key)}, ${data.music.mood}${Mu.ENSEMBLES[storyPlan.music.ensemble]?', for '+Mu.ENSEMBLES[storyPlan.music.ensemble].name.toLowerCase():''}`);if(!diaryEntries.length)toast('The reader found no events. Try a few more sentences.');renderEntries();}
- catch(e){toast(e.message+' Used the offline reader instead.');offlineRead(text);}finally{button.disabled=false;button.textContent='Read my story';}};
+$('readStory').onclick=async()=>{const text=$('storyText').value,reader=$('storyReader').value,button=$('readStory');if(!text.trim()){toast('Write or speak a few sentences first.');return;}if(reader==='offline'||D.exampleFor(text)){offlineRead(text);return;}
+ button.disabled=true;button.textContent='Reading…';try{const res=await fetch('/api/read',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,36000),reader})}),data=await res.json();if($('storyText').value!==text)return;if(!res.ok)throw Error(data.error||'Reading failed.');diaryEntries=data.entries;storyPlan={form:M.isBonsai(text)?'bonsai':'natural',analysis:N.normalize(data.analysis,text)||N.offline(text,data.entries).analysis,title:data.title,scene:{...D.chooseScene(text),...data.scene},music:{...data.music,ensemble:data.music?.ensemble||D.chooseEnsemble(text)||undefined},...(M.TREES[data.tree]?{tree:data.tree,treeReason:data.treeReason||''}:D.chooseTree(text,diaryEntries))};if(data.music?.mood)toast(`Music: ${Mu.keyName(data.music.key||score.key)}, ${data.music.mood}${Mu.ENSEMBLES[storyPlan.music.ensemble]?', for '+Mu.ENSEMBLES[storyPlan.music.ensemble].name.toLowerCase():''}`);if(!diaryEntries.length)toast('The reader found no events. Try a few more sentences.');renderEntries();}
+ catch(e){if($('storyText').value!==text)return;toast(e.message+' Used the offline reader instead.');offlineRead(text);}finally{button.disabled=false;button.textContent='Read my story';}};
 // Stopped-pipe voice (from Tube Chord Lab): odd harmonics only, a breath-noise onset, slow release.
 function blow(f,when,dur){const ac=context(),out=ac.createGain(),lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=f*7;out.gain.value=0;out.connect(lp);lp.connect(ac.destination);let n=0;for(let h=1;h<=9;h+=2){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f*h;o.detune.value=(Math.random()-.5)*6;g.gain.value=Math.pow(1/h,1.2);o.connect(g);g.connect(out);o.start(when);o.stop(when+dur+1.5);n++;}
  const nb=ac.createBuffer(1,ac.sampleRate*.4,ac.sampleRate),dat=nb.getChannelData(0);for(let k=0;k<dat.length;k++)dat[k]=(Math.random()*2-1)*Math.exp(-k/(ac.sampleRate*.08));const ns=ac.createBufferSource(),nf=ac.createBiquadFilter(),ng=ac.createGain();ns.buffer=nb;nf.type='bandpass';nf.frequency.value=f;nf.Q.value=12;ng.gain.value=.6;ns.connect(nf);nf.connect(ng);ng.connect(out);ns.start(when);
@@ -354,7 +758,7 @@ $('airTemp').onchange=()=>{const v=Number($('airTemp').value);if(!Number.isFinit
 function refit(){draw(true);if(stageView==='scene')window.LifeTree.refit?.();}
 function setView(next){if(next==='scene'&&window.LifeTree?.sceneError)next='plan';if(next!=='scene')closeGuide();stageView=next;document.querySelectorAll('[data-view]').forEach(b=>{const on=b.dataset.view===next;b.classList.toggle('chosen',on);b.setAttribute('aria-pressed',on);});$('stage3d').hidden=next!=='scene';document.querySelector('.canvas-wrap').classList.toggle('scene-view',next==='scene');if(next==='plan')draw(true);}
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{viewFor[mode]=b.dataset.view;setView(b.dataset.view);};
-function setScore(open){$('scoreWrap').dataset.open=open;$('scoreToggle').setAttribute('aria-expanded',open);$('scoreToggle').classList.toggle('chosen',open);refit();}
+function setScore(open){if(!open)expandPage(false);$('scoreWrap').dataset.open=open;$('scoreToggle').setAttribute('aria-expanded',open);$('scoreToggle').classList.toggle('chosen',open);refit();}
 $('scoreToggle').onclick=()=>{scoreFor[mode]=$('scoreWrap').dataset.open!=='true';setScore(scoreFor[mode]);};$('scoreClose').onclick=()=>{scoreFor[mode]=false;setScore(false);};
 // Slide each segmented control's thumb under its chosen button, and fill each slider up to its thumb.
 function syncSegs(){for(const s of document.querySelectorAll('.seg')){const b=s.querySelector('.chosen');s.style.setProperty('--seg-on',b?1:0);if(b){s.style.setProperty('--seg-x',b.offsetLeft+'px');s.style.setProperty('--seg-w',b.offsetWidth+'px');}}}
@@ -395,9 +799,9 @@ $('guideScrub').oninput=()=>{const v=+$('guideScrub').value;guide.playing=false;
 $('guideExplode').onclick=()=>{guide.explode=!guide.explode;$('guideExplode').setAttribute('aria-pressed',guide.explode);guideShown='';renderGuide();};
 // What the 3D stage (scene3d.js, an ES module that loads after this script) reads and calls.
 setTimeout(()=>{kindToast=true;},1500);
-window.LifeTree={state:()=>({design,layout,selected,attachment,listening,score,kinds:showKinds,scene:sceneNow,flaps:sim?flapOpen:null,playing:playback?playingMeasure:-1,guide:guide.on?guide:null}),look,wind:windAt,levels:leafLevel,pulses,select:(id,port)=>{choose(id,port);if(port!==undefined&&mode!=='build')setMode('build');},setView,insets,refit:null,sceneError:null};
+window.LifeTree={reportPlacement,state:()=>({design,layout,selected,attachment,listening,score,kinds:showKinds,scene:sceneNow,flaps:sim?flapOpen:null,playing:playback?playingMeasure:-1,guide:guide.on?guide:null}),look,wind:windAt,levels:leafLevel,pulses,select:(id,port)=>{choose(id,port);if(port!==undefined&&mode!=='build')setMode('build');},setView,insets,refit:null,sceneError:null};
 // First visit: open on an example so the path from story to tree to music is on show. A saved tree opens as it was left.
-if(restored||!EXAMPLES.length)updateAll();else loadExample(EXAMPLES[0],true);
+if(restored||!EXAMPLES.length)updateAll();else loadExample(EXAMPLES.find(ex=>ex.id==='lasttrain')||EXAMPLES[0],true);
 {let draft='';try{draft=localStorage.getItem(DRAFT)||'';}catch{}if(draft.trim()){$('storyText').value=draft;$('storyEntries').replaceChildren();}}
 storyNote();mode=null;setMode(restored?'build':'story');fillRanges();syncSegs();requestAnimationFrame(frame);
 

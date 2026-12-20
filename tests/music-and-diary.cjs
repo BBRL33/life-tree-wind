@@ -90,7 +90,11 @@ assert.equal(D.chooseTree('We met at school. His hands were rough like pine bark
  {let led=0;const order=[...sc.notes.entries()].filter(([id])=>!['leaf'].includes(v.nodes.find(n=>n.id===id).type)).sort((a,b)=>a[1].at-b[1].at);order.forEach(([id,i],k)=>{const nx=order[k+1];if(!nx)return;const bar=i.phrase.at(-1),a=bar.at(-2),z=bar.at(-1),to=nx[1].notes.find(x=>x.p!==null),type=v.nodes.find(n=>n.id===id).type;
    if(a&&z&&a.len===1&&z.len===1&&to&&Math.abs(to.p-z.p)===1){led++;assert(!['sadness','failure','pause'].includes(type),'no lead-in out of '+type);}});assert(led>=1,'phrases are joined by lead-ins');}
  // Pace: sadness is slower than the tempo, conflict faster, hope gathers speed, failure slows as it goes, a pause holds, and the clock adds up.
- assert(mean('sad')<sc.tempo*.9,'sadness is slower');assert(mean('fight')>sc.tempo*1.05,'conflict presses on');assert(mean('hope',2)>mean('hope')+3,'hope gathers speed');assert(mean('fail',3)<mean('fail')-5,'failure slows');assert(mean('stop',1)<sc.tempo*.75,'a pause is held');assert(mean('win')>sc.tempo);
+ assert(mean('sad')<sc.tempo*.9,'sadness is slower');assert(mean('fight')>sc.tempo*1.05,'conflict presses on');assert(mean('hope',2)>mean('hope')+3,'hope gathers speed');assert(mean('fail',3)<mean('fail')-5,'failure slows');assert(mean('stop',1)<sc.tempo*.75,'a pause is held');assert(mean('win',3)>mean('stop',1)+10,'recover over the next phrase after a pause');
+ assert.equal(sc.subTempo.length,sc.bars*16);
+ for(let j=1;j<sc.subTempo.length;j++)assert(Math.abs(Math.log(sc.subTempo[j]/sc.subTempo[j-1]))<.0101,'tempo glide at '+j);
+ assert(Math.min(...Mu.score({...v,music:{...v.music,tempo:50}}).subTempo)>=40,'even a held pause respects the tempo floor');
+ assert(Math.abs(sc.subTempo.reduce((t,v)=>t+15/v,0)-Mu.seconds(sc))<1e-6,'MIDI time agrees with the score');
  assert(new Set(sc.tempi).size>=8,'the tempo is not one number');assert.equal(sc.bpm.length,sc.bars*4);assert.equal(sc.clock.length,sc.bars*4+1);for(let i=1;i<sc.clock.length;i++)assert(sc.clock[i]>sc.clock[i-1]);
  assert(Math.abs(Mu.seconds(sc)-sc.clock.at(-1))<1e-9);for(const b of [0,bar('sad'),bar('fight')+1,sc.coda]){const ms=sc.clock[b*4]*1000;assert(Math.abs(Mu.eighthAt(sc,ms+.001)-b*8)<.01,'the clock finds bar '+(b+1));}assert(Mu.eighthAt(sc,(sc.clock[8]+sc.clock[9])*500)>16&&Mu.eighthAt(sc,(sc.clock[8]+sc.clock[9])*500)<18);
  // The MIDI file carries that pace (many tempo events) and the swell of each moment (expression on every channel); the sheet says in words what the pace does.
@@ -118,6 +122,43 @@ assert.equal(D.chooseTree('We met at school. His hands were rough like pine bark
  const grown=M.plant({title:'Ensembles',tree:'oak',music:{key:'G',tempo:108,ensemble:'chamber'}});M.grow(grown,entries,{node:null,port:0},rnd);const setFor=id=>{const g=structuredClone(grown);g.music.ensemble=id;const v=M.validate(g);return {v,sc:Mu.score(v,M.leafSteps(M.layout(v)))};};
  const eighths=x=>x.reduce((t,n)=>t+n.len,0),sounding=(P,b)=>P.bars[b].some(e=>e.ps),tracks=mid=>{const out=[];let at=14;while(at<mid.length){const len=(mid[at+4]<<24)|(mid[at+5]<<16)|(mid[at+6]<<8)|mid[at+7],end=at+8+len;let i=at+8,tick=0;const t={ch:-1,on:[],progs:[]};
    while(i<end){let d=0,c;do{c=mid[i++];d=d<<7|c&127;}while(c&128);tick+=d;const st=mid[i++];if(st===255){const n=mid[i+1];i+=2+n;continue;}const kind=st&240;if(kind===192){t.ch=st&15;t.progs.push(mid[i++]);}else{if(kind===144&&mid[i+1]){t.ch=st&15;t.on.push({tick,note:mid[i],vel:mid[i+1]});}i+=2;}}out.push(t);at=end;}return out;};
+ // Check the sounding score, engraving and exported attacks at the crest.
+ for(const ex of require('../dist/examples.js')){
+  let seed=19;
+  const design=M.plant(ex.plan);
+  M.grow(design,ex.entries,{node:null,port:0},()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296));
+  const sc=Mu.score(design),section=sc.sections[sc.dramaturgy.peak],b=section.start+Math.floor(section.bars/2);
+  const main=sc.parts[sc.notes.get(section.node).voice],reply=sc.parts.find(p=>p.kind==='colour');
+  const pitches=P=>P.bars[b].flatMap(e=>(e.ps||[]).map(x=>Mu.midi(x.p,x.acc,sc.key)+12*P.shift[b]));
+  const piano=sc.ensemble==='piano',featured=piano?main:reply;
+  const printedBar=id=>Mu.abc(design,sc).split('\n').filter(line=>line.startsWith('[V:'+id+']'))
+   [Math.floor(b/4)].split('|')[b%4];
+  assert.equal(eighths(featured.bars[b]),8,ex.id);
+  if(piano){
+   assert(sc.parts.every(p=>p.bars.every((bar,k)=>!sounding(p,k)||p.prog[k]===0)));
+   assert(main.bars[b].some(e=>e.ps?.length>1));
+   assert.match(printedBar('P1R'),/\[(?:[\^_=]*[a-gA-G][,']*){2,}\]/,'the right-hand chord is engraved at the crest');
+  }else{
+   assert.notEqual(main.prog[b],reply.prog[b],ex.id+' distinct soloists');
+   assert(reply.bars[b].every(e=>!e.ps||e.ps.length===1));
+   assert(new Set(pitches(reply)).size>=2,ex.id+' melodic movement');
+   const [lo,hi]=Mu.RANGE[reply.prog[b]]||[43,91];
+   assert(pitches(reply).every(m=>m>=lo&&m<=hi),ex.id+' playable register');
+   if(ex.id==='tideline'){
+    assert.equal(reply.prog[b],69);
+    assert.deepEqual(reply.bars[b].map(e=>e.ps?e.len:-e.len),[-2,2,2,2]);
+    assert.match(printedBar('Co'),/z2(?:\s*[\^_=]*[a-gA-G][,']*2){3}/,'English horn enters after a beat');
+   }
+  }
+  const exported=tracks(Mu.midiFile(sc,{from:b,to:b}));
+  assert(exported.some(t=>t.progs.includes(featured.prog[b])&&
+   t.on.map(x=>x.note).sort().join()===pitches(featured).sort().join()),ex.id+' MIDI matches featured notes');
+ }
+ // Seeking into a sustained chord must start its voices at tick zero.
+ const held=Mu.score({...d,music:{...d.music,ensemble:'piano'}});
+ const finalTracks=tracks(Mu.midiFile(held,{from:held.bars-1,skip:3.5})).slice(1);
+ assert(finalTracks.some(t=>t.on.length),'the held final chord is still audible');
+ for(const track of finalTracks)assert(track.on.every(n=>n.tick===0),'no second delay when resuming a held chord');
  const tunes={};
  for(const [id,band]of Object.entries(Mu.ENSEMBLES)){const {v,sc}=setFor(id),part=kind=>sc.parts.find(p=>p.kind===kind),bar=t=>sc.notes.get(v.nodes.find(n=>n.note===t).id).at/8,progAt=t=>{const i=sc.notes.get(v.nodes.find(n=>n.note===t).id);return sc.parts[i.voice].prog[i.at/8];};
   assert.equal(sc.ensemble,id);assert(sc.chosen);assert.equal(v.music.ensembleBy,'story','an ensemble planted with the story is the story\'s');for(const p of sc.parts)p.bars.forEach((b,i)=>assert.equal(eighths(b),8,`${id}: ${p.name} bar ${i+1}`));
@@ -128,15 +169,19 @@ assert.equal(D.chooseTree('We met at school. His hands were rough like pine bark
   // Every note lies within reach of its instrument (a fourth of grace for the odd phrase), and the bass still gives each chord its root.
   for(const P of sc.parts.filter(p=>p.kind==='voice'))P.bars.forEach((b,i)=>{for(const e of b)if(e.ps)for(const x of e.ps){const m=Mu.midi(x.p,x.acc,sc.key)+12*P.shift[i],[lo,hi]=Mu.RANGE[P.prog[i]];assert(m>=lo-5&&m<=hi+5,`${id}: ${Mu.label(x.p,x.acc,sc.key)} (${m}) on program ${P.prog[i]} in bar ${i+1}`);}});
   for(let b=0;b<sc.bars;b++){const first=part('bass').bars[b].find(e=>e.ps);if(first&&sc.harm[b][0])assert.equal((Mu.midi(first.ps[0].p,first.ps[0].acc,sc.key)%12+12)%12,Mu.chordRoot(sc.harm[b][0],sc.key),`${id}: bass root in bar ${b+1}`);}
-  /* a band's horns leave the still moments to the held harmony */assert(part('harp').bars.filter(b=>b.some(e=>e.ps)).length>=(id==='band'?sc.bars/3:sc.bars-4),id+': the figure plays throughout');assert.equal(!!band.pad,part('pad').bars.some(b=>b.some(e=>e.ps)),id+': a held harmony only where the ensemble has one');
+  /* a band's horns leave the still moments to the held harmony */const covered=part('harp').bars.filter((bar,b)=>bar.some(e=>e.ps)||
+   id==='duo'&&sc.parts.some(p=>['colour','voice'].includes(p.kind)&&p.prog[b]===0&&sounding(p,b))||
+   id==='piano'&&sc.parts.filter(p=>p.kind==='voice'&&sounding(p,b)).length>=2);
+  assert(covered.length>=(id==='band'?sc.bars/3:sc.bars-4),id+': moving figure or independent piano voices');assert.equal(!!band.pad,part('pad').bars.some(b=>b.some(e=>e.ps)),id+': a held harmony only where the ensemble has one');
   // Drums belong to the band and the jazz combo, on the percussion channel, and nothing else plays there.
-  const mid=Mu.midiFile(sc),tr=tracks(mid).slice(1),drums=tr.filter(t=>t.ch===9);assert.equal(tr.length,sc.parts.length);assert.equal(drums.length,band.drums?1:0,id+': drums');assert.equal(!!part('drums'),!!band.drums);
+  const mid=Mu.midiFile(sc),tr=tracks(mid).slice(1),drums=tr.filter(t=>t.ch===9);assert.equal(tr.length,(sc.hands||sc.parts).length);assert.equal(drums.length,band.drums?1:0,id+': drums');assert.equal(!!part('drums'),!!band.drums);
   if(band.drums)assert(drums[0].on.length>20&&drums[0].on.every(n=>[36,37,38,42,44,46,49,51,57].includes(n.note)),id+': only the drums in the sound bank');
   assert.equal(new Set(tr.filter(t=>t.ch!==9&&t.on.length).map(t=>t.ch)).size,tr.filter(t=>t.ch!==9&&t.on.length).length,id+': one channel to a part');
   // Swing: in jazz the second eighth of a beat comes two thirds of the way through it; everywhere else it is in the middle.
   {const off=tr.flatMap(t=>t.on).filter(n=>n.tick<sc.coda*8*240).map(n=>((n.tick%480)+480)%480).filter(x=>x>120&&x<420),late=off.filter(x=>x>300).length;if(off.length)assert(band.swing?late>off.length*.9:late<off.length*.1,id+': swing '+late+'/'+off.length);assert.equal(!!sc.swing,!!band.swing);}
   // The sheet names the ensemble's own parts, and gives drums a percussion staff.
-  const full=Mu.abc(v,sc,true);assert(full.includes(`name="${band.bass.name}"`)&&full.includes(`name="${band.fig.name}"`),id+': parts are named');assert.equal(/clef=perc/.test(full),!!band.drums);assert(!Mu.playAbc(v,sc).includes('NaN'));
+  const full=Mu.abc(v,sc,true);if(id==='piano')assert.match(full,/%%score \{ P1R P1L \} \{ P2R P2L \}/,'a grand staff per pianist');
+  else assert(full.includes(`name="${band.bass.name}"`)&&full.includes(`name="${band.fig.name}`),id+': parts are named');assert.equal(/clef=perc/.test(full),!!band.drums);assert(!Mu.playAbc(v,sc).includes('NaN'));
   if(id==='piano')assert(sc.parts.every(p=>p.bars.every((b,i)=>!b.some(e=>e.ps)||p.prog[i]===0)),'a piano piece is all piano');
   if(id==='orchestra'){const b=bar('three');assert(sounding(part('tutti'),b)&&sounding(part('timp'),b)&&sounding(part('double'),b),'horns, timpani and a doubled tune at a strong success');assert(!sounding(part('tutti'),bar('one'))&&!sounding(part('timp'),bar('five')),'and not in an ordinary or a sad moment');assert(sounding(part('timp'),sc.bars-1),'timpani on the last chord');}
   if(id==='band'){const b=bar('three'),dr=part('drums');assert(dr.bars[b].length>4,'a march on the snare in success');assert(!sounding(dr,bar('five')),'no drums in sadness');assert(part('bass').prog[b]===58);assert(part('harp').bars[b].every((e,j)=>!!e.ps===!!(j%2)),'horns after the beat');}
@@ -153,7 +198,7 @@ assert.equal(D.chooseTree('We met at school. His hands were rough like pine bark
   {const cn=grow([E('growth','a','小时候'),E('friendship','a','外公'),E('sadness','a','离别'),E('hope','a','回家')],'apple','G',76,'院子');assert.equal(fit(cn),'silk','a story told in Chinese is set for silk and bamboo');}
   assert(Mu.ENSEMBLES[fit(grow([E('growth','a','a'),E('friendship','a','b'),E('hope','a','c')],'birch','F',72))]);
   const all=new Set();for(const tree of Object.keys(M.TREES))for(const [key,tempo]of [['C',72],['G',112],['Am',60],['Dm',96]])for(const list of [entries,entries.slice(0,4),[...entries,...entries.map(e=>({...e,text:e.text+'2',label:e.text+'2'}))].filter(e=>e.type!=='leaf'),entries.map(e=>({...e,type:e.type==='leaf'?'leaf':'sadness'})),entries.map((e,i)=>({...e,type:e.type==='leaf'?'leaf':i%2?'success':'failure'})),/* a long struggle at full strength */Array.from({length:18},(_,i)=>E(i%3?'conflict':'growth','abcd'[i%4],'w'+i,3))])all.add(fit(grow(list,tree,key,tempo,tree+key)));
-  assert(all.size>=8,'the trees spread over the ensembles: '+[...all].join(' '));assert.equal(Object.keys(Mu.ENSEMBLES).length,10);}
+  assert(all.size>=8,'the trees spread over the ensembles: '+[...all].join(' '));assert.equal(Object.keys(Mu.ENSEMBLES).length,11);}
  // What the story is about decides before the shape of the tree does: a city story and a village story get different ensembles, a story in Chinese is for silk and bamboo, and it is the same every time.
  {const tell=(sentences,tree='oak',key='C',tempo=88)=>{const g=M.plant({title:'T',tree,music:{key,tempo}});M.grow(g,sentences.map((s,i)=>({type:['growth','friendship','hope','success'][i%4],thread:'a',text:s,label:s.slice(0,20),intensity:2,bloom:'none',friend:null})),{node:null,port:0},rnd);return M.validate(g);};
   const city=tell(['I grew up in the city, in an apartment over a bar.','The subway ran under our street all night.','Downtown was neon and taxis.','I left the city and came back.']),farm=tell(['I grew up on a farm outside the village.','We brought the harvest in from the fields.','The cow knew my voice.','I left the village and came back.']);
@@ -162,14 +207,15 @@ assert.equal(D.chooseTree('We met at school. His hands were rough like pine bark
   {const loss=tell(['My grandmother died in the hospital.','The funeral was in the rain.','I stood at the grave.','Grief stayed all winter.'],'oak','Dm',60);loss.nodes.forEach(n=>{if(n.type!=='leaf'&&n.type!=='branch')n.type='sadness';});assert(['quartet','piano'].includes(Mu.fitEnsemble(loss)),'a death is for a quartet or a piano: '+Mu.fitEnsemble(loss));}
   // A dark story gives its first thread the darkest lead of its ensemble; a bright story the brightest.
   const sad=tell(['a','b','c','d']);sad.nodes.forEach(n=>{if(n.type!=='leaf')n.type='sadness';});assert(Mu.settings(sad).dark&&!Mu.settings(farm).dark);
-  assert.equal(Mu.leadOf({type:'growth'},0,'chamber',true).name,'Cello');assert.equal(Mu.leadOf({type:'growth'},0,'chamber',false).name,'Flute');assert.equal(Mu.leadOf({type:'growth'},0,'band',true).name,'Trombone');assert.equal(Mu.leadOf({type:'growth'},0,'band',false).name,'Trumpet');assert.equal(Mu.leadOf({type:'growth'},0,'silk',true).name,'Erhu');
+  assert.equal(Mu.leadOf({type:'growth'},0,'chamber',true).name,'Cello');assert.equal(Mu.leadOf({type:'growth'},0,'chamber',false).name,'Flute');for(const dark of [true,false])assert(![56,57].includes(Mu.leadOf({type:'growth'},0,'band',dark).program),'unprompted brass stays out of the lead');assert.equal(Mu.leadOf({type:'growth'},0,'silk',true).name,'Erhu');
   sad.music.ensemble='chamber';farm.music.ensemble='chamber';const first=d=>{const s=Mu.score(d),i=s.notes.get(d.nodes[0].id);return s.parts[i.voice].prog[i.at/8];};assert.notEqual(first(sad),first(farm),'the same ensemble opens on a different instrument for a sad story');}
  // A story about making music is set for the ensemble it names; any other leaves the choice open.
  assert.equal(D.chooseEnsemble('I joined the jazz band in ninth grade. I played vibraphone in the jazz combo every Friday. We lost the competition. We played again.'),'jazz');assert.equal(D.chooseEnsemble('我从小学钢琴。'),'piano');assert.equal(D.chooseEnsemble('I walked past a piano once on my way to the harbour. Then I went to school in the next town over. I failed my first exam and felt ashamed. I tried again the following spring. I passed, and my mother cried.'),null,'one passing mention does not choose');
  // The instrument a story names leads it: the erhu in a story about learning the erhu, though the story is bright and the erhu is the ensemble's darkest voice.
  {const d={title:'院子',music:{ensemble:'silk'},nodes:[{type:'growth',label:'跟外公学二胡',note:'外公教我拉二胡'}]};assert.equal(Mu.namedLead(d,'silk'),110);assert.equal(Mu.leadOf({type:'growth',strand:0},0,'silk',false,110).name,'Erhu');assert.equal(Mu.leadOf({type:'growth',strand:0},0,'silk',false,null).name,'Yangqin');assert.equal(Mu.namedLead({title:'x',nodes:[]},'silk'),null);assert.equal(D.chooseEnsemble('外公教我拉二胡，我每天练二胡。'),'silk');}
+ assert.equal(D.chooseEnsemble('We played a violin and piano duet.'),'duo');
  assert.equal(D.story('I played the violin with my sister. She played the cello. Our duet won a prize. I hope to play again.').plan.music.ensemble,'trio');assert.equal(D.story('I was born in a small town. I failed my exam. I passed at last.').plan.music.ensemble,undefined);}
-console.log('PASS music: phrases of four and eight bars, tempo that breathes, a manner for each feeling, harmony, ensemble, variations, edits, tuned leaves, ABC, MIDI; story order, pauses; diary reader; eight ensembles, registers, drums, swing, how one is chosen');
+console.log('PASS music: phrases of four and eight bars, tempo that breathes, a manner for each feeling, harmony, ensemble, variations, edits, tuned leaves, ABC, MIDI; story order, pauses; diary reader; eleven ensembles, registers, drums, swing, how one is chosen');
 
 // A complete dramatic argument changes the composition's form and orchestration, even when the event labels are identical.
 {
@@ -177,12 +223,42 @@ console.log('PASS music: phrases of four and eight bars, tempo that breathes, a 
  const make=()=>({title:'The bridge we chose to rebuild',music:{key:'D',tempo:88,ensemble:'orchestra',composition:{identity:'Trust is rebuilt through shared work',gesture:'rising',development:'A climbing wish is fragmented under pressure, then returns quietly.',ending:'transformed'}},analysis:{centralIdea:'Trust is rebuilt through shared work',desire:'To return home together',motifs:[{image:'bridge',meaning:'connection'}]},nodes:roles.map((role,i)=>({id:'event'+i,parent:i?'event'+(i-1):null,port:0,beat:i,strand:0,type:'growth',label:role,note:'We remember '+role,intensity:i===3?3:2,role,tension:tensions[i],bloom:'none'}))});
  const d=make(),s=Mu.score(d),active=(kind,b)=>s.parts.find(p=>p.kind===kind)?.bars[b].some(e=>e.ps),count=b=>s.parts.filter(p=>p.kind!=='voice'&&p.bars[b].some(e=>e.ps)).length;
  assert(s.dramaturgy.active);assert.equal(s.dramaturgy.peak,3);assert.equal(s.dramaturgy.centralIdea,d.analysis.centralIdea);assert.equal(s.dramaturgy.gesture,'rising');
- assert.deepEqual(s.sections.map(x=>x.role),roles);assert.equal(s.spans[0],2);assert.equal(s.spans[3],8);assert.equal(s.spans[4],2,'a quiet consequence is concise');
- assert.equal(count(0),0,'the theme begins alone');assert.equal(count(1),1,'the foundation enters after the theme');
+ assert.deepEqual(s.sections.map(x=>x.role),roles);assert.equal(s.spans[0],4);assert.equal(s.spans[3],16);assert.equal(s.spans[4],4);
+ assert(s.periods.every(p=>p.bars>=8&&p.bars<=16));
+ assert.equal(s.periods.reduce((a,p)=>a+p.bars,0),s.reprise-s.intro);
+ assert(count(0)>=2&&count(1)>=2,'the theme begins with harmonic support');
+ for(const [type,ensemble,expected] of [['sadness','piano','unfold'],['conflict','band','attack'],['growth','jazz','pulse']]){
+  const story=make();story.music.ensemble=ensemble;story.music.tempo=100;story.nodes[0].type=type;story.nodes[0].intensity=2;
+  story.title='Trumpet';const piece=Mu.score(story);assert.equal(piece.opening,expected);
+  for(let b=0;b<2;b++)assert(piece.parts.some(p=>p.kind!=='voice'&&p.bars[b].some(e=>e.ps)),'accompanied opening');
+  if(ensemble!=='piano'){
+   assert.equal(piece.parts[0].prog[0],56,'explicit trumpet preserved');
+   for(let b=0;b<piece.bars;b++)if(piece.parts.some(p=>p.kind==='voice'&&p.prog[b]===56&&p.bars[b].some(e=>e.ps)))
+    assert(piece.parts.filter(p=>p.kind!=='voice'&&p.bars[b].some(e=>e.ps)).length>=2,'brass supported in bar '+b);
+  }
+ }
+ for(const x of [0,.5,4/3,6.4,10.5,s.total-1/3]){
+  assert(Math.abs(Mu.eighthAt(s,1000*Mu.secondsAt(s,x))-x)<1e-7,'seek and playback clocks invert at '+x);
+ }
+ assert.equal(s.subClock.length,s.bars*16+1);
  const turn=s.sections[3],crest=turn.start+turn.bars/2;assert(count(crest)>count(s.starts[0])+2,'the dramatic turn earns a fuller orchestration');
  assert(active('tutti',crest)&&active('timp',crest)&&active('double',crest),'the climax uses the whole orchestra');
  assert(s.parts.find(p=>p.kind==='tutti').bars.filter(b=>b.some(e=>e.ps)).length<=2,'orchestral weight is reserved for one high point');
- const after=s.notes.get('event4').phrase.at(-1);assert.equal(after.at(-1).p,null,'the consequence leaves a breath');
+ assert.equal(s.parts[0].bars[crest-1].at(-1).ps,null,'space before the arrival');
+ assert(s.parts[0].bars[crest][0].accent,'theme projects at the peak');
+ const jazz=make();jazz.music.ensemble='jazz';jazz.music.tempo=110;
+ const pulse=Mu.score(jazz);
+ assert.equal(pulse.opening,'pulse');
+ for(const kind of ['bass','drums','harp'])assert(pulse.parts.find(p=>p.kind===kind).bars[0].some(e=>e.ps),'swing entrance includes '+kind);
+ const resolved=make();resolved.music.composition.ending='resolved';
+ const reply=Mu.score(resolved);
+ const peakHarmony=s.harm.slice(s.starts[3],s.starts[3]+16);
+ assert.equal(new Set([0,4,8,12].map(k=>JSON.stringify(peakHarmony.slice(k,k+4)))).size,4,'a 16-bar turn develops the progression');
+ assert(peakHarmony.flat().includes('V7/IV'),'the bridge tonicizes the subdominant');
+ assert.equal(s.notes.get('event3').phrase.length,16);
+ assert.deepEqual(s.harm.slice(s.reprise),reply.harm.slice(reply.reprise),'the reprise keeps its chords');
+ assert.notDeepEqual(s.parts[0].bars[s.reprise+1],reply.parts[0].bars[reply.reprise+1]);
+ const after=s.notes.get('event4').phrase.at(-1);assert.notEqual(after.at(-1).p,null,'the consequence leads directly into the resolution');
  assert.equal(s.sections[2].motif,'fragment');assert.equal(s.sections[5].motif,'return');assert.deepEqual(s.notes.get('event5').notes.map(n=>n.len),s.theme.map(n=>n[1]),'the resolution recognizably remembers the theme');
  for(const P of s.parts)P.bars.forEach((b,i)=>assert.equal(eighths(b),8,`${P.name}: narrative bar ${i}`));
  const rebuilt=make();rebuilt.nodes.forEach((n,i)=>{n.id='new'+i;n.parent=i?'new'+(i-1):null;});const again=Mu.score(rebuilt);
@@ -192,9 +268,22 @@ console.log('PASS music: phrases of four and eight bars, tempo that breathes, a 
  const edited=make();edited.nodes[0].notes=[{p:2,acc:0,len:3},{p:4,acc:0,len:1},{p:1,acc:0,len:4}];assert.deepEqual(Mu.score(edited).notes.get('event0').notes,edited.nodes[0].notes,'written notes remain authoritative');
  const fallen=make();fallen.music.composition.gesture='falling';assert.notDeepEqual(Mu.settings(fallen).theme,Mu.settings(d).theme,'a different musical gesture changes the motif');
  for(const gesture of ['rising','falling','circling','hesitant','leaping','rocking','marching']){const v=make();v.music.composition.gesture=gesture;assert(Mu.validTheme(Mu.settings(v).theme));}
+ // Give the same conflict to different tunes. Count timing alone, so
+ // transposition, register, rests and orchestration cannot pass this check.
+ const runs=new Set();
+ for(const gesture of ['rising','falling','circling','hesitant','leaping','rocking','marching']){
+  const story=make();story.nodes[3].type='conflict';story.music.ensemble='chamber';
+  story.music.composition.gesture=gesture;
+  const piece=Mu.score(story),turn=piece.sections[3],lead=piece.parts[piece.notes.get(turn.node).voice];
+  for(const bar of lead.bars.slice(turn.start,turn.start+turn.bars)){
+   assert.equal(eighths(bar),8);
+   if(bar.some(e=>e.len===.5)&&bar.some(e=>e.len>=1))runs.add(bar.map(e=>e.len).join());
+  }
+ }
+ assert(runs.size>=7,'conflict passages develop the rhythms of their different themes');
  const open=make();open.music.composition.ending='open';const os=Mu.score(open),last=os.parts[0].bars.at(-1)[0];assert.equal((last.ps[0].p%7+7)%7,4,'an open ending rests on the fifth');assert(!last.ferm);
  const quartet=make();quartet.music.ensemble='quartet';quartet.nodes.forEach(n=>{n.strand=3;});const qs=Mu.score(quartet);for(let b=0;b<qs.bars;b++)for(const prog of [41,42])assert(qs.parts.filter(P=>P.prog[b]===prog&&P.bars[b].some(e=>e.ps)).length<=1,'one viola or cello player has only one independent line');
- const junction=make();junction.nodes[3].type='branch';const js=Mu.score(junction);assert.equal(js.dramaturgy.peak,3);assert.equal(js.spans[3],8,'a narratively important turning point gets musical space');
+ const junction=make();junction.nodes[3].type='branch';const js=Mu.score(junction);assert.equal(js.dramaturgy.peak,3);assert.equal(js.spans[3],16,'a narratively important turning point gets musical space');
  assert(!Mu.abc(d,s).includes('NaN')&&!Mu.playAbc(d,s).includes('NaN'));assert(Mu.midiFile(s).length>1000);
  console.log('PASS narrative composition: dramatic form, semantic motifs, earned climax, orchestral space, phrase breaths, stable rebuilding, musician overrides');
 }

@@ -1,6 +1,6 @@
 /* Diary → blocks. A small keyword reader that runs locally (nothing is sent anywhere): it finds the feeling each sentence's words carry,
    gathers the sentences into moments, and plans a tree and its music from the shape of the whole story. It is a fallback: an AI reader understands far more. */
-(function(root,factory){const common=typeof module==='object'&&module.exports,api=factory(common?require('./narrative.js'):root.TreeNarrative,()=>common?require('./model.js'):root.TreeModel);if(common)module.exports=api;else root.TreeDiary=api;})(typeof self!=='undefined'?self:this,function(Narrative,getModel){
+(function(root,factory){const common=typeof module==='object'&&module.exports,api=factory(common?require('./narrative.js'):root.TreeNarrative,()=>common?require('./model.js'):root.TreeModel,common?require('./music.js'):root.TreeMusic,common?require('./examples.js'):root.TreeExamples);if(common)module.exports=api;else root.TreeDiary=api;})(typeof self!=='undefined'?self:this,function(Narrative,getModel,Music,examples){
 'use strict';
 // English terms match as whole words with the endings their spelling takes (fail, fails, failed, failing; hope, hopes, hoped), so that win does not find wind or winter; a term ending in * matches any word that starts with it; Chinese matches anywhere in the sentence.
 const LEX={
@@ -39,14 +39,36 @@ function read(text){const unit=/[㐀-鿿]/.test(text)?.4:1,list=split(text).map(
  gather((a,b)=>!b.top,420);gather((a,b)=>a.type===b.type,560);gather(()=>true,Infinity,(a,b)=>a.top+b.top+(size(a)+size(b))/(400*unit));
  return list.map(m=>{const t=m.texts.join(/[㐀-鿿]/.test(m.lead)?'':' ');return {text:t,type:m.type,label:shortLabel(m.lead),friend:friendName(t),intensity:m.top>=3||/[!！]/.test(m.lead)&&m.top?3:m.top?2:1};});}
 // The kind of tree for a story when no AI reader chose one: a tree the story keeps returning to, else the tree its shape of life suggests.
-const NAMED={persimmon:/\bpersimmons?\b|柿子|柿树/g,cherry:/\bcherry[- ](?:trees?|blossoms?)\b|\bsakura\b|樱花|樱桃树/g,willow:/\bwillows?\b|柳树|杨柳|垂柳|柳枝/g,pine:/\bpines\b|\bpine[- ](?:trees?|forests?|woods?)\b|松树|松柏|青松|松林/g,maple:/\bmaples?\b|枫树|枫叶/g,ginkgo:/\bginkgos?\b|银杏/g,oak:/\boaks?\b|\bacorns?\b|橡树/g,birch:/\bbirch(?:es)?\b|桦树|白桦/g,apple:/\bapple[- ]trees?\b|\borchards?\b|苹果树|果园/g};
+const NAMED={mangrove:/\bmangroves?\b|红树林/g,spruce:/\bspruces?\b|云杉/g,cedar:/\bcedars?\b|雪松/g,acacia:/\bacacias?\b|金合欢/g,jungle:/\b(?:jungle|rainforest) trees?\b|热带雨林/g,persimmon:/\bpersimmons?\b|柿子|柿树/g,cherry:/\bcherry[- ](?:trees?|blossoms?)\b|\bsakura\b|樱花|樱桃树/g,willow:/\bwillows?\b|柳树|杨柳|垂柳|柳枝/g,pine:/\bpines\b|\bpine[- ](?:trees?|forests?|woods?)\b|松树|松柏|青松|松林/g,maple:/\bmaples?\b|枫树|枫叶/g,ginkgo:/\bginkgos?\b|银杏/g,oak:/\boaks?\b|\bacorns?\b|橡树/g,birch:/\bbirch(?:es)?\b|桦树|白桦/g,apple:/\bapple[- ]trees?\b|\borchards?\b|苹果树|果园/g};
 const WATER=/\b(?:river|lake|sea|ocean|row(?:ed|ing)?|swim\w*|swam|boat|rain\w*)\b|河|湖|海|船|雨/g,HOME=/\b(?:kitchen|cook(?:ed|ing)?|recipe|dinner|supper|grandmother|grandma|grandfather|grandpa|harvest|garden|hearth)\b|厨房|做饭|外婆|奶奶|外公|爷爷|团圆|饭桌/g,MOVE=/\bmoved (?:to|away)\b|\bmove to\b|\bimmigra\w*|\bemigra\w*|\bnew (?:country|city|land)\b|\babroad\b|\bleft home\b|搬|移民|出国|离开家|异乡/g;
-const WHY={en:{named:'The story keeps returning to this tree.',willow:'Much of this story is loss carried and lived with.',maple:'This is a story of moving and changing.',persimmon:'Home, family and food run through this story.',pine:'This story keeps going through hard seasons.',cherry:'Friendship and hope fill this story.',birch:'A short story: a young tree on new ground.',apple:'What is striven for in this story is won.',oak:'A long, steady life with deep roots.'},
- zh:{named:'这个故事一再回到这棵树。',willow:'这个故事里有许多失去，被默默地背负着。',maple:'这是一个迁徙与改变的故事。',persimmon:'家、亲人和饭桌贯穿着这个故事。',pine:'这个故事在艰难的季节里一直走下去。',cherry:'友情与希望充满了这个故事。',birch:'一个短短的故事：新土上的一棵小树。',apple:'故事里所追求的，终于得到了。',oak:'漫长而安稳的一生，根扎得很深。'}};
+const WHY={en:{mangrove:'Changing water calls for a web of supporting roots.',spruce:'A high, narrow crown rises through the winter.',cedar:'The tiers shelter those who come after.',acacia:'A broad crown offers shade through the dry season.',jungle:'Vines link many lives in one tall canopy.',named:'The story keeps returning to this tree.',willow:'Much of this story is loss carried and lived with.',maple:'This is a story of moving and changing.',persimmon:'Home, family and food run through this story.',pine:'This story keeps going through hard seasons.',cherry:'Friendship and hope fill this story.',birch:'A short story: a young tree on new ground.',apple:'What is striven for in this story is won.',oak:'A long, steady life with deep roots.'},
+ zh:{mangrove:'潮水起落，许多支柱根一起稳住树身。',spruce:'尖尖的树冠穿过寒冬。',cedar:'层层枝叶为后来的人遮风挡雨。',acacia:'伞状树冠在旱季投下绿荫。',jungle:'藤蔓把许多生命连在一起。',named:'这个故事一再回到这棵树。',willow:'这个故事里有许多失去，被默默地背负着。',maple:'这是一个迁徙与改变的故事。',persimmon:'家、亲人和饭桌贯穿着这个故事。',pine:'这个故事在艰难的季节里一直走下去。',cherry:'友情与希望充满了这个故事。',birch:'一个短短的故事：新土上的一棵小树。',apple:'故事里所追求的，终于得到了。',oak:'漫长而安稳的一生，根扎得很深。'}};
 const FEELS={sadness:'willow',failure:'pine',conflict:'pine',pause:'pine',friendship:'cherry',hope:'cherry',success:'apple'};
+const SPECIES_WORDS={
+ juniper:/\bjunipers?\b|杜松|真柏/,sequoia:/\b(sequoias?|redwoods?)\b|红杉/,cypress:/\bcypress(?:es)?\b|柏树/,
+ baobab:/\bbaobabs?\b|猴面包树/,banyan:/\bbanyans?\b|榕树/,palm:/\b(coconut palms?|palm trees?|palm grove|coconut trees?)\b|椰树|椰子树|棕榈/,
+ olive:/\bolive (?:trees?|groves?|orchards?|bonsai)\b|橄榄树/,magnolia:/\bmagnolias?\b|木兰|玉兰/,jacaranda:/\bjacarandas?\b|蓝花楹/,
+ lemon:/\blemon (?:trees?|orchards?|groves?|blossoms?|bonsai)\b|柠檬树/
+};
 function chooseTree(text,entries=read(text)){const low=String(text).toLowerCase(),found=re=>new Set(low.match(re)||[]).size,times=re=>(low.match(re)||[]).length,n=entries.length||1,why=WHY[/[㐀-鿿]/.test(text)?'zh':'en'],as=(tree,reason=tree)=>({tree,treeReason:why[reason]});
+ if(/\b(starblooms?|alien trees?|extraterrestrial trees?)\b|外星树/.test(low)||getModel()?.specialPlace(low)==='orbit')return {tree:'alien',treeReason:/[㐀-鿿]/.test(text)?'发光的星叶在陌生的星球上寻找同伴。':'A twisting Starbloom reaches for light in an unfamiliar world.'};
+ const catalogue=getModel();
+ const species=tree=>({tree,treeReason:catalogue.TREES[tree].meaning});
+ for(const [id,re] of Object.entries(SPECIES_WORDS))if(re.test(low))return species(id);
+ if(catalogue?.isBonsai(text)){
+  for(const [tree,re] of Object.entries(NAMED))if(times(re))return as(tree,'named');
+  return species('juniper');
+ }
  // One passing mention (hands like pine bark, an apple thrown) is not what the story is about, unless the story is only a few lines long.
  for(const [tree,re]of Object.entries(NAMED))if(times(re)>=(split(text).length>3?2:1))return as(tree,'named');
+ const local={greenhouse:'lemon',atoll:'palm',islands:'palm',vineyard:'cypress',ruins:'olive',karst:'banyan',badlands:'baobab',valley:'sequoia',zen:'juniper',orchard:'apple'};
+ const native=local[catalogue?.specialPlace(text)];if(native)return species(native);
+ // Use habitat and relationships even when the narrator never names a species.
+ if(/\b(mangroves?|estuary|tidal|marsh|delta|swamp|brackish)\b|红树林|潮滩|沼泽/.test(low))return as('mangrove');
+ if(/\b(jungle|rainforest|monsoon|tropical forest)\b|雨林|丛林/.test(low))return as('jungle');
+ if(/\b(savanna|savannah|drought|oasis|acacia)\b|草原|干旱/.test(low))return as('acacia');
+ if(/\b(spruce|alpine|summit|blizzard|glacier)\b|山顶|暴雪|冰川/.test(low))return as('spruce');
+ if(/\b(cedar|generations|ancestors|ancestral)\b|祖辈|世代/.test(low))return as('cedar');
  const tally={willow:0,pine:0,cherry:0,apple:0};for(const e of entries)if(FEELS[e.type])tally[FEELS[e.type]]++;
  if(tally.willow>=2&&found(WATER))return as('willow');if(found(MOVE))return as('maple');if(found(HOME)>=2)return as('persimmon');
  // Otherwise the feeling that fills most of the story chooses; when two fill it equally, the one the story ends on.
@@ -57,7 +79,9 @@ function chooseTree(text,entries=read(text)){const low=String(text).toLowerCase(
 const PLAYED={silk:/\berhus?\b|\bpipas?\b|\bguzhengs?\b|\bdizi\b|二胡|琵琶|古筝|笛子|扬琴|民乐/g,jazz:/\bjazz\w*|\bsax(?:ophone)?s?\b|\bblues\b|\bvibraphones?\b|\bimprovis\w*|爵士|萨克斯/g,band:/\b(?:marching|wind|concert|brass|pep) bands?\b|\bband (?:camp|practice|room|director)\b|\btrumpets?\b|\btrombones?\b|\btubas?\b|\bclarinets?\b|\bparades?\b|军乐|管乐|铜管|小号|长号|鼓号队/g,
  orchestra:/\borchestras?\b|\bsymphon\w*|\bconductors?\b|\bconcertos?\b|交响|管弦|乐团|指挥/g,quartet:/\bquartets?\b|\bviolas?\b|四重奏|中提琴/g,trio:/\bviolins?\b|\bcellos?\b|\bduets?\b|\btrios?\b|小提琴|大提琴|二重奏|三重奏/g,
  piano:/\bpianos?\b|\bpianists?\b|\bsonatas?\b|钢琴/g,folk:/\bguitars?\b|\bfiddles?\b|\bbanjos?\b|\baccordions?\b|\bharmonicas?\b|\bfolk (?:songs?|music|tunes?)\b|\bcampfires?\b|吉他|民谣|口琴|手风琴|山歌/g};
-function chooseEnsemble(text){const low=String(text).toLowerCase(),tally=Object.entries(PLAYED).map(([id,re])=>[id,(low.match(re)||[]).length]).sort((a,b)=>b[1]-a[1]);return tally[0][1]>=(split(text).length>3?2:1)?tally[0][0]:null;}
+function chooseEnsemble(text){const low=String(text).toLowerCase();
+ if(/\bviolins?\b|小提琴/.test(low)&&/\bpiano(s|ists?)?\b|钢琴/.test(low)&&!/\b(cellos?|trios?|orchestras?|quartets?)\b|大提琴|三重奏|四重奏|管弦/.test(low))return 'duo';
+ const tally=Object.entries(PLAYED).map(([id,re])=>[id,(low.match(re)||[]).length]).sort((a,b)=>b[1]-a[1]);return tally[0][1]>=(split(text).length>3?2:1)?tally[0][0]:null;}
 // Where a story is plainly set, and in what season and weather, if it says so more than in passing: the offline reader's choice of scene. Whatever it does not say is fitted to the tree and its mood.
 const SET={place:{shore:/\b(sea|ocean|beach|shore|harbou?r|waves?|sail(?:ed|ing|or)?|island|tide)\b|海|沙滩|码头|港口/g,lake:/\b(lake|river|pond|stream|row(?:ed|ing)|canal)\b|湖|河|池塘|小溪/g,mountain:/\b(mountains?|peak|summit|climb(?:ed|ing)?|cliff|ridge|valley)\b|山|峰|悬崖/g,desert:/\b(desert|dunes?|sand|drought|oasis|wasteland)\b|沙漠|戈壁|荒原/g,meadow:/\b(meadow|field|farm|garden|orchard|village|yard)\b|田野|村|果园|花园/g,courtyard:/\b(courtyards?|hutongs?|siheyuan)\b|院子|四合院|胡同|庭院|天井|老宅/g},
  season:{winter:/\b(winter|snow(?:ed|ing|y)?|frost|frozen|ice|christmas)\b|冬|雪|冰/g,autumn:/\b(autumn|fall(?:en)? leaves|harvest|october|november)\b|秋|落叶/g,spring:/\b(spring|blossoms?|april|thaw)\b|春|花开/g,summer:/\b(summer|july|august|heat)\b|夏/g},
@@ -72,22 +96,34 @@ const KIT={meal:/\b(dumplings?|dinner|supper|feast|noodles?|soup|tamales?|meal|c
 // Resolve Model when reading, after its browser script has loaded. Doors and
 // windows belong to buildings; a city or railway is a whole place, not a prop.
 const BUILT_PARTS=new Set(['city','house','window','doorway','wall','rails','platform']);
-function chooseSet(text,place=getModel()?.settlementOf(text)){const low=String(text).toLowerCase(),sentences=split(text),ending=sentences.slice(-Math.max(1,Math.ceil(sentences.length/3))).join(' ').toLowerCase(),built=place==='city'||place==='town',found=Object.entries(KIT).map(([id,re])=>({id,count:(low.match(re)||[]).length,end:(ending.match(re)||[]).length})).filter(x=>x.count&&!['city','window','doorway'].includes(x.id)&&!(built&&BUILT_PARTS.has(x.id))).sort((a,b)=>(b.count+b.end)-(a.count+a.end));
+function chooseSet(text,place=getModel()?.settlementOf(text)){const low=String(text).toLowerCase(),sentences=split(text),ending=sentences.slice(-Math.max(1,Math.ceil(sentences.length/3))).join(' ').toLowerCase(),built=place==='city'||place==='town'||place==='rooftop',found=Object.entries(KIT).map(([id,re])=>({id,count:(low.match(re)||[]).length,end:(ending.match(re)||[]).length})).filter(x=>x.count&&!['city','window','doorway'].includes(x.id)&&!(built&&BUILT_PARTS.has(x.id))).sort((a,b)=>(b.count+b.end)-(a.count+a.end));
  const near=found.filter(x=>!KIT_FAR.includes(x.id)),main=near[0],related={meal:['stove','table','chair'],stove:['meal','table'],desk:['books','chair'],piano:['chair'],rails:['platform'],platform:['rails'],boat:['pier'],pier:['boat'],table:['meal','chair'],chair:['table']};
  const companion=main&&near.find(x=>x.id!==main.id&&(related[main.id]||[]).includes(x.id)),far=found.find(x=>KIT_FAR.includes(x.id)&&x.count>1);
  return [...(main?[{part:main.id,at:'left'}]:[]),...(companion?[{part:companion.id,at:'left'}]:[]),...(far?[{part:far.id,at:'far-right'}]:[])];}
-function chooseScene(text){const low=String(text).toLowerCase(),need=split(text).length>3?2:1,out={};for(const [key,table]of Object.entries(SET)){const top=Object.entries(table).map(([id,re])=>[id,(low.match(re)||[]).length]).sort((a,b)=>b[1]-a[1])[0];if(top[1]>=need)out[key]=top[0];}const settlement=getModel()?.settlementOf(text);if(settlement)out.place=settlement;const set=chooseSet(text,out.place);if(set.length)out.set=set;return out;}
+function chooseScene(text){const low=String(text).toLowerCase(),need=split(text).length>3?2:1,out={};for(const [key,table]of Object.entries(SET)){const top=Object.entries(table).map(([id,re])=>[id,(low.match(re)||[]).length]).sort((a,b)=>b[1]-a[1])[0];if(top[1]>=need)out[key]=top[0];}const settlement=getModel()?.specialPlace(text)||getModel()?.settlementOf(text)||getModel()?.landscapeOf(text);if(settlement)out.place=settlement;
+ Object.assign(out,getModel()?.sceneDetails(out.place,text,out.sky));
+ const set=chooseSet(text,out.place);if(set.length)out.set=set;return out;}
+// Compare the whole text, tolerating copy/paste formatting but keeping edits meaningful.
+const storyKey=text=>String(text).normalize('NFC').trim().replace(/\s+/g,' ').replace(/[‘’]/g,"'").replace(/[“”]/g,'"');
+const examplesByText=new Map((examples||[]).map(ex=>[storyKey(ex.text),ex]));
+const exampleFor=text=>examplesByText.get(storyKey(text));
 // A whole story read offline: its moments, and a plan for the tree and its music.
 // Threads: the path itself is the trunk, and the people and the trials each grow their own limb. Blooms follow the block's meaning.
 // Music: the key is minor when struggle outweighs brightness, counting the last third of the story twice (where it ends matters most); which key, and the tempo, follow the story's energy.
 const hash=t=>{let h=2166136261;for(const c of String(t)){h^=c.codePointAt(0);h=Math.imul(h,16777619);}return h>>>0;};
-function story(text){const zh=/[\u3400-\u9fff]/.test(text),names=zh?{life:'人生',people:'身边的人',trials:'坎坷'}:{life:'life',people:'people',trials:'trials'},strand=t=>['friendship','sadness'].includes(t)?'people':['failure','conflict','pause'].includes(t)?'trials':'life';
+function story(text){
+ // The review panel edits nested fields in place. Always start with an independent copy.
+ const example=exampleFor(text);
+ if(example)return structuredClone({entries:example.entries,plan:example.plan});
+ const zh=/[\u3400-\u9fff]/.test(text),names=zh?{life:'人生',people:'身边的人',trials:'坎坷'}:{life:'life',people:'people',trials:'trials'},strand=t=>['friendship','sadness'].includes(t)?'people':['failure','conflict','pause'].includes(t)?'trials':'life';
  const said=name=>(String(text).match(new RegExp('(?<![\\p{L}])'+name+'(?![\\p{L}])','gu'))||[]).length,me=(String(text).match(/(?<![A-Za-z'])(?:I|my|My|me|we|We)(?![A-Za-z'])/g)||[]).length,read1=read(text),hero=[...new Set(read1.map(e=>e.friend).filter(Boolean))].map(f=>[f,said(f)]).sort((a,b)=>b[1]-a[1])[0];
  // In a tale told about someone, the name heard most is the hero, not the hero's friend.
  const entries=read1.map(e=>({...e,friend:hero&&hero[1]>=3&&hero[1]>me&&e.friend===hero[0]?null:e.friend,thread:names[strand(e.type)],bloom:{success:'fruit',friendship:'flowers',growth:'leaves',hope:'flowers'}[e.type]||'none'})),n=entries.length||1,share=(...types)=>entries.filter(e=>types.includes(e.type)).length/n;
  let dark=0,bright=0,last=null;entries.forEach((e,i)=>{const w=i>=n*2/3?2:1;if(['failure','conflict','sadness','pause'].includes(e.type)){dark+=w;last='dark';}else if(['success','hope','friendship'].includes(e.type)){bright+=w;last='bright';}});
  const ratio=dark/(dark+bright||1),minor=ratio>.55||ratio>=.45&&last==='dark',lively=share('conflict','success')>=.3,grieving=share('sadness','pause')>=share('conflict','failure');
  const keys=minor?(grieving?['Dm','Gm','Bm']:['Am','Em','Cm']):(lively?['D','G','A']:['C','F','Bb','Eb']),key=keys[hash(text)%keys.length],tempo=Math.max(60,Math.min(112,Math.round((84+56*share('conflict','success')-40*share('sadness','pause')-(minor?6:0))/4)*4));
- const ensemble=chooseEnsemble(text),scene=chooseScene(text),reading=Narrative.offline(text,entries);return {entries:reading.entries,plan:{analysis:reading.analysis,title:null,music:{composition:reading.composition,key,tempo,theme:null,...(ensemble?{ensemble}:{})},...(Object.keys(scene).length?{scene}:{}),...chooseTree(text,entries)}};}
-return {read,classify,split,score,chooseTree,chooseEnsemble,chooseScene,chooseSet,story};
+ const culture=Music?.cultureOf({nodes:split(text).map(note=>({note}))}),styleTempo={anime:132,city:106,dance:121,shrine:68,silk:78,folk:78,swing:116,samba:104,bossa:88}[culture?.feel];
+ const pace=styleTempo?Math.round(tempo+(styleTempo-tempo)*culture.strength*.85):tempo;
+ const ensemble=chooseEnsemble(text)||(culture?.strength>=.58?culture.ensemble:null),scene=chooseScene(text),reading=Narrative.offline(text,entries);return {entries:reading.entries,plan:{analysis:reading.analysis,title:null,...(getModel()?.isBonsai(text)?{form:'bonsai'}:{}),music:{composition:reading.composition,key,tempo:pace,theme:null,...(ensemble?{ensemble}:{})},...(Object.keys(scene).length?{scene}:{}),...chooseTree(text,entries)}};}
+return {read,classify,split,score,chooseTree,chooseEnsemble,chooseScene,chooseSet,exampleFor,story};
 });

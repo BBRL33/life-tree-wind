@@ -11,13 +11,109 @@ assert(local.length>=9,'expected the stylesheet and the app scripts');assert(!ve
 const v=[...versions][0];assert(app.includes(`new Worker('export-worker.js?v=${v}')`),'the export worker is started without the shared version');
 for(const m of worker.match(/importScripts\(([^)]*)\)/)[1].matchAll(/'([^']+)'/g))assert(m[1].endsWith('?v='+v),`worker imports ${m[1]} without the shared version`);
 for(const m of local)assert(fs.existsSync(path.join(__dirname,'../dist',m[1])),`${m[1]} is referenced but missing`);
+// The browser reader indexes the examples when it loads. Exercise the page's script order.
+const vm=require('node:vm'),browser=vm.createContext({structuredClone});
+browser.self=browser;
+for(const [,file] of local)if(['music.js','narrative.js','examples.js','diary.js','model.js'].includes(file))
+ vm.runInContext(read(file),browser,{filename:file});
+for(const ex of browser.TreeExamples)assert.equal(browser.TreeDiary.exampleFor(ex.text),ex,ex.id+' recognized in browser');
 // The sampled ensemble: every vendored file the player loads is there.
 for(const m of read('player.js').matchAll(/'(?:\.\/)?(vendor\/[^']+)'/g))assert(fs.existsSync(path.join(__dirname,'../dist',m[1])),`player.js loads ${m[1]}, which is missing`);
 // Examples grow without an AI key: known block types, a valid theme and key, and few enough moments to fit a tree.
 const M=require('../dist/model.js'),Mu=require('../dist/music.js'),EX=require('../dist/examples.js');
-assert(EX.length>=3);for(const ex of EX){assert(ex.id&&ex.name&&ex.blurb&&ex.text.length>120,`${ex.id}: name, blurb and story`);assert(Mu.KEYS[ex.plan.music.key],`${ex.id}: key`);assert(M.TREES[ex.plan.tree]&&ex.plan.treeReason,`${ex.id}: kind of tree and why`);assert(Mu.validTheme(ex.plan.music.theme),`${ex.id}: theme`);assert(Mu.ENSEMBLES[ex.plan.music.ensemble],`${ex.id}: ensemble`);assert(ex.plan.music.tempo>=50&&ex.plan.music.tempo<=140);
+assert(EX.length>=3);for(const ex of EX){assert(ex.id&&ex.name&&ex.blurb&&ex.text.length>120,`${ex.id}: name, blurb and story`);assert(Mu.KEYS[ex.plan.music.key],`${ex.id}: key`);assert(M.TREES[ex.plan.tree]&&ex.plan.treeReason,`${ex.id}: kind of tree and why`);assert(!('theme' in ex.plan.music)&&!('phrase' in ex.plan.music),ex.id+' leaves melody and form to the current composer');assert(Mu.validTheme(Mu.settings(M.plant(ex.plan)).theme),ex.id+' generated theme');assert(Mu.ENSEMBLES[ex.plan.music.ensemble],`${ex.id}: ensemble`);assert(ex.plan.music.tempo>=50&&ex.plan.music.tempo<=140);
  assert(ex.entries.length>=6&&ex.entries.length<=16);const threads=new Set();let blocks=0;
  for(const e of ex.entries){assert(M.TYPES[e.type]&&e.type!=='branch',`${ex.id}: type ${e.type}`);assert([1,2,3].includes(e.intensity));assert(M.BLOOMS.includes(e.bloom));assert(e.label&&e.label.length<=28&&e.text&&ex.text.includes(e.text),`${ex.id}: "${e.label}" must quote the story`);if(e.type==='friendship')assert(e.friend,`${ex.id}: friendship names a friend`);
   blocks+=1+(threads.has(e.thread)?0:threads.size?1:0)+(e.type==='pause'||e.type==='leaf'||e.type==='friendship'?1:0);threads.add(e.thread);}
  assert(blocks<=45,`${ex.id}: ${blocks} blocks is too many`);assert.equal(ex.entries[ex.entries.length-1].type,'leaf',`${ex.id}: ends on the present voice`);}
 console.log(`PASS shell: ${ids.size} ids, version ${v}, ${EX.length} examples`);
+
+// Walk the actual Scene form as the user would. No GPU or network involved.
+{
+ const element=()=>({value:'',parentElement:{},setAttribute(){},append(){},replaceChildren(...children){this.children=children;this.value=children[0]?.value||'';}});
+ const controls={},get=id=>controls[id]??=element();
+ const design=M.plant({scene:{place:'city',sky:'night',painted:'painted/test.jpg'}});
+ const context=vm.createContext({M,design,$:get,Option:class{constructor(text,value){this.text=text;this.value=value;}},
+  document:{body:{dataset:{}},createElement:element},checkpoint(){},dirty(){},fetch:()=>new Promise(()=>{})});
+ vm.runInContext('function updateAll(){updateSceneControls()}'+app.slice(app.indexOf('let sceneNow='),app.indexOf('function stageOptions('))+'updateSceneControls();',context);
+ function select(id,value){
+  const select=get(id);assert(select.children.some(item=>item.value===value),id+' offers '+value);
+  select.value=value;select.onchange();
+ }
+ const now=()=>M.sceneOf(design);
+ select('sceneArchitecture','european');
+ assert.equal(now().architecture,'european');assert.equal(now().painted,'');
+ select('sceneWeather','rain');assert.equal(now().time,'night');assert.equal(now().weather,'rain');
+ select('sceneTime','dawn');assert.equal(now().weather,'rain');assert.equal(now().time,'dawn');
+ select('sceneGroup','Woods & mountains');select('scenePlace','forest');select('sceneVariant','camp');
+ assert.equal(now().set.length,2);assert(get('sceneArchitecture').parentElement.hidden);
+ select('sceneWeather','snow');select('sceneStyle','anime');
+ get('setPart').value='flag';get('setSpot').value='right';get('setTone').value='blue';get('setAdd').onclick();
+ assert.equal(now().set.length,3);assert.deepEqual(now().set[2],{part:'flag',at:'right',tone:'blue'});
+ select('sceneVariant','pines');assert.equal(now().set.length,1);
+ select('sceneGroup','Desert & stone');select('sceneWeather','sandstorm');
+ assert(!get('sceneWeather').children.some(o=>o.value==='snow'));
+ assert.equal(now().weather,'sandstorm');assert.equal(now().time,'dawn');
+ get('setOff').onclick();assert.equal(now().set.length,0);
+ select('sceneGroup','Other worlds');select('scenePlace','liminal');select('sceneVariant','backrooms');
+ assert.deepEqual(get('sceneWeather').children.map(x=>x.value),['auto','clear','mist']);
+ assert.equal(now().style,'anime');
+ console.log('PASS interactive Scene menu, independent time/weather, presets and object controls');
+}
+
+// Exercise the opening screen without loading the 3D module.
+{
+ const script=html.match(/<script id="startupScript">([\s\S]*?)<\/script>/)[1];
+ function boot(){
+  const actions={},timers=new Map(),views=[];
+  const screen={showModal(){this.open=true;},close(){this.open=false;actions.close();},addEventListener(k,fn){actions[k]=fn;}};
+  const plan={hidden:true},window={LifeTree:{setView:v=>views.push(v)},addEventListener(k,fn){actions[k]=fn;},removeEventListener(k){delete actions[k];}};
+  vm.runInNewContext(script,{window,document:{getElementById:id=>id==='startup'?screen:plan},
+   setTimeout(fn,ms){timers.set(ms,fn);return ms;},clearTimeout:ms=>timers.delete(ms)});
+  assert(screen.open&&plan.hidden);
+  return {screen,actions,timers,plan,views};
+ }
+ const loaded=boot();loaded.screen.close();assert.equal(loaded.timers.size,0);assert(!loaded.actions.error);
+ const slow=boot();slow.timers.get(8000)();assert(!slow.plan.hidden);slow.plan.onclick();
+ assert(!slow.screen.open);assert.deepEqual(slow.views,['plan']);
+ const stalled=boot();stalled.timers.get(30000)();assert(!stalled.screen.open);
+ const failed=boot();failed.actions.error({target:{tagName:'SCRIPT'}});assert(!failed.screen.open);
+ console.log('PASS startup fallback and timer cleanup');
+}
+
+// Exercise manual score scrolling against the same cursor updates as playback.
+{
+ const controls={},get=id=>controls[id]??={dataset:{},style:{setProperty(){}},events:{},
+  setAttribute(key,value){this[key]=value;},addEventListener(type,handler){this.events[type]=handler;}};
+ const scroll=Object.assign(get('pageScroll'),{scrollTop:0,scrollLeft:0,scrollWidth:900,scrollHeight:2500,clientWidth:400,clientHeight:250,
+  scrollTo(x,y){this.scrollLeft=x;this.scrollTop=y;},getBoundingClientRect:()=>({left:0,right:400,width:400,top:0,bottom:250,height:250})});
+ get('scoreWrap').dataset.open='true';get('scalePage').value='100';
+ const button=get('followPage'),engine={},score={bars:3,measures:3,bpm:Array(12).fill(90)};
+ const ctx=vm.createContext({$:get,playback:engine,loadingPlay:false,score,fullScore:true,addEventListener(){}});
+ vm.runInContext(app.slice(app.indexOf('let cursor8='),app.indexOf('function renderReturns(')),ctx);
+ const notes=[40,450,780].map((y,i)=>({setAttribute(){},classList:new Set(),
+  getBoundingClientRect(){const left=(i?520:80)-scroll.scrollLeft;return {top:y-scroll.scrollTop,left,right:left+10};}}));
+ for(const note of notes)note.classList.remove=note.classList.delete;
+ const voice=notes.flatMap(el=>[{el_type:'note',duration:1,abselem:{elemset:[el]}},{el_type:'bar'}]);
+ const music={lines:[{staff:[{voices:[voice]}]}]};
+ ctx.indexScore(music);
+ ctx.showCursor(8);scroll.events.scroll();
+ assert(scroll.scrollTop>0&&scroll.scrollLeft>0);
+ assert(vm.runInContext('followMusic',ctx),'automatic scroll keeps following');
+ scroll.scrollTop=1300;scroll.events.scroll();
+ assert.equal(button['aria-pressed'],'false');
+ ctx.showCursor(16);
+ assert.equal(scroll.scrollTop,1300,'the next bar leaves the reader in place');
+ assert.equal(ctx.playback,engine);assert(notes[2].classList.has('abcjs-playing'));
+ assert.match(get('scorePos').textContent,/Bar 3/);
+ button.onclick();assert.equal(button['aria-pressed'],'true');
+ assert(scroll.scrollTop<780&&scroll.scrollTop>530,'Follow returns immediately during a held note');
+ scroll.events.scroll();assert.equal(button['aria-pressed'],'true');
+ ctx.magnify(150);scroll.events.scroll();assert.equal(button['aria-pressed'],'true','zoom preserves Follow');
+ scroll.scrollLeft=0;ctx.showCursor(0);
+ assert.equal(button['aria-pressed'],'false','a horizontal drag is detected even before its scroll event');
+ ctx.score={...score};ctx.indexScore(music);assert.equal(button['aria-pressed'],'true','a new score clears temporary browsing');
+ button.onclick();ctx.score={...score};ctx.indexScore(music);
+ assert.equal(button['aria-pressed'],'false','an explicit Follow preference is kept');
+ console.log('PASS manual browsing and immediate return to the playing bar');
+}

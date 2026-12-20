@@ -17,19 +17,156 @@ const BLOOMS=['none','leaves','flowers','fruit'];
 // ---- Where the tree stands, in what season and under what sky ----
 // The story's reader chooses them (fits is what the reader is told), or you do; anything left open is fitted to the tree and to the mood of its story (fitScene).
 const PLACES={
+ west:{name:'Wild West',about:'A frontier settlement or open range below sandstone buttes.',fits:'the American frontier, cowboys, desert outlaws and the old West'},
+ waste:{name:'Acid waste',about:'Broken industrial pipes empty into a glowing basin.',fits:'acid lakes, toxic waste, contaminated rivers'},
+ apocalypse:{name:'Apocalyptic city',about:'Vegetation breaks through the remains of a deserted city.',fits:'a city after a disaster, abandoned skyscrapers'},
+ liminal:{name:'Liminal spaces',about:'Familiar places stretch on without anyone in sight.',fits:'a lonely highway, endless suburbia or the backrooms'},
  city:{name:'City neighbourhood',about:'A planted tree square enclosed by streets, pavements and connected city blocks.',fits:'an urban story: apartments, downtown streets, a subway, city work or nightlife'},
  town:{name:'Railway town',about:'Low-rise shops and homes along a main street and railway, with platforms and a station shelter.',fits:'a small town or village beside a railway, a local station, a journey through the countryside'},
  meadow:{name:'Meadow',about:'Open grass under a wide sky.',fits:'home ground: a childhood, a family, a village, a school, ordinary days'},
  lake:{name:'Lakeside',about:'Still water that holds the tree\'s reflection.',fits:'memory and reflection, grief, a love, a quiet inward story'},
+ cave:{name:'Cave',about:'Underground chambers with shafts of light and rock formations.',fits:'a cave, an underground refuge, finding light after isolation'},
+ orbit:{name:'Alien world',about:'A ringed planet hangs above a violet plain of floating stone.',fits:'first contact, strange planets, a home beyond Earth'},
+ rooftop:{name:'Skyscraper roof',about:'A planted terrace high above a city of lit windows.',fits:'a rooftop, a sky garden, a private refuge over a busy city'},
+ aurora:{name:'Aurora glacier',about:'Ribbons of polar light above a fractured ice field.',fits:'northern lights, polar expeditions, a long winter watch'},
+ forest:{name:'Forest clearing',about:'A clearing among younger and older trees.',fits:'steady growth, family, community, woodland and jungle'},
+ river:{name:'River bend',about:'A winding channel between grassy banks.',fits:'following a river, learning to row, a journey through change'},
+ cliff:{name:'Cliffside',about:'A narrow shelf of rock above a wooded valley.',fits:'early adversity, a precipice, surviving a fall'},
+ hill:{name:'Windswept hill',about:'An exposed ridge between weathered outcrops.',fits:'headwinds, endurance and persistence on open ground'},
+ waterfall:{name:'Waterfall',about:'A cascade drops from a wooded ridge into a stream.',fits:'a waterfall, release after prolonged struggle, a sudden breakthrough'},
  mountain:{name:'Mountains',about:'High ground with ranges behind.',fits:'a climb, an ambition, endurance, solitude, a hard-won height'},
  desert:{name:'Desert',about:'Dunes and bare ground to the horizon.',fits:'exile, thirst, emptiness, a long trial far from help, survival'},
  shore:{name:'Seashore',about:'Sand, and the sea out to the horizon.',fits:'a departure or an arrival, a voyage, longing, a wide-open future'},
  courtyard:{name:'Courtyard · 四合院',about:'A Chinese courtyard house: grey brick and tile, red columns, the tree in the middle of the yard.',fits:'a story set in a Chinese home or yard: a grandparent\'s house, a hutong, a family under one roof, a childhood in China'}};
+// Group the place picker by landscape. "Level" counts a site as flat even
+// when distant mountains or buildings give the horizon a vertical profile.
+const DISTRICTS={
+ 'Gardens & farms':['meadow','courtyard','greenhouse','zen','orchard','bamboo','sunflowers','paddies','tea','vineyard'],
+ 'Water & coast':['lake','river','shore','waterfall','fjord','stacks','atoll','islands','gorge','reef'],
+ 'Woods & mountains':['forest','hill','mountain','cliff','cave','karst','valley','scree','cornice','crevasse'],
+ 'Desert & stone':['desert','canyon','mesa','arch','hoodoos','badlands','dunes','salt','volcano','crater'],
+ 'Cities & history':['city','town','rooftop','ruins','quarry','aqueduct','west'],
+ 'Other worlds':['aurora','orbit','skyland','moon','waste','apocalypse','liminal']
+};
+const LEVEL=new Set(['west','apocalypse','liminal','city','town','meadow','lake','cave','orbit','rooftop','forest','river','desert','shore','courtyard',
+ 'greenhouse','zen','orchard','bamboo','sunflowers','salt','ruins']);
+const NEW_PLACES=[
+ ['greenhouse','Glasshouse','A glazed roof shelters rows of seedlings on timber benches.','greenhouses?|glasshouses?|conservatory|botanical conservatory|hothouse','温室|暖房','#817868','garden'],
+ ['zen','Bonsai garden','Raked gravel, clipped shrubs and a timber screen surround a quiet garden.','bonsai garden|zen garden|raked gravel|rock garden','枯山水|盆景园','#c5bca2','garden'],
+ ['orchard','Orchard','Rows of low fruit trees flank a harvest path.','orchards?|fruit farm|apple picking','果园','#82935b','garden'],
+ ['bamboo','Bamboo grove','Tall canes and scattered leaves filter the light.','bamboo(?: grove| forest)?','竹林|竹园','#657845','garden'],
+ ['sunflowers','Sunflower field','Golden flower heads crowd a path through the field.','sunflowers?','向日葵|葵花田','#a49b50','garden'],
+ ['salt','Salt flats','A pale crust of salt is broken into polygonal pans.','salt flats?|salt pans?|salt desert','盐滩|盐田','#d2cbbd','stone'],
+ ['ruins','Ruins','Broken walls, ancient columns and buried halls surround the tree.','temple ruins?|ruined temple|ancient ruins?|lost temple','神庙遗迹|古寺遗址','#908970','garden'],
+ ['canyon','Red canyon','A twisting passage between sheer bands of red sandstone.','(?:red |slot |grand )?canyons?','红岩峡谷|大峡谷','#b07454','stone'],
+ ['mesa','Mesa edge','A flat-topped promontory drops away on three sides.','mesas?|table mountain|desert plateau','桌山|平顶山','#ac6846','stone'],
+ ['arch','Sandstone arch','A natural bridge spans a wind-carved ravine.','natural (?:arch|bridge)|(?:rock|sandstone|stone|desert) arch','天然石桥|石拱门','#c78957','stone'],
+ ['hoodoos','Stone spires','Capped pinnacles stand along a descending amphitheatre.','hoodoos?|stone spires?|fairy chimneys?|rock pinnacles?','石林|石柱群','#c5926b','stone'],
+ ['badlands','Painted badlands','Shallow gullies cut across folded ochre and purple ridges.','badlands|painted hills|rainbow mountains?','丹霞|彩虹山','#ad755e','stone'],
+ ['dunes','Dune crest','A narrow crest curls above sweeping ridges of sand.','sand dunes?|dune crest|dune sea|sahara','沙丘|撒哈拉','#e4ba7d','sand'],
+ ['volcano','Volcanic fissure','A glowing seam splits the black flank of a volcano.','volcano(?:es)?|volcanic|lava(?: flow)?|magma','火山|熔岩','#58494b','stone'],
+ ['crater','Crater rim','A shattered rim surrounds a deep impact bowl.','meteor(?:ite)? crater|impact crater|crater rim','陨石坑','#99816b','stone'],
+ ['quarry','Stepped quarry','Cut stone terraces descend to the old quarry floor.','quarr(?:y|ies)|open pit mine|strip mine','采石场|露天矿','#a59a85','stone'],
+ ['karst','Karst peaks','Steep limestone cones rise from a green valley.','karst|limestone peaks?|guilin','桂林|喀斯特','#61835d','woods'],
+ ['valley','Hanging valley','An alpine shelf opens above the valley floor.','hanging valley|alpine valley|high valley','悬谷|高山谷地','#83905d','woods'],
+ ['scree','Rockslide slope','A fan of loose boulders descends below a broken ridge.','rockslide|landslide|scree|talus slope','山体滑坡|碎石坡','#8e897c','stone'],
+ ['cornice','Snow cornice','Snow curls over a sudden drop on a high ridge.','snow cornice|snow ridge|snowy ridge|snowdrifts?|avalanche','雪檐|雪崩','#d2e3ef','ice'],
+ ['crevasse','Ice chasm','Blue ice splits open beside a narrow snowy ledge.','crevasses?|ice (?:canyon|chasm|ravine)','冰裂缝|冰峡谷','#96cfe1','ice'],
+ ['paddies','Rice terraces','Curving flooded steps climb the hillside.','rice (?:paddies|paddy|terraces?|fields?)|terraced rice','梯田|稻田','#94ac5a','farm'],
+ ['tea','Tea hills','Rounded lines of tea bushes follow a succession of soft hills.','tea (?:plantations?|estates?|hills?|gardens?|fields?)','茶山|茶园','#668940','farm'],
+ ['vineyard','Hillside vineyard','Grape vines climb in rows up a sunlit slope.','vineyards?|winery|grape vines?','葡萄园|酒庄','#8e9557','farm'],
+ ['fjord','Glacial fjord','Dark water fills a glacial trough between steep mountain walls.','fjords?','峡湾','#7c9082','water'],
+ ['stacks','Sea stacks','Rock towers emerge from the sea below an eroded bluff.','sea stacks?|rock stacks?|sea pillars?|coastal bluff','海蚀柱|海蚀崖','#8e896e','water'],
+ ['atoll','Coral atoll','A curved sand ridge encloses a turquoise lagoon.','atolls?|coral island|tropical lagoon','环礁|珊瑚岛','#e8d3a2','water'],
+ ['islands','Tidal islands','Small islands surface on different sides of a drowned ridge.','archipelago|tidal islands?|island chain|islets?','群岛|列岛','#779963','water'],
+ ['gorge','River gorge','A gorge cuts through the hills below the riverbank.','gorges?|whitewater|river canyon|river ravine','峡谷|激流','#718460','water'],
+ ['reef','Coral shelf','Branched coral crowns a shelf above a deep ocean trench.','coral reefs?|coral shelf|underwater|ocean floor|sea floor|seabed','海底|珊瑚礁','#508b8d','reef'],
+ ['aqueduct','Hilltop aqueduct','A line of stone arches crosses the hollow behind the tree.','aqueducts?|viaducts?','高架桥|渡槽','#948d6d','woods'],
+ ['skyland','Floating islands','A grassy fragment of land floats among broken islands in the clouds.','floating islands?|sky islands?|island in the sky|above the clouds','浮岛|天空之城|云海之上','#80a671','sky'],
+ ['moon','Lunar basin','Dusty craters curve away beneath a blue planet.','lunar(?: surface| base| colony)?|on the moon|moon base|moon landing','月球|月面','#96949f','moon']
+];
+const PLACE_CUES=[];
+for(const [id,name,about,words,zh,ground,biome] of NEW_PLACES){
+ const land={id,biome,ground,grass:['woods','farm','sky'].includes(biome)?.74:biome==='water'?.26:0,
+  far:biome==='ice'||biome==='woods'?'peaks':biome==='sand'?'dunes':'hills',
+  farCol:ground,barren:true,water:biome==='water',level:LEVEL.has(id)};
+ PLACES[id]={name,about,fits:name+'. '+about,land};
+ PLACE_CUES.push([id,new RegExp('\\b(?:'+words+')\\b|'+zh,'i')]);
+}
+for(const id of Object.keys(PLACES))PLACES[id].level=LEVEL.has(id);
+// The first entry is the original setting. Smaller variations reuse real,
+// removable set pieces, while larger ones have their own layouts in habitats.
+const VARIANTS={
+ city:{square:'Town center',parking:'Parking lot',roadside:'Roadside'},
+ cave:{crystal:'Crystal cavern',limestone:'Limestone grotto',ice:'Ice cave',mine:'Mineshaft'},
+ ruins:{citadel:'Ruined city',pillars:'Pillars',jungle:'Jungle ruins',desert:'Desert ruins',tomb:'Underground tomb'},
+ west:{town:'Frontier town',wild:'Open range'},
+ waste:{lagoon:'Acid lagoon',refinery:'Abandoned refinery'},
+ apocalypse:{downtown:'Collapsed downtown',flood:'Flooded district'},
+ liminal:{highway:'Lonely road',suburbs:'Endless suburban roundabout',backrooms:'Backrooms'},
+ cliff:{ledge:'Rock ledge',cascade:'Cliff waterfall'},
+ forest:{clearing:'Clearing',camp:'Forest campsite',pines:'Pine grove'}
+};
+const accents={
+ town:['Platform café','table','chair'],meadow:['Picnic','meal','bicycle'],lake:['Boathouse landing','pier','boat'],
+ orbit:['Landing expedition','tent','flag'],rooftop:['Observation terrace','bench','lamp'],aurora:['Polar outpost','tent','flag'],
+ river:['River crossing','bridge','signpost'],hill:['Trail junction','signpost','fence'],waterfall:['Lookout camp','tent','bench'],
+ mountain:['Summit trail','cairn','flag'],desert:['Caravan well','well','suitcase'],shore:['Beacon beach','lighthouse','boat'],
+ courtyard:['Family supper','meal','lantern'],greenhouse:['Reading nook','chair','books'],zen:['Lantern garden','lantern','stone'],
+ orchard:['Childhood garden','swing','fence'],bamboo:['Lantern path','lantern','bench'],sunflowers:['Farm gate','fence','bicycle'],
+ salt:['Survey camp','tent','flag'],canyon:['Trailhead','signpost','cairn'],mesa:['Base camp','tent','lantern'],
+ arch:['Memorial','stone','cairn'],hoodoos:['Waymarkers','cairn','signpost'],badlands:['Homestead','house','well'],
+ dunes:['Desert camp','tent','flag'],volcano:['Observation post','flag','fence'],crater:['Research camp','tent','desk'],
+ quarry:['Work site','stairs','stool'],karst:['Mountain shrine','lantern','stone'],valley:['Farmhouse','house','fence'],
+ scree:['Mountain pass','cairn','flag'],cornice:['High camp','tent','cairn'],crevasse:['Expedition','tent','flag'],
+ paddies:['Farm track','bicycle','signpost'],tea:['Tea ceremony','meal','lantern'],vineyard:['Harvest table','table','chair'],
+ fjord:['Fishing village','house','boat'],stacks:['Signal point','lighthouse','flag'],atoll:['Castaway camp','tent','boat'],
+ islands:['Island landing','pier','boat'],gorge:['Crossing','bridge','signpost'],reef:['Sunken garden','stone','stairs'],
+ aqueduct:['Road to the city','signpost','bench'],skyland:['Sky port','flag','suitcase'],moon:['Lunar expedition','flag','tent']
+};
+for(const [place,[label]] of Object.entries(accents))VARIANTS[place]={original:'Original',detail:label};
+function variationFor(place,text=''){
+ const options=VARIANTS[place];
+ const cues={forest:{camp:/\bcamp(?:site|ing)?\b|帐篷/i,pines:/pine (grove|forest)/i},city:{parking:/parking (lot|garage)|car park|停车场/i,roadside:/roadside|curbside/i},
+  cave:{mine:/mine ?shaft|underground mine|矿井/i,ice:/ice cave|冰洞/i,limestone:/limestone grotto/i},
+  cliff:{cascade:/waterfall|cascade|瀑布/i},west:{wild:/open range|wilderness|prairie/i},waste:{refinery:/refinery/i},
+  apocalypse:{flood:/flood|submerged/i},liminal:{backrooms:/back ?rooms|后室/i,suburbs:/suburb|roundabout/i},
+  ruins:{tomb:/tomb|mausoleum|古墓|墓室/i,jungle:/jungle|rainforest/i,desert:/desert|sandstone/i,pillars:/pillars|columns/i}};
+ return Object.keys(options).find(id=>cues[place]?.[id]?.test(text))||Object.keys(options)[0];
+}
+// Preserve a named variation from the source even when the reader condenses
+// that sentence into a short node label. Leave unmentioned options automatic.
+function sceneDetails(place,text,sky){
+ const details={},options=VARIANTS[place];
+ if(options){
+  const selected=variationFor(place,text);
+  if(selected!==Object.keys(options)[0])details.variant=selected;
+ }
+ const night=/\b(?:at night|midnight|nighttime|by moonlight|nightfall)\b|夜晚|夜里|半夜/i.test(text);
+ const dawn=/\b(?:dawn|sunrise|daybreak)\b|日出|黎明/i.test(text);
+ const dusk=/\b(?:at sunset|at dusk|golden hour)\b|夕阳|黄昏/i.test(text);
+ const time=dawn?'dawn':night?'night':dusk?'golden':'';
+ if(time&&sky!==time)details.time=time;
+ if(/\b(?:sandstorm|dust storm)\b|沙尘暴/i.test(text))details.weather='sandstorm';
+ else if(time||sky==='night'||sky==='golden'){
+  const match=/\b(?:thunderstorm|lightning)\b|雷暴/i.test(text)?'storm':
+   /\b(?:snow|snowed|snowing|snowfall|blizzard)\b|下雪/i.test(text)?'snow':
+   /\b(?:rain|rained|raining|rainy|drizzle)\b|下雨/i.test(text)?'rain':
+   /\b(?:fog|mist|foggy)\b|雾/i.test(text)?'mist':'';
+  if(match&&match!==sky&&!['rain','snow','storm','mist'].includes(sky))details.weather=match;
+ }
+ return details;
+}
+function variationSet(place,variant){
+ const parts=variant==='detail'?accents[place]?.slice(1):variant==='camp'?['tent','lantern']:null;
+ return (parts||[]).map((part,i)=>({part,at:i?'right':'back-left'}));
+}
+function isBonsai(text){return /\b(?:bonsai|bonzai)\b|盆景|盆栽树/i.test(text);}
 const SEASONS={
  spring:{name:'Spring',about:'New leaf and blossom.',fits:'beginnings, recovery, hope after hardship'},
  summer:{name:'Summer',about:'Full leaf, and fruit.',fits:'fullness: happiness, success, a life in its strength'},
  autumn:{name:'Autumn',about:'Turning colours and falling leaves.',fits:'loss, defeat, parting, growing old, a bittersweet ending'},
- winter:{name:'Winter',about:'Bare boughs and snow.',fits:'grief, despair, loneliness, an ending with no comfort'}};
+ winter:{name:'Winter',about:'Bare boughs and dormant buds.',fits:'grief, despair, loneliness, an ending with no comfort'}};
 const SKIES={
  clear:{name:'Clear',about:'A bright, open sky.',fits:'ease, clarity, joy'},
  golden:{name:'Golden evening',about:'Low warm light at the end of the day.',fits:'warmth, friendship, gratitude, looking back'},
@@ -39,23 +176,74 @@ const SKIES={
  snow:{name:'Snow',about:'Falling snow.',fits:'stillness, cold, an ending'},
  storm:{name:'Storm',about:'Dark cloud, hard rain and lightning.',fits:'conflict, danger, rage, fear'},
  night:{name:'Night',about:'Stars and a moon.',fits:'solitude, secrecy, dreaming, despair before dawn'}};
-// The hand the scene is painted in. Hyper-real unless the story's reader, or you, choose another.
+const TIMES={dawn:{name:'Dawn'},day:{name:'Day'},golden:{name:'Golden hour'},night:{name:'Night'}};
+const WEATHER={clear:SKIES.clear,overcast:SKIES.overcast,mist:SKIES.mist,rain:SKIES.rain,storm:SKIES.storm,snow:SKIES.snow,
+ sandstorm:{name:'Sandstorm',about:'Wind drives sheets of sand across the landscape.'}};
+function weatherFor(place,season,variant){
+ const sand=['desert','west','dunes','badlands','mesa','canyon','arch','hoodoos','salt'].includes(place)||variant==='desert';
+ const cold=['mountain','aurora','cornice','crevasse','fjord','scree','valley','cliff','forest','hill'].includes(place);
+ if(['cave','moon','reef','greenhouse'].includes(place)||['backrooms','tomb'].includes(variant))return ['clear','mist'];
+ const choices=['clear','overcast','mist','rain','storm'];
+ if(sand)choices.push('sandstorm');
+ else if(cold||season==='winter'&&!['atoll','orbit','volcano','waste'].includes(place))choices.push('snow');
+ return choices;
+}
 const STYLES={
- photo:{name:'Photograph',about:'As a camera would see it.',fits:'only where the story asks to look like a plain snapshot or a document'},
- real:{name:'Hyper-real',about:'Sharper and richer than a photograph.',fits:'the usual choice: any story told as it happened, present-day or past'},
- qinglu:{name:'青绿 · Blue-green landscape',about:'A Chinese blue-and-green landscape on silk: mineral blue and green, ink line, mist.',fits:'a Chinese story, or any story of mountains, rivers, family and long memory told in that tradition'},
- classical:{name:'Classical oil',about:'An old-master landscape: warm varnish, soft brushwork, deep shade.',fits:'a story from older Europe, a myth, a fable, a grave or noble tale'},
- russian:{name:'Russian landscape',about:'In the manner of Levitan and Shishkin: cool silver light, earth colours, broad brushwork.',fits:'a story of the north, of winter, endurance, the land and the people on it'},
- dali:{name:'Dream · Dalí',about:'A dream: everything too clear, hard warm light, long cold shadows, colours too strong.',fits:'a dream, a madness, a story where time or reality bends'},
+ photo:{name:'Photo',about:'Natural colour and contrast.',fits:'a snapshot or documentary'},
+ russian:{name:'Old photo',about:'Faded film, warm highlights and fine grain.',fits:'a memory, a winter journey, a family album'},
+ real:{name:'Realistic',about:'Deep shadows and crisp surface details.',fits:'a story told as it happened'},
+ qinglu:{name:'Old tale',about:'Mineral blues, green washes and ink on silk.',fits:'a Chinese story, mountains or a folktale'},
  anime:{name:'Anime',about:'Clean line, flat bright colour, a big summer sky.',fits:'a story of youth, school, first love, an adventure told lightly'}};
 const ARCHITECTURES={contemporary:{name:'Contemporary',about:'Brick apartments, shopfronts and offices with stepped rooflines.'},european:{name:'European masonry',about:'Stone and stucco façades, pitched roofs, dormers and street-level shops.'}};
+// A rooftop or cave can coexist with a city in the text. Keep the
+// immediate setting ahead of broader location hints.
+function specialPlace(text){
+ const s=String(text||'').toLowerCase();
+ if(/back ?rooms|liminal space|endless suburb|suburban roundabout|lonely (highway|road)|后室/.test(s))return 'liminal';
+ if(/wild west|old west|frontier town|cowboy|西部荒野/.test(s))return 'west';
+ if(/acid (waste|lake|pool|river|lagoon)|toxic (waste|wasteland)|酸液/.test(s))return 'waste';
+ if(/apocalyptic city|post.apocalyptic|abandoned skyscrapers|末日城市/.test(s))return 'apocalypse';
+ if(/ancient tomb|tomb raid|underground tomb|tomb ruins|(?:jungle|desert) ruins|ruined city|古墓|墓室/.test(s))return 'ruins';
+ if(/mine ?shaft|underground mine|ice cave|矿井/.test(s))return 'cave';
+ if(/forest camp|woodland camp|pine grove/.test(s))return 'forest';
+ if(/parking lot|car park|city roadside|town cent(?:re|er)|停车场/.test(s))return 'city';
+ if(/cliff.{0,20}waterfall|waterfall.{0,20}cliff/.test(s))return 'cliff';
+ for(const [id,re] of PLACE_CUES)if(re.test(s))return id;
+ if(/\b(caves?|caverns?|grotto|stalactites?|stalagmites?|underground lake|limestone chamber)\b|洞穴|山洞|岩洞|溶洞/.test(s))return 'cave';
+ if(/\b(rooftops?|roof gardens?|sky gardens?|green roofs?|roof terraces?|roof of (?:a |the |our )?(?:skyscraper|high[- ]rise|tower)|(?:atop|(?:on (?:the )?)?top of) (?:a |the |our )?(?:skyscraper|high[- ]rise|tower))\b|屋顶|楼顶|天台|空中花园/.test(s))return 'rooftop';
+ if(/\b(aliens?|starblooms?|extraterrestrials?|exoplanets?|otherworldly tree|(?:another|distant|foreign|new|strange|ringed) planet|two moons|twin suns|martian|on mars|lunar colony|off[- ]world)\b|外星|异星|异世界|火星上|两个月亮/.test(s))return 'orbit';
+ if(/\b(aurora(?: borealis| australis)?|northern lights|southern lights|polar night|arctic circle|ice shelf|antarctica)\b|极光|南极洲|北极圈/.test(s))return 'aurora';
+ return '';
+}
+function landscapeOf(text){
+ const s=String(text||'').toLowerCase();
+ const special=specialPlace(s);if(special)return special;
+ if(/\b(waterfalls?|cascades?)\b|瀑布/.test(s))return 'waterfall';
+ if(/\b(cliffs?(?:ide|side|top)?|precipice|rock ledge|sheer drop)\b|悬崖|峭壁/.test(s))return 'cliff';
+ if(/\b(windswept|wind[- ]beaten|windy hill|headwinds?|exposed ridge)\b|风吹|大风的山坡/.test(s))return 'hill';
+ if(/\b(river(?:bank|side)?s?|creek|brook|rapids)\b|河岸|江畔|小溪/.test(s))return 'river';
+ if(/\b(woodlands?|rain ?forests?|forests?|jungle|the woods)\b|森林|丛林/.test(s))return 'forest';
+ return '';
+}
+function styleOf(text,m,place){
+ const s=text.toLowerCase();
+ if(/\b(anime|manga|j-?pop|animation|cartoon)\b|动漫|漫画/.test(s))return 'anime';
+ if(place==='orbit')return 'real';
+ if(place==='rooftop'||place==='aurora')return 'photo';
+ if(place==='cave')return 'real';
+ if(/\b(surreal|dreamt|dreamlike|impossible|nightmare|dreamscape)\b|梦境/.test(s))return 'real';
+ if(/\b(guqin|erhu|guzheng|ink wash|hutong|chinese landscape)\b|山水|水墨|古筝|二胡/.test(s))return 'qinglu';
+ if(/\b(camera|photograph(?:y|er)?|documentary|snapshot)\b/.test(s)||['city','town'].includes(place))return 'photo';
+ if(m.sad>=.25||m.dark>.5||['forest','hill'].includes(place))return 'russian';
+ return 'real';
+}
 // Actual setting takes precedence over a mood-derived landscape. A train alone
 // does not imply a country station: a subway belongs to a city.
 function settlementOf(text){const s=String(text||'').toLowerCase();if(/\b(subway|downtown|skyscrapers?|high[- ]rise|city streets?|urban neighbourhood|urban neighborhood|apartment buildings?|fire escapes?)\b|地铁|市中心|高楼|城市街道/.test(s))return 'city';if(/\b(railway town|railroad town|station village|village station|small[- ]town station)\b|铁路小镇|火车站旁的小镇/.test(s))return 'town';if(/\b(city|urban|apartments?)\b|城市|公寓/.test(s)&&!/\b(countryside|rural|village|small town)\b|乡村|小镇/.test(s))return 'city';if(/\b(railway|railroad|rail line|train tracks?|train station|station platform)\b|铁路|铁轨|火车站/.test(s))return 'town';return '';}
 function settingText(design){return [design.title,...(design.nodes||[]).map(n=>n.note||n.label)].filter(Boolean).join('. ');}
 function fitArchitecture(design){const s=design.scene?.picture||settingText(design);return /\b(europe|european|prague|praha|paris|vienna|amsterdam|rome|berlin|london)\b|欧洲|布拉格|巴黎|维也纳|柏林|伦敦/i.test(s)?'european':'contemporary';}
 // Each kind of tree has ground it belongs on; the story's mood can send it somewhere else.
-const GROUND={apple:['meadow','lake'],oak:['meadow','mountain'],willow:['lake','meadow'],cherry:['lake','meadow'],maple:['mountain','lake'],ginkgo:['meadow','mountain'],persimmon:['meadow','desert'],pine:['mountain','shore'],birch:['lake','mountain']},
+const GROUND={juniper:['zen','cliff'],sequoia:['forest','valley'],cypress:['vineyard','ruins'],baobab:['badlands','hill'],banyan:['karst','forest'],palm:['atoll','islands'],olive:['ruins','vineyard'],magnolia:['greenhouse','courtyard'],jacaranda:['town','meadow'],lemon:['orchard','greenhouse'],spruce:['mountain','mountain'],cedar:['mountain','meadow'],acacia:['desert','meadow'],mangrove:['lake','shore'],jungle:['lake','meadow'],apple:['meadow','lake'],oak:['meadow','mountain'],willow:['lake','meadow'],cherry:['lake','meadow'],maple:['mountain','lake'],ginkgo:['meadow','mountain'],persimmon:['meadow','desert'],pine:['mountain','shore'],birch:['lake','mountain']},
  TURNED={maple:'autumn',ginkgo:'autumn',persimmon:'autumn',cherry:'spring'};
 // The mood of a story, from its moments in order: how much of it is dark, how it begins and how it ends (-1 dark to 1 bright), and what it is mostly made of.
 function mood(design){const felt=(design.nodes||[]).filter(x=>x.type!=='branch'&&x.type!=='leaf').sort((a,b)=>(a.beat??0)-(b.beat??0)),n=felt.length||1,share=(...types)=>felt.filter(x=>types.includes(x.type)).length/n,
@@ -64,19 +252,63 @@ function mood(design){const felt=(design.nodes||[]).filter(x=>x.type!=='branch'&
 // A sad story stands in autumn, a hopeless one in winter, one that climbs out of trouble in spring, a happy one in summer. Conflict brings a storm, sorrow rain or mist, friendship evening light.
 // A hard and friendless story stands in a desert; otherwise the tree stands on the ground of its kind.
 function fitScene(design){const m=mood(design),kind=design.tree||DEFAULT_TREE,settlement=settlementOf(design.scene?.picture)||settlementOf(settingText(design)),architecture=fitArchitecture(design);let h=2166136261;for(const c of String(design.title||'')+kind)h=Math.imul(h^c.charCodeAt(0),16777619);const pick=(h>>>0)%100/100;
+ if(!m.n&&design.form==='bonsai')return {place:'zen',season:'spring',sky:'golden',style:'qinglu',architecture};
+ if(!m.n&&kind==='alien')return {place:'orbit',season:'summer',sky:'night',style:'real',architecture};
  if(!m.n)return {place:settlement||(GROUND[kind]||GROUND.apple)[0],season:TURNED[kind]||'summer',sky:'clear',style:'real',architecture};
  const season=m.ends<-.35&&m.dark>=.6?'winter':m.ends<-.1||m.dark>=.5?'autumn':m.begins<0&&m.ends>.25||m.hoped>=.3&&m.dark>=.2?'spring':m.dark<.25?(TURNED[kind]==='spring'?'spring':'summer'):TURNED[kind]||'summer';
  const sky=m.fight>=.3?'storm':season==='winter'?(m.sad>=.25?'snow':m.ends<-.6?'night':'snow'):m.sad>=.3?(season==='autumn'?'rain':'mist'):m.lost>=.3?'overcast':m.warm>=.22?'golden':m.dark>=.45?'mist':'clear';
- const own=GROUND[kind]||GROUND.apple,place=m.dark>=.55&&m.warm<.08&&kind!=='willow'?'desert':m.dark<.3&&m.hoped+m.won>=.4&&pick<.35?'shore':own[pick<.7?0:1];
- return {place:settlement||place,season,sky,style:'real',architecture};}
+ const own=GROUND[kind]||GROUND.apple,place=['spruce','acacia','jungle','mangrove'].includes(kind)?own[0]:m.begins<-.5&&['failure','conflict'].includes(design.nodes[0]?.type)&&m.dark<.55?'mountain':m.dark>=.55&&m.warm<.08&&kind!=='willow'?'desert':m.dark<.3&&m.hoped+m.won>=.4&&pick<.35?'shore':own[pick<.7?0:1];
+ const text=settingText(design),felt=design.nodes.filter(n=>!['branch','leaf'].includes(n.type));
+ const landscape=specialPlace(text)||specialPlace(design.scene?.picture)||settlement||landscapeOf(text)||(design.form==='bonsai'?'zen':kind==='alien'?'orbit':'')||
+  (felt.every(n=>n.type==='growth')||kind==='jungle'?'forest':
+   ['juniper','sequoia','cypress','baobab','banyan','palm','olive','magnolia','jacaranda','lemon'].includes(kind)?own[pick<.72?0:1]:
+   m.begins<-.4&&['failure','conflict'].includes(felt[0]?.type)&&m.ends>.2?'cliff':
+   m.fight>=.35&&m.dark<.55?'hill':m.lost>=.22&&m.won>=.22&&m.ends>.4?'waterfall':place);
+ return {place:landscape,season,sky,style:styleOf(text,m,landscape),architecture,...habitatDefaults(landscape)};}
+function habitatDefaults(place){
+ if(place==='aurora')return {season:'winter',sky:'night'};
+ if(['cornice','crevasse'].includes(place))return {season:'winter',sky:'clear'};
+ if(['moon','volcano'].includes(place))return {sky:'night'};
+ if(['zen','vineyard','sunflowers','badlands','dunes','aqueduct'].includes(place))return {sky:'golden'};
+ if(['greenhouse','skyland','atoll','reef','paddies'].includes(place))return {sky:'clear'};
+ if(['karst','bamboo','fjord'].includes(place))return {sky:'mist'};
+ if(place==='orbit'||place==='rooftop')return {sky:'night'};
+ return place==='cave'?{sky:'mist'}:{};
+}
 // The scene as it stands: what was chosen (design.scene holds only that), and the fit for the rest.
-function sceneOf(design){const own=design.scene||{},fit=fitScene(design),style=STYLES[own.style]?own.style:fit.style;let place=PLACES[own.place]?own.place:fit.place,set=SETOF(own.set);
+function sceneOf(design){
+ const own=design.scene||{},fit=fitScene(design);
+ let place=Object.hasOwn(PLACES,own.place)?own.place:fit.place,set=SETOF(own.set);
+ const defaults=habitatDefaults(place);
+ if(place!==fit.place&&defaults.sky)Object.assign(fit,defaults,{style:styleOf(settingText(design),mood(design),place)});
+ const style=filterId(own.style)||fit.style;
  // Migrate old skyline-on-landscape scenes. An explicit place chosen in the
  // editor is respected; its incompatible skyline is omitted instead.
- if(own.placeBy!=='you'&&style!=='dali'&&!['city','town','courtyard'].includes(place)&&(set.some(p=>p.part==='city')||place==='meadow'&&['city','town'].includes(fit.place)))place=['city','town'].includes(fit.place)?fit.place:'city';
- if(['city','town'].includes(place)&&style!=='dali')set=set.filter(p=>!['city','house','window','doorway','wall','rails','platform'].includes(p.part));
- else if(style!=='dali')set=set.filter(p=>p.part!=='city');
- return {place,season:SEASONS[own.season]?own.season:fit.season,sky:SKIES[own.sky]?own.sky:fit.sky,style,architecture:ARCHITECTURES[own.architecture]?own.architecture:fit.architecture,picture:PICTURE(own.picture),painted:PAINTED(own.painted),set,fit,chosen:{place:!!PLACES[own.place],season:!!SEASONS[own.season],sky:!!SKIES[own.sky],style:!!STYLES[own.style],architecture:!!ARCHITECTURES[own.architecture]}};}
+ if(!PLACES[place]?.land&&own.placeBy!=='you'&&!['west','waste','apocalypse','liminal','city','town','courtyard','cave','rooftop','orbit','aurora'].includes(place)&&(set.some(p=>p.part==='city')||place==='meadow'&&['city','town'].includes(fit.place)))place=['city','town'].includes(fit.place)?fit.place:'city';
+ const text=settingText(design),season=Object.hasOwn(SEASONS,own.season)?own.season:fit.season;
+ fit.variant=variationFor(place,text+' '+(own.picture||''));
+ const custom=Object.hasOwn(VARIANTS[place],own.variant),variant=custom?own.variant:fit.variant;
+ set=set.filter(p=>canPlace(place,p.part,variant));
+ const allowed=weatherFor(place,season,variant),legacy=Object.hasOwn(SKIES,own.sky)?own.sky:null;
+ fit.time=['night','golden'].includes(fit.sky)?fit.sky:/\b(dawn|sunrise)\b|黎明/i.test(text)?'dawn':'day';
+ fit.weather=allowed.includes(fit.sky)?fit.sky:fit.sky==='snow'?(allowed.includes('sandstorm')?'sandstorm':'mist'):'clear';
+ if(allowed.includes('sandstorm')&&/sandstorm|dust storm|沙尘暴/i.test(text))fit.weather='sandstorm';
+ const time=Object.hasOwn(TIMES,own.time)?own.time:['night','golden'].includes(legacy)?legacy:legacy?'day':fit.time;
+ const weather=allowed.includes(own.weather)?own.weather:allowed.includes(legacy)?legacy:['night','golden'].includes(legacy)?'clear':fit.weather;
+ const sky=weather==='clear'&&['golden','night'].includes(time)?time:weather==='sandstorm'?'overcast':weather;
+ if(!own.customSet)set=[...variationSet(place,variant),...set].slice(0,10);
+ return {place,variant,season,weather,time,sky,style,architecture:Object.hasOwn(ARCHITECTURES,own.architecture)?own.architecture:fit.architecture,
+  picture:PICTURE(own.picture),painted:PAINTED(own.painted),set,fit,
+  chosen:{place:Object.hasOwn(PLACES,own.place),variant:custom,season:Object.hasOwn(SEASONS,own.season),sky:!!legacy,
+   time:Object.hasOwn(TIMES,own.time)||!!legacy,weather:allowed.includes(own.weather)||!!legacy,
+   style:!!filterId(own.style),architecture:Object.hasOwn(ARCHITECTURES,own.architecture)}};}
+function filterId(value){return Object.hasOwn(STYLES,value)?value:value==='classical'?'russian':value==='dali'?'real':'';}
+function canPlace(place,part,variant){
+ if(part==='city')return false;
+ if(['city','town'].includes(place)&&['window','doorway','wall','rails','platform'].includes(part))return false;
+ if((['rooftop','cave'].includes(place)||['backrooms','tomb'].includes(variant))&&['house','lighthouse','pier','boat','platform','rails'].includes(part))return false;
+ return Object.hasOwn(PARTS,part);
+}
 // A story read by an AI also carries a picture of its own setting (picture: the brief, in words) and, once painted, the file it was painted to (painted). The stage stands the tree in that picture; without one it uses the place.
 const PICTURE=x=>typeof x==='string'&&x.trim()?x.trim().slice(0,900):'',PAINTED=x=>typeof x==='string'&&/^(?:painted|vendor\/painted)\/[\w-]+\.jpg$/.test(x)?x:'';
 // The set: things a story names, built in 3D and stood around the tree (dist/setkit.js builds each one). A story's reader chooses them from this list (scene.set: [{part, at, tone}]);
@@ -95,11 +327,32 @@ const PARTS={
 const SPOTS={left:'to the left of the tree',right:'to the right of the tree',back:'behind the tree','back-left':'behind the tree to the left','back-right':'behind the tree to the right','front-left':'in front of the tree to the left','front-right':'in front of the tree to the right',far:'in the distance','far-left':'in the distance to the left','far-right':'in the distance to the right'};
 const TONES=['wood','white','red','blue','green','yellow','grey','black'];
 const SETOF=x=>Array.isArray(x)?x.filter(p=>p&&Object.hasOwn(PARTS,p.part)).slice(0,10).map(p=>({part:p.part,at:Object.hasOwn(SPOTS,p.at)?p.at:'left',...(TONES.includes(p.tone)?{tone:p.tone}:{})})):[];
-const cleanScene=s=>{const out={};if(s&&Array.isArray(s.set))out.set=SETOF(s.set);if(s&&PICTURE(s.picture))out.picture=PICTURE(s.picture);if(s&&PAINTED(s.painted))out.painted=PAINTED(s.painted);if(s&&Object.hasOwn(PLACES,s.place)){out.place=s.place;if(s.placeBy==='you')out.placeBy='you';}if(s&&Object.hasOwn(ARCHITECTURES,s.architecture))out.architecture=s.architecture;if(s&&Object.hasOwn(SEASONS,s.season))out.season=s.season;if(s&&Object.hasOwn(SKIES,s.sky))out.sky=s.sky;if(s&&Object.hasOwn(STYLES,s.style))out.style=s.style;return out;};
+const cleanScene=s=>{const out={};if(s&&Array.isArray(s.set))out.set=SETOF(s.set);if(s&&PICTURE(s.picture))out.picture=PICTURE(s.picture);if(s&&PAINTED(s.painted))out.painted=PAINTED(s.painted);if(s&&Object.hasOwn(PLACES,s.place)){out.place=s.place;if(s.placeBy==='you')out.placeBy='you';}if(s&&Object.hasOwn(ARCHITECTURES,s.architecture))out.architecture=s.architecture;if(s&&Object.hasOwn(SEASONS,s.season))out.season=s.season;if(s&&Object.hasOwn(SKIES,s.sky))out.sky=s.sky;if(s&&filterId(s.style))out.style=filterId(s.style);
+ if(s&&Object.hasOwn(TIMES,s.time))out.time=s.time;
+ if(s&&Object.hasOwn(WEATHER,s.weather))out.weather=s.weather;
+ if(s&&Object.hasOwn(VARIANTS[out.place]||{},s.variant))out.variant=s.variant;
+ if(s?.customSet===true)out.customSet=true;
+ return out;};
 // ---- The kind of tree a life grows as ----
 // leaf names a leaf outline below; the 3D stage, the previews and the printed sprays all draw that same outline.
 // spread: how far from upright the kind holds its side limbs: a birch keeps them rising, an oak holds them wide. trunk: how straight the kind keeps its stem, whatever the stem's blocks are: a pine's is a mast, a willow's may lean and wind.
 const TREES={
+ juniper:{name:'Juniper',leaf:'needle',spread:.84,trunk:.63,meaning:'An old twisting stem supports separate pads of blue-green needles.'},
+ sequoia:{name:'Giant sequoia',leaf:'needle',spread:.43,trunk:.98,meaning:'Red bark and a towering crown record time across generations.'},
+ cypress:{name:'Italian cypress',leaf:'needle',spread:.27,trunk:.97,meaning:'A narrow evergreen column marks a road, a memory or a vigil.'},
+ baobab:{name:'Baobab',leaf:'lobed',spread:1.1,trunk:.86,meaning:'A water-storing trunk and an open crown hold reserves through a long drought.'},
+ banyan:{name:'Banyan',leaf:'broad',spread:1.19,trunk:.49,meaning:'A wide crown lowers aerial roots to make a home for many families.'},
+ palm:{name:'Coconut palm',leaf:'narrow',spread:.33,trunk:.99,meaning:'A bent stem and a fountain of fronds follow the trade winds.'},
+ olive:{name:'Olive',leaf:'narrow',spread:1.04,trunk:.56,meaning:'Silver leaves and a gnarled trunk recall peace and generations of care.'},
+ magnolia:{name:'Magnolia',leaf:'ovate',spread:.88,trunk:.65,meaning:'Large ivory flowers mark the first brave step into spring.'},
+ jacaranda:{name:'Jacaranda',leaf:'oval',spread:1.04,trunk:.58,meaning:'A violet canopy brings a familiar street back into bloom.'},
+ lemon:{name:'Lemon',leaf:'ovate',spread:.76,trunk:.6,meaning:'A small bright crown carries both blossom and fruit from patient tending.'},
+ alien:{name:'Starbloom',leaf:'star',spread:1.04,trunk:.75,meaning:'An alien tree with a spiralling stem, luminous star leaves and suspended seed pods for encounters with unfamiliar life.'},
+ spruce:{name:'Spruce',leaf:'needle',spread:.33,trunk:.98,meaning:'A single high spire, each tier recording another winter endured.'},
+ cedar:{name:'Cedar',leaf:'needle',spread:.84,trunk:.88,meaning:'Shelter built over generations, held in broad, level tiers.'},
+ acacia:{name:'Acacia',leaf:'ovate',spread:1.17,trunk:.49,meaning:'A wide umbrella of shade offered after drought and hardship.'},
+ jungle:{name:'Jungle tree',leaf:'broad',spread:.72,trunk:.86,meaning:'A tall canopy and interwoven vines for lives that grow together.'},
+ mangrove:{name:'Mangrove',leaf:'oval',spread:1.06,trunk:.35,meaning:'Many roots hold one life steady where the tide keeps changing.'},
  apple:{name:'Apple',leaf:'oval',spread:.85,trunk:.5,meaning:'Learning and care: everyday effort that slowly bears fruit.'},
  oak:{name:'Oak',leaf:'lobed',spread:1,trunk:.55,meaning:'Endurance and deep roots: a long, steady life that others lean on.'},
  willow:{name:'Willow',leaf:'narrow',spread:.8,trunk:.4,meaning:'Grief carried with grace: bending without breaking, close to water.'},
@@ -110,6 +363,37 @@ const TREES={
  pine:{name:'Pine',leaf:'needle',spread:.6,trunk:.92,meaning:'Perseverance: staying green through hard seasons, often alone.'},
  birch:{name:'Birch',leaf:'ovate',spread:.45,trunk:.8,meaning:'Fresh starts: light, quick growth on cleared ground.'}
 },DEFAULT_TREE='apple';
+const STAGES={sapling:'Young',adult:'Mature',dying:'Elder'};
+function growthStage(design){
+ if(Object.hasOwn(STAGES,design.stage))return design.stage;
+ const life=(design.nodes||[]).filter(n=>!['branch','leaf'].includes(n.type)).sort((a,b)=>(a.beat??0)-(b.beat??0));
+ const end=life.slice(-2).map(n=>n.note||n.text||n.label).join(' ');
+ if(/\b(withering|dying (?:tree|spruce|cedar|acacia|mangrove|apple|oak|willow|cherry|maple|ginkgo|persimmon|pine|birch)|last breath|final days|end of (?:my|his|her|their) life|withered away)\b|枯萎|生命尽头|弥留/i.test(end))return 'dying';
+ if(life.length<=2||/\b(sapling|seedling|just beginning|only the beginning)\b|幼苗|树苗|刚刚开始/i.test(end))return 'sapling';
+ return 'adult';
+}
+// Living growth only. Strand, role and tension change the crown and its
+// timing without moving a pipe, changing its tuning or altering a print.
+function crownTraits(n){
+ const t=n.tension??.6,pressure=n.role==='pressure',turn=n.role==='turn',
+  release=n.role==='resolution'&&!['failure','conflict','sadness'].includes(n.type),
+  paired=n.type==='friendship',strand=n.strand??0;
+ const meaning=n.type==='pause'?'The exposed rings mark where growth stopped.':
+  n.type==='leaf'?'The last leaf carries the pitch of this path.':
+  paired?'Paired sprays reach out from the same point.':
+  turn?'Longer shoots fan out where the story changes direction.':
+  pressure?'The shoots draw close and bend under pressure.':
+  release?'The tips lift and open as the story settles.':
+  n.type==='hope'?'Pale tips reach up toward the light.':
+  n.type==='sadness'?'The grey-green shoots hang low.':
+  n.type==='failure'?'Sparse shoots leave room for regrowth.':
+  n.type==='conflict'?'Rust-coloured leaves mark the twisted limb.':'';
+ return {paired,meaning,angle:strand*2.39996,
+  tint:['#b9ca68','#64ada1','#efac54','#9eb0cc','#d28a72'][strand%5],
+  lift:pressure?-.45*t:release?.38:turn?.22:0,
+  reach:turn?1.2:pressure?1-.29*t:release?1.09:1,
+  rate:pressure?.9-.25*t:turn?1.28:release?.88:1};
+}
 // Leaf outlines as closed polygons: the stem is at the origin and the tip at (0, 1). LEAF_MM is the printed length of one leaf.
 const LEAVES=(()=>{const RAD=Math.PI/180,blade=(w,f)=>{const side=[];for(let i=1;i<12;i++){const k=i/12;side.push([w*f(k),k]);}return [[0,0],...side,[0,1],...side.reverse().map(([x,y])=>[-x,y])];},polar=(cy,list)=>list.map(([a,r])=>[r*Math.sin(a*RAD),cy+r*Math.cos(a*RAD)]);
  const fan=[[.03,0],[.03,.26]];for(let a=56;a>=-56;a-=8)fan.push([Math.sin(a*RAD)*(Math.abs(a)<4?.74:.95+.05*Math.cos(a*RAD*9)),Math.cos(a*RAD)*(Math.abs(a)<4?.74:.95+.05*Math.cos(a*RAD*9))]);fan.push([-.03,.26],[-.03,0]);
@@ -236,10 +520,15 @@ function empty(){return {version:2,title:'My life tree',nodes:[],wind:{speed:5,g
 // Put a block on an outlet. With insert, the block already there moves onto the new block's first outlet.
 function place(design,type,at,label,note,rand=Math.random){const n=newNode(type,at.node,at.port,'n'+rand().toString(36).slice(2,10));if(label)n.label=label.slice(0,60);if(note)n.note=note.slice(0,600);if(at.insert){const child=design.nodes.find(c=>c.parent===at.node&&c.port===at.port);if(child){child.parent=n.id;child.port=0;}}design.nodes.push(n);return n;}
 // An empty tree for a story that has been read: its title, its kind of tree and its music.
-function plant(plan){const d=empty(),m=plan?.music||{};d.title=plan?.title||'My life tree';const analysis=Narrative.normalize(plan?.analysis);if(analysis)d.analysis=analysis;if(Object.hasOwn(TREES,plan?.tree)){d.tree=plan.tree;d.treeBy=plan.treeBy==='you'?'you':'story';}d.music={...d.music,...(Object.hasOwn(Music.KEYS,m.key)?{key:m.key}:{}),...(m.tempo?{tempo:m.tempo}:{}),...(Narrative.composition(m.composition)?{composition:Narrative.composition(m.composition)}:{}),...(Music.validTheme(m.theme)?{theme:m.theme}:{}),.../* the ensemble the story's reader chose, or you did before growing; without one the tree fits its own */(Music.ENSEMBLES[m.ensemble]?{ensemble:m.ensemble,ensembleBy:m.ensembleBy==='you'?'you':'story'}:{}),...([2,4,8].includes(m.phrase)?{phrase:m.phrase}:{})};{const s=cleanScene(plan?.scene);if(Object.keys(s).length)d.scene=s;}return d;}
+function plant(plan){const d=empty(),m=plan?.music||{};d.title=plan?.title||'My life tree';const analysis=Narrative.normalize(plan?.analysis);if(analysis)d.analysis=analysis;if(plan?.form==='bonsai')d.form='bonsai';if(Object.hasOwn(STAGES,plan?.stage))d.stage=plan.stage;if(Object.hasOwn(TREES,plan?.tree)){d.tree=plan.tree;d.treeBy=plan.treeBy==='you'?'you':'story';}d.music={...d.music,...(Object.hasOwn(Music.KEYS,m.key)?{key:m.key}:{}),...(m.tempo?{tempo:m.tempo}:{}),...(Narrative.composition(m.composition)?{composition:Narrative.composition(m.composition)}:{}),...(Music.validTheme(m.theme)?{theme:m.theme}:{}),...(m.solo===true&&m.ensemble==='piano'?{solo:true}:{}),...(Music.validLead(m.ensemble,m.lead)?{lead:m.lead}:{}),.../* the ensemble the story's reader chose, or you did before growing; without one the tree fits its own */(Music.ENSEMBLES[m.ensemble]?{ensemble:m.ensemble,ensembleBy:m.ensembleBy==='you'?'you':'story'}:{}),...([2,4,8,16].includes(m.phrase)?{phrase:m.phrase}:{})};{const s=cleanScene(plan?.scene);if(Object.keys(s).length)d.scene=s;}return d;}
 // A story's moments become blocks, starting at the outlet `start`. Each thread of life (the reader names them) grows its own branch: a new thread forks off the main stem at a Turning point.
 // Pause and Voice-leaf moments end a path, so they grow as a side branch and the story keeps going; a friendship adds the friend's voice on its second outlet.
-function grow(design,entries,start,rand=Math.random){const thread=e=>String(e.thread||'life').trim().toLowerCase(),tips=new Map([[thread(entries[0]||{}),start]]),added=[],known=new Set(),isEnd=e=>e.type==='pause'||e.type==='leaf',cjk=e=>/[㐀-鿿]/.test((e.text||'')+(e.label||''));
+function grow(design,entries,start,rand){
+ // Node IDs feed the score, and branch placement affects leaf tuning. Replay both
+ // from the same musical idea on a fresh tree. Extensions still need new IDs.
+ const identity=design.music?.composition?.identity;
+ rand ??= !design.nodes.length && identity ? Music.rng('growth:'+identity) : Math.random;
+ const thread=e=>String(e.thread||'life').trim().toLowerCase(),tips=new Map([[thread(entries[0]||{}),start]]),added=[],known=new Set(),isEnd=e=>e.type==='pause'||e.type==='leaf',cjk=e=>/[㐀-鿿]/.test((e.text||'')+(e.label||''));
  // Each moment keeps its place in the story (beat), so the music can follow the story whichever limb a moment grows on.
  const first=design.nodes.reduce((m,n)=>Math.max(m,(n.beat??-1)+1),design.nodes.length),put=(type,at,label,note,beat,th)=>{const n=place(design,type,at,label,note,rand);n.beat=beat;n.strand=strand(th);added.push(n.id);return n;};
  // ...and which thread of the story it belongs to (strand), so each thread can keep its own instrument. A story added to a tree carries on the strand it grows from, and its new threads are numbered after the ones already there.
@@ -292,7 +581,7 @@ function arrange(design,ids,rand=Math.random){const fresh=new Set(ids),order=[],
 function sample(){const d=empty();d.title='A life, still unfolding';const add=(type,parent,port=0,mirror=false)=>{const n=newNode(type,parent,port,'n'+(d.nodes.length+1));n.mirror=mirror;d.nodes.push(n);return n.id;};const a=add('growth',null),b=add('friendship',a),c=add('conflict',b,0),e=add('success',b,1),f=add('leaf',c),g=add('friendship',e),h=add('sadness',g,0,true),i=add('failure',g,1),j=add('hope',h,0,true),k=add('leaf',j),l=add('friendship',i),m=add('pause',l,0);return d;}
 function validate(value){if(!value||value.version!==2||!Array.isArray(value.nodes)||value.nodes.length>48)throw Error('Choose a Life Tree v2 JSON file with at most 48 blocks.');const d=empty();d.title=typeof value.title==='string'?value.title.slice(0,90):d.title;const ids=new Set();d.nodes=value.nodes.map(n=>{if(!n||typeof n.id!=='string'||!(/^[A-Za-z0-9_-]{1,60}$/).test(n.id)||ids.has(n.id)||!Object.hasOwn(TYPES,n.type))throw Error('Invalid or duplicate block.');ids.add(n.id);return {...Narrative.event(n),id:n.id,type:n.type,parent:typeof n.parent==='string'?n.parent:null,port:Number.isInteger(n.port)?n.port:0,size:clamp(Number(n.size)||1,.65,1.5),mirror:!!n.mirror,label:typeof n.label==='string'?n.label.slice(0,60):TYPES[n.type].label,note:typeof n.note==='string'?n.note.slice(0,600):'',seed:Number.isInteger(n.seed)&&n.seed>=0&&n.seed<1e6?n.seed:0,variant:[0,1,2].includes(n.variant)?n.variant:0,intensity:[1,2,3].includes(n.intensity)?n.intensity:2,bloom:BLOOMS.includes(n.bloom)?n.bloom:'none',beat:Number.isInteger(n.beat)&&n.beat>=0&&n.beat<1e4?n.beat:null,strand:Number.isInteger(n.strand)&&n.strand>=0&&n.strand<48?n.strand:null,notes:Music.validNotes(n.notes)?n.notes.map(x=>({p:x.p,acc:x.acc,len:x.len})):null};});if(d.nodes.length&&d.nodes.filter(n=>n.parent===null).length!==1)throw Error('A tree needs exactly one root.');const used=new Set();for(const n of d.nodes){if(n.parent){const p=d.nodes.find(v=>v.id===n.parent);if(!p||n.port<0||n.port>=outputCount(p))throw Error('A block is attached to a missing or closed port.');const key=n.parent+':'+n.port;if(used.has(key))throw Error('Two blocks occupy one port.');used.add(key);}const seen=new Set([n.id]);let p=n;while(p.parent){if(seen.has(p.parent))throw Error('The tree contains a connection cycle.');seen.add(p.parent);p=d.nodes.find(v=>v.id===p.parent);if(!p)break;}}
 for(const [k,min,max] of [['speed',0,14],['gust',0,100],['direction',0,359]])d.wind[k]=clamp(Number(value.wind?.[k])||0,min,max);
-for(const [k,min,max] of [['bore',10,24],['wall',2,4],['clearance',.15,.6],['bedX',100,500],['bedY',100,500],['bedZ',100,600]])if(Number.isFinite(value.print?.[k]))d.print[k]=clamp(value.print[k],min,max);d.print.foliage=value.print?.foliage!==false;d.print.scale=SCALES.some(s=>s.k===Number(value.print?.scale))?Number(value.print.scale):1;if(Object.hasOwn(TREES,value.tree))d.tree=value.tree;/* a tree saved before treeBy existed keeps a kind someone must have picked; only the old default is open to fitting */d.treeBy=['you','story'].includes(value.treeBy)?value.treeBy:value.treeBy===undefined&&Object.hasOwn(TREES,value.tree)&&value.tree!==DEFAULT_TREE?'you':'';d.octave=clamp(Math.round(Number(value.octave)||0),-2,0);if(VALVES.includes(value.valve))d.valve=value.valve;{const m=Music.settings(value);d.music={key:m.key,tempo:m.tempo,...(m.chosen?{ensemble:m.ensemble,ensembleBy:value.music.ensembleBy==='story'?'story':'you'}:{}),...(m.phraseChosen?{phrase:m.phrase}:{}),...(Music.validTheme(value.music?.theme)?{theme:m.theme}:{})};}const analysis=Narrative.normalize(value.analysis);if(analysis)d.analysis=analysis;const composition=Narrative.composition(value.music?.composition);if(composition)d.music.composition=composition;if(Number.isFinite(value.temp))d.temp=clamp(value.temp,-10,45);{const s=cleanScene(value.scene);if(Object.keys(s).length)d.scene=s;}return d;}
+for(const [k,min,max] of [['bore',10,24],['wall',2,4],['clearance',.15,.6],['bedX',100,500],['bedY',100,500],['bedZ',100,600]])if(Number.isFinite(value.print?.[k]))d.print[k]=clamp(value.print[k],min,max);if(typeof value.print?.printer==='string')d.print.printer=value.print.printer.slice(0,60);d.print.foliage=value.print?.foliage!==false;d.print.scale=SCALES.some(s=>s.k===Number(value.print?.scale))?Number(value.print.scale):1;if(value.form==='bonsai')d.form='bonsai';if(Object.hasOwn(STAGES,value.stage))d.stage=value.stage;if(Object.hasOwn(TREES,value.tree))d.tree=value.tree;/* a tree saved before treeBy existed keeps a kind someone must have picked; only the old default is open to fitting */d.treeBy=['you','story'].includes(value.treeBy)?value.treeBy:value.treeBy===undefined&&Object.hasOwn(TREES,value.tree)&&value.tree!==DEFAULT_TREE?'you':'';d.octave=clamp(Math.round(Number(value.octave)||0),-2,0);if(VALVES.includes(value.valve))d.valve=value.valve;{const m=Music.settings(value);d.music={key:m.key,tempo:m.tempo,...(m.chosen?{ensemble:m.ensemble,ensembleBy:value.music.ensembleBy==='story'?'story':'you'}:{}),...(m.phraseChosen?{phrase:m.phrase}:{}),...(Music.validTheme(value.music?.theme)?{theme:m.theme}:{}),...(m.solo?{solo:true}:{}),...(Music.validLead(m.ensemble,value.music?.lead)?{lead:value.music.lead}:{})};}const analysis=Narrative.normalize(value.analysis);if(analysis)d.analysis=analysis;const composition=Narrative.composition(value.music?.composition);if(composition)d.music.composition=composition;if(Number.isFinite(value.temp))d.temp=clamp(value.temp,-10,45);{const s=cleanScene(value.scene);if(Object.keys(s).length)d.scene=s;}return d;}
 function note(f){const m=69+12*Math.log2(f/440),n=Math.round(m),names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];return {name:names[(n%12+12)%12]+(Math.floor(n/12)-1),cents:Math.round((m-n)*100)};}
 // Score steps for tuned leaves, so the sheet shows exactly what each printed pipe plays.
 function leafSteps(lay){return new Map([...lay.values()].filter(i=>i.tuned?.exact&&i.tuned.scoreP!==undefined).map(i=>[i.node.id,i.tuned.scoreP]));}
@@ -317,5 +606,36 @@ function printBounds(node,settings,g){const b=componentBounds(node,settings,g);r
 function bedFit(bounds,p){return (bounds.width<=p.bedX&&bounds.depth<=p.bedY||bounds.width<=p.bedY&&bounds.depth<=p.bedX||bedDiagonal(bounds,p))&&bounds.height<=p.bedZ;}
 // A long, narrow part that fits neither way round still fits turned 45 degrees, corner to corner.
 function bedDiagonal(bounds,p){return !(bounds.width<=p.bedX&&bounds.depth<=p.bedY||bounds.width<=p.bedY&&bounds.depth<=p.bedX)&&(bounds.width+bounds.depth)/Math.SQRT2<=Math.min(p.bedX,p.bedY);}
-return {PLACES,SEASONS,SKIES,STYLES,ARCHITECTURES,settlementOf,PARTS,SPOTS,TONES,setOf:SETOF,mood,fitScene,sceneOf,canRetype,retype,TREES,DEFAULT_TREE,LEAVES,LEAF_MM,SPRAY,sprayKind,spray,foliagePlan,assembly,SCALES,scaleOf,printSize,TYPES,clamp,paths,length,direction,outputCount,descendants,occupied,freePorts,transform,newNode,place,plant,grow,reopen,arrange,stiffness,empty,sample,validate,layout,note,resonance,componentBounds,bedFit,bedDiagonal,BLOOMS,JOINTS,JOINT_NAMES,joint,joints,VALVES,VALVE_PERIOD,valveGate,printPlan,printBounds,SPIGOT,girth,tubes,leafSteps,EXT_MAX};
+// Render in growth space. Transform every point, including shared sockets and
+// ornaments, with the same smooth field. Print lengths and tuning stay in mm.
+function growthForm(design,place,height,stage){
+ const first=design.nodes.filter(n=>n.type!=='branch').sort((a,b)=>(a.beat??0)-(b.beat??0))[0];
+ const bonsai=design.form==='bonsai';
+ const cliff=!bonsai&&(place==='cliff'||['mountain','desert','meadow','shore'].includes(place)&&
+  (['failure','conflict'].includes(first?.type)||first?.tension>=.74||place==='mountain'&&design.tree==='spruce'));
+ let [width,rise,bow]=({juniper:[1.08,.88,.23],sequoia:[.6,1.64,.014],cypress:[.34,1.38,.02],baobab:[1.28,.81,.07],
+  banyan:[1.46,.88,.12],palm:[.42,1.32,.25],olive:[1.19,.85,.18],magnolia:[.96,.95,.07],
+  jacaranda:[1.3,.91,.11],lemon:[.92,.76,.09],alien:[1.1,1.13,.16],spruce:[.52,1.48,.025],cedar:[1.09,1.15,.055],
+  acacia:[1.39,.78,.16],mangrove:[1.24,.79,.14],
+  jungle:[1.03,1.39,.08],willow:[1.1,.91,.12],birch:[.76,1.18,.06]})[design.tree]||[1,1,.075];
+ if(stage==='sapling'){width*=.57;rise*=.57;bow*=.68;}
+ if(stage==='dying'){rise*=.91;bow*=1.44;}
+ if(bonsai){width*=.69;rise*=.48;bow=.11;}
+ const H=Math.max(1,height),h=Math.max(.5,H*rise),lean=cliff?.83:0;
+ const point=(x,y)=>{
+  const f=y/H,t=Math.max(0,f),bend=1-Math.exp(-y*1.55);
+  // Stretch the lower bole and crowd the high internodes. A cliff stem
+  // reaches away from the rock, then turns back toward overhead light.
+  const extension=design.tree==='jungle'||design.tree==='acacia'?.46:design.tree==='spruce'?.23:.11;
+  const training=bonsai?.24*Math.min(H,5)*Math.sin(f*8)*Math.exp(-1.2*t)*bend:0;
+   const arc=design.tree==='palm'?.17*H*t*(1.6-t):0;
+   const spiral=design.tree==='alien'?Math.min(1.35,H*.16)*bend:0;
+  return [training+arc+spiral*Math.sin(9*f)+x*width*(1+extension*(t-.45))+lean*bend+bow*Math.sin(4.7*f)*Math.min(1,H/4),
+   y*rise*(1+extension*(1-Math.min(1,t)))+.043*h*Math.sin(6.28*f)*(.5+bow),
+   bow*Math.min(2,H*.36)*Math.sin(5*f+x*.8)+spiral*(Math.cos(9*f)-1)*.68];
+ };
+ return {point,cliff,bonsai,stilt:!bonsai&&design.tree==='mangrove'};
+}
+
+return {growthForm,DISTRICTS,VARIANTS,variationFor,variationSet,sceneDetails,weatherFor,WEATHER,TIMES,canPlace,isBonsai,PLACES,SEASONS,SKIES,STYLES,ARCHITECTURES,settlementOf,landscapeOf,specialPlace,PARTS,SPOTS,TONES,setOf:SETOF,mood,fitScene,sceneOf,canRetype,retype,crownTraits,growthStage,STAGES,TREES,DEFAULT_TREE,LEAVES,LEAF_MM,SPRAY,sprayKind,spray,foliagePlan,assembly,SCALES,scaleOf,printSize,TYPES,clamp,paths,length,direction,outputCount,descendants,occupied,freePorts,transform,newNode,place,plant,grow,reopen,arrange,stiffness,empty,sample,validate,layout,note,resonance,componentBounds,bedFit,bedDiagonal,BLOOMS,JOINTS,JOINT_NAMES,joint,joints,VALVES,VALVE_PERIOD,valveGate,printPlan,printBounds,SPIGOT,girth,tubes,leafSteps,EXT_MAX};
 });

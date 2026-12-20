@@ -2,6 +2,20 @@
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./model.js'):root.TreeModel,typeof module==='object'&&module.exports?require('./mesh.js'):root.TreeMesh);if(typeof module==='object'&&module.exports)module.exports=api;else root.TreeFabrication=api;})(typeof self!=='undefined'?self:this,function(M,G){
 'use strict';
 const esc=x=>String(x).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+const printers={
+ 'Creality K2 Plus':[350,350,350], 'Creality Ender-3 V3 SE':[220,220,250],
+ 'Bambu Lab A1':[256,256,256], 'Bambu Lab A1 mini':[180,180,180],
+ 'Original Prusa MK4S':[250,210,220]
+};
+function printerName(P){
+ const dims=Object.hasOwn(printers,P.printer)&&printers[P.printer];
+ return dims&&dims.every((v,i)=>v===P[['bedX','bedY','bedZ'][i]])?P.printer:'Custom';
+}
+function placements(job){
+ const rows=['Plate,File,Copy,Left (mm),Front (mm),Rotation Z (degrees),Width (mm),Depth (mm),Height (mm)'];
+ for(const p of job.plates)for(const a of p.items)rows.push([p.number,a.file,a.copy,...[a.x,a.y,a.rotation,a.width,a.depth,a.height].map(n=>n.toFixed(3))].join(','));
+ return rows.join('\r\n')+'\r\n';
+}
 // Keep a 5 mm edge margin for adhesion and 4 mm between bounding rectangles. Only in-plane rotation is allowed:
 // the support-free cut-face-down / socket-down orientation is never lost to make a part fit.
 function pack(parts,P={}){const bed={x:Number(P.bedX)||220,y:Number(P.bedY)||220,z:Number(P.bedZ)||250},margin=5,gap=4,plates=[],issues=[],items=[];
@@ -19,7 +33,7 @@ function pack(parts,P={}){const bed={x:Number(P.bedX)||220,y:Number(P.bedY)||220
   if(space.w-w-gap>0)plate.free.push({x:space.x+w+gap,y:space.y,w:space.w-w-gap,h});
   if(space.h-h-gap>0)plate.free.push({x:space.x,y:space.y+h+gap,w:space.w,h:space.h-h-gap});
  }
- return {units:'mm',bed,margin,gap,parts,pieceCount:items.length,placedCount:plates.reduce((n,p)=>n+p.items.length,0),plates:plates.map(({free,...p})=>p),issues:[...new Set(issues)],status:issues.length?'blocked':'ready',basis:'Bounding rectangles in the required print orientation; placements are a packing guide, not slicer toolpaths.'};
+ return {printer:printerName(P),units:'mm',bed,margin,gap,parts,pieceCount:items.length,placedCount:plates.reduce((n,p)=>n+p.items.length,0),plates:plates.map(({free,...p})=>p),issues:[...new Set(issues)],status:issues.length?'blocked':'ready',basis:'Bounding rectangles in the required print orientation; placements are a packing guide, not slicer toolpaths.'};
 }
 function plan(design){const d=M.validate(design),P=d.print,K=M.scaleOf(d),gp={...P,gap:P.clearance/K},lay=M.layout(d),parts=[];
  const add=(file,field,upright=false,meta={})=>{const b=field.bounds,raw=upright?[b.width,b.height,b.depth]:[b.width,b.depth,b.height];parts.push({file:file+'.stl',bounds:raw.map(x=>x*K),...meta});};
@@ -36,7 +50,7 @@ function plan(design){const d=M.validate(design),P=d.print,K=M.scaleOf(d),gp={..
 function svg(p){const k=Math.min(2.8,640/p.bed.x),w=p.bed.x*k,h=p.bed.y*k,cellH=h+85,H=80+Math.max(1,p.plates.length)*cellH;let s='';
  p.plates.forEach((plate,i)=>{const y=70+i*cellH;s+=`<g transform="translate(35 ${y})"><text y="-15" font-size="18" font-weight="bold">Plate ${plate.number} · ${plate.items.length} pieces</text><rect width="${w}" height="${h}" fill="#f1f5f2" stroke="#234d3c"/><rect x="${p.margin*k}" y="${p.margin*k}" width="${(p.bed.x-2*p.margin)*k}" height="${(p.bed.y-2*p.margin)*k}" fill="none" stroke="#93ab9c" stroke-dasharray="4 4"/>`;
   plate.items.forEach(a=>{const x=a.x*k,yy=a.y*k,ww=a.width*k,hh=a.depth*k;s+=`<g><title>${esc(a.file)} copy ${a.copy}; ${a.width.toFixed(1)} × ${a.depth.toFixed(1)} × ${a.height.toFixed(1)} mm; rotate ${a.rotation}°; ${esc(a.print||'keep supplied orientation')}</title><rect x="${x}" y="${yy}" width="${ww}" height="${hh}" rx="2" fill="#dbe8df" stroke="#476c58"/><text x="${x+3}" y="${yy+12}" font-size="${Math.min(11,Math.max(5,ww/(a.file.length*.56)))}">${esc(a.file.replace('.stl',''))}</text><text x="${x+3}" y="${yy+23}" font-size="8">#${a.copy} · ${a.rotation}°</text></g>`;});s+='</g>';});
- return `<svg xmlns="http://www.w3.org/2000/svg" width="${w+70}" height="${H}" viewBox="0 0 ${w+70} ${H}" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="white"/><text x="35" y="28" font-size="21" font-weight="bold">Life Tree · ${p.bed.x} × ${p.bed.y} × ${p.bed.z} mm print plan</text><text x="35" y="46" font-size="11">${p.pieceCount} pieces · ${p.plates.length} plates · ${p.margin} mm edge / ${p.gap} mm part clearance · ${esc(p.status)}</text>${s}</svg>`;
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${w+70}" height="${H}" viewBox="0 0 ${w+70} ${H}" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="white"/><text x="35" y="28" font-size="21" font-weight="bold">${esc(p.printer)} · ${p.bed.x} × ${p.bed.y} × ${p.bed.z} mm print plan</text><text x="35" y="46" font-size="11">${p.pieceCount} pieces · ${p.plates.length} plates · ${p.margin} mm edge / ${p.gap} mm part clearance · ${esc(p.status)}</text>${s}</svg>`;
 }
-return {pack,plan,svg};
+return {pack,plan,svg,printers,printerName,placements};
 });
