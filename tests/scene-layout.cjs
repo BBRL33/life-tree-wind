@@ -51,12 +51,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  // Exercise the live terrain and tree buffers with real Three geometry.
  const stage=fs.readFileSync(path.join(__dirname,'../dist/scene3d.js'),'utf8');
  const section=(start,end)=>stage.slice(stage.indexOf(start),stage.indexOf(end,stage.indexOf(start)));
- const far=new THREE.Group(),landscape=new Function('THREE','seeded','far',
+ const {createNature}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/nature.js'),'utf8')));
+ const nature=createNature(THREE,true);
+ const far=new THREE.Group(),landscape=new Function('THREE','seeded','far','nature',
   'const env={place:"lakeside",pl:{}},compact=true,GROUND_Y=-.8,storyKey="test",hazed=m=>m,farMat=new THREE.MeshLambertMaterial();let terrainHeight;'+
   section(' const hash2=', ' // The islet in the lake')+
-  section(' let groveMat;', ' // A campfire')+'return horizonLine;')(THREE,seeded,far);
+  section(' let groveMat;', ' // A campfire')+'return horizonLine;')(THREE,seeded,far,nature);
  landscape('hills','#554433',{},'autumn',false,true,new THREE.Color('#67835a'));
  assert.equal(far.children.length,2);
+ assert(far.children[1].material.alphaTest>0,'distant stands retain canopy holes');
  for(const mesh of far.children){
   const {position,normal,color}=mesh.geometry.attributes;
   assert(position.count>0);
@@ -68,7 +71,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert.equal(far.children.length,1,'no forest on dunes');
  // Exercise the complete near-field surface and its real scene objects.
  const {createHabitats}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/habitats.js'),'utf8')));
- const places=createHabitats(THREE,new THREE.Group(),{seeded,compact:true,fadeObstruction:S.fadeObstruction,clearFade:S.clearFade});
+
+ const places=createHabitats(THREE,new THREE.Group(),{seeded,compact:true,nature,fadeObstruction:S.fadeObstruction,clearFade:S.clearFade});
  for(const name of ['cave','rooftop','orbit','aurora']){
   places.build(name,'test',true,()=>({height:0}));
   assert(places.root.children.length>1,name);
@@ -83,7 +87,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  places.build('meadow','test',false);
  assert.equal(places.root.children.length,0);
  const locations=require('../dist/model.js').PLACES;
- const sceneField=new Function('THREE','seeded','fadeObstruction','clearFade','locations',
+ const sceneField=new Function('THREE','seeded','fadeObstruction','clearFade','locations','nature',
   'const compact=true,GROUND_Y=-.8,storyKey="test",hazed=m=>m,GT={},env={rolling:true},land=new THREE.Group(),far=new THREE.Group(),farMat=new THREE.MeshLambertMaterial(),islet={};let terrainHeight;'+
   section(' const PLACE=', '  TURF=').trim().slice(0,-1)+';'+
   section(' const hash2=', ' // The islet in the lake')+
@@ -97,7 +101,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
     buildTerrain(c,pl);populate(pl,'summer',0,()=>true);
     updateSurroundings(new THREE.Vector3(2,4,19),.04,1.5);
     return {sample:setGroundAt,channel,mesh:islet.geometry,screens,cascade};
-  }`)(THREE,seeded,S.fadeObstruction,S.clearFade,locations);
+  }`)(THREE,seeded,S.fadeObstruction,S.clearFade,locations,nature);
  for(const place of ['river','waterfall','hill','cliff','forest','meadow','orbit','aurora']){
   const {sample,channel,mesh,screens,cascade}=sceneField(place);
   for(const key of ['position','color','normal'])assert(mesh.attributes[key].array.every(Number.isFinite));
@@ -164,9 +168,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const stageArgs={THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
   rootWood,leafBlade,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()})}},
-  createHabitats,...S,...globalThis.__sceneTestArchitecture};
+  createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
-  'return {scene,tree,frame,setScene,setHand,post,dressSurfaces,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+  'return {scene,tree,frame,setScene,setHand,post,dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
  function loadScene(place,variant,settings={}){
   const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
   live.setScene(s);live.dressSurfaces(live.scene);
@@ -186,20 +190,73 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    if(model.variationSet(place,variant).length)assert(live.props.count>0,place+' visible variant');
   }
  }
+ // Exercise the actual scene batches so new geometry can't bypass the
+ // alpha, displacement and shadow paths used by the main renderer.
+ for(const id of ['bamboo','orchard','tea','paddies','vineyard','sunflowers']){
+  loadScene(id,'original',{weather:'clear',time:'day'});
+  const objects=[];
+  live.habitat.root.traverse(o=>{if(o.isInstancedMesh)objects.push(o);});
+  const cutouts=objects.filter(o=>o.material.userData.foliage);
+  assert(cutouts.length&&cutouts.some(o=>o.castShadow&&o.receiveShadow),id+' casts cutout shadows');
+  const mat=cutouts[0].material,pixels=mat.map.image.data;
+  assert(mat.alphaTest>0&&pixels.includes(0)&&pixels.includes(255),id+' leaf masks');
+  if(id==='orchard')assert(cutouts.some(o=>o.geometry.userData.buds?.length>12),'terminal twigs for fruit');
+  if(id==='bamboo'){
+   assert(objects.some(o=>o.material.userData.finish==='cane'&&o.castShadow));
+   assert(objects.some(o=>o.geometry.type==='PlaneGeometry'&&!o.material.depthWrite),'local stem occlusion');
+  }
+ }
+ loadScene('scree','original');
+ const stones=new Set();
+ live.habitat.root.traverse(o=>{if(o.material?.userData.mineral)stones.add(o.geometry);});
+ assert(stones.size>=3&&[...stones].every(g=>g.attributes.position.count>=1000));
+ const [one,two]=stones;
+ assert.notDeepEqual(one.attributes.position.array,two.attributes.position.array);
+ loadScene('waste','lagoon');
+ assert.equal(live.W.uAcid.value,1);
+ assert(live.W.uMirror.value>0&&live.water.visible);
+ assert(live.setGroundAt(0,0).land,'dry roots');
+ const wet=(x,z)=>live.setGroundAt(x,z).height<-.06;
+ assert(wet(7,2)&&wet(-6,-5)&&!wet(0,7),'two distinct pools separated by banks');
+ for(let z=-16;z<=16;z++)assert(wet(4.65+1.73*Math.sin(.34*z+.25)+.54*Math.cos(.83*z),z),'acid river at '+z);
+ const vapour=live.habitat.root.getObjectByName('Acid bubbles and vapour');
+ assert(vapour?.isPoints&&vapour.material.uniforms.clock.value===4);
+ const origins=vapour.geometry.attributes.position;
+ for(let i=0;i<origins.count;i++)assert(wet(origins.getX(i),origins.getZ(i)));
+ loadScene('volcano','original');
+ assert.equal(live.W.uAcid.value,0);
+ assert(!live.water.visible&&!live.habitat.root.getObjectByName('Acid bubbles and vapour'));
+ const lava=live.habitat.root.getObjectByName('Lava channel');
+ assert(lava.geometry.index.count>10000&&lava.material.uniforms.clock.value===4);
+ assert(live.habitat.root.getObjectByName('Rising embers').isPoints);
  loadScene('forest','pines',{time:'night',weather:'snow',set:[{part:'flag',at:'left'}]});
  assert.equal(live.state.snowy,1);assert.equal(live.state.fall,'snow');assert(live.state.sc.stars);
- assert(live.neighbours.children.every(g=>!g.material.map&&g.geometry.index&&g.geometry.attributes.normal));
+ assert(live.neighbours.children.length>0);
+ assert(live.neighbours.children.every(g=>g.isInstancedMesh&&g.material.alphaTest>0&&g.material.map.isDataTexture&&g.geometry.index&&g.geometry.attributes.normal));
+ assert(live.neighbours.children.some(g=>g.castShadow&&g.geometry.attributes.position.count>600));
  assert(live.props.count);
  const snowMaterial=live.neighbours.children[0].material;
- const shader={...THREE.ShaderLib.lambert,uniforms:{}};
+ const shader={...THREE.ShaderLib.standard,uniforms:{}};
  snowMaterial.onBeforeCompile(shader);
  assert.equal(shader.uniforms.uFrost.value,1);
  assert(shader.fragmentShader.includes('float coat'));
+ // A second pass over a faded clone must not install the same shader twice.
+ const faded=live.neighbours.children.find(t=>t.castShadow);
+ S.fadeObstruction(faded,true,.05);
+ live.dressSurfaces(live.scene);
+ const patched={...THREE.ShaderLib.standard,uniforms:{}};
+ faded.material.onBeforeCompile(patched);
+ assert.equal((patched.fragmentShader.match(/uniform float uGroundLevel/g)||[]).length,1);
+ assert(patched.fragmentShader.includes('leafCoverage')&&!faded.material.depthWrite,'fading a dense crown cannot stack alpha across its leaves');
+ S.clearFade(faded);
  loadScene('west','wild',{weather:'sandstorm'});assert.equal(live.state.fall,'sand');
  assert.equal(shader.uniforms.uFrost.value,0,'changing scene clears the snow');
  loadScene('cliff','cascade');
  assert(live.cascade.visible);assert(live.cascade.geometry.attributes.position.array.every(Number.isFinite));
+ assert(live.neighbours.getObjectByName('Waterfall spray and mist').isPoints);
  loadScene('river','detail',{time:'day'});
+ assert(!live.neighbours.getObjectByName('Waterfall spray and mist'));
+ assert(live.W.uMirror.value>0&&live.W.uFlow.value>0,'rivers reflect their banks');
  const crossing=live.props.placement.find(p=>p.parts.includes('bridge'));
  assert(crossing&&crossing.D>5,'river bridge spans the channel');
  loadScene('river','original',{time:'night',weather:'clear'});

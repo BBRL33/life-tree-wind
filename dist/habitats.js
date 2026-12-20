@@ -1,6 +1,6 @@
 // Local scenery shares the root's ground transform. Keep material and
 // geometry ownership here so switching scenes also releases GPU resources.
-export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}){
+export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature}){
  const root=new T.Group(),obstacles=[],animate=[];
  const eye=new T.Vector3(),ray=new T.Ray(),hit=new T.Vector3();
  const targets=[new T.Vector3(0,.4,0),new T.Vector3(0,6,0),new T.Vector3(2,3,1),new T.Vector3(-2,3,-1)];
@@ -34,7 +34,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
    m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.set(rx,ry,rz);m.updateMatrix();
    mesh.setMatrixAt(i,m.matrix);mesh.setColorAt(i,new T.Color(color));
   });
-  mesh.receiveShadow=true;parent.add(mesh);return mesh;
+  mesh.castShadow=!!material.isMeshStandardMaterial&&!material.transparent;mesh.receiveShadow=true;parent.add(mesh);return mesh;
  }
  function glasshouse(){
   // Give each wall and roof pitch its own sightline. Metal ribs and glass
@@ -77,7 +77,17 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
   };
   const cluster=(x,z,w,h)=>{center={x,z,w,h};};
   const box=(...v)=>push('box',...v),blob=(...v)=>push('blob',...v),stem=(...v)=>push('pole',...v);
-  const stone=['#80796e','#b09e85','#a38766','#aea999'],green=['#357454','#6da446','#8fb047','#48834b'];
+  const stone=['#80796e','#b09e85','#a38766','#aea999'],green=['#557740','#689048','#8c9c46','#476e39'];
+  const foliage=['tree','shrub','leaf','grass','bamboo','flower'];
+  const earth=(x,z,w,y)=>{
+   const slopeX=(soil(x+w*.25,z).height-soil(x-w*.25,z).height)*2/w;
+   const slopeZ=(soil(x,z+w*.25).height-soil(x,z-w*.25).height)*2/w;
+   push('shade',x,y+.014,z,w,1,w,'#ffffff',Math.atan(slopeX),0,-Math.atan(slopeZ));
+  };
+  const tree=(x,y,z,w,h)=>{
+   const tint=.8+.29*rand();
+   push('tree',x,y-.05,z,w,h,w*(.8+.34*rand()),new T.Color(.28*tint,.53*tint,.18*tint),0,rand()*tau);
+  };
   const pick=a=>a[Math.floor(rand()*a.length)];
   const ring=(r,i,n)=>[Math.sin(tau*i/n)*r,Math.cos(tau*i/n)*r];
   if(id==='greenhouse'){
@@ -91,7 +101,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
      push('pot',u,1.15,v,.24,.38,.24,'#ba6341');
      stem(u,1.3+h/2,v,.018,h,.018,'#598135');
      for(let k=0;k<5;k++){const a=k*2.4;
-      blob(u+.12*Math.sin(a),1.29+h*(.3+k*.16),v+.12*Math.cos(a),.094,.062,.23,pick(green),0,a,-.5);
+      push('leaf',u,1.29+h*(.3+k*.16),v,.2,.18,.33,pick(green),0,a);
      }
     }
    }
@@ -107,31 +117,40 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
     blob(x,.25,z,.93,.45+rand(),.7,pick(stone));blob(x,.21,z+.47,1.12,.29,.82,'#758344');
    }
   }else if(['orchard','bamboo','sunflowers'].includes(id)){
-   const n=id==='bamboo'?28:id==='orchard'?16:24;
+   const n=id==='bamboo'?28:id==='orchard'?36:24;
    for(let i=0;i<n;i++){
-    const [x,z]=ring((i%2?12:7)+rand(),i,n);
+    const [x,z]=id==='orchard'?ring((i<12?7:i<24?12:17)+rand(),i%12+(i<12?0:.49),12):ring((i%2?12:7)+rand(),i,n);
     if(!clearance(x,z))continue;
     cluster(x,z,3,id==='bamboo'?10:4.6);
     if(id==='orchard'){
-     stem(x,1,z,.14,2,.14,'#765134');
-     for(let j=0;j<8;j++){
-      const [u,v]=ring(1,j,8);
-      blob(x+u,2.5+rand(),z+v,1.1,1.15,1.1,pick(green));
-      for(let k=0;k<4;k++)blob(x+1.85*u,2+rand(),z+1.85*v,.135,.135,.135,'#c64e31');
-     }
+     const y=soil(x,z).height,w=1.65+rand()*.65,h=3.6+rand();
+     tree(x,y,z,w,h);earth(x,z,w*1.75,y);
+     if(rand()<.67)push('grass',x+.2,y-.026,z+.23,.57,.35,.65,pick(green));
     }else if(id==='bamboo'){
      for(let j=0;j<6;j++){
       const u=x+rand()*3-1.5,v=z+rand()*3-1.5,h=5+rand()*8;
-      stem(u,h/2,v,.099,h,.099,pick(green));
-      for(let k=1;k<h;k++){
-       stem(u,k,v,.115,.052,.115,'#acc568');
-       if(k>2)blob(u+.42*Math.sin(k),k+.16,v,.66,.108,.22,pick(green),Math.sin(k)*.45,k);
+      const floor=soil(u,v).height;
+      const thick=.067+.056*rand(),lean=.16*(rand()-.5),az=tau*rand(),pitch=.61+.43*rand();
+      const dx=-Math.sin(lean)*Math.cos(az),dy=Math.cos(lean),dz=Math.sin(lean)*Math.sin(az);
+      const cane=pick(['#68803c','#6c8a4d','#577048','#939549']);
+      earth(u,v,1.45,floor);
+      if(rand()<.62)push('grass',u,floor-.04,v,.57,.46*rand()+.22,.58,pick(green),0,az);
+      stem(u+dx*h/2,floor+dy*h/2-.04,v+dz*h/2,thick,h+.11,thick,cane,lean,az);
+      for(let k=pitch*(.2+rand());k<h;k+=pitch){
+       const bx=u+dx*k,by=floor+dy*k,bz=v+dz*k;
+       stem(bx,by,bz,thick*1.09,.036,thick*1.09,'#969f5b',lean,az);
+       stem(bx,by-.023,bz,thick*1.035,.014,thick*1.035,'#44532e',lean,az);
+       if(k>1.8+rand()*2)push('bamboo',bx,by,bz,.9,.78,.92,pick(green),0,k*2.4+j);
       }
      }
     }else for(let j=0;j<32;j++){
      const u=x+rand()*4-2,v=z+rand()*4-2,h=.84+rand();
-     stem(u,h/2,v,.021,h,.021,'#597f29');blob(u+.11,h*.52,v,.23,.076,.11,'#548037',.5);
-     blob(u,h,v,.23,.23,.083,'#e9a316');blob(u,h,v+.066,.126,.126,.058,'#613915');
+     const y=soil(u,v).height;
+     stem(u,y+h/2,v,.021,h,.021,'#597f29');
+     for(let k=0;k<3;k++)push('leaf',u,y+h*(.32+k*.16),v,.24,.23,.42,pick(green),0,k*2.4+i);
+     const az=rand()*1.23-.6,nod=rand()*.69-.21,r=.176+rand()*.105;
+     push('flower',u,y+h,v,r,r,r,pick(['#fba912','#f4c034','#ef9211']),0,az,nod);
+     push('fruit',u+.03*Math.sin(az),y+h-.03*Math.sin(nod),v+.03*Math.cos(az),.46*r,.46*r,.21*r,'#613915',0,az,nod);
     }
    }
   }else if(id==='salt'){
@@ -166,11 +185,18 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
     if(Math.hypot(x,z)<3.2||!clearance(x,z))continue;
     if(id==='vineyard'){
      if(i%4===0)stem(x,y+.81,z,.064,1.86,.064,'#76553d');
-     box(x,y+1,z,.9,.054,.068,'#634a3a');
-     blob(x,y+1.18,z,.61,.46,.39,pick(green));
-     blob(x,y+.84,z+.22,.14,.28,.16,'#54395f');
-    }else if(id==='tea')blob(x,y+.3,z,.71,.63,.59,pick(green));
-    else for(let k=-2;k<3;k++)stem(x+k*.12,y+.14,z,.019,.34,.019,'#84aa42',rand()*.33);
+     const right=soil(x+.42,z).height,left=soil(x-.42,z).height;
+     box(x,(left+right)/2+1,z,Math.hypot(.87,right-left),.054,.068,'#634a3a',Math.atan2(right-left,.84));
+     stem(x,y+.48,z,.032,1.16,.032,'#675137',.13);
+     push('shrub',x,y+.57,z,.61,1.04,.43,pick(green),0,rand()*tau);
+     const bunch=x+.41*(rand()-.5),drop=y+.94+rand()*.18,grape=pick(['#604767','#372b4c','#47324e']);
+     for(let k=0;k<9;k++){
+      const r=.088*(1-k/11);
+      push('berry',bunch+r*Math.sin(k*2.4),drop-k*.029,z+.28+r*Math.cos(k*2.4),.053,.061,.053,grape);
+     }
+    }else if(id==='tea')push('shrub',x,y-.04,z,.67,.76+.23*rand(),.58,pick(green),0,rand()*tau);
+    else push('grass',x,y-.035,z,.53,.46,.47,'#a2c44b',0,rand()*tau);
+    earth(x,z,id==='paddies'?.7:1.58,y);
    }
   }else if(['skyland','moon'].includes(id)){
    if(id==='moon'){
@@ -186,7 +212,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
     const [x,z]=ring(14+rand()*30,i,24),r=1+rand()*4,h=-11+rand()*17;
     push('island',x,h-r,z,r,r*2,r,'#796553');
     blob(x,h,z,r*1.1,.57,r*1.1,'#82a558');
-    stem(x,h+1,z,.13,2,.13,'#775336');blob(x,h+2,z,1,1.3,1,'#4b8466');
+    tree(x,h+.34,z,1.1,2.98);
    }
   }else if(id==='reef'){
    for(let i=0;i<100;i++){
@@ -198,10 +224,42 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
    const foam=batch(new T.IcosahedronGeometry(),new T.MeshBasicMaterial({transparent:true,opacity:.6}),bubbles);
    animate.push(t=>foam.position.y=Math.sin(t*.51)*2);
   }else if(id==='volcano'){
-   for(let j=-84;j<=84;j++){
-    const z=j*.25,x=4-1.65*Math.sin(z*.24);
-    push('lava',x,soil(x,z).height+.05,z,.41,.13,.55,'#ff6928',0,.2);
+   // Follow the same sinuous depression as the height field, sampling both
+   // banks independently. The emissive core moves through a broken crust.
+   const clock={value:0},p=[],uv=[],index=[],vents=[];
+   const channel=z=>4-1.65*Math.sin(z*.24);
+   const radius=z=>.64+.14*Math.sin(.82*z)+.085*Math.sin(z*2.4);
+   for(let j=0;j<=300;j++){
+    const z=j*.15-22.5,x=channel(z);
+    for(let i=0;i<=8;i++){
+     const side=i*.25-1,u=x+side*radius(z);
+     p.push(u,soil(u,z).height+.115+.11*(1-side*side),z);uv.push(side,z);
+     const k=j*9+i;
+     if(i&&j)index.push(k-10,k-1,k,k-10,k,k-9);
+    }
+    const v=x+(rand()-.5)*radius(z);
+    if(!compact||j%2===0)vents.push([v,soil(v,z).height+.21,z]);
    }
+   const g=new T.BufferGeometry();
+   g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(index);
+   const molten=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{clock,drift:{value:nature.flow}},
+    vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:nature.advect+`
+     uniform float clock;varying vec2 v;
+     void main(){
+      vec2 uv=v*vec2(.46,.32)-vec2(0.,clock*.14);
+      vec4 hot=turbulence(uv,clock*.27,vec2(0.,.32));
+      float crust=turbulence(uv*1.68+hot.rg*.14,clock*.19,vec2(0.,.19)).a;
+      float heat=(1.-smoothstep(.38,1.18,abs(v.x)))*(.31+hot.b*.83);
+      heat*=1.-.83*smoothstep(.49,.83,crust);
+      vec3 c=mix(vec3(.046,.014,.009),vec3(2.5,.14,.003),smoothstep(.05,.57,heat));
+      gl_FragColor=vec4(c+vec3(.56,1.2,.2)*smoothstep(.4,.98,heat),1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+     }`});
+   add(new T.Mesh(g,molten)).name='Lava channel';
+   add(nature.plume('lava',vents,clock)).name='Rising embers';
+   animate.push(t=>clock.value=t);
    add(new T.PointLight('#ff6826',29,11),3,.82,-1);
   }else if(['stacks','hoodoos','scree','quarry','crevasse','cornice','fjord','canyon','mesa','moon','crater'].includes(id)){
    const ice=['cornice','crevasse','fjord'].includes(id);
@@ -225,19 +283,48 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
     const [x,z]=ring(4+rand()*24,i,110),s=soil(x,z);if(!s.land||!clearance(x,z))continue;
     const dry=id==='badlands'||id==='dunes';
     const h=dry?rand()*.75:1+rand()*2;
-    if(!dry)stem(x,s.height+h*.37,z,.09,h,.09,'#735635');
-    for(let k=0;k<4;k++)blob(x+Math.sin(k*1.57)*.28,s.height+h,z+.28*Math.cos(k*1.57),.52,dry?.18:.68,.57,dry?'#b8975f':pick(green));
+    if(!dry)tree(x,s.height,z,.48+h*.24,h+.45);
+    else push('shrub',x,s.height-.035,z,.72,h+.32,.7,'#b8975f',0,rand()*tau);
+    earth(x,z,1.6,s.height);
    }
   }
-  const geometries={box:()=>new T.BoxGeometry(),pole:()=>new T.CylinderGeometry(1,1,1,7),pot:()=>new T.CylinderGeometry(1,.68,1,8),
-   blob:()=>new T.IcosahedronGeometry(1,0),hex:()=>new T.CylinderGeometry(1,1,1,6),
-   stack:()=>new T.CylinderGeometry(.7,1.2,1,6),island:()=>new T.CylinderGeometry(1,.08,1,7),lava:()=>new T.BoxGeometry()};
+  const geometries={box:()=>nature.masonry(),pole:()=>new T.CylinderGeometry(1,1,1,12),pot:()=>new T.CylinderGeometry(1,.68,1,8),
+   berry:()=>new T.SphereGeometry(1,6,4),shade:()=>new T.PlaneGeometry().rotateX(-Math.PI/2),fruit:()=>new T.IcosahedronGeometry(1,1),
+   hex:()=>new T.CylinderGeometry(1,1,1,6),
+   stack:()=>nature.displace(new T.CylinderGeometry(.7,1.2,1,28,12),2),island:()=>nature.displace(new T.CylinderGeometry(1,.08,1,24,12),7)};
+  const geos={},mats={};
   for(const [c,parts] of sets){
    const g=c===origin?root:group(c.x,c.z,c.w,c.h);
    for(const [key,rows] of parts){
-    const material=key==='lava'?new T.MeshBasicMaterial():solid('#ffffff',{flatShading:true});
-    if(['stack','island','hex'].includes(key)||key==='blob'&&['stacks','hoodoos','scree','crevasse','cornice','fjord','canyon','mesa','moon','crater'].includes(id))material.userData.mineral=true;
-    batch(geometries[key](),material,rows,g);
+    const plant=foliage.includes(key);
+    const material=mats[key]??=(plant?nature.leaves():key==='shade'?nature.contact():solid('#ffffff'));
+    if(key==='pole')material.userData.finish=id==='bamboo'?'cane':'timber';
+    if(['stack','island','hex','blob'].includes(key))material.userData.mineral=true;
+    const count=key==='blob'||key==='tree'||key==='shrub'?Math.min(4,rows.length):1;
+    for(let j=0;j<count;j++){
+     const v=count===1&&key==='tree'?Math.floor(rand()*4):j;
+     const geometry=geos[key+v]??=(plant?nature.plant(key,v):key==='blob'?nature.rock(v):geometries[key]());
+     const instances=count===1?rows:rows.filter((_,k)=>k%count===j);
+     const mesh=batch(geometry,material,instances,g);
+     if(id==='orchard'&&key==='tree'){
+      // Anchor each stem and apple to a terminal branch after applying the
+      // exact scale, position and rotation of the corresponding tree.
+      const fruit=[],stems=[],transform=new T.Matrix4();
+      instances.forEach((_,i)=>{
+       mesh.getMatrixAt(i,transform);
+       for(const tip of geometry.userData.buds){
+        if(rand()<.46)continue;
+        const {x,y,z}=tip.clone().applyMatrix4(transform),r=.065+.034*rand(),drop=.14+.22*rand();
+        stems.push([x,y-drop*.5,z,.009,drop,.009,'#6d4c2f']);
+        fruit.push([x,y-drop,z,r,r*1.07,r,pick(['#c04d31','#ce6e32','#a13820'])]);
+       }
+      });
+      if(fruit.length){
+       batch(geos.apples??=new T.SphereGeometry(1,10,7),mats.apples??=solid('#ffffff'),fruit,g);
+       batch(geos.stems??=new T.CylinderGeometry(1,1,1,4),mats.apples,stems,g);
+      }
+     }
+    }
    }
   }
  }
@@ -404,6 +491,16 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
     post(x*.58,h*.3,z*.58,.53,h*.6,.53,rust);
     if(variant==='refinery')for(let k=0;k<5;k++)post(x+1.3,h+1.6*k,z,.66,1.6,.66,k%2?rust:'#ddd2b2');
    }
+   // Emit only above submerged ground, including the smaller tributaries.
+   const vents=[],clock={value:0};
+   for(let i=0;i<2500&&vents.length<(compact?220:480);i++){
+    const x=random()*32-16,z=random()*32-16;
+    if(soil(x,z).height<-.105)vents.push([x,-.048,z]);
+   }
+   if(vents.length){
+    add(nature.plume('acid',vents,clock)).name='Acid bubbles and vapour';
+    animate.push(t=>clock.value=t);
+   }
    add(new T.PointLight('#b0ff32',45,16),3,.8,2);
   }
   if(place==='apocalypse'){
@@ -458,12 +555,13 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
    for(const x of [-3.6,-2.6])box(x,.15,0,.12,.22,35,iron);
    for(let j=-18;j<18;j++)box(-3.1,.07,j,1.94,.15,.23,wood);
   }
-  const shapes={box:()=>new T.BoxGeometry(),post:()=>new T.CylinderGeometry(1,1,1,10),
-   rock:()=>new T.DodecahedronGeometry(),butte:()=>new T.CylinderGeometry(.94,1,1,7),light:()=>new T.BoxGeometry()};
+  const shapes={box:()=>nature.masonry(),post:()=>new T.CylinderGeometry(1,1,1,12),
+   rock:()=>nature.rock(5),butte:()=>nature.displace(new T.CylinderGeometry(.94,1,1,28,12),8),light:()=>new T.BoxGeometry()};
   const geos={},mats={};
   for(const [g,sets] of groups)for(const [type,rows] of sets){
    const geometry=geos[type]??=shapes[type]();
    const material=mats[type]??=(type==='light'?new T.MeshBasicMaterial():solid('#ffffff'));
+   if(type==='post'&&place==='waste')material.userData.finish='oxide';
    if(type==='rock'||type==='butte')material.userData.mineral=true;
    const mesh=batch(geometry,material,rows,g);
    mesh.castShadow=type!=='light'&&Math.hypot(g.position.x,g.position.z)<25;
@@ -519,15 +617,9 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
  }
  function cavern(random,variant){
   const ice=variant==='ice',mine=variant==='mine',lime=variant==='limestone';
-  const stone=solid('#ffffff',{flatShading:true,side:T.DoubleSide});
-  const geo=new T.DodecahedronGeometry(1,compact?1:2),crystals=[];
-  const p=geo.attributes.position;
-  for(let i=0;i<p.count;i++){
-   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-   const scale=1+.095*Math.sin(x*8+z*2)*Math.cos(y*9-z*5)+.047*Math.sin(z*15-y*7);
-   p.setXYZ(i,x*scale,y*scale,z*scale);
-  }
-  geo.computeVertexNormals();stone.userData.mineral=true;
+  const stone=solid('#ffffff',{side:T.DoubleSide});
+  const walls=[0,1,2].map(i=>nature.rock(7+i,compact?5:8)),crystals=[];
+  stone.userData.mineral=true;
   const palette=ice?['#648799','#accfdd','#649db4','#7ba7bc']:lime?['#bda885','#c9bfae','#a4886e','#978475']:mine?['#534a3e','#6e5c47','#443a32','#372e2a']:['#514e57','#4a4753','#615c64','#484958'];
   // The narrowing upper rings leave an opening directly over the crown.
   for(let i=0;i<18;i++){
@@ -539,7 +631,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact}
     rows.push([-inset*x,j*3.15,-inset*z,size,3.45,size,
      palette[(i+j)%4],.25*random(),a]);
    }
-   batch(geo,stone,rows,g);
+   batch(walls[i%3],stone,rows,g);
    const teeth=[];
    for(let n=0;n<5;n++){
     const t=a+(random()-.5)*.36,r=6.7+random()*2,H=1+random()*5;

@@ -2,7 +2,7 @@
    Every part is real geometry in the same world as the tree: the same sun lights it, it casts and takes the same shadows, the same haze and the same
    painting hand fall on it. Units are the stage's: 1 is about a metre beside the tree. A part is built facing +z with its feet on y = 0. */
 import * as THREE from 'three';
-import {createArchitecture} from './architecture.js?v=77';
+import {createArchitecture} from './architecture.js?v=78';
 
 const TONES={wood:'#8a6a48',white:'#e8e2d4',red:'#a5382c',blue:'#3f6c92',green:'#4f7b5c',yellow:'#d0a640',grey:'#8c8e8b',black:'#2e2d2c'};
 // Where a part may stand, seen from the front of the stage: x to the right, z toward the viewer.
@@ -257,7 +257,23 @@ export function fadeObstruction(group,blocked,dt=1/60,minimum=.05){
         float coverageRank=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
         if(coverageRank>=opacity)discard;`);
       };
-     }else{c.transparent=true;c.depthWrite=false;}
+     }else{
+      c.transparent=true;c.depthWrite=false;
+      if(m.userData.foliage){
+       // A dense canopy can have many layers per pixel. Spread the fade
+       // across them after the alpha test, without stippling the view.
+       c.forceSinglePass=true;
+       const key=m.customProgramCacheKey();
+       c.customProgramCacheKey=()=>key+'-canopy-fade';
+       c.onBeforeCompile=function(shader,renderer){
+        m.onBeforeCompile.call(this,shader,renderer);
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+         float leafCoverage=mix(.09,1.,smoothstep(.15,1.,opacity));
+         diffuseColor.a*=leafCoverage;
+         #include <opaque_fragment>`);
+       };
+      }
+     }
     f.copies.set(m,c);
    }
    return f.copies.get(m);
@@ -273,7 +289,7 @@ export function fadeObstruction(group,blocked,dt=1/60,minimum=.05){
  f.alpha+=(goal-f.alpha)*(1-Math.exp(-Math.min(dt,.08)*(blocked?12:9)));
  if(Math.abs(f.alpha-goal)<.002)f.alpha=goal;
  if(f.alpha===1){clearFade(group);return;}
- for(const [m,c] of f.copies){c.opacity=m.opacity*f.alpha;c.alphaTest=m.alphaTest*f.alpha;c.color?.copy(m.color);c.emissiveIntensity=m.emissiveIntensity;}
+ for(const [m,c] of f.copies){c.opacity=m.opacity*f.alpha;if(c.uniforms?.opacity)c.uniforms.opacity.value=c.opacity;c.alphaTest=m.alphaTest*f.alpha;c.color?.copy(m.color);c.emissiveIntensity=m.emissiveIntensity;}
 }
 export function blocksTree(s,p){if(!s.r||!s.W)return false;const distance=Math.hypot(p.x,p.z);if(distance<.1)return false;const along=(s.x*p.x+s.z*p.z)/distance;if(along<=0||along>=distance)return false;const lateral=Math.abs(s.x*p.z-s.z*p.x)/distance,radius=Math.hypot(s.W,s.D)/2;if(lateral>radius+.25)return false;const sightY=1.3+(p.y-1.3)*along/distance;return (s.y||0)+(s.H||0)>sightY&&insideFootprint(p.x*along/distance,p.z*along/distance,s,.2);}
 export {TONES,SPOTS};
