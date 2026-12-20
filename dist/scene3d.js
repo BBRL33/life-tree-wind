@@ -1628,8 +1628,9 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   group.traverse(o=>{
    if(!o.isMesh)return;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){
-    if(!(m.isMeshStandardMaterial||m.isMeshLambertMaterial)||dressed.has(m)||m.transparent&&!m.alphaTest)continue;
-    dressed.add(m);
+    if(!(m.isMeshStandardMaterial||m.isMeshLambertMaterial)||dressed.has(m)||m.userData.dressed||m.transparent&&!m.alphaTest)continue;
+    // Marked on the material too: a copy (a fading wall) keeps the dressed shader and must not be dressed twice.
+    dressed.add(m);m.userData.dressed=true;
     const prior=m.onBeforeCompile,key=m.customProgramCacheKey();
     // Fade clones inherit the original program and compilation hook, but
     // have a new material identity. Never patch the inherited hook twice.
