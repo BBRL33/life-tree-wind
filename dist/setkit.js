@@ -2,7 +2,7 @@
    Every part is real geometry in the same world as the tree: the same sun lights it, it casts and takes the same shadows, the same haze and the same
    painting hand fall on it. Units are the stage's: 1 is about a metre beside the tree. A part is built facing +z with its feet on y = 0. */
 import * as THREE from 'three';
-import {createArchitecture} from './architecture.js?v=84';
+import {createArchitecture} from './architecture.js?v=85';
 
 const TONES={wood:'#8a6a48',white:'#e8e2d4',red:'#a5382c',blue:'#3f6c92',green:'#4f7b5c',yellow:'#d0a640',grey:'#8c8e8b',black:'#2e2d2c'};
 // Where a part may stand, seen from the front of the stage: x to the right, z toward the viewer.
@@ -428,7 +428,7 @@ export function placeGroup(group,placed,ctx={}){const ground=ctx.groundAt||(()=>
 const fades=new WeakMap();
 export function clearFade(group){
  const f=fades.get(group);if(!f)return;
- for(const [o,m,shadow] of f.objects){o.material=m;o.castShadow=shadow;}
+ for(const [o,m] of f.objects)o.material=m;
  for(const m of f.copies.values())m.dispose();
  fades.delete(group);
 }
@@ -439,7 +439,8 @@ export function fadeObstruction(group,blocked,dt=1/60,minimum=.05){
   const copy=m=>{
    if(!f.copies.has(m)){
      const c=m.clone();
-    c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey;
+     c.userData.viewFade=true;
+     c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey;
      // Instanced panels cannot be depth-sorted individually. Cover the
      // same pixels on every layer, keeping the nearest surface visible.
      if(minimum===0&&m.depthWrite&&!m.transparent&&m.opacity===1&&
@@ -470,14 +471,27 @@ export function fadeObstruction(group,blocked,dt=1/60,minimum=.05){
        };
       }
      }
-    f.copies.set(m,c);
+     // Three copies alphaTest into the light's depth material. Keep the
+     // cutout fixed and apply camera opacity after testing the texture.
+     if(m.alphaTest>0){
+      const compile=c.onBeforeCompile,key=c.customProgramCacheKey();
+      c.customProgramCacheKey=()=>key+'-view-cutout';
+      c.onBeforeCompile=function(shader,renderer){
+       compile.call(this,shader,renderer);
+       shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
+        diffuseColor.a/=max(opacity,.00001);
+        #include <alphatest_fragment>
+        diffuseColor.a*=opacity;`);
+      };
+     }
+     f.copies.set(m,c);
    }
    return f.copies.get(m);
   };
   group.traverse(o=>{
    if(!o.material)return;
-   f.objects.push([o,o.material,o.castShadow]);
-   if(minimum!==0)o.castShadow=false;
+   // Only the camera's material changes. The sun still sees this geometry.
+   f.objects.push([o,o.material]);
    o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
   });
  }
@@ -485,7 +499,7 @@ export function fadeObstruction(group,blocked,dt=1/60,minimum=.05){
  f.alpha+=(goal-f.alpha)*(1-Math.exp(-Math.min(dt,.08)*(blocked?12:9)));
  if(Math.abs(f.alpha-goal)<.002)f.alpha=goal;
  if(f.alpha===1){clearFade(group);return;}
- for(const [m,c] of f.copies){c.opacity=m.opacity*f.alpha;if(c.uniforms?.opacity)c.uniforms.opacity.value=c.opacity;c.alphaTest=m.alphaTest*f.alpha;c.color?.copy(m.color);c.emissiveIntensity=m.emissiveIntensity;}
+ for(const [m,c] of f.copies){c.opacity=m.opacity*f.alpha;if(c.uniforms?.opacity)c.uniforms.opacity.value=c.opacity;c.color?.copy(m.color);c.emissiveIntensity=m.emissiveIntensity;}
 }
 export function blocksTree(s,p){if(!s.r||!s.W)return false;const distance=Math.hypot(p.x,p.z);if(distance<.1)return false;const along=(s.x*p.x+s.z*p.z)/distance;if(along<=0||along>=distance)return false;const lateral=Math.abs(s.x*p.z-s.z*p.x)/distance,radius=Math.hypot(s.W,s.D)/2;if(lateral>radius+.25)return false;const sightY=1.3+(p.y-1.3)*along/distance;return (s.y||0)+(s.H||0)>sightY&&insideFootprint(p.x*along/distance,p.z*along/distance,s,.2);}
 export {TONES,SPOTS};

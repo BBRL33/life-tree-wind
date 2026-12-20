@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=84';
+import {scene,field,finish} from './gpu-shaders.js?v=85';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -18,7 +18,7 @@ async function makeStage(T,d,failed){
  const format=navigator.gpu.getPreferredCanvasFormat(),hdr='rgba16float',z='depth24plus';
  context.configure({device:d,format,alphaMode:'opaque'});
  const V=GPUShaderStage.VERTEX,F=GPUShaderStage.FRAGMENT,B=GPUBufferUsage,U=GPUTextureUsage;
- const group=(layout,resources)=>d.createBindGroup({layout,entries:resources.map((resource,binding)=>({binding,resource}))});
+ const group=(layout,resources)=>d.createBindGroup({layout,entries:resources.flatMap((resource,binding)=>resource?[{binding,resource}]:[])});
  const layout=entries=>d.createBindGroupLayout({entries:entries.map((item,binding)=>({binding,visibility:V|F,...item}))});
  const sampler=d.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',addressModeU:'repeat',addressModeV:'repeat'});
  const clamp=d.createSampler({minFilter:'linear',magFilter:'linear'});
@@ -45,9 +45,10 @@ async function makeStage(T,d,failed){
    depthStencil:{format:z,depthWriteEnabled:depthWrite,depthCompare:'less-equal',depthBias:depthOnly?2:0,depthBiasSlopeScale:depthOnly?1.2:0}
   }).then(p=>pipes[name]=p);
  };
- const [compute,final]=await Promise.all([
+ const [compute,final,scattering]=await Promise.all([
   d.createComputePipelineAsync({layout:'auto',compute:{module:flow,entryPoint:'flow'}}),
   d.createRenderPipelineAsync({layout:'auto',vertex:{module:post,entryPoint:'quad'},fragment:{module:post,entryPoint:'composite',targets:[{format}]}}),
+  d.createRenderPipelineAsync({layout:'auto',vertex:{module:post,entryPoint:'quad'},fragment:{module:post,entryPoint:'scatterSun',targets:[{format:'rg16float'}]}}),
   make('depth','shadowVertex','shadow'),make('mirror','reflectVertex','mirrorPaint'),
   make('mirrorAlpha','reflectVertex','mirrorPaint',true,false),make('solid','vertex','paint'),make('alpha','vertex','paint',true,false)
  ]);
@@ -171,14 +172,16 @@ async function makeStage(T,d,failed){
   const key=[w,h,s,r].join();
   if(targets?.key===key)return;
   if(targets)for(const t of targets.list)t.destroy();
-  const list=[texture(w,h,hdr),texture(w,h,z),texture(s,s,z),texture(r,r,hdr),texture(r,r,z)];
-  const [image,depth,shadow,mirror,mirrorDepth]=list.map(t=>t.createView());
+  const list=[texture(w,h,hdr),texture(w,h,z),texture(s,s,z),texture(r,r,hdr),texture(r,r,z),
+   texture(Math.ceil(w/2),Math.ceil(h/2),'rg16float')];
+  const [image,depth,shadow,mirror,mirrorDepth,volume]=list.map(t=>t.createView());
 
-  targets={key,list,image,depth,shadow,mirror,mirrorDepth,
+  targets={key,list,image,depth,shadow,mirror,mirrorDepth,volume,
    direct:group(light,[shadow,comparison,mirror]),reflected:group(light,[shadow,comparison,blank]),
    // The shadow pass needs an independent placeholder to avoid a read/write conflict.
    shadowGroup:group(light,[depth,comparison,blank]),
-   finish:group(final.getBindGroupLayout(0),[{buffer:uniforms},image,depth,shadow,clamp])};
+   scatter:group(scattering.getBindGroupLayout(0),[{buffer:uniforms},null,depth,shadow]),
+   finish:group(final.getBindGroupLayout(0),[{buffer:uniforms},image,depth,null,clamp,volume])};
  }
 
  const vp=new T.Matrix4(),inv=new T.Matrix4(),lightVP=new T.Matrix4(),mirrorVP=new T.Matrix4();
@@ -200,7 +203,7 @@ async function makeStage(T,d,failed){
   }
   // Project exactly the camera used for picking and DOM labels on every
   // frame. Edge smoothing is spatial, even while the camera is at rest.
-  frame.set([0,0,env.sc.stars?1:0,0],192);
+  frame.set([sc.right-sc.left,0,env.sc.stars?1:0,0],192);
   frame.set(vp.elements);frame.set(inv.copy(vp).invert().elements,16);
   frame.set(lightVP.elements,32);frame.set(mirrorVP.elements,48);
   const draws=[],lights=[];
@@ -250,7 +253,10 @@ async function makeStage(T,d,failed){
    const slices=materials?g.groups:[null];
    for(const slice of slices){
     const m=materials?o.material[slice.materialIndex]:o.material;
-    if(!m?.visible||m.opacity<=0)continue;
+    if(!m?.visible)continue;
+    // A wall can be fully cut away for the viewer while still blocking sunlight.
+    const hidden=m.opacity<=0;
+    if(hidden&&!(cast&&m.userData.viewFade))continue;
     const mode=classify(o,m),alpha=m.transparent||m.opacity<1&&!m.userData.wallCoverage||o.isSprite||o.isPoints;
     const count=g.index?.count??g.attributes.position.count;
     const start=Math.max(slice?.start??0,g.drawRange.start);
@@ -258,7 +264,7 @@ async function makeStage(T,d,failed){
     if(end<=start)continue;
     const center=o.boundingSphere?.center||o.geometry.boundingSphere?.center;
     const dist=(center?tmp.copy(center).applyMatrix4(o.matrixWorld):tmp.setFromMatrixPosition(o.matrixWorld)).distanceToSquared(camera.position);
-    draws.push({o,m,g,mode,num,start,count:end-start,alpha,visible,cast,refl:refl&&(!alpha||mode===9||mode===10||mode===22),dist,order:mode===5?-4:mode===6?-3:o.renderOrder});
+    draws.push({o,m,g,mode,num,start,count:end-start,alpha,visible:visible&&!hidden,cast,refl:refl&&!hidden&&(!alpha||mode===9||mode===10||mode===22),dist,order:mode===5?-4:mode===6?-3:o.renderOrder});
    }
   });
   draws.sort((a,b)=>a.alpha-b.alpha||a.order-b.order||(a.alpha?b.dist-a.dist:a.dist-b.dist));
@@ -276,7 +282,7 @@ async function makeStage(T,d,failed){
    W.uFlow.value,W.uAcid.value,snow,moss,
    canvas.width,canvas.height,quality.shadow,quality.steps,
    styleId,rayStrength,
-   env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:.83):0,env.sc.exp||1
+   style!=='print'&&env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:.83):0,env.sc.exp||1
   ],64);
   lights.forEach((l,i)=>frame.set([...l.getWorldPosition(tmp).toArray(),l.distance||24,...xyz(l.color,l.intensity),l.isSpotLight?Math.cos(l.angle):0],128+i*8));
   frame.set([...xyz(A.uB.value),0,...xyz(A.uC.value),0],196);
@@ -320,6 +326,10 @@ async function makeStage(T,d,failed){
   render('cast',null,targets.shadow,targets.shadowGroup);
   if(water.visible)render('refl',targets.mirror,targets.mirrorDepth,targets.reflected);
   render('visible',targets.image,targets.depth,targets.direct);
+  if(rayStrength>0){
+   const air=cmd.beginRenderPass({label:'Canopy scattering',colorAttachments:[{view:targets.volume,loadOp:'clear',storeOp:'store'}]});
+   air.setPipeline(scattering);air.setBindGroup(0,targets.scatter);air.draw(3);air.end();
+  }
   const out=cmd.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});
   out.setPipeline(final);out.setBindGroup(0,targets.finish);out.draw(3);out.end();
   d.queue.submit([cmd.finish()]);

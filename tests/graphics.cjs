@@ -16,6 +16,26 @@ async function rendering(){
   assert.match(pass,/let coverage=shadowCoverage\(q\)/);
   assert.match(pass,/if\(coverage<=0\.\)/);
  }
+ // Exercise the actual WebGPU draw-list filters for a faded wall, a
+ // camera-culled tree, and a deliberately invisible material.
+ const stage=read('gpu-stage.js');
+ const gather=new Function('o','visible','cast','refl',`
+  const g=o.geometry,draws=[],mode=0,num=1,water={},classify=()=>mode;
+  const camera={position:{}},tmp={setFromMatrixPosition(){return this;},distanceToSquared(){return 0;}};
+  ${stage.slice(stage.indexOf('const materials=Array.isArray(o.material)'),stage.indexOf('draws.sort(')).trim().replace(/\s*\}\);$/, '')}
+  return draws;
+ `);
+ const wall={geometry:{attributes:{position:{count:3}},drawRange:{start:0,count:3}},
+  material:{visible:true,opacity:0,userData:{viewFade:true,wallCoverage:true}}};
+ const [cut]=gather(wall,true,true,true);
+ assert(cut.cast&&!cut.visible&&!cut.refl,'the fully faded wall still blocks the sun');
+ assert.equal(gather(wall,true,false,true).length,0);
+ wall.material.userData={};
+ assert.equal(gather(wall,true,true,true).length,0,'a non-fade invisible object stays hidden');
+ wall.material.opacity=1;
+ const [tree]=gather(wall,false,true,false);
+ assert(tree.cast&&!tree.visible,'camera visibility does not limit light visibility');
+
  const source=read('graphics.js')
   .replace(/^import .*$/m,'const createUnderstory=null;')
   .replace(/import\('\.\/gpu-stage\.js\?v=\d+'\)/,'loadGPU()')

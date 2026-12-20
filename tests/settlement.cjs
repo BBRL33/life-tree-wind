@@ -37,9 +37,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   const wall=block.children.find(o=>o.name==='Architecture wall box');
   assert(wall?.isInstancedMesh);
   for(let i=0;i<20;i++)s.open(outside,.05);
-  const original=wall.material;
+  const original=wall.material,cast=wall.castShadow;
   for(let i=0;i<20;i++)s.open(inside,.05);
   assert.equal(wall.material.opacity,0);
+  assert(wall.material.userData.viewFade,'zero camera opacity is identified separately from a hidden material');
+  assert.equal(wall.castShadow,cast);
   const shader={fragmentShader:T.ShaderLib.standard.fragmentShader};
   wall.material.onBeforeCompile(shader);
   assert(shader.fragmentShader.includes('coverageRank>=opacity'));

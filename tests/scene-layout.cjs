@@ -198,11 +198,22 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   }
  }
  const shared=new THREE.MeshBasicMaterial({alphaTest:.35}),obstacle=new THREE.Mesh(new THREE.BoxGeometry(),shared);
+ obstacle.castShadow=true;
  S.fadeObstruction(obstacle,true,.02);assert(obstacle.material.opacity<1&&obstacle.material.opacity>.05);
  for(let i=0;i<60;i++)S.fadeObstruction(obstacle,true,.02);
  assert.equal(obstacle.material.opacity,.05);assert.equal(shared.opacity,1);
+ assert(obstacle.castShadow,'a camera fade cannot switch off an existing shadow');
+ assert.equal(obstacle.material.alphaTest,.35,'the shadow map retains the cutout');
+ const mask={fragmentShader:THREE.ShaderLib.basic.fragmentShader};
+ obstacle.material.onBeforeCompile(mask);
+ assert(mask.fragmentShader.includes('diffuseColor.a/=max(opacity'));
+ const decoration=new THREE.Mesh(obstacle.geometry,shared);
+ S.fadeObstruction(decoration,true,.02);
+ assert(!decoration.castShadow,'fading a decoration cannot enable shadow casting');
+ S.clearFade(decoration);
  for(let i=0;i<60;i++)S.fadeObstruction(obstacle,false,.02);
  assert.equal(obstacle.material,shared);
+ assert(obstacle.castShadow);
  // Assemble the actual scene, stubbing just the browser and GPU interfaces.
  // This also checks lighting/material changes between consecutive selections.
  const {rootWood,blade:leafBlade,bole,joinWood}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/botany.js'),'utf8')));
@@ -349,7 +360,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(shader.fragmentShader.includes('float coat'));
  // A second pass over a faded clone must not install the same shader twice.
  const faded=live.neighbours.children.find(t=>t.castShadow);
+ const cutout=faded.material.alphaTest;
  S.fadeObstruction(faded,true,.05);
+ assert(faded.castShadow&&faded.material.alphaTest===cutout,'tree shadows retain their leaf silhouettes');
  live.dressSurfaces(live.scene);
  const patched={...THREE.ShaderLib.standard,uniforms:{}};
  faded.material.onBeforeCompile(patched);
@@ -436,8 +449,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   if(shader.uniforms.uFrost?.value===1&&shader.fragmentShader.includes('float coat'))coated++;
  });
  assert(coated>0,'snow reaches the main tree');
+ const keyLight=live.scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
+ keyLight.shadow.map={texture:new THREE.Texture()};
+ design.scene={place:'forest',variant:'original',time:'day',weather:'clear',style:'real'};
+ live.frame();
+ const sunRays=live.post.u.uRays.value;
+ assert(sunRays>0&&live.post.u.uLightWidth.value===keyLight.shadow.camera.right-keyLight.shadow.camera.left);
+ assert.equal(live.post.volume.texture.format,THREE.RGFormat);
+ design.scene={...design.scene,time:'night'};live.frame();
+ assert(live.post.u.uRays.value<sunRays,'moonlight is subtler than direct sun');
  design.scene={place:'cave',variant:'crystal',time:'day',style:'anime'};
- live.frame();assert.equal(live.post.u.uShaft.value,1);assert(live.post.u.uPoster.value);
+ live.frame();assert.equal(live.post.u.uRays.value,0);assert.equal(live.post.u.uShaft.value,1);assert(live.post.u.uPoster.value);
  design.scene={place:'city',architecture:'contemporary'};
  live.frame();assert.equal(live.state.architecture,'contemporary');assert.equal(live.post.u.uShaft.value,0);
  design.scene.architecture='european';

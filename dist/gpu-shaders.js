@@ -446,6 +446,7 @@ export const finish=globals+`
 @group(0) @binding(2) var depth:texture_depth_2d;
 @group(0) @binding(3) var shadow:texture_depth_2d;
 @group(0) @binding(4) var linear:sampler;
+@group(0) @binding(5) var volume:texture_2d<f32>;
 
 @vertex fn quad(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
  return vec4f(f32((i<<1u)&2u)*2.-1.,f32(i&2u)*2.-1.,0.,1.);
@@ -455,6 +456,66 @@ fn positionAt(uv:vec2f)->vec3f{
  let d=textureLoad(depth,vec2i(clamp(uv*f.size.xy,vec2f(0.),f.size.xy-1.)),0);
  let p=f.inverseVP*vec4f(uv*vec2f(2.,-2.)+vec2f(-1.,1.),d*2.-1.,1.);
  return p.xyz/p.w;
+}
+// Match the WebGL light-space march. R stores scattered light, G stores
+// the distance the ray travelled before hitting the visible surface.
+@fragment fn scatterSun(@builtin(position) coord:vec4f)->@location(0) vec2f{
+ let uv=coord.xy/ceil(f.size.xy*.5);
+ let eye=f.eye.xyz;
+ let rel=positionAt(uv)-eye;
+ let dir=normalize(rel);
+ let d=min(38.,length(rel));
+ let dy=select(dir.y,.0001,abs(dir.y)<.0001);
+ let ends=(vec2f(-.4,14.)+f.fog.z-eye.y)/dy;
+ let begin=max(0.,min(ends.x,ends.y));
+ let end=min(d,max(ends.x,ends.y));
+ let steps=12.+round(f.size.w*1.5);
+ let stride=max(0.,end-begin)/steps;
+ let pixel=floor(coord.xy);
+ let tile=floor(pixel*.5);
+ let jitter=hash(tile)+dot(pixel-2.*tile,vec2f(.5,.25));
+ let origin=f.lightVP*vec4f(eye,1.);
+ let delta=f.lightVP*vec4f(dir,0.);
+ var energy=0.;
+ var offset=vec2f(.56,0.)/f.atmosphere.x;
+ for(var i=0.;i<steps;i+=1.){
+  if(stride<=0.){break;}
+  let t=begin+(i+fract(jitter+.618034*i))*stride;
+  let q=origin+delta*t;
+  let coverage=shadowCoverage(q);
+  offset=mat2x2f(-.73737,-.67549,.67549,-.73737)*offset;
+  if(coverage<=0.){continue;}
+  let l=screen(q);
+  let z=q.z*.5+.4997;
+  if(textureLoad(shadow,vec2i(l*f.size.z),0)<z){continue;}
+  let side=clamp((l+offset)*f.size.z,vec2f(0.),vec2f(f.size.z-1.));
+  let shade=1.-step(z,textureLoad(shadow,vec2i(side),0));
+  let y=eye.y+dir.y*t-f.fog.z;
+  let mist=(1.-smoothstep(4.,14.,y))*smoothstep(-.4,.6,y);
+  energy+=coverage*mist*(.004+.091*shade)*smoothstep(.15,1.8,t)/(1.+.075*t);
+ }
+ let facing=max(0.,dot(dir,f.sun.xyz));
+ let phase=1.+.45*facing+1.4*pow(facing,8.);
+ return vec2f(.72*(1.-exp(-energy*stride*phase)),d);
+}
+fn shaftLight(uv:vec2f,distanceToSurface:f32)->f32{
+ // Project the sun as a direction. This also works with the sun behind
+ // the eye and with the editor's asymmetric projection.
+ let size=vec2f(textureDimensions(volume));
+ let sun=f.vp*vec4f(f.sun.xyz,0.);
+ let projected=(sun.xy*vec2f(.5,-.5)+(.5-uv)*sun.w)*size;
+ let axis=projected*inverseSqrt(max(.00001,dot(projected,projected)));
+ let along=1.75*axis/size;
+ let across=1.16*vec2f(-axis.y,axis.x)/size;
+ let d=min(38.,distanceToSurface);
+ var sum=0.;var weights=.001;
+ for(var j=-1;j<=1;j++){for(var i=-2;i<=2;i++){
+  let a=textureSampleLevel(volume,linear,uv+f32(i)*along+f32(j)*across,0.).rg;
+  let gap=(a.g-d)/(.13+.061*d);
+  let w=(1.-.15*f32(i*i))*(1.-.48*f32(j*j))/(1.+gap*gap);
+  sum+=a.r*w*min(1.,d/max(.001,a.g));weights+=w;
+ }}
+ return sum/weights;
 }
 fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
 @fragment fn composite(@builtin(position) coord:vec4f)->@location(0) vec4f{
@@ -497,25 +558,21 @@ fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
   c=max(c,vec3f(0.));
  }
  if(styleId==1||styleId==2){c+=halo*.021;}
- // Integrate atmospheric light up to the first visible surface.
- if(f.effects.y>0.||f.effects.z>0.){
+ if(f.effects.y>0.){
+  let rgb=f.sunshine.rgb;
+  let tint=rgb/max(.001,max(rgb.x,max(rgb.y,rgb.z)));
+  c+=shaftLight(uv,d)*f.effects.y*tint*vec3f(1.,.97,.85);
+ }
+ if(f.effects.z>0.){
   var light=0.;let steps=f.size.w;let stride=min(38.,d)/steps;
   for(var i=0.;i<steps;i+=1.){
    let at=eye+normalize(p-eye)*((i+(.5+(seed-.5)*.31))*stride);
    let y=at.y-f.fog.z;
    if(y<-.35||y>15.){continue;}
-   if(f.effects.z>0.){
-    let offset=at.xz+vec2f(.08,.032)*(15.-y);
-    light+=(1.-smoothstep(.35,3.8-.14*y,length(offset)))*(.38+.62*noise(offset*2.7+f.eye.w*.026));
-   }else{
-    let q=f.lightVP*vec4f(at,1.);let l=screen(q);
-    let coverage=shadowCoverage(q);
-    if(coverage<=0.){continue;}
-    let sd=textureLoad(shadow,vec2i(l*f.size.z),0);
-    light+=coverage*step(q.z/q.w*.5+.4997,sd)*(1.-smoothstep(4.,14.,y))*(.06+.94*smoothstep(.39,.83,noise(l*35.+f.eye.w*.009)));
-   }
+   let offset=at.xz+vec2f(.08,.032)*(15.-y);
+   light+=(1.-smoothstep(.35,3.8-.14*y,length(offset)))*(.38+.62*noise(offset*2.7+f.eye.w*.026));
   }
-  c+=(1.-exp(-light*stride*.075))*(mix(vec3f(1.,.92,.71),vec3f(.49,.71,1.),f.atmosphere.z)*.45*f.effects.y+vec3f(.62,.84,1.)*.69*f.effects.z);
+  c+=(1.-exp(-light*stride*.075))*vec3f(.62,.84,1.)*.69*f.effects.z;
  }
  // Integrate haze around local lamps, terminating at the visible surface.
  if(f.atmosphere.z>.5||f.effects.z>0.){

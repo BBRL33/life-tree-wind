@@ -4,16 +4,16 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift} from './water-drift.js?v=84';
-import {createWalker,collectWalkShapes} from './walk.js?v=84';
+import {createDrift} from './water-drift.js?v=85';
+import {createWalker,collectWalkShapes} from './walk.js?v=85';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=84';
-import {createHabitats} from './habitats.js?v=84';
-import {createNature} from './nature.js?v=84';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=84';
-import {createArchitecture} from './architecture.js?v=84';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=85';
+import {createHabitats} from './habitats.js?v=85';
+import {createNature} from './nature.js?v=85';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=85';
+import {createArchitecture} from './architecture.js?v=85';
 
-import {initGraphics} from './graphics.js?v=84';
+import {initGraphics} from './graphics.js?v=85';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -2359,8 +2359,9 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   anime:{poster:6,edge:.57,edgeCol:'#192239',farEdge:'#4b6386',sat:1.21,con:.99,bloom:.13,
    grain:0,shadow:V3(.93,.99,1.18),light:V3(1.09,1.09,1.14),gain:1.22}};
  const post=(()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:compact?0:4,depthTexture:new THREE.DepthTexture(4,4)}),paint=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false}),
-   u={tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
-    uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uRays:{value:0},uRayTint:{value:sun.color},
+   volume=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,format:THREE.RGFormat,depthBuffer:false}),
+   u={tVolume:{value:volume.texture},tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
+    uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uRays:{value:0},uRayTint:{value:sun.color},uRaySun:{value:sunDir},uLightWidth:{value:36},uRaySteps:{value:32},
     uNight:{value:0},uAO:{value:0},uShaft:{value:0},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
     uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uRelief:{value:0},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
   const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',noise=`float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
@@ -2374,11 +2375,61 @@ void main(){float R=uPaint;vec2 uv=vUv+(vec2(vn(vUv/uPxA/(R*3.5)),vn(vUv/uPxA/(R
   for(int r=1;r<=3;r++)for(int a=-1;a<=1;a++){float ang=(float(k)+float(a)*.34)*.7854,g=exp(-.16*float(r*r));vec3 c=tone(uv+vec2(cos(ang),sin(ang))*float(r)/3.*R*uPxA);m+=c*g;s+=c*c*g;w+=g;}
   m/=w;s=abs(s/w-m*m);float wt=pow(1.+(s.r+s.g+s.b)*2500.,-6.);acc+=vec4(m*wt,wt);}
  vec3 c=acc.rgb/max(acc.a,1e-20);gl_FragColor=vec4(c/(1.-min(lum(c),.97)),1.);}`}));brush.frustumCulled=false;
-  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader,fragmentShader:glsl(`uniform sampler2D tColor,tPaint,tDepth;
+  // Half-resolution, depth-bounded single scattering. Integrate several
+  // light-space samples per output pixel without a temporal history.
+  const air=new THREE.Mesh(brush.geometry,new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader,fragmentShader:`
 #include <packing>
 uniform mat4 uEye,uProjectionInv,uSunSpace;
-uniform sampler2D uShadowDepth;
-uniform vec3 uRayTint;
+uniform sampler2D tDepth,uShadowDepth;
+uniform vec3 uRaySun;
+uniform float uBase,uLightWidth;
+uniform int uRaySteps;
+varying vec2 vUv;
+void main(){
+ vec4 view=uProjectionInv*vec4(vUv*2.-1.,texture2D(tDepth,vUv).r*2.-1.,1.);
+ vec3 rel=mat3(uEye)*(view.xyz/view.w);
+ float distanceToSurface=length(rel),d=min(38.,distanceToSurface);
+ vec3 dir=rel/max(.0001,distanceToSurface),eye=uEye[3].xyz;
+ float dy=abs(dir.y)<.0001?.0001:dir.y;
+ vec2 ends=(vec2(-.4,14.)+uBase-eye.y)/dy;
+ float begin=max(0.,min(ends.x,ends.y)),end=min(d,max(ends.x,ends.y));
+ float stride=max(0.,end-begin)/float(uRaySteps);
+ // Each 2x2 tile covers four different substeps. Scramble the tile
+ // origin spatially so the low preset doesn't produce a regular grid.
+ vec2 pixel=floor(gl_FragCoord.xy);
+ vec2 tile=floor(pixel*.5);
+ vec3 seed=fract(tile.xyx*vec3(.1031,.103,.0973));
+ seed+=dot(seed,seed.yzx+33.33);
+ float jitter=fract((seed.x+seed.y)*seed.z)+dot(pixel-2.*tile,vec2(.5,.25));
+ vec3 origin=(uSunSpace*vec4(eye,1.)).xyz,delta=mat3(uSunSpace)*dir;
+ float energy=0.;
+ vec2 offset=vec2(.56,0.)/uLightWidth;
+ for(int i=0;i<uRaySteps;i++){
+  if(stride<=0.)break;
+  float t=begin+(float(i)+fract(jitter+.618034*float(i)))*stride;
+  vec3 q=origin+delta*t,ndc=q*2.-1.;
+  float coverage=(1.-smoothstep(.71,.987,length(ndc.xy)))*(1.-smoothstep(.8,.987,abs(ndc.z)));
+  offset=mat2(-.73737,.67549,-.67549,-.73737)*offset;
+  if(coverage<=0.)continue;
+  float depth=q.z-.0003;
+  if(unpackRGBAToDepth(texture2D(uShadowDepth,q.xy))<depth)continue;
+  // A bright opening beside a blocker creates a narrow shaft. A fully
+  // exposed clearing only gets the weak, broad scattering component.
+  float shade=1.-step(depth,unpackRGBAToDepth(texture2D(uShadowDepth,q.xy+offset)));
+  float y=eye.y+dir.y*t-uBase;
+  float mist=(1.-smoothstep(4.,14.,y))*smoothstep(-.4,.6,y);
+  energy+=coverage*mist*(.004+.091*shade)*smoothstep(.15,1.8,t)/(1.+.075*t);
+ }
+ float facing=max(0.,dot(dir,uRaySun));
+ float phase=1.+.45*facing+1.4*pow(facing,8.);
+ gl_FragColor=vec4(.72*(1.-exp(-energy*stride*phase)),d,0.,1.);
+}`}));
+  air.frustumCulled=false;
+  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader,fragmentShader:glsl(`uniform sampler2D tColor,tPaint,tDepth;
+#include <packing>
+uniform mat4 uEye,uProjectionInv;
+uniform sampler2D tVolume;
+uniform vec3 uRayTint,uRaySun;
 uniform float uRays;
 uniform float uAO,uShaft,uBase,uNight;
 uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uRelief,uBloom,uSharp,uMap,uGain;uniform vec3 uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
@@ -2406,29 +2457,23 @@ float contact(vec2 uv,float z,vec3 p,vec3 n,out vec3 bounce){
  }
  return darkness*.2*(1.-smoothstep(26.,62.,z));
 }
-// March up to the first opaque surface. Project each sample through the
-// sun's shadow camera so real branches and leaf holes break up the rays.
-vec3 sunlight(vec2 uv,float depth){
- vec3 dir=mat3(uEye)*viewAt(uv,1.);
- vec3 start=uEye[3].xyz;
- float span=min(depth,37.),jitter=h21(uv/uPx);
- const int steps=${compact?12:22};
- float stride=span/float(steps),energy=0.;
- vec3 origin=(uSunSpace*vec4(start,1.)).xyz;
- vec3 delta=mat3(uSunSpace)*dir;
- for(int i=0;i<steps;i++){
-  float t=(float(i)+jitter)*stride;
-  vec3 q=origin+delta*t;
-  float y=start.y+dir.y*t-uBase;
-  vec3 ndc=q*2.-1.;
-  float coverage=(1.-smoothstep(.71,.987,length(ndc.xy)))*(1.-smoothstep(.8,.987,abs(ndc.z)));
-  if(coverage<=0.||y<-.4||y>14.)continue;
-  float visibility=step(q.z-.0003,unpackRGBAToDepth(texture2D(uShadowDepth,q.xy)));
-  float mist=(1.-smoothstep(4.,14.,y))*smoothstep(-.4,.6,y);
-  float shaft=smoothstep(.39,.83,vn(q.xy*35.+uTime*.009));
-  energy+=coverage*visibility*mist*(.06+.94*shaft);
+// Upsample across equal depths only. A tiny foreground twig must not
+// borrow bright air from the distant tree behind it.
+float shaftLight(vec2 uv,float distanceToSurface){
+ // Filter farther along a shaft than across it to preserve fine gaps.
+ vec3 sun=transpose(mat3(uEye))*uRaySun;
+ vec2 axis=sun.xy+sun.z*viewAt(uv,1.).xy;
+ axis*=inversesqrt(max(.00001,dot(axis,axis)));
+ vec2 size=vec2(textureSize(tVolume,0));
+ vec2 along=1.75*axis/size,across=1.16*vec2(-axis.y,axis.x)/size;
+ float d=min(distanceToSurface,38.),sum=0.,weights=.001;
+ for(int j=-1;j<=1;j++)for(int i=-2;i<=2;i++){
+  vec2 a=texture2D(tVolume,uv+float(i)*along+float(j)*across).rg;
+  float gap=(a.g-d)/(.13+.061*d);
+  float w=(1.-.15*float(i*i))*(1.-.48*float(j*j))/(1.+gap*gap);
+  sum+=a.r*w*min(1.,d/max(.001,a.g));weights+=w;
  }
- return uRayTint*vec3(1.,.96,.79)*(1.-exp(-energy*stride*.075))*.45;
+ return sum/weights;
 }
 // Integrate a soft cone from the cave opening to the first visible surface.
 vec3 skylight(vec2 uv,float depth){
@@ -2461,7 +2506,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   float ao=contact(uv,d,pos,face*inversesqrt(max(.000000000001,dot(face,face))),bounce);
   c=c*(1.-uAO*ao)+bounce*(.036*uAO)*sqrt(max(c,vec3(.03)));
  }
- if(uRays>0.)c+=sunlight(uv,d)*uRays;
+ if(uRays>0.)c+=shaftLight(uv,length(pos))*uRays*uRayTint*vec3(1.,.97,.85);
  if(uShaft>0.)c+=skylight(uv,d)*uShaft;
  // The line: drawn where depth breaks and where the painted tones break, thicker and thinner as a brush is.
  if(uEdge>0.){float wv=uPoster>0.?.79:.9+1.3*vn(uv/uPx/46.);vec2 ax=ex*wv*1.5,ay=ey*wv*1.5;float gx=lin(uv+ax)-lin(uv-ax),gy=lin(uv+ay)-lin(uv-ay);e=smoothstep(.02,.09,length(vec2(gx,gy))/d);
@@ -2488,7 +2533,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  c=mix(c,mix(uEdgeCol,uFarEdge,smoothstep(18.,60.,d)),e*uEdge*(1.-sky)*(1.-.35*uNight));
  if(uPaper>0.){float fib=vn(uv/uPx/vec2(2.,9.))*.5+vn(uv/uPx/vec2(11.,3.))*.5;c*=1.+(fib-.5)*.3*uPaper;c=mix(c,c*uPaperCol*1.3,uPaper*.55);}
  vec2 q=vUv-.5;c*=1.-uVig*dot(q,q)*1.5;c+=(h21(vUv/uPx+fract(uTime))-.5)*uGrain*.05;gl_FragColor=vec4(max(c,0.),1.);`)}));quad.frustumCulled=false;
-  const stage=new THREE.Scene(),easel=new THREE.Scene();stage.add(quad);easel.add(brush);return {rt,paint,u,stage,easel,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),name:'',on:false};})();
+  const stage=new THREE.Scene(),easel=new THREE.Scene();const scattering=new THREE.Scene();stage.add(quad);easel.add(brush);scattering.add(air);return {rt,paint,volume,u,stage,easel,scattering,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),name:'',on:false};})();
  function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;/* seeds and streaks of wind are specks a brush would not paint */seeds.visible=streaks.visible=!(h&&h.paint);if(!h)return;u.uAO.value=h.ao||0;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uRelief.value=h.relief||0;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
   u.uEdgeCol.value.set(h.edgeCol||'#000000');u.uFarEdge.value.set(h.farEdge||h.edgeCol||'#000000');u.uPaperCol.value.set(h.paperCol||'#ffffff');u.uShadow.value.copy(h.shadow||V3(1,1,1));u.uLight.value.copy(h.light||V3(1,1,1));}
  // Frame loop: runs only while the stage is visible.
@@ -2603,9 +2648,10 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   // Build shows the printed thing plainly; everywhere else the scene is painted in its hand.
   {const hand=document.body.dataset.mode==='print'?'print':st.scene?.style||'photo';if(hand!==post.name)setHand(hand);}
   const wooded=env.place==='forest'||env.place==='bamboo'||env.place==='orchard'||env.pl.biome==='woods'||env.pl.biome==='farm'||env.variant==='jungle';
-  const rays=env.painted||env.pl.cave||env.pl.cosmic||env.pl.interior?0:
-   env.pl.biome==='reef'?.57:env.sc.stars?(wooded?.29:.085):
-   Math.min(1.25,sun.intensity*.55)*(wooded?1:env.pl.water||env.pl.stream||env.pl.falls?.79:.5)*(1-.79*env.sc.cloud);
+  const rays=built.bare||env.painted||env.pl.cave||env.pl.cosmic||env.pl.interior?0:
+   env.pl.biome==='reef'?.82:env.sc.stars?(wooded?.28:.09):
+   Math.min(1.38,sun.intensity*.65)*(wooded?1.3:env.pl.water||env.pl.stream||env.pl.falls?1.05:.89)*
+   (1-.78*env.sc.cloud)*(st.scene?.weather==='mist'?2:1);
   if(renderer.draw){
    try{
     renderer.draw({scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
@@ -2618,6 +2664,11 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
    post.u.uShadowDepth.value=sun.shadow.map?.texture||null;
    post.u.uRays.value=post.u.uShadowDepth.value?rays:0;
    post.u.uNight.value=env.sc.stars?1:0;
+   if(post.u.uRays.value>0){
+    post.u.uLightWidth.value=sun.shadow.camera.right-sun.shadow.camera.left;
+    post.u.uRaySteps.value=12+Math.round((quality.steps||16)*1.5);
+    renderer.setRenderTarget(post.volume);renderer.render(post.scattering,post.cam);
+   }
    if(post.u.uPaint.value>0){renderer.setRenderTarget(post.paint);renderer.render(post.easel,post.cam);}renderer.setRenderTarget(null);renderer.render(post.stage,post.cam);}else renderer.render(scene,camera);
   presentStartup();
  }
@@ -2632,7 +2683,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   const r=host.getBoundingClientRect();if(!renderer||!r.width||!r.height)return false;
   const ratio=Math.min(devicePixelRatio,quality.ratio,Math.sqrt(quality.pixels/(r.width*r.height)));
   renderer.setPixelRatio(ratio);
-  renderer.setSize(r.width,r.height,false);{const k=renderer.getPixelRatio(),w=Math.round(r.width*k),h=Math.round(r.height*k);post.rt.setSize(w,h);post.u.uPx.value.set(1/w,1/h);/* the brush works at the size of the page, not of the screen's pixels */{const pw=Math.round(r.width),ph=Math.round(r.height);post.paint.setSize(pw,ph);post.u.uPxA.value.set(1/pw,1/ph);}}
+  renderer.setSize(r.width,r.height,false);{const k=renderer.getPixelRatio(),w=Math.round(r.width*k),h=Math.round(r.height*k);post.rt.setSize(w,h);post.volume.setSize(Math.ceil(w/2),Math.ceil(h/2));post.u.uPx.value.set(1/w,1/h);/* the brush works at the size of the page, not of the screen's pixels */{const pw=Math.round(r.width),ph=Math.round(r.height);post.paint.setSize(pw,ph);post.u.uPxA.value.set(1/pw,1/ph);}}
   return true;
  }
  // A still of the stage as it is now, and the canvas itself for recording.
