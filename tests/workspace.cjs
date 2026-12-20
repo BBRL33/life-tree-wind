@@ -107,7 +107,7 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  assert(limbs.length>=14&&limbs.every(o=>o.castShadow&&!o.material.colorWrite&&!o.material.depthWrite));
  const stance=right.position.clone();
  animate({yaw:1,pitch:-.7},30);
- assert(Math.abs(root.rotation.y)<1e-6&&Math.abs(coat.rotation.y)<1e-6&&head.rotation.y===1);
+ assert(Math.abs(root.rotation.y)<1e-6&&Math.abs(coat.rotation.y)<.02&&head.rotation.y===1);
  assert(stance.distanceTo(right.position)<1e-6,'a glance does not rotate the hips or shuffle the feet');
  animate({yaw:1.92});
  assert(root.rotation.y>0&&Math.abs(head.rotation.y-coat.rotation.y)<=1.151,'the shoulders follow beyond neck range');
@@ -117,15 +117,43 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  assert(limbs.every(o=>o.castShadow));
  animate({dt:0,footing:x=>x<0?.11:0});
  assert(Math.abs(left.position.y-right.position.y-.11)<1e-6,'feet on separate levels');
+ const idleX=mesh('Hips').position.x;
+ animate({},75);
+ assert(Math.abs(mesh('Hips').position.x-idleX)>.005,'subtle idle weight transfer');
+ for(const [speed,expected] of [[3.28,1.8],[5.84,2.77]]){
+  animate({dt:0});
+  let steps=0,previous=0;
+  for(let i=0;i<240;i++){
+   animate({dz:-speed/60});
+   const d=right.position.z-left.position.z;
+   if(d*previous<0)steps++;
+   previous=d;
+  }
+  assert(Math.abs(steps/4-expected)<.31,'walking and running cadence');
+ }
  const arm=mesh('Left sleeve'),poses=new Set();
  for(let i=0;i<75;i++){
-  animate({dz:-7.35/60});
+  animate({dz:-5.84/60});
   poses.add(arm.rotation.x.toFixed(2));
   assert(limbs.every(o=>o.matrixWorld.elements.every(Number.isFinite)));
  }
  assert(poses.size>12&&mesh('Right forearm').rotation.x>1,'sprint swings the arms and tucks the elbows');
- animate({dx:4.25/60},30);
+ animate({dx:3.28/60},45);
+ assert(Math.abs(root.rotation.y+Math.PI/2)<.05,'hips follow actual lateral travel');
  assert(left.position.x<right.position.x,'strafe without crossing boots');
+ const gap=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+ // Test world-space headings, including a turn across the -pi/+pi seam.
+ for(const [look,path,expected] of [[0,.78,.78],[.32,Math.PI+.32,.32],[3,3.91,3.91],[-2.7,-3.49,-3.49]]){
+  animate({dt:0,yaw:look});
+  animate({yaw:look,dx:-Math.sin(path)*.05,dz:-Math.cos(path)*.05},65);
+  assert(gap(root.rotation.y,expected)<.02,'turn with the route and backpedal while reversing');
+  assert(gap(head.rotation.y,coat.rotation.y)<1.16,'stay within neck range');
+ }
+ animate({dt:0});
+ animate({dz:-3.28/60},60);
+ animate({},70);
+ const resting=right.position.clone();animate({},80);
+ assert(right.position.distanceTo(resting)<.001,'breathing and weight shift keep the boots planted');
  animate({grounded:false,vy:3},10);
  assert(left.position.y>.16&&right.position.y>.16,'knees lift on takeoff');
  animate({grounded:false,vy:-4},10);
@@ -209,7 +237,7 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  assert.deepEqual(controls.target.toArray(),[0,2,0]);
  place.pl={cave:true};start();move('s',200);
  assert(distance()<=8.35001&&distance()>8.2);
- walker.exit();place.pl={};place.mapRadius=230;start();move('s',750);
+ walker.exit();place.pl={};place.mapRadius=230;start();move('s',955);
  assert(distance()>114.8&&distance()<=115.00001,'open terrain reaches half its rendered radius');
  walker.exit();start();
  move('s',1);const once=distance();assert(once>6.2&&once<6.28);
@@ -240,25 +268,33 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  reduced=true;assert(Math.min(...jumpArc(60))>1.01999,'reduced motion skips landing bounce');
  reduced=false;bobbing=false;
  walker.exit();start();move('s',25);
- assert(distance()>10&&distance()<10.3);
+ assert(distance()>9&&distance()<9.35);
  assert(Math.abs(camera.position.y-1.02)<1e-6);
  walker.exit();bobbing=true;start();key('Shift');move('s',25);
- assert(distance()>12.8&&Math.abs(camera.position.y-1.02)>.0001);
+ assert(distance()>11.3&&Math.abs(camera.position.y-1.02)>.0001);
  walker.exit();bobbing=false;start();
  key('w');
- for(let i=0;i<70;i++){tick(1);assert(distance()>=1.14999,'trunk remains solid');}
+ for(let i=0;i<91;i++){tick(1);assert(distance()>=1.14999,'trunk remains solid');}
  assert(camera.position.z<-1,'slide around the trunk on a direct approach');
  walker.exit();objects=shapes.slice(0,1);start();key('s');
- for(let i=0;i<40;i++){
+ for(let i=0;i<52;i++){
   tick(1);assert(Math.hypot(camera.position.x-9*x,camera.position.z-9*z)>.739,'solid rock');
  }
  assert(distance()>10,'glance around a rock');
+ walker.exit();
+ const table=new THREE.Group();table.rotation.y=.24;table.position.set(x*8.2,-.6,z*8.2);
+ table.userData.walkPart='table';table.userData.walkVolumes=[[0,0,0,1.4,.77,.8,'box']];
+ objects=collectWalkShapes(THREE,table);start();key('Shift');move('s',24);
+ assert(distance()>7.5&&distance()<7.57,'a rotated table blocks a sprint before the legs clip');
  walker.exit();objects=[];slope=3;start();move('s',60);
  assert(camera.position.z<=7.01,'a steep slope cannot be climbed with tiny steps');
  key(' ');move('s',35);assert(camera.position.z<=7.01,'jumping cannot ratchet up the slope');
- walker.exit();slope=.4;start();move('s',46);
+ walker.exit();slope=.4;start();move('s',57);
  assert(camera.position.z>11,'walk up a gentle hill');
- walker.exit();slope=0;shore=7;start();move('s',65);
+ walker.exit();slope=0;shore=7;place.frozen=true;start();move('s',65);
+ assert(distance()>14&&Math.abs(camera.position.y-.76)<.001,'walk across ice at water surface level');
+ assert.equal(splashes.length,0,'solid ice makes no wake');
+ walker.exit();place.frozen=false;start();move('s',65);
  assert(splashes.length>=4,'entry and movement disturb water');
  const {createWake}=await import(moduleURL(read('water-drift.js')));
  const wake=createWake();wake.splash(...splashes[0]);
@@ -270,7 +306,7 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  // Enter a pier from shore, then try crossing the same edge from deep water.
  pier.position.set(8*x,-.8,8*z);pier.rotation.y=Math.PI+.24;
  objects=collectWalkShapes(THREE,world).filter(s=>s.kind==='pier');
- shore=8;start();move('s',19);
+ shore=8;start();move('s',24);
  assert(Math.abs(camera.position.y-1.265)<.01,'walk on the pier deck');
  walker.exit();shore=6.4;start();move('s',37);
  assert(distance()<7.4&&camera.position.y<0,'cannot swim through the pier');

@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=87';
+import {scene,field,finish} from './gpu-shaders.js?v=88';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -57,7 +57,7 @@ async function makeStage(T,d,failed){
   if(data.length)d.queue.writeBuffer(buf,0,data);
   return buf;
  }
- const frame=new Float32Array(236),uniforms=upload(frame,B.UNIFORM);
+ const frame=new Float32Array(272),uniforms=upload(frame,B.UNIFORM);
  const texture=(w,h,format,usage=U.TEXTURE_BINDING|U.RENDER_ATTACHMENT)=>d.createTexture({size:[w,h],format,usage});
  const wind=texture(256,256,'rgba8unorm',U.TEXTURE_BINDING|U.STORAGE_BINDING).createView();
  const windGroup=group(compute.getBindGroupLayout(0),[{buffer:uniforms},wind]);
@@ -205,9 +205,10 @@ async function makeStage(T,d,failed){
   // frame. Edge smoothing is spatial, even while the camera is at rest.
   frame.set([sc.right-sc.left,W.uWakeOn.value,env.sc.stars?1:0,stage.walking?1:0],192);
   frame.set(W.uWake.value,204);
+  frame.set([W.uRain.value,W.uIce.value,0,0],236);
   frame.set(vp.elements);frame.set(inv.copy(vp).invert().elements,16);
   frame.set(lightVP.elements,32);frame.set(mirrorVP.elements,48);
-  const draws=[],lights=[];
+  const draws=[];
   function classify(o,m){
    if(o===sky)return 5;if(o===backdrop)return 6;if(o===water)return 8;
    if(m===grassMat)return 3;
@@ -240,7 +241,6 @@ async function makeStage(T,d,failed){
    return 0;
   }
   scene.traverseVisible(o=>{
-   if((o.isPointLight||o.isSpotLight)&&o.intensity>.01&&lights.length<8){lights.push(o);return;}
    if(!(o.isMesh||o.isSprite||o.isPoints)||o.count===0)return;
    const loose=!o.frustumCulled||o.isPoints||o.isSprite;
    const visible=loose||frustum.intersectsObject(o);
@@ -274,7 +274,7 @@ async function makeStage(T,d,failed){
   draws.sort((a,b)=>a.alpha-b.alpha||a.order-b.order||(a.alpha?b.dist-a.dist:a.dist-b.dist));
   const styleId=({photo:0,real:1,anime:2,russian:3,qinglu:4,print:5})[style]??0;
   frame.set([
-   ...camera.position.toArray(),U.uTime.value,...sunDir.toArray(),lights.length,
+   ...camera.position.toArray(),U.uTime.value,...sunDir.toArray(),stage.lampCount,
    ...xyz(sun.color,sun.intensity),K.uFlash.value,...xyz(hemi.color,hemi.intensity*.32),wet,
    ...xyz(hemi.groundColor,hemi.intensity*.31),hazeU.uHazeFar.value,
    ...xyz(horizon),W.uDim.value,...xyz(K.uTop.value),K.uHasSky.value,
@@ -288,14 +288,19 @@ async function makeStage(T,d,failed){
    styleId,rayStrength,
    style!=='print'&&env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:.83):0,env.sc.exp||1
   ],64);
-  lights.forEach((l,i)=>frame.set([...l.getWorldPosition(tmp).toArray(),l.distance||24,...xyz(l.color,l.intensity),l.isSpotLight?Math.cos(l.angle):0],128+i*8));
+  for(let i=0;i<stage.lampCount;i++){
+   const j=i*12;
+   frame.set(stage.fixtures.subarray(j,j+8),128+i*8);
+   frame.set(stage.fixtures.subarray(j+8,j+12),240+i*4);
+  }
   frame.set([...xyz(A.uB.value),0,...xyz(A.uC.value),0],196);
   d.queue.writeBuffer(uniforms,0,frame);
   ensure(draws.length+1);
   for(const [i,rec] of draws.entries()){
    const {o,m,g,mode,num}=rec;
    const u=m.uniforms;
-   const map=mode===6?BD.tMap.value:m.map;
+   // Static flow texture for frozen surfaces. The compute field evolves every frame.
+   const map=mode===6?BD.tMap.value:mode===8?W.drift.value:m.map;
    const normal=mode===8?W.tRip.value:m.normalMap;
    rec.bind=materialGroup(map,normal);
    rec.mesh=geometry(g);rec.inst=instances(o,num);rec.offset=i*256;

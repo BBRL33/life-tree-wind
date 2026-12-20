@@ -14,6 +14,39 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const seeded=text=>{let x=17;for(const c of text)x=(x*31+c.charCodeAt(0))>>>0;return()=>((x=(Math.imul(x,1664525)+1013904223)>>>0)/4294967296);};
  const kit=S.makeSet({hazed:m=>m,glowTex:new THREE.Texture(),seeded}),flat=()=>({height:0,land:true});
  for(const part of kit.kinds){kit.set([{part,at:'left'}],{reach:2,groundAt:flat,terrainKey:part});assert.equal(kit.count,1,part+' can stand on flat land');kit.group.traverse(o=>{if(!o.isMesh)return;for(const v of o.geometry.attributes.position.array)assert(Number.isFinite(v),part+' has finite vertices');});const q=kit.placement[0];assert(q.y>=0,part+' does not sink into the ground');assert.equal(kit.group.children[0].scale.x,1,'same real scale in all places');}
+ const {collectWalkShapes}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8')));
+ for(const part of kit.kinds){
+  kit.set([{part,at:'left'}],{reach:2,groundAt:flat,terrainKey:part});
+  kit.dress({stars:1,dim:.3});kit.tick(.72);
+  const solids=collectWalkShapes(THREE,kit.group);
+  assert(solids.length&&solids.every(s=>[s.x,s.z,s.top,s.bottom,s.r].every(Number.isFinite)),part+' needs finite contact geometry');
+  assert(solids.some(s=>s.part===part),part+' requires its own collision area');
+  let meshes=0,casters=0,spots=0;
+  kit.group.traverse(o=>{
+   if(o.isSpotLight&&o.visible&&o.intensity>0)spots++;
+   if(!o.isMesh)return;
+   meshes++;if(o.castShadow)casters++;
+   assert(o.geometry.attributes.normal,part+' needs shading normals');
+  });
+  assert(meshes&&casters,part+' must cast shadows');
+  if(part==='bridge')assert(solids.some(s=>s.kind==='bridge'));
+  if(part==='lighthouse'){
+   assert.equal(spots,2);
+   assert(kit.group.getObjectByName('Mortared lighthouse foundation'));
+   const beam=kit.group.getObjectByName('Rotating Fresnel optic'),p=beam.getWorldPosition(new THREE.Vector3());
+   kit.tick(2.72);assert(beam.getWorldPosition(new THREE.Vector3()).distanceTo(p)>.3);
+   kit.dress({stars:0,dim:1});assert(!beam.visible);
+  }
+ }
+ console.log('PASS contact geometry, shading normals and shadow casters on '+kit.kinds.length+' props');
+ kit.set([{part:'lighthouse',at:'far-right'}],{sea:true,terrainKey:'deep bay',groundAt:()=>({height:-3,land:false})});
+ const foot=kit.group.getObjectByName('Mortared lighthouse foundation');
+ assert(foot.getWorldPosition(new THREE.Vector3()).y>-.13,'the tower stands above the waterline');
+ assert(new THREE.Box3().setFromObject(foot).min.y<=-3,'the breakwater reaches the seabed');
+ kit.set([{part:'signpost',at:'left'}],{industrial:true,terrainKey:'refinery',groundAt:flat});
+ const industrial=collectWalkShapes(THREE,kit.group);
+ assert.equal(industrial.filter(s=>s.kind==='post').length,2,'both sign supports block walking');
+ assert(industrial.some(s=>s.kind==='box'&&s.bottom>1),'collide with the sign face');
  const kitchen=[{part:'stove',at:'left'},{part:'meal',at:'left'}];kit.set(kitchen,{reach:2,groundAt:flat,terrainKey:'kitchen'});assert.equal(kit.count,1);assert(kit.placement[0].room);let floor;
  kit.group.traverse(o=>{if(o.userData.roomFloor)floor=o;});assert(floor,'a coherent room has a thin shared floor');
  const group=kit.group.children[0];for(const child of group.children.filter(c=>c!==floor)){const bounds=new THREE.Box3().setFromObject(child);const floorBounds=new THREE.Box3().setFromObject(floor);assert(bounds.min.y>=floorBounds.max.y-.0001,'furniture stands on top of the floor');}
@@ -231,7 +264,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const mockDoc={fonts:{ready:new Promise(resolve=>{fontsLoaded=resolve;})},getElementById:id=>id==='startup'?startup:dummy,createElement:()=>({getContext:()=>fakeContext,appendChild(){},style:{setProperty(){}},classList:{add(){},toggle(){}}}),body:{dataset:{mode:'story'}}};
  const model=require('../dist/model.js');
  const {createDrift,createWake}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/water-drift.js'),'utf8')));
- const {collectWalkShapes}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8')));
+
  const walkButton={},pauseMenu={setAttribute(){},showModal(){this.open=true;},close(){this.open=false;}},walkDoc={...mockDoc,addEventListener(){},
   body:{classList:{add(){},remove(){},toggle(){}}},
   getElementById:id=>id==='walk'?walkButton:id==='pauseMenu'?pauseMenu:dummy};
@@ -260,14 +293,18 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert.equal(live.state.variant,variant);
   live.updateSurroundings(new THREE.Vector3(3,4,17),.016,4);
   live.habitat.tick(new THREE.Vector3(3,4,17),.016,4);
-  live.habitat.root.traverse(o=>{
-   if(o.isInstancedMesh)assert(o.instanceMatrix.array.every(Number.isFinite),place+' '+variant);
+  live.scene.updateMatrixWorld(true);
+  live.scene.traverseVisible(o=>{
+   if(o.isInstancedMesh)assert(o.instanceMatrix.array.subarray(0,16*o.count).every(Number.isFinite),place+' '+variant);
+   assert(o.matrixWorld.elements.every(Number.isFinite),place+' '+variant+' invalid transform for '+o.name);
+   if(o.isLight)assert(Number.isFinite(o.intensity)&&o.intensity>=0,place+' '+variant+' invalid light');
+   if(o.isSpotLight)assert(o.target.parent&&o.penumbra>0,place+' '+variant+' needs an aimed, soft-edged light');
   });
  }
  for(const [place,ids] of Object.entries(model.VARIANTS)){
   for(const variant of Object.keys(ids)){
-   if(variant==='original')continue;
    loadScene(place,variant);
+   if(variant==='original')continue;
    const find=name=>live.habitat.root.getObjectByName(name);
    if(variant==='suburbs'){
     assert.equal(live.habitat.root.children.filter(g=>g.name==='Central roundabout').length,1);
@@ -281,6 +318,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    }
    if(place==='rooftop'){
     assert(find('Curtain wall')&&find('Rooftop access'));
+    for(const id of ['Terrace grass','Terrace shrub','Terrace flower']){
+     const leaves=find(id);assert(leaves?.material.alphaTest>0&&leaves.isInstancedMesh&&leaves.castShadow,id);
+    }
     const shapes=collectWalkShapes(THREE,live.scene);
     assert(shapes.some(s=>s.kind==='box'&&Math.abs(s.x+5.98)<.01&&Math.abs(s.z+5.09)<.01&&s.top-s.bottom>3),
      'the roof access hut blocks the walker');
@@ -299,6 +339,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    if(model.variationSet(place,variant).length)assert(live.props.count>0,place+' visible variant');
   }
  }
+ console.log('PASS all '+Object.values(model.VARIANTS).reduce((n,v)=>n+Object.keys(v).length,0)+' scene layouts and Walk starts');
+ loadScene('waterfall','original',{season:'winter',weather:'clear'});
+ assert(!live.cascade.visible&&!live.neighbours.getObjectByName('Waterfall spray and mist').visible,'frozen waterfalls stop spraying');
+ loadScene('river','original',{season:'winter',weather:'clear'});
+ assert(live.state.frozen&&live.W.uIce.value===1&&live.W.uFlow.value===0);
+ loadScene('river','original',{season:'spring',weather:'rain'});
+ assert(!live.state.frozen&&live.W.uIce.value===0);
+ loadScene('waste','lagoon',{season:'winter'});
+ assert(!live.state.frozen,'acid does not become walkable ice');
  loadScene('forest','clearing',{season:'winter',weather:'snow',time:'day'});
  assert(live.neighbours.children.length>0,'winter forest still has neighbours');
  assert(collectWalkShapes(THREE,live.scene).some(s=>s.kind==='trunk'&&Math.hypot(s.x,s.z)>45),

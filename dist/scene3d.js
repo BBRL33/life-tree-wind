@@ -4,17 +4,17 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=87';
-import {createWalker,collectWalkShapes} from './walk.js?v=87';
-import {createWalkBody} from './walk-body.js?v=87';
+import {createDrift,createWake} from './water-drift.js?v=88';
+import {createWalker,collectWalkShapes} from './walk.js?v=88';
+import {createWalkBody} from './walk-body.js?v=88';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=87';
-import {createHabitats} from './habitats.js?v=87';
-import {createNature} from './nature.js?v=87';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=87';
-import {createArchitecture} from './architecture.js?v=87';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=88';
+import {createHabitats} from './habitats.js?v=88';
+import {createNature} from './nature.js?v=88';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=88';
+import {createArchitecture} from './architecture.js?v=88';
 
-import {initGraphics} from './graphics.js?v=87';
+import {initGraphics} from './graphics.js?v=88';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -318,7 +318,13 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
 void main(){vec3 d=normalize(vDir);vec3 c=mix(uHorizon,uTop,pow(smoothstep(-.02,.75,d.y),.85));float sd=max(dot(d,uSunDir),0.);c=mix(c,uSun,pow(sd,6.)*.45);
  if(uHasSky>.5)c=texture2D(tSky,vec2(atan(d.z,d.x)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.14159265+.5)).rgb;
- if(uStars>0.){vec2 g=vec2(atan(d.z,d.x)*60.,d.y*95.),id=floor(g);float tw=h21(id),star=step(.93,tw)*smoothstep(.45,.1,length(fract(g)-.5-(vec2(h21(id+3.),h21(id+7.))-.5)*.5))*smoothstep(.03,.3,d.y);c+=vec3(.9,.93,1.)*star*uStars*(.55+.45*sin(uTime*1.7+tw*90.));}
+ if(uStars>0.){
+  vec2 g=vec2(atan(d.z,d.x)*68.,d.y*107.),id=floor(g);
+  float tw=h21(id),size=mix(.095,.195,pow(h21(id+5.),4.));
+  vec2 pt=fract(g)-.5-(vec2(h21(id+3.),h21(id+7.))-.5)*.58;
+  float star=step(.93,tw)*(1.-smoothstep(0.,size,length(pt)))*smoothstep(.03,.4,d.y);
+  c+=vec3(.78,.85,1.)*star*uStars*(.62+.17*sin(uTime*1.27+tw*90.));
+ }
  c=mix(c,uSun,smoothstep(.9990,.9994,sd)*uDisc);
  if(uCloud>0.){vec2 q=d.xz/(max(d.y,0.)+.22)*1.3+vec2(uTime*.012,uTime*.004);float n=fbm(q),m=smoothstep(.62-.3*uCloud,.9-.25*uCloud,n)*smoothstep(-.01,.16,d.y);c=mix(c,mix(uCloudCol,uHorizon,.35+.4*(1.-n)),m*min(1.,.45+uCloud*.5));}
  if(uHasSky>.5&&uStars<.1&&d.y>.025){
@@ -490,7 +496,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  const hemi=scene.children.find(o=>o.isHemisphereLight),K=sky.material.uniforms,now0=performance.now();
  // Water: a lake around the tree's islet, or the sea beyond the shore. It takes the sky's colour, mirrors what stands over it (a second, upside-down view of the scene, drawn first), and breaks in foam along the land.
  const wake=createWake();
- const W={uSunSpace:{value:sun.shadow.matrix},uShadeMap:{value:null},uShadePixel:{value:0},
+ const W={uIce:{value:0},uRain:{value:0},uSunSpace:{value:sun.shadow.matrix},uShadeMap:{value:null},uShadePixel:{value:0},
   uWake:{value:wake.data},uWakeOn:{value:0},drift:{value:nature.flow},uAcid:{value:0},uFlow:{value:0},uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uMirror:{value:0},uWave:{value:1},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({uniforms:W,vertexColors:true,
   vertexShader:'uniform mat4 uTex;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;void main(){vBank=color;vOut=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
@@ -498,7 +504,31 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
 #include <packing>
 uniform mat4 uSunSpace;
 uniform sampler2D uShadeMap;
-uniform float uShadePixel;
+uniform float uShadePixel,uIce,uRain;
+float waterHash(vec2 p){
+ vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
+ v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);
+}
+// Two offset lattices of impacts. Crests grow outwards, then decay.
+vec3 impactRing(vec2 p,float t){
+ vec2 cell=floor(p);
+ float h=waterHash(cell);
+ vec2 diff=fract(p)-.5+.36*(vec2(h,waterHash(cell+41.))-.5);
+ float age=fract(t*(.82+.42*h)+waterHash(cell+19.));
+ float r=length(diff),d=r-age*(.28+.15*h);
+ float life=(1.-smoothstep(.36,.96,age))*(1.-smoothstep(.235,.318,r));
+ float crest=life*(.56+.44*h)*exp(-126.*d*d);
+ return vec3(diff/max(r,.024)*sin(63.*d)*crest,crest*max(0.,cos(63.*d)));
+}
+float iceSeam(vec2 st){
+ vec2 p=floor(st),v=fract(st);float a=9.,b=9.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+  vec2 q=vec2(i,j),k=q+p;
+  vec2 off=q+.12+.76*vec2(waterHash(k),waterHash(k+12.))-v;
+  float ds=dot(off,off);b=min(b,max(a,ds));a=min(a,ds);
+ }
+ return 1.-smoothstep(.001,.014,b-a);
+}
 float surfaceSun(){
  if(uShadePixel<=0.)return 1.;
  vec3 q=(uSunSpace*vec4(vW,1.)).xyz;
@@ -519,7 +549,29 @@ float surfaceSun(){
  return 1.-coverage*shade/total;
 }
 // The wind on the water. Still air leaves it nearly a mirror. A breeze brings ripples that run downwind. Gusts cross it in darker patches where the ripples are sharper, and a strong wind raises waves that roll with it.
-void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),across=dot(p,side);
+void main(){
+ if(uIce>.5){
+  vec2 st=vW.xz;
+  vec3 grain=texture2D(drift,st*.051).rgb;
+  vec3 chip=texture2D(drift,mat2(.8,.6,-.6,.8)*st*.39+grain.gb*.16).rgb;
+  vec2 bend=(grain.rg-.5)*.16+(chip.rg-.5)*.039;
+  vec3 fleck=texture2D(drift,st*1.41+chip.rg*.12).rgb;
+  float crack=iceSeam(st*.32+bend*.43+(chip.bg-.5)*.018+(fleck.br-.5)*.007);
+  crack*=smoothstep(.22,.71,grain.b*.6+chip.b*.31+fleck.g*.22)*(1.-smoothstep(5.,16.,distance(vW,cameraPosition)));
+  float snow=clamp((1.-smoothstep(.04,1.26,vBank.r))*.68+grain.b*.29+grain.r*.16+chip.b*.12-.085,0.,1.);
+  vec3 eye=normalize(cameraPosition-vW);
+  float glaze=pow(1.-max(0.,eye.y),3.);
+  vec3 base=mix(vec3(.125,.285,.39),vec3(.84,.93,.97),snow);
+  base+=vec3(.39,.44,.49)*crack+.062*(chip.g-.5)+.047*(fleck.b-.5);
+  vec3 reflected=texture2D(tRefl,clamp(vR.xy/vR.w+bend*.21,.002,.998)).rgb;
+  vec3 col=mix(base*uDim,reflected,(.13+.5*glaze)*(1.-snow*.72)*uMirror);
+  col*=.57+.43*surfaceSun();
+  gl_FragColor=vec4(mix(col,uHorizon,smoothstep(40.,230.,distance(vW,cameraPosition))),1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  return;
+ }
+ vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),across=dot(p,side);
  float paw=(sin(along*.3-uPhase*2.+sin(across*.22)*1.6)*.5+.5)*(sin(along*.11-uPhase*1.2+across*.07)*.5+.5),lively=(.1+1.5*uWind)*(1.+2.2*uGust*paw);
  vec4 eddies=turbulence(p*.113,uTime*.32,vec2(.065,.28*uFlow));
  p+=(eddies.rg-.5)*(.13+.52*uFlow+.39*uAcid);
@@ -537,6 +589,12 @@ void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),ac
  n*=.21+.79*smoothstep(.04,1.45,d);
  n+=vOut*(crest-.5)*nearBank*.33+(eddies.xy-.5)*vBank.g*.62;
  float spray=0.,wakeShade=0.;
+ if(uRain>0.){
+  float strength=uRain*(1.-smoothstep(8.,34.,distance(cameraPosition,vW)));
+  vec2 rainAt=vW.xz+.033*(eddies.xy-.5);
+  vec3 drops=impactRing(rainAt*1.47,uTime*1.24)+impactRing(mat2(.8,.6,-.6,.8)*rainAt*2.18+6.2,uTime*1.56);
+  n+=drops.xy*.37*strength;spray+=drops.z*.06*strength;
+ }
  float chop=sin(vW.x*8.7+vW.z*4.3+uTime*2.)+.63*sin(vW.z*13.-vW.x*5.5-uTime);
  if(uWakeOn>.5)for(int i=0;i<8;i++){
   vec4 pulse=uWake[i];
@@ -574,7 +632,7 @@ void main(){vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),ac
  water.visible=false;water.frustumCulled=false;scene.add(water);
  water.onBeforeRender=()=>{
   W.uShadeMap.value=sun.shadow.map?.texture||null;
-  W.uShadePixel.value=walk.active&&W.uShadeMap.value?1/sun.shadow.mapSize.width:0;
+  W.uShadePixel.value=(walk.active||env.frozen)&&W.uShadeMap.value?1/sun.shadow.mapSize.width:0;
  };
  const mirrorSize=quality.mirror,mirror=new THREE.WebGLRenderTarget(mirrorSize,mirrorSize),mirrorCam=new THREE.PerspectiveCamera(),clip=new THREE.Plane(new THREE.Vector3(0,1,0),0);if(mirror)W.tRefl.value=mirror.texture;
  // Baked in Blender (tools/blender-sky.py, tools/blender-ground.py): the sky as a panorama for each kind of sky, tiling ground (sand, snow, earth, rock), and the water's ripples.
@@ -916,16 +974,32 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
  }
  // A campfire for the night: the moon lights the tree from behind, so a fire in front of it gives it warm light, a face, and something alive on the ground. Logs in a ring of stones, flames that lick and lean with the wind, and a light that flickers.
  const fire=new THREE.Group();fire.visible=false;
- {const log=new THREE.MeshStandardMaterial({color:'#2a1d14',roughness:1,emissive:'#ff5a1a',emissiveIntensity:.25}),stoneM=new THREE.MeshStandardMaterial({color:'#6f6a64',roughness:1,flatShading:true});
-  for(let i=0;i<5;i++){const m=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.5,7),log);m.rotation.set(0,i*1.257,1.05);m.position.set(Math.cos(i*1.257)*.07,.13,-Math.sin(i*1.257)*.07);fire.add(m);}
-  for(let i=0;i<9;i++){const a=i/9*6.283,m=new THREE.Mesh(new THREE.IcosahedronGeometry(.075+.03*((i*7)%3)/2,0),stoneM);m.position.set(Math.cos(a)*.34,.03,Math.sin(a)*.34);m.scale.y=.7;m.rotation.y=i;m.receiveShadow=true;fire.add(m);}}
+ fire.userData.walkPart='campfire';
+ fire.userData.walkVolumes=[[0,0,0,.84,.58,.84,'post']];
+ {
+  const log=new THREE.MeshStandardMaterial({color:'#2a1d14',roughness:1,emissive:'#ff5a1a',emissiveIntensity:.25});
+  const stoneM=new THREE.MeshStandardMaterial({color:'#6f6a64',roughness:1});
+  stoneM.userData.mineral=true;
+  const stones=[nature.rock(11,3),nature.rock(12,3),nature.rock(13,3)];
+  for(let i=0;i<5;i++){
+   const m=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.5,16),log);
+   m.rotation.set(0,i*1.257,1.05);m.position.set(Math.cos(i*1.257)*.07,.13,-Math.sin(i*1.257)*.07);
+   m.castShadow=m.receiveShadow=true;fire.add(m);
+  }
+  for(let i=0;i<9;i++){
+   const a=i/9*6.283,m=new THREE.Mesh(stones[i%3],stoneM);
+   m.position.set(Math.cos(a)*.34,.03,Math.sin(a)*.34);
+   m.scale.set(.092,.069+.008*(i%3),.123);m.rotation.y=-a+.28*Math.sin(i);
+   m.castShadow=m.receiveShadow=true;fire.add(m);
+  }
+ }
  const flameU={uTime:U.uTime,uLean:{value:0}},flameMat=new THREE.ShaderMaterial({uniforms:flameU,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,
   vertexShader:'uniform float uTime,uLean;varying vec2 vUv;void main(){vUv=uv;vec3 p=position;float h=uv.y*uv.y;p.x+=(sin(uTime*7.+uv.y*5.)*.05+uLean*.3)*h;p.z+=cos(uTime*5.3+uv.y*4.)*.04*h;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
   fragmentShader:glsl(`uniform float uTime;varying vec2 vUv;float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
 void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6))*.6+n2(vec2(q.x*9.,q.y*6.-uTime*4.))*.4,shape=1.-x/(1.02-q.y*.95)-q.y*.25,f=clamp(shape+(n-.5)*.9*(.3+q.y),0.,1.);f=smoothstep(.12,.7,f)*smoothstep(0.,.06,q.y);
  vec3 c=mix(vec3(1.,.28,.03),vec3(1.,.82,.3),smoothstep(.3,.95,f));c=mix(c,vec3(1.,.97,.8),smoothstep(.85,1.,f)*(1.-q.y));gl_FragColor=vec4(c*f*1.6,f);`)});
  for(let i=0;i<3;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(.5,.8,1,8).translate(0,.4,0),flameMat);m.rotation.y=i*1.047;m.position.y=.08;m.renderOrder=5;fire.add(m);}
- const fireLight=new THREE.PointLight('#ffa257',0,26,1.3);fireLight.position.set(0,.9,0);fire.add(fireLight);const fireGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:'#ff8a3a',transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));fireGlow.position.y=.35;fireGlow.scale.setScalar(2.4);fire.add(fireGlow);
+ const fireLight=new THREE.PointLight('#ffa257',0,26,1.3);fireLight.position.set(0,.9,0);fire.add(fireLight);
  // Rocks, fallen leaves (or petals) under the tree, and whatever comes down through the air: leaves, petals, snow or rain.
  const land=new THREE.Group();scene.add(land);land.add(islet);land.add(fire);
  // A setting painted for the story (scene.painted: the story's reader describes it, an image service paints it). It hangs behind everything like the backdrop of a stage, a quarter-turn wide and mirrored end to end
@@ -1024,7 +1098,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
      const rows=Math.max(4,Math.round(paperH/.22));for(let row=1;row<rows;row++)block(g,pw,.018,.035,woodM,cx,paperBottom+row*paperH/rows,-.068);
     }g.userData.openings.push({kind:door?'door':'window',width:W,height:h,reveal:.28,panels:leaves});}
    if(lanterns)for(const sx of [-1,1]){const l=new THREE.Group(),body=new THREE.Mesh(new THREE.SphereGeometry(.26,20,14),lanternM);body.scale.y=.86;l.add(body);for(const sy of [-1,1])put(l,new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.05,14),goldM),0,sy*.22,0);
-     put(l,new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,.3,5),goldM),0,.39,0);put(l,new THREE.Mesh(new THREE.CylinderGeometry(.03,.012,.3,7),lanternM),0,-.4,0);const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:'#ff7a3a',transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));glow.scale.setScalar(1.7);l.add(glow);g.lit.push(glow);put(g,l,sx*(bw/2+.02),top-.3-.54,porch-.25);}
+     put(l,new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,.3,5),goldM),0,.39,0);put(l,new THREE.Mesh(new THREE.CylinderGeometry(.03,.012,.3,7),lanternM),0,-.4,0);const light=new THREE.PointLight('#ff843d',0,5.5,2);put(l,light,0,-.21,.13);g.lit.push(light);put(g,l,sx*(bw/2+.02),top-.3-.54,porch-.25);}
    finishDetails(g);return g;};
   const sides={n:new THREE.Group(),s:new THREE.Group(),e:new THREE.Group(),w:new THREE.Group()},H=YARD,glows=[];yard.add(sides.n,sides.s,sides.e,sides.w);
   const hall=house({w:12.6,d:4.4,eave:3.3,rise:2.1,bays:5,porch:1.3,lanterns:true});put(sides.n,hall,0,0,-H-1.3);glows.push(...hall.lit);for(const sx of [-1,1])put(sides.n,coped(5.9,2.7),sx*9.25,0,-H-1.6);
@@ -1045,7 +1119,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   // Beyond the walls the ground is open country again.
   {const s=new THREE.Shape();s.absarc(0,0,84,0,Math.PI*2,false);const hole=new THREE.Path();hole.moveTo(-12.4,-8.8);hole.lineTo(-12.4,14);hole.lineTo(12.4,14);hole.lineTo(12.4,-8.8);hole.closePath();s.holes.push(hole);const g=new THREE.ShapeGeometry(s,48).rotateX(-Math.PI/2),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/3.2,uv.getY(i)/3.2);const m=new THREE.Mesh(g,outM);m.receiveShadow=true;put(yard,m,0,.02,0);}
   const snowTile=new THREE.Color('#e9eef0'),tile0=new THREE.Color('#5b6265');
-  return {sides,dress(sc,snowy,open){const night=!!sc.stars,dusk=night?1:sc.dim<.6?.55:0;paperM.emissiveIntensity=1.35*dusk;lanternM.emissiveIntensity=.12+2.4*dusk;lamp.intensity=30*dusk;for(const g of glows)g.material.opacity=.5*dusk;tileM.color.copy(tile0).lerp(snowTile,snowy===1?.86:snowy*.7);outM.color.set('#8f8a7d').lerp(open,.3);if(GT.earth&&!outM.map){outM.map=GT.earth.map;outM.normalMap=GT.earth.nor;outM.needsUpdate=true;}},
+  return {sides,dress(sc,snowy,open){const night=!!sc.stars,dusk=night?1:sc.dim<.6?.55:0;paperM.emissiveIntensity=1.35*dusk;lanternM.emissiveIntensity=.12+2.4*dusk;lamp.intensity=8*dusk;for(const l of glows)l.intensity=5*dusk;tileM.color.copy(tile0).lerp(snowTile,snowy===1?.86:snowy*.7);outM.color.set('#8f8a7d').lerp(open,.3);if(GT.earth&&!outM.map){outM.map=GT.earth.map;outM.normalMap=GT.earth.nor;outM.needsUpdate=true;}},
    // Leave out the side the camera looks in through.
    open(p,dt){const k=H-.6;for(const [g,blocked] of [[sides.n,p.z<=-k],[sides.s,p.z>=k],[sides.w,p.x<=-k],[sides.e,p.x>=k]])fadeObstruction(g,blocked,dt,0);}};}
  // The set: what the story names, built from the kit of parts (setkit.js) and stood around the tree in the same light and the same air.
@@ -1075,7 +1149,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   const pl=env.pl||{},list=env.painted?[]:env.set||[];
   terrainHeight=env.originalHeight;
   if(!list.length&&!stageSet){app.reportPlacement?.([]);return;}
-  setKit().set(list,{isle:pl.isle?pl.isle*SHORE:0,sea:!!pl.sea,built:!!pl.built,industrial:!!pl.acid,reach:env.reach||2.5,
+  setKit().set(list,{frozen:env.frozen,isle:pl.isle?pl.isle*SHORE:0,sea:!!pl.sea,built:!!pl.built,industrial:!!pl.acid,reach:env.reach||2.5,
    terrainKey:[env.place,env.variant,storyKey].join(':'),enclosed:!!(pl.roof||pl.cave),canGrade:env.rolling,openWater:!!pl.water,
    channel:pl.stream?channel:null,bank,architecture:env.architecture,architectureSeed:env.picture,groundAt:setGroundAt});
   stageSet.dress(env.sc);app.reportPlacement?.(stageSet.omitted);
@@ -1267,7 +1341,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    if(o.material)resources.add(o.material);
   });
   for(const r of resources)r.dispose();
-  neighbours.clear();cascade.visible=!!(pl.falls||pl.cliffFalls);
+  neighbours.clear();cascade.visible=!env.frozen&&!!(pl.falls||pl.cliffFalls);
   if(pl.isle||pl.sea||pl.stream||pl.cliffFalls||pl.water)buildWater(pl,clear);
   if(!env.rolling||pl.barren)return;
   const rand=seeded(storyKey+' stands '+env.place),shade=new THREE.Color();
@@ -1379,6 +1453,12 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
     impact.push(point);
    }
    const mist=nature.plume('falls',impact,rushTime);mist.name='Waterfall spray and mist';mist.renderOrder=2;
+   if(env.frozen){
+    mist.visible=false;
+    veil.material.dispose();
+    veil.material=new THREE.MeshStandardMaterial({color:'#bdd9e9',side:THREE.DoubleSide,roughness:.42});
+    veil.castShadow=veil.receiveShadow=true;
+   }
    neighbours.add(mist);
    guard(veil,x,cliff?-4:-11,2.4,cliff?14:8,cliff?-12:0);
   }
@@ -1629,6 +1709,8 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   // Ground, grass and rocks.
   const groundCol=new THREE.Color(pl.ground),open=new THREE.Color(PLACE.meadow.ground);for(const c of pl.built||pl.urban?[open]:[groundCol])if(!pl.dry&&!pl.cave&&!pl.barren){if(season==='spring')c.lerp(new THREE.Color('#8fa56f'),.6);if(season==='autumn')c.lerp(new THREE.Color('#a39a6a'),.6);}if(snowy)for(const c of [groundCol,open])c.lerp(new THREE.Color('#eef1f1'),snowy===1?.94:snowy);
   ground.visible=!isle&&!pl.roof&&!pl.urban;ground.position.z=sea?72:0;env.ground=snowy===1?'snow':pl.built||pl.urban||pl.id==='greenhouse'?'paving':pl.dry||pl.biome==='sand'||['atoll','salt','zen'].includes(pl.id)?'sand':s.place==='mountain'||pl.cave||pl.cosmic||['stone','moon'].includes(pl.biome)?'rock':'earth';{const bright=groundCol.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18);ground.material.color.copy(bright);}inset.material.color.set(snowy===1?'#eef1f1':C.inset);mound.material.color.copy(pl.built&&snowy!==1?new THREE.Color('#6f6250').multiplyScalar(sc.stars?.5:1):ground.material.color);
+  env.frozen=!pl.acid&&(season==='winter'||sc.fall==='snow')&&!!(isle||sea||pl.stream||pl.water||pl.cliffFalls);
+  W.uIce.value=+env.frozen;
   env.pl=pl;env.rolling=!!(pl.far&&!isle&&!pl.built&&!pl.urban&&!painted&&(!pl.dry||pl.sea));
   // Establish the current road plan before testing the space for props.
   const districtKey=pl.urban?pl.urban+':'+env.architecture+':'+env.variant:'';if(districtKey!==settlementKey){if(settlement){land.remove(settlement.g);settlement.dispose();settlement=null;}settlementKey=districtKey;if(districtKey){settlement=buildSettlement(pl.urban,env.architecture,{hazed,seeded,glowTex,groundTextures:GT,compact,variant:env.variant});settlement.g.position.y=GROUND_Y;land.add(settlement.g);}}
@@ -1657,10 +1739,10 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   water.visible=!!(isle||sea||pl.stream||pl.cliffFalls||pl.water);W.uMirror.value=water.visible?(isle?1:sea?.5:pl.acid?.53:.86):0;W.uWave.value=sea?1.5:sc.hard?1.4:sc.fall==='rain'?1:.5;W.uDim.value=sc.dim;
   // Reflected skylight from the nearest bank, attenuated at night.
   W.uAcid.value=pl.acid?1:0;
-  W.uFlow.value=pl.acid?.72:pl.stream||pl.cliffFalls?1:0;
-  bounce.position.set(pl.stream?channel(0):isle||4.2,GROUND_Y+.41,1.2);
+  W.uFlow.value=env.frozen?0:pl.acid?.72:pl.stream||pl.cliffFalls?1:0;
+  bounce.position.set(pl.stream?channel(0):isle?isle+1.2:sea?7:4.2,GROUND_Y+2.45,sea?-5.5:1.2);
   bounce.color.set(s.place==='waste'?'#aaff38':'#8ad4ed').lerp(horizon,.29);
-  bounce.intensity=water.visible?sc.dim*sc.sunI*5.8:0;
+  bounce.intensity=water.visible?sc.dim*sc.sunI*(env.frozen?1.4:2.3):0;
   W.uDeep.value.set(s.place==='waste'?'#719f2e':pl.id==='atoll'?'#26b8b9':sea?'#2f7f8c':'#3a5f6a');if(snowy===1&&isle)W.uDeep.value.set('#6f858c');W.uSky.value.set(sc.top).lerp(horizon,sea?.1:.25);W.uHorizon.value.copy(horizon);
   far.visible=!painted&&!!pl.far;
   backdrop.visible=false;floor.visible=!!painted;if(painted)ground.visible=false;
@@ -1978,7 +2060,13 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    const p=mound.geometry.attributes.position,uv=mound.geometry.attributes.uv;
    for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i)*k/3.2,p.getZ(i)*k/3.2);
    uv.needsUpdate=true;
-   mound.visible=!bare&&!form.bonsai&&!env.rolling&&!env.pl?.urban&&!env.pl?.roof&&!env.pl?.cave&&!form.stilt&&!form.cliff;plinth.visible=inset.visible=bare;lawn.visible=bare;if(!st.guide)baseDisc.visible=bare;}fire.position.set(-(1.5*k+.9),GROUND_Y,1.5*k+.35);fire.scale.setScalar(1.7);ground.position.y=GROUND_Y+lift;grass.position.y=lawn.position.y=land.position.y=far.position.y=lift;water.position.y=GROUND_Y+lift-(env.pl.cliffFalls?8.7:.06);if(settlement)settlement.root(BASE_Y-GROUND_Y-lift+.012,k,!bare&&!form.bonsai);{const cut=lawnR.findIndex(r=>r<1.5*k+.14),all=cut<0?lawnR.length:cut;lawn.count=Math.round(all*env.lawn);}
+   mound.visible=!bare&&!form.bonsai&&!env.rolling&&!env.pl?.urban&&!env.pl?.roof&&!env.pl?.cave&&!form.stilt&&!form.cliff;plinth.visible=inset.visible=bare;lawn.visible=bare;if(!st.guide)baseDisc.visible=bare;}fire.position.set(-(1.5*k+.9),GROUND_Y,1.5*k+.35);
+   if(fire.visible){
+    const site=setGroundAt(fire.position.x,fire.position.z);
+    fire.visible=site.land;
+    fire.position.y+=site.height;
+   }
+   fire.scale.setScalar(1.7);ground.position.y=GROUND_Y+lift;grass.position.y=lawn.position.y=land.position.y=far.position.y=lift;water.position.y=GROUND_Y+lift-(env.pl.cliffFalls?8.7:.06);if(settlement)settlement.root(BASE_Y-GROUND_Y-lift+.012,k,!bare&&!form.bonsai);{const cut=lawnR.findIndex(r=>r<1.5*k+.14),all=cut<0?lawnR.length:cut;lawn.count=Math.round(all*env.lawn);}
   {const wide=env.fall==='sand'||env.fall==='rain'||env.fall==='snow',tones=env.fall==='leaves'?(AUTUMN[d.tree]||sp.tints):env.fall==='petals'?sp.blossom:precipitation[env.fall],reach=Math.max(1.6,...[.3,.5,.7,.9].map(f=>crownR(crownH*f)));A.uFloor.value=GROUND_Y+lift+(env.pl?.urban?.145:0);A.uTop.value=wide?Math.max(9,crownH+3.5):crownH*.96;A.uRad.value=reach*.9;
    // These translucent particles bypass the surface lighting pass.
    // Apply the same sun and sky tint, including night and overcast light.
@@ -2383,7 +2471,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;hideHint();});
  const walk=app.walker=createWalker({
   camera,controls,host,ground:GROUND_Y,site:()=>env,
-  splash:wake.splash,
+  splash:(...v)=>{if(!env.frozen)wake.splash(...v);},
   colliders:range=>collectWalkShapes(THREE,scene,range),
   surface(x,z){
    const r=Math.hypot(x,z),pl=env.pl;
@@ -2467,11 +2555,37 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   russian:{sat:.48,con:.94,shadow:V3(1,.93,.83),light:V3(1.14,1,.8),vig:.52,grain:1.03},
   anime:{poster:6,edge:.57,edgeCol:'#192239',farEdge:'#4b6386',sat:1.21,con:.99,bloom:.13,
    grain:0,shadow:V3(.93,.99,1.18),light:V3(1.09,1.09,1.14),gain:1.22}};
+ // Position, radiance, orientation and inner/outer penumbra of the
+ // strongest nearby lights. Both renderers consume this same list.
+ const fixtures=new Float32Array(8*12),lightPos=new THREE.Vector3(),lightDir=new THREE.Vector3();
+ const candidates=[];
+ function measureFixtures(){
+  candidates.length=0;
+  scene.traverseVisible(l=>{
+   if(!(l.isSpotLight||l.isPointLight)||l.intensity<.01)return;
+   const d=l.getWorldPosition(lightPos).distanceToSquared(camera.position);
+   candidates.push({l,weight:l.intensity/(1+d)+(l.userData.beacon?100:0)});
+  });
+  candidates.sort((a,b)=>b.weight-a.weight);
+  const count=Math.min(8,candidates.length);
+  for(let i=0;i<count;i++){
+   const l=candidates[i].l,spot=l.isSpotLight;
+   l.getWorldPosition(lightPos);
+   if(spot)l.target.getWorldPosition(lightDir).sub(lightPos).normalize();
+   else lightDir.set(0,0,0);
+   const j=i*12;
+   lightPos.toArray(fixtures,j);fixtures[j+3]=l.distance||24;
+   fixtures[j+4]=l.color.r*l.intensity;fixtures[j+5]=l.color.g*l.intensity;fixtures[j+6]=l.color.b*l.intensity;
+   fixtures[j+7]=spot?Math.cos(l.angle):0;
+   lightDir.toArray(fixtures,j+8);fixtures[j+11]=spot?Math.cos(l.angle*(1-l.penumbra)):l===bounce?-1:0;
+  }
+  return count;
+ }
  const post=(()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:compact?0:4,depthTexture:new THREE.DepthTexture(4,4)}),paint=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false}),
    volume=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,format:THREE.RGFormat,depthBuffer:false}),
    u={tVolume:{value:volume.texture},tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
     uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uRays:{value:0},uRayTint:{value:sun.color},uRaySun:{value:sunDir},uLightWidth:{value:36},uRaySteps:{value:32},
-    uNight:{value:0},uAO:{value:0},uShaft:{value:0},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
+    uFixture:{value:fixtures},uLampCount:{value:0},uNight:{value:0},uAO:{value:0},uShaft:{value:0},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
     uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uRelief:{value:0},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
   const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',noise=`float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -2541,6 +2655,8 @@ uniform sampler2D tVolume;
 uniform vec3 uRayTint,uRaySun;
 uniform float uRays;
 uniform float uAO,uShaft,uBase,uNight;
+uniform vec4 uFixture[24];
+uniform int uLampCount;
 uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uRelief,uBloom,uSharp,uMap,uGain;uniform vec3 uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
 ${noise}float lin(vec2 uv){float z=texture2D(tDepth,uv).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
 // Opposed depth samples cancel the slope of a continuous surface.
@@ -2602,6 +2718,43 @@ vec3 skylight(vec2 uv,float depth){
  }
  return vec3(.58,.84,1.)*energy*.056*stride;
 }
+// Evaluate the optical path through each lobe, clipped to the scene
+// depth. For a swept beam the closest point is on the moving axis.
+vec3 localScatter(vec3 ray,float d){
+ vec3 sum=vec3(0.),eye=uEye[3].xyz;
+ for(int i=0;i<8;i++){
+  if(i>=uLampCount)break;
+  vec4 source=uFixture[3*i],lamp=uFixture[3*i+1],axis=uFixture[3*i+2];
+  if(axis.w<0.)continue;
+  vec3 delta=source.xyz-eye;
+  float along=dot(delta,ray);
+  if(lamp.w<=0.){
+   vec3 off=ray*clamp(along,0.,d)-delta;
+   float r=length(off);
+   if(r>2.6||along<0.)continue;
+   float trans=smoothstep(-.3,.38,d-along)*(1.-smoothstep(.32,2.6,r));
+   sum+=min(lamp.rgb,vec3(38.))*.00088*trans/(.25+r*r);
+   continue;
+  }
+  float a=dot(ray,axis.xyz),b=dot(delta,axis.xyz);
+  float at=clamp((along-a*b)/max(.001,1.-a*a),0.,d);
+  float z=clamp(at*a-b,0.,source.w);
+  at=clamp(along+z*a,0.,d);
+  vec3 rel=ray*at-delta;
+  z=dot(rel,axis.xyz);
+  if(z<=0.||z>=source.w)continue;
+  float width=.11+z*sqrt(max(.0001,1.-lamp.w*lamp.w))*.74;
+  vec3 off=rel-z*axis.xyz;
+  float q=dot(off,off)/(width*width);
+  if(q>5.)continue;
+  vec3 fogPoint=eye+ray*at;
+  vec2 mist=fogPoint.xz+vec2(.38,.55)*fogPoint.y;
+  float dust=.34+.67*vn(mist*.48+vec2(.091,.014)*uTime)+.28*vn(mist*1.75-vec2(.036,.14)*uTime);
+  float column=exp(-1.86*q)*dust*smoothstep(.02,.72,z)*(1.-smoothstep(source.w*.56,source.w,z));
+  sum+=min(lamp.rgb*.0037,vec3(.29))*column/(1.+.067*z)*smoothstep(-width,width,d-at);
+ }
+ return sum;
+}
 vec3 seen(vec2 uv){return uPaint>0.?texture2D(tPaint,uv).rgb:texture2D(tColor,uv).rgb;}
 vec3 hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.),p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)),q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x);}
 void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
@@ -2617,6 +2770,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  }
  if(uRays>0.)c+=shaftLight(uv,length(pos))*uRays*uRayTint*vec3(1.,.97,.85);
  if(uShaft>0.)c+=skylight(uv,d)*uShaft;
+ if(uLampCount>0)c+=localScatter(mat3(uEye)*normalize(pos),length(pos));
  // The line: drawn where depth breaks and where the painted tones break, thicker and thinner as a brush is.
  if(uEdge>0.){float wv=uPoster>0.?.79:.9+1.3*vn(uv/uPx/46.);vec2 ax=ex*wv*1.5,ay=ey*wv*1.5;float gx=lin(uv+ax)-lin(uv-ax),gy=lin(uv+ay)-lin(uv-ay);e=smoothstep(.02,.09,length(vec2(gx,gy))/d);
   float lx=lum(seen(uv+ax))-lum(seen(uv-ax)),ly=lum(seen(uv+ay))-lum(seen(uv-ay));e=max(e,smoothstep(.3,.7,length(vec2(lx,ly))/(l0+.12))*.4);}
@@ -2678,12 +2832,13 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   if(streaks.visible&&S.uOpacity.value>0)streaks.advance('streak',dt,now,airX,airY,-.7,7.9);
   if(seeds.visible&&P.uOpacity.value>0)seeds.advance('seed',dt,now,airX,airY,-.5,6.5);
   falling.visible=!!env.fall&&!calm&&!built.bare&&(A.uKind.value!==0||!!releaseBlade);
-  const floating=water.visible&&!env.pl.acid&&!env.pl.cliffFalls&&!calm&&!built.bare;
+  W.uRain.value=falling.visible&&!env.frozen&&env.fall==='rain'?(env.sc.hard?1.35:.84):0;
+  const floating=water.visible&&!env.frozen&&!env.pl.acid&&!env.pl.cliffFalls&&!calm&&!built.bare;
   drift.advance(dt,now,water.position.y,env.key,!!env.pl.stream,airX,floating);
   if(falling.visible)falling.advance(env.fall,dt,now,airX,airY,A.uFloor.value,A.uTop.value,A.uFall.value,A.uRad.value,releaseBlade,floating?splashDown:null);
   F.uSunV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);F.uThru.value=env.sc.stars?0:env.sc.cloud>=.9?.12:.5*env.sc.sunI/2.6;
   {const wv=Math.min(1,speed/12),dx=c,dz=.28,l=Math.hypot(dx,dz);W.uWind.value=wv;W.uGust.value=w.gust;W.uDirW.value.set(dx/l,dz/l);const run=dt*(.006+wv*.09)*motion;W.uDriftA.value.addScaledVector(W.uDirW.value,run);W.uDriftB.value.addScaledVector(W.uDirW.value,run*.55);W.uRoll.value+=dt*(.5+wv*2.6)*motion;}
-  if(fire.visible){const fl=.8+.14*Math.sin(now*11.3)+.1*Math.sin(now*17.7+1.3)+.06*Math.sin(now*29.1);fireLight.intensity=calm?34:34*fl;fireGlow.material.opacity=.38+.14*fl;flameU.uLean.value=c*Math.min(1,speed/9);}
+  if(fire.visible){const fl=.8+.14*Math.sin(now*11.3)+.1*Math.sin(now*17.7+1.3)+.06*Math.sin(now*29.1);fireLight.intensity=calm?34:34*fl;flameU.uLean.value=c*Math.min(1,speed/9);}
   if(env.sc.hard&&!calm){env.nextFlash-=dt;if(env.nextFlash<0){env.flash=1;env.nextFlash=5+Math.random()*9;}}env.flash*=Math.exp(-dt*(env.flash>.6?22:5));if(env.flash>.55&&Math.random()<.3)env.flash=1;K.uFlash.value=env.flash;hemi.intensity=env.sc.hemi+env.flash*3.2;
   if(reveal){
    if(!startup?.open)reveal.t+=dt;
@@ -2758,7 +2913,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
    if(settlement?.g.visible)settlement.open(camera.position,dt);
    if(stageSet?.count)stageSet.open(camera.position,dt);
   }
-  if(stageSet?.count)stageSet.tick(now);
+  if(stageSet?.count)stageSet.tick(calm?0:now);
   // Haze starts just in front of the tree at any zoom, so a distant camera (a tall phone screen) does not fog it out.
   const cd=camera.position.distanceTo(controls.target);/* mist is carried by the land's own haze; the tree and the grass keep their colour */{const hz=Math.max(env.fall==='sand'?.22:.6,env.haze);scene.fog.near=cd-2-4*(1-hz);scene.fog.far=cd+4+(env.pl.interior?27:env.pl.id==='reef'?45:77)*hz;}S.uFogNear.value=cd*.6;S.uFogFar.value=cd*1.8;updateHover(st);
   placeTags(st,gd);
@@ -2775,12 +2930,14 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
    env.pl.biome==='reef'?.82:env.sc.stars?(wooded?.28:.09):
    Math.min(1.38,sun.intensity*.65)*(wooded?1.3:env.pl.water||env.pl.stream||env.pl.falls?1.05:.89)*
    (1-.78*env.sc.cloud)*(st.scene?.weather==='mist'?2:1);
+  const lampCount=measureFixtures();
   if(renderer.draw){
    try{
-    renderer.draw({scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
+    renderer.draw({fixtures,lampCount,scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
      patina,grassMat,flameMat,seeds,streaks,falling,ground,islet,style:post.name,snow:frost.value,moss:moss.value,wet:wetSurface.value,base:GROUND_Y+land.position.y,quality,walking:walk.active,rayStrength:rays});
    }catch(error){graphics.failed(error);return;}
   }else if(post.on){
+   post.u.uLampCount.value=lampCount;
    post.u.uBase.value=GROUND_Y+land.position.y;
    post.u.uShaft.value=env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:st.scene?.time==='night'?.42:1):0;
    post.u.uNear.value=camera.near;post.u.uFar.value=camera.far;renderer.setRenderTarget(post.rt);renderer.render(scene,camera);

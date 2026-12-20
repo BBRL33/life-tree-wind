@@ -3,9 +3,11 @@
 export function collectWalkShapes(T,scene,range=115){
  const shapes=[],matrix=new T.Matrix4(),center=new T.Vector3(),size=new T.Vector3();
  scene.updateMatrixWorld(true);
- function add(m,geometry,kind){
+ function add(m,geometry,kind,part,volume){
   const e=m.elements;
-  if(kind==='pier'){center.set(0,.15,-1.91);size.set(1.3,.59,4.82);}
+  if(volume){
+   size.set(volume[3],volume[4],volume[5]);center.set(0,size.y/2,0);
+  }else if(kind==='pier'){center.set(0,.15,-1.91);size.set(1.3,.59,4.82);}
   else if(kind==='boat'){center.set(0,.04,0);size.set(3.34,.4,1.2);}
   else if(kind==='trunk'){center.set(0,.42,0);size.set(.17,.84,.17);}
   else{
@@ -17,36 +19,50 @@ export function collectWalkShapes(T,scene,range=115){
   const w=.5*size.x*Math.hypot(e[0],e[1],e[2]),d=.5*size.z*Math.hypot(e[8],e[9],e[10]);
   const h=.5*(Math.abs(e[1])*size.x+Math.abs(e[5])*size.y+Math.abs(e[9])*size.z);
   const radius=Math.hypot(w,d);
-  if(Math.hypot(x,z)>range+radius+.5||h<.087||w+d<.082)return;
+  const shelf=kind==='box'&&Math.min(w,d)>.15&&Math.max(w,d)<3.2&&h>.014&&center.y+h>.18;
+  if(Math.hypot(x,z)>range+radius+.5||!volume&&((h<.087&&!shelf)||w+d<.06))return;
   // Sample upright walls, boxes, posts and trunks individually. Thin horizontal
   // tiles, roof slopes and decorative trim aren't standing obstacles.
-  if(kind==='box'||kind==='post'){
+  if(!volume&&(kind==='box'||kind==='post')){
    if(Math.abs(e[5])<.97*Math.hypot(e[1],e[5],e[9])||Math.max(w,d)>44)return;
    if(h<.16&&Math.min(w,d)<.08)return;
   }
-  const angle=Math.atan2(e[2],e[0]),round=Math.min(w,d)*(kind==='pier'||kind==='box'?.06:1);
-  shapes.push({kind,x,z,cs:Math.cos(angle),sn:Math.sin(angle),w:w-round,d:d-round,r:round+.24,
+  const angle=Math.atan2(e[2],e[0]),round=Math.min(w,d)*(['pier','box','bridge','tread','platform'].includes(kind)?.06:1);
+  shapes.push({kind,part,x,z,halfWidth:w,cs:Math.cos(angle),sn:Math.sin(angle),w:w-round,d:d-round,r:round+.24,
    top:center.y+h,bottom:center.y-h,reach:radius+.35});
  }
- scene.traverseVisible(o=>{
-  if(o.userData.walkShape){add(o.matrixWorld,null,o.userData.walkShape);return;}
+ function visit(o,source){
+  if(!o.visible)return;
+  const part=o.userData.walkPart||source;
+  if(o.userData.walkVolumes){
+   for(const v of o.userData.walkVolumes){
+    matrix.makeRotationY(v[7]||0).setPosition(v[0],v[1],v[2]).premultiply(o.matrixWorld);
+    add(matrix,null,v[6],part,v);
+   }
+   return;
+  }
+  if(o.userData.walkShape){add(o.matrixWorld,null,o.userData.walkShape,part||o.userData.walkShape);return;}
+  for(const child of o.children)visit(child,part);
   if(!o.isMesh)return;
   const g=o.geometry;
   if(g.userData.walkTrunks){
    for(const [x,y,z,h,w] of g.userData.walkTrunks){
     matrix.makeScale(w,h,w).setPosition(x,y,z).premultiply(o.matrixWorld);
-    add(matrix,g,'trunk');
+    add(matrix,g,'trunk',part);
    }
    return;
   }
   const kind=g.userData.walkRock||o.userData.walkRock?'rock':g.userData.walkTree?'trunk':
-   g.type==='BoxGeometry'?'box':g.type==='CylinderGeometry'?'post':null;
+   g.userData.walkKind||o.userData.walkKind||
+   (g.type==='BoxGeometry'||g.type==='ExtrudeGeometry'?'box':
+    g.type==='CylinderGeometry'||g.type==='LatheGeometry'?'post':null);
   if(!kind||o.material?.wireframe||o.material?.userData?.paving)return;
-  if(!o.isInstancedMesh){add(o.matrixWorld,g,kind);return;}
+  if(!o.isInstancedMesh){add(o.matrixWorld,g,kind,part);return;}
   for(let i=0;i<o.count;i++){
-   o.getMatrixAt(i,matrix);matrix.premultiply(o.matrixWorld);add(matrix,g,kind);
+   o.getMatrixAt(i,matrix);matrix.premultiply(o.matrixWorld);add(matrix,g,kind,part);
   }
- });
+ }
+ visit(scene);
  return shapes;
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -67,7 +83,7 @@ function indexShapes(shapes){
 }
 // A standing jump rises about 54 cm in a quarter second. A swimmer needs
 // a higher boost to clear the edge of a pier from below the waterline.
-const standing=1.62,gravity=17.6,jumpSpeed=4.35,swimJumpSpeed=7.6;
+const standing=1.62,walkSpeed=3.28,runSpeed=5.84,gravity=17.6,jumpSpeed=4.35,swimJumpSpeed=7.6;
 export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},pose=()=>{},colliders=()=>[],splash=()=>{}}){
  const get=id=>document.getElementById(id);
  const button=get('walk'),hints=get('walkHints'),menu=get('pauseMenu'),keys=new Set();
@@ -85,7 +101,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  }
  function animate(dt,dx,dz){
   pose({dt,x:camera.position.x,z:camera.position.z,eye:camera.position.y,feet,
-   yaw,pitch,dx,dz,vy,grounded,depth,footing});
+   yaw,pitch,dx,dz,vy,grounded,depth,footing,travelPhase:phase});
  }
  let drag=null,stick=null,lastTap=0,timer,hadLock=false,lockRequest=0,wakeDistance=0;
  function limit(){
@@ -103,6 +119,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   const soil=surface(x,z);
   if(!Number.isFinite(soil.height))return null;
   if(Number.isFinite(soil.water)&&soil.height<soil.water){
+   if(site().frozen)return {y:ground+soil.water,wet:false};
    return {y:ground+Math.max(soil.height,soil.water-1.04),wet:true,line:ground+soil.water};
   }
   // Plant placement leaves a narrow dry margin at the water's edge.
@@ -204,8 +221,10 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
     if(soil&&(s.bottom>soil.y+standing+.2||s.top<=soil.y+.04))continue;
     return null;
    }
-   if(feet+(grounded?(s.kind==='pier'?.54:.29):.02)>=s.top){
-    deck=Math.max(deck,s.top);continue;
+   const top=s.kind==='bridge'?s.top+.55*Math.cos(Math.min(1,Math.abs(a)/s.halfWidth)*Math.PI*.5):s.top;
+   const step=s.kind==='pier'||s.kind==='platform'?.54:s.kind==='bridge'?.43:.29;
+   if(feet+(grounded?step:.02)>=top){
+    deck=Math.max(deck,top);continue;
    }
    const na=dist?u/dist:0,nb=dist?v/dist:1;
    slide(p,na*s.cs-nb*s.sn,na*s.sn+nb*s.cs,s.r-dist,!!(dist&&(!s.w||u)&&(!s.d||v)));
@@ -242,7 +261,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   const forward=Number(keys.has('w'))-Number(keys.has('s'))+(stick?.forward||0);
   const side=Number(keys.has('d'))-Number(keys.has('a'))+(stick?.side||0);
   const sprint=keys.has('shift')||stick?.sprint;
-  const speed=(water?2.55:sprint?7.35:4.25)/Math.max(1,Math.hypot(side,forward));
+  const speed=(water?2.34:sprint?runSpeed:walkSpeed)/Math.max(1,Math.hypot(side,forward));
   const response=1-Math.exp(-dt*(grounded?(forward||side?10:14):3.5));
   vx+=((side*Math.cos(yaw)-forward*Math.sin(yaw))*speed-vx)*response;
   vz+=((-forward*Math.cos(yaw)-side*Math.sin(yaw))*speed-vz)*response;
@@ -306,9 +325,12 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
     wakeDistance=0;
    }
   }
-  phase+=stride*3.8;
+  // Same cadence as the feet. A stride advances the camera through one
+  // weight transfer without tying the number of steps to frame rate.
+  const run=clamp((stride/dt-walkSpeed)/(runSpeed-walkSpeed),0,1);
+  if(grounded&&depth<.65)phase=(phase+stride*Math.PI/(1.82+.29*run))%(2*Math.PI);
   const bobOn=window.DodonaUI?.bobbing?.()!==false;
-  const amplitude=bobOn&&grounded&&!water?Math.min(1.45,stride/(4.25*dt))*.036:0;
+  const amplitude=bobOn&&grounded&&!water?Math.min(1.45,stride/(walkSpeed*dt))*.032:0;
   bob+=(amplitude-bob)*(1-Math.exp(-dt*12));
   // Knee compression and a small rebound move the eye, never the collider.
   if(!bobOn||!grounded||window.DodonaUI?.reduced?.())landing=0;
@@ -322,7 +344,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
    dip=landing*Math.exp(-13*landingTime)*Math.sin(17*landingTime);
    if(landingTime>.55)landing=0;
   }
-  p.y=feet+standing+stepLag+bob*Math.sin(phase)-dip;
+  p.y=feet+standing+stepLag-bob*Math.cos(phase*2-.32-1.4*run)-dip;
  }
  function move(dt){
   if(!orbit||paused||dt<=0)return;

@@ -8,6 +8,7 @@ struct Frame {
  fog:vec4f, water:vec4f, weather:vec4f, system:vec4f, size:vec4f, effects:vec4f,
  lights:array<vec4f,16>, atmosphere:vec4f,
  petalB:vec4f, petalC:vec4f, wake:array<vec4f,8>,
+ waterState:vec4f, cones:array<vec4f,8>,
 }
 @group(0) @binding(0) var<uniform> f:Frame;
 fn project(p:vec4f)->vec4f{return vec4f(p.xy,(p.z+p.w)*.5,p.w);}
@@ -240,6 +241,24 @@ fn sky(d:vec3f)->vec3f{
 fn current(p:vec2f)->vec4f{
  let a=gust(p);return gust(p*1.93+a.xy*.25)*.39+a*.61;
 }
+fn impactRing(p:vec2f,t:f32)->vec3f{
+ let cell=floor(p);let h=hash(cell);
+ let diff=fract(p)-.5+.36*(vec2f(h,hash(cell+41.))-.5);
+ let age=fract(t*(.82+.42*h)+hash(cell+19.));
+ let r=length(diff);let d=r-age*(.28+.15*h);
+ let life=(1.-smoothstep(.36,.96,age))*(1.-smoothstep(.235,.318,r));
+ let crest=life*(.56+.44*h)*exp(-126.*d*d);
+ return vec3f(diff/max(r,.024)*sin(63.*d)*crest,crest*max(0.,cos(63.*d)));
+}
+fn iceSeam(st:vec2f)->f32{
+ let p=floor(st);let v=fract(st);var a=9.;var b=9.;
+ for(var j=-1;j<=1;j++){for(var i=-1;i<=1;i++){
+  let q=vec2f(f32(i),f32(j));let k=q+p;
+  let off=q+.12+.76*vec2f(hash(k),hash(k+12.))-v;
+  let ds=dot(off,off);b=min(b,max(a,ds));a=min(a,ds);
+ }}
+ return 1.-smoothstep(.001,.014,b-a);
+}
 fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  let o=objects[v.id];let mode=i32(o.flags.x);
  let p=v.world;let t=f.eye.w;
@@ -278,6 +297,21 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  }
  if(mode==7){return vec4f(vec3f(.012,.016,.006),alpha*.55*exp(-4.2*dot(uv*2.-1.,uv*2.-1.)));}
  if(mode==8){
+  if(f.waterState.y>.5){
+   let st=p.xz;
+   let coarse=textureSampleLevel(baseTex,repeatSampler,st*.051,0.).rgb;
+   let chip=textureSampleLevel(baseTex,repeatSampler,mat2x2f(.8,.6,-.6,.8)*st*.39+coarse.gb*.16,0.).rgb;
+   let bend=(coarse.rg-.5)*.16+(chip.rg-.5)*.039;
+   let fleck=textureSampleLevel(baseTex,repeatSampler,st*1.41+chip.rg*.12,0.).rgb;
+   var crack=iceSeam(st*.32+bend*.43+(chip.bg-.5)*.018+(fleck.br-.5)*.007);
+   crack*=smoothstep(.22,.71,coarse.b*.6+chip.b*.31+fleck.g*.22)*(1.-smoothstep(5.,16.,dist));
+   let snow=sat((1.-smoothstep(.04,1.26,v.color.r))*.68+coarse.b*.29+coarse.r*.16+chip.b*.12-.085);
+   let glaze=pow(1.-sat(view.y),3.);
+   let base=mix(vec3f(.125,.285,.39),vec3f(.84,.93,.97),snow)+vec3f(.39,.44,.49)*crack+.062*(chip.g-.5)+.047*(fleck.b-.5);
+   let reflected=textureSampleLevel(reflectionTex,repeatSampler,clamp(screen(f.reflection*vec4f(p,1.))+bend*.21,vec2f(.002),vec2f(.998)),0.).rgb;
+   let color=mix(base*f.horizon.w,reflected,(.13+.5*glaze)*(1.-snow*.72))*(.57+.43*lighting(p,vec3f(0.,1.,0.)));
+   return vec4f(mix(color,f.horizon.rgb,smoothstep(38.,186.,dist)),1.);
+  }
   let flow=current(p.xz*.12-vec2f(.019,f.system.x*.16)*t);
   let ripple=textureSampleLevel(bumpTex,repeatSampler,p.xz*.12+flow.xy*.17-vec2f(t*.017,0.),clamp(log2(max(1.,dist*.18)),0.,5.)).xy-.5;
   let bank=v.color.rgb;
@@ -288,6 +322,12 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   w*=(.21+.79*smoothstep(.04,1.45,bank.r))*(1.-.75*smoothstep(9.,47.,dist));
   w+=uv*(crest-.5)*nearBank*.087+(flow.xy-.5)*bank.g*.23;
   var spray=0.;var wakeShade=0.;
+  if(f.waterState.x>0.){
+   let strength=f.waterState.x*(1.-smoothstep(8.,34.,dist));
+   let rainAt=p.xz+.033*(flow.xy-.5);
+   let drops=impactRing(rainAt*1.47,t*1.24)+impactRing(mat2x2f(.8,.6,-.6,.8)*rainAt*2.18+6.2,t*1.56);
+   w+=drops.xy*.105*strength;spray+=drops.z*.06*strength;
+  }
   if(f.atmosphere.y>.5){
    let chop=sin(p.x*8.7+p.z*4.3+t*2.)+.63*sin(p.z*13.-p.x*5.5-t);
    for(var i=0;i<8;i++){
@@ -436,9 +476,12 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   let delta=f.lights[i*2].xyz-p;
   let len=max(.001,length(delta));let direction=delta/len;
   let lamp=f.lights[i*2+1];
-  // The square's lanterns point down. Keep their light underneath
-  // the metal cap, with a penumbra at the edge of the pool.
-  let cone=select(1.,smoothstep(lamp.w,lamp.w+.44,direction.y),lamp.w>0.);
+  // Use the fixture's world-space axis, including rotating beacons.
+  var cone=1.;
+  if(lamp.w>0.){
+   let axis=f.cones[i];
+   cone=smoothstep(lamp.w,max(lamp.w+.0001,axis.w),dot(-direction,axis.xyz));
+  }
   let energy=lamp.rgb*cone*(1.-smoothstep(.15,1.,len/f.lights[i*2].w))/max(select(.18,1.,lamp.w>0.),len*len);
   lit+=c*energy*(.12+.29*sat(dot(n,direction)));
  }
@@ -597,17 +640,37 @@ fn luminance(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
   c+=(1.-exp(-light*stride*.075))*vec3f(.62,.84,1.)*.69*f.effects.z;
  }
  // Integrate haze around local lamps, terminating at the visible surface.
- if(f.atmosphere.z>.5||f.effects.z>0.){
+ if(f.sun.w>0.){
   let ray=normalize(p-eye);
   for(var i=0u;i<u32(f.sun.w);i++){
-   let delta=f.lights[2*i].xyz-eye;
+   let source=f.lights[2*i];let lamp=f.lights[2*i+1];let axis=f.cones[i];
+   if(axis.w<0.){continue;}
+   let delta=source.xyz-eye;
    let along=dot(delta,ray);
-   let radius=min(1.85,f.lights[2*i].w*.14);
-   let t=clamp(along,0.,d);
-   let off=ray*t-delta;
-   let scatter=exp(-3.*dot(off,off)/(radius*radius))*smoothstep(-radius,radius,d-along);
-   let cone=select(1.,.28+.72*smoothstep(-.1,.7,-off.y),f.lights[2*i+1].w>0.);
-   c+=min(vec3f(.3),f.lights[2*i+1].rgb*.009)*scatter*cone;
+   if(lamp.w<=0.){
+    let off=ray*clamp(along,0.,d)-delta;
+    let r=length(off);
+    if(r>2.6||along<0.){continue;}
+    let trans=smoothstep(-.3,.38,d-along)*(1.-smoothstep(.32,2.6,r));
+    c+=min(lamp.rgb,vec3f(38.))*.00088*trans/(.25+r*r);
+    continue;
+   }
+   let a=dot(ray,axis.xyz);let b=dot(delta,axis.xyz);
+   var at=clamp((along-a*b)/max(.001,1.-a*a),0.,d);
+   var height=clamp(at*a-b,0.,source.w);
+   at=clamp(along+height*a,0.,d);
+   let rel=ray*at-delta;
+   height=dot(rel,axis.xyz);
+   if(height<=0.||height>=source.w){continue;}
+   let width=.11+height*sqrt(max(.0001,1.-lamp.w*lamp.w))*.74;
+   let off=rel-height*axis.xyz;
+   let q=dot(off,off)/(width*width);
+   if(q>5.){continue;}
+   let fogPoint=eye+ray*at;
+   let mist=fogPoint.xz+vec2f(.38,.55)*fogPoint.y;
+   let dust=.34+.67*noise(mist*.48+vec2f(.091,.014)*f.eye.w)+.28*noise(mist*1.75-vec2f(.036,.14)*f.eye.w);
+   let column=exp(-1.86*q)*dust*smoothstep(.02,.72,height)*(1.-smoothstep(source.w*.56,source.w,height));
+   c+=min(lamp.rgb*.0037,vec3f(.29))*column/(1.+.067*height)*smoothstep(-width,width,d-at);
   }
  }
  if(styleId==2){
