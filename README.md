@@ -368,7 +368,7 @@ No direct printer connection or G-code generation is implemented. Open the STLs 
 
 ## Save and privacy
 
-Save stores the design only in the current browser. Download a JSON design for a portable backup; Open loads that JSON again. Labels and memories are not sent to a backend. The earlier wind-study storage key is not overwritten. Fonts, icons and libraries are served from this folder; the only outside requests are a story you send to an AI reader, instrument samples when you press Play, and voice typing.
+**Save** stores the design in the current browser. Download a JSON design for a portable backup and use **Open** to load it again. **Residents' trees** stores the design and story on the server. Anyone with a shared link or QR card can read that story. The earlier wind-study storage key is preserved. AI readers, painting and voice typing can send content to external services.
 
 ## Run locally
 
@@ -435,3 +435,14 @@ Tests cover all nine block shapes, split halves and upright print pieces, the no
 - [teardown: 3D simulators you can take apart](https://github.com/elvarofficial/teardown)
 - [Prusa: First print with a slicer](https://help.prusa3d.com/article/first-print-with-prusaslicer-3-0-0_1079761)
 - [Prusa: Modeling with 3D printing in mind](https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135)
+
+## Residents' trees (a shared site)
+
+On a shared site, a helper signs in to keep each person's tree on the server. The person is given a private link and a QR card, and needs no account.
+
+- **Before sharing the site**, set `HELPER_PASSWORD` in `.env` or the host's settings. Without it, anyone who can reach the server has helper access, including the list of residents, names, notes, edits, removal and AI features.
+- **Save a tree.** Open **More (⋯) → Residents' trees…**, sign in, write whose tree it is and save. **Card** opens a printable card with a QR code. **Copy link** copies the private link (`/?tree=…`).
+- **What the link shows.** The link opens that one tree and its story. The person's name and the helpers' note are shown only to signed-in helpers. Nobody can list the trees without signing in. **Remove** stops the link working and moves the tree to `trash/` on the server.
+- **Who can use AI.** The AI readers and the painter work only for a signed-in helper, so a shared link cannot run up the bill.
+- **Storage.** Trees are kept in `DATA_DIR` (default `./data`, git-ignored). Paintings are kept there too once `DATA_DIR` is set. Set `HOST=0.0.0.0` to listen beyond localhost.
+- **Hosting on Render.** `render.yaml` sets up one web service with a 1 GB disk at `/var/data`. You enter `HELPER_PASSWORD`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in Render's dashboard.

@@ -824,7 +824,7 @@ function storyNote(){
  }
  const r=$('storyReader').value,n=text.trim().length;$('readerNote').textContent=(r==='offline'?'Runs in this browser. Nothing is sent.'+(serverUp?'':' AI readers need the app started with npm start.'):`${$('storyReader').selectedOptions[0]?.title||''} Your story is sent to an outside AI service to be read.`.trim())+(n>36000?' Only the first 36,000 characters are read.':'');}
 $('storyReader').onchange=storyNote;$('storyText').addEventListener('input',storyNote);storyNote();
-fetch('/api/readers').then(r=>r.ok?r.json():Promise.reject()).then(list=>{serverUp=true;for(const r of list){const o=document.createElement('option');o.value=r.id;o.textContent=r.ready?r.label:`${r.label} · not set up`;o.title=r.about||'';o.disabled=!r.ready;$('storyReader').appendChild(o);}const first=list.find(r=>r.ready);if(first)$('storyReader').value=first.id;storyNote();}).catch(()=>{});
+fetch('/api/readers').then(r=>r.ok?r.json():Promise.reject()).then(list=>{serverUp=true;for(const r of list){const o=document.createElement('option');o.value=r.id;o.textContent=r.ready?r.label:r.locked?`${r.label} · helpers only`:`${r.label} · not set up`;o.title=r.about||'';o.disabled=!r.ready;$('storyReader').appendChild(o);}const first=list.find(r=>r.ready);if(first)$('storyReader').value=first.id;storyNote();}).catch(()=>{});
 // Upload a story: plain text, Markdown or a Word .docx, unzipped here in the browser.
 async function docxText(buf){const v=new DataView(buf),td=new TextDecoder();let end=buf.byteLength-22;while(end>=0&&v.getUint32(end,true)!==0x06054b50)end--;if(end<0)throw Error('This does not look like a Word .docx file.');
  let p=v.getUint32(end+16,true);const count=v.getUint16(end+10,true);
@@ -919,7 +919,18 @@ $('guideScrub').oninput=()=>{const v=+$('guideScrub').value;guide.playing=false;
 $('guideExplode').onclick=()=>{guide.explode=!guide.explode;$('guideExplode').setAttribute('aria-pressed',guide.explode);guideShown='';renderGuide();};
 // What the 3D stage (scene3d.js, an ES module that loads after this script) reads and calls.
 setTimeout(()=>{kindToast=true;},1500);
-window.LifeTree={reportPlacement,budStates,state:()=>({design,layout,selected,attachment,listening,score,kinds:showKinds,scene:sceneNow,flaps:sim?flapOpen:null,playing:playback?playingMeasure:-1,guide:guide.on?guide:null}),look,wind:windAt,levels:leafLevel,pulses,select:(id,port)=>{choose(id,port);if(port!==undefined&&mode!=='build')setMode('build');},setView,insets,refit:null,sceneError:null};
+window.LifeTree={reportPlacement,budStates,state:()=>({design,layout,selected,attachment,listening,score,kinds:showKinds,scene:sceneNow,flaps:sim?flapOpen:null,playing:playback?playingMeasure:-1,guide:guide.on?guide:null}),look,wind:windAt,levels:leafLevel,pulses,select:(id,port)=>{choose(id,port);if(port!==undefined&&mode!=='build')setMode('build');},setView,insets,refit:null,sceneError:null,
+  // Server links must replace the current reading as well as the visible tree.
+  open:(saved,story)=>{
+   const next=M.validate(saved);
+   checkpoint();
+   design=next;selected=design.nodes[0]?.id||null;attachment=null;
+   diaryEntries=[];storyPlan=null;
+   $('storyText').value=typeof story==='string'?story:'';
+   storyNote();dirty();updateAll();renderEntries(true);setMode('listen');
+  },
+  current:()=>structuredClone(design),story:()=>$('storyText').value,toast
+};
 // First visit: open on an example so the path from story to tree to music is on show. A saved tree opens as it was left.
 if(restored||!EXAMPLES.length)updateAll();else loadExample(EXAMPLES.find(ex=>ex.id==='lasttrain')||EXAMPLES[0],true);
 {let draft='';try{draft=localStorage.getItem(DRAFT)||'';}catch{}if(draft.trim()){$('storyText').value=draft;$('storyEntries').replaceChildren();}}

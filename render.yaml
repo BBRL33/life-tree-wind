@@ -1,0 +1,26 @@
+# Render blueprint: one web service running server.mjs, with a disk that keeps residents' trees and paintings.
+services:
+  - type: web
+    name: life-tree
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: node server.mjs
+    healthCheckPath: /api/helper
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATA_DIR
+        value: /var/data
+      - key: HELPER_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+    disk:
+      name: life-tree-data
+      mountPath: /var/data
+      sizeGB: 1

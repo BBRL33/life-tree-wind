@@ -6,3 +6,4 @@ node_modules/
 *.log
 tests/stories/*.txt
 dist/painted/
+data/
