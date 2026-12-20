@@ -2,13 +2,24 @@
 // The page shell: every element the scripts look up exists, local files share one cache-busting version, and the examples are well formed.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'../dist',f),'utf8'),html=read('index.html'),app=read('app.js'),scene=read('scene3d.js'),worker=read('export-worker.js');
-for(const page of [html,read('card.html'),read('woods.html')]){
+for(const page of [html,read('home.html'),read('card.html'),read('woods.html')]){
  assert.match(page,/<title>Dodona(?: · [^<]+)?<\/title>/);
  assert.doesNotMatch(page,/\blife tree\b/i);
  assert.match(page,/<link rel="icon"[^>]*href="\/dodona\.svg"/);
  assert.match(page,/src="appearance\.js\?v=/);
  assert.match(page,/href="appearance\.css\?v=/);
 }
+const home=read('home.html');
+for(const id of ['newTree','exploreFirst','openResidents','tutorial','privacyDialog']){
+ assert(home.includes('id="'+id+'"')&&!html.includes('id="'+id+'"'),id+' belongs on Home');
+}
+assert.deepEqual(Array.from(html.matchAll(/<button data-mode="(\w+)"/g),m=>m[1]),['story','print']);
+assert.match(html,/<details id="breakdown"[^>]*><summary>Breakdown<\/summary>/);
+assert(!/<details id="breakdown"[^>]*\bopen\b/.test(html));
+const fileMenu=html.split('id="fileMenu"')[1].split('</div>')[0];
+assert.deepEqual(Array.from(fileMenu.matchAll(/<button id="(\w+)"/g),m=>m[1]),['downloadDesign','load']);
+assert(html.indexOf('id="listenPanel"')>html.indexOf('id="scoreBody"'));
+assert(html.indexOf('id="buildPanel"')>html.indexOf('id="paths"'));
 assert.match(html,/<h1 id="startupName">Dodona<\/h1>/);
 assert.match(html,/<span class="brand">Dodona<\/span>/);
 const ids=new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]));
@@ -17,7 +28,14 @@ for(const mode of ['story','build','listen','print'])assert(ids.has(mode+'Panel'
 // A stale cached script mixed with new ones breaks start-up, so every local file is requested with the same ?v= and vendor files are left alone.
 const local=[...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))(\?v=([^"]*))?"/g)].filter(m=>!m[1].startsWith('vendor/')),versions=new Set(local.map(m=>m[3]));
 assert(local.length>=9,'expected the stylesheet and the app scripts');assert(!versions.has(undefined),'a local script or stylesheet has no ?v=: '+local.filter(m=>!m[3]).map(m=>m[1]));assert.equal(versions.size,1,'local files carry different versions: '+[...versions]);
-const v=[...versions][0];assert(app.includes(`new Worker('export-worker.js?v=${v}')`),'the export worker is started without the shared version');
+const v=[...versions][0];
+for(const file of ['home.html','card.html','woods.html']){
+ for(const match of read(file).matchAll(/(?:src|href)="([^"]+\.(?:js|css))\?v=([^"]+)"/g)){
+  assert.equal(match[2],v,file+' asset version');
+  assert(fs.existsSync(path.join(__dirname,'../dist',match[1])),match[1]);
+ }
+}
+assert(app.includes(`new Worker('export-worker.js?v=${v}')`),'the export worker is started without the shared version');
 for(const m of worker.match(/importScripts\(([^)]*)\)/)[1].matchAll(/'([^']+)'/g))assert(m[1].endsWith('?v='+v),`worker imports ${m[1]} without the shared version`);
 for(const m of local)assert(fs.existsSync(path.join(__dirname,'../dist',m[1])),`${m[1]} is referenced but missing`);
 // The browser reader indexes the examples when it loads. Exercise the page's script order.

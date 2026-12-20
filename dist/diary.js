@@ -196,7 +196,13 @@ function orchestration(text,reading,explicit,culture,key,tempo){
   hesitant:'breaths between entries',rising:'a climbing line',circling:'a turning figure'};
  const development=/[㐀-鿿]/.test(text)?'开头的动机在转折处展开，最后让熟悉的旋律重新出现。':
   'Begin with '+variation[gesture]+', develop the tune at the turning point and '+({open:'leave the last reply open.',transformed:'bring it back with a changed ending.',resolved:'settle on the home chord.'})[ending];
- const composition={...reading.composition,gesture,ending,development,textSeed:seed};
+ // Hear the first breath of the story as the opening rhythm. Keep the
+ // instrumentation seed independent of how the reading divides the prose.
+ const opening=storyKey(a[0]?.text||text).split(/[.!?。！？]/)[0];
+ const lengthOf=s=>(s.replace(/[㐀-鿿]/g,' $& ').match(/[\p{L}\p{N}]+/gu)||[]).length;
+ const clause=opening.split(/[,，:：—]/)[0];
+ const phrasing=clause!==opening&&lengthOf(clause)<=5?'pickup':lengthOf(opening)<=8?'broad':'flowing';
+ const composition={...reading.composition,gesture,ending,development,phrasing,textSeed:seed};
  const pace=tempo+(pulse||urgent?8:intimate||grief?-8:0);
  return {composition,key,tempo:culture?tempo:Math.min(132,Math.max(58,pace)),ensemble,lead,...(solo?{solo}:{})};
 }

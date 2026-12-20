@@ -13,34 +13,30 @@ async function checkSharedStory(call, as, id) {
   const saved = await call('/api/trees/' + id, { ...as, method: 'PUT',
     body: JSON.stringify({ name: 'Test reader', design: tree, story: example.text }) });
   assert.equal(saved.status, 200);
-  const page = await (await call('/?tree=' + id)).text();
-  assert(page.includes('src="app.js?') && page.indexOf('src="residents.js?') > page.indexOf('src="app.js?'));
+  const response = await call('/?tree=' + id);
+  assert.equal(new URL(response.url).pathname, '/viewer');
+  assert.equal(new URL(response.url).searchParams.get('tree'), id);
+  const page = await response.text();
+  assert(page.includes('src="app.js?') && !page.includes('src="residents.js?'));
   const source = await (await call('/app.js')).text();
-  const noop = () => {}, input = { value: 'Old draft' };
-  const editor = { window: {}, M: Model, structuredClone, $: () => input, checkpoint: noop,
+  const noop = () => {}, inputs = {}, requests = [];
+  const editor = { window: {}, M: Model, structuredClone, checkpoint: noop,
+    $: key => inputs[key] ??= { value: 'Old draft', classList: {remove:noop}, close:noop, showModal:noop },
+    viewer:true, sharedId:id, choose:noop, showKinds:true, syncKinds:noop, history:[], document:{},
+    requestAnimationFrame:noop, frame:noop, fillRanges:noop, syncSegs:noop,
+    fetch: (url, options) => { requests.push(url); return call(url, options); },
     reportPlacement: noop, budStates: new Map(), look: noop, windAt: noop, leafLevel: new Map(),
-    pulses: [], setView: noop, insets: noop, toast: noop, dirty: noop, storyNote: noop,
+    pulses: [], setView: noop, insets: noop, toast: noop, storyNote: noop,
     renderEntries: noop, updateAll: noop, setMode: mode => { editor.mode = mode; },
     diaryEntries: [{ text: 'Previous reading' }], storyPlan: {}, design: Model.empty() };
-  require('node:vm').runInNewContext(source.slice(source.indexOf('window.LifeTree={'), source.indexOf('// First visit:')), editor);
-  const api = editor.window.LifeTree, requests = [];
-  const residents = await (await call('/residents.js')).text();
-  const menu = { prepend() {} };
-  const visitor = {
-    window: editor.window, URLSearchParams, location: { search: '?tree=' + id },
-    document: { getElementById: () => menu, createElement: () => ({setAttribute(){}}), body: {appendChild(){}} },
-    fetch: (url, options) => { requests.push(url); return call(url, options); }
-  };
-  visitor.window.history = { replaceState() {} };
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Error('Shared link did not open')), 5000);
-    api.toast = message => { clearTimeout(timer); editor.mode === 'listen' ? resolve() : reject(Error(message)); };
-    require('node:vm').runInNewContext(residents, visitor);
-  });
+  require('node:vm').runInNewContext(source.slice(source.indexOf('window.LifeTree={')), editor);
+  const api = editor.window.LifeTree;
+  assert(await api.ready, inputs.loadReason?.textContent);
   assert.deepEqual(requests, ['/api/trees/' + id], 'opening a QR link only requests the linked tree');
   const loaded = api.current();
   assert.equal(api.story(), example.text);
-  assert.equal(editor.mode, 'listen');
+  assert.equal(editor.mode, 'story');
+  assert.equal(editor.selected, null);
   assert.equal(editor.diaryEntries.length, 0);
   assert.equal(editor.storyPlan, null);
   assert.equal(api.budStates, editor.budStates);
@@ -57,7 +53,11 @@ async function checkSharedStory(call, as, id) {
   const call = (p, o = {}) => fetch(base + p, { ...o, headers: { 'content-type': 'application/json', ...o.headers } });
   const design = Model.validate({ ...Model.empty(), title: 'Spring by the river' });
   try {
-    for (const path of ['/card', '/woods']) {
+    const home = await call('/');
+    assert.equal(new URL(home.url).pathname, '/home');
+    assert.match(await home.text(), /id="openResidents"/);
+    assert.equal(new URL((await call('/index.html')).url).pathname, '/editor');
+    for (const path of ['/home','/editor','/viewer','/card','/woods']) {
       const query = '?tree=abc%2Bxyz&from=print';
       for (const suffix of ['.html', '/']) {
         const redirect = await call(path + suffix + query, { redirect: 'manual' });
@@ -66,7 +66,7 @@ async function checkSharedStory(call, as, id) {
       }
       const page = await call(path + query);
       assert.equal(page.status, 200);
-      assert.match(await page.text(), /<title>Dodona · /);
+      assert.match(await page.text(), /<title>Dodona( · |<)/);
     }
     assert.match((await call('/previews/lasttrain.webp')).headers.get('content-type'), /image\/webp/);
     assert.match((await call('/dodona.svg')).headers.get('content-type'), /image\/svg\+xml/);
@@ -85,7 +85,7 @@ async function checkSharedStory(call, as, id) {
     const made = await call('/api/trees', { ...as, method: 'POST', body: JSON.stringify({ name: 'Margaret L., room 12', note: 'likes the river', story: 'I grew up by a river.', design }) });
     assert.equal(made.status, 201);
     const { id, link } = await made.json();
-    assert.match(id, /^[A-Za-z0-9_-]{22}$/); assert.ok(link.endsWith(`/?tree=${id}`));
+    assert.match(id, /^[A-Za-z0-9_-]{22}$/); assert.ok(link.endsWith(`/viewer?tree=${id}`));
     // The link alone opens the tree and its story, but not the resident's name or the helpers' note.
     const open = await (await call(`/api/trees/${id}`)).json();
     assert.deepEqual(Object.keys(open).sort(), ['design', 'id', 'story']); assert.equal(open.story, 'I grew up by a river.'); assert.equal(open.design.title, 'Spring by the river');

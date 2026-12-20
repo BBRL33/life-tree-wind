@@ -170,7 +170,7 @@ A0   wind vane (other wire to GND), 10 kΩ from A0 to 3V3
 ${p.flaps.map((f,i)=>`${f.pin.padEnd(4)} servo ${i+1} signal: leaf "${f.label}" sounds ${f.note} (${f.hz.toFixed(1)} Hz)`).join('\n')||'(no Voice leaves yet)'}
 ${p.unflapped?`${p.unflapped} more leaves have no flap (8 maximum); they sound whenever the wind blows.\n`:''}Servo red to +5 V rail, brown to GND rail. Join the GND rail to the Nano GND. Never power servos from the Nano.
 
-ASSEMBLY, STEP BY STEP (the app shows the same steps on the tree: Make > Assembly guide)
+ASSEMBLY, STEP BY STEP (the app shows the same steps on the tree: Build > Assembly guide)
 ${steps(p).map((s,i)=>`${i+1}. ${s.title}\n${s.lines.map(l=>'   - '+l).join('\n')}`).join('\n')}
 
 UPLOAD

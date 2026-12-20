@@ -1,4 +1,4 @@
-# Dodona — Story, Build, Music, Make
+# Dodona
 
 Tell your life story and watch it grow into a tree, hear it as music, read it as sheet music, and 3D-print it as a wind instrument whose voices play your final chord.
 
@@ -19,9 +19,9 @@ This revision connects whole-story interpretation to composition, improves the p
 - **Story:** review a central idea, protagonist, desire, obstacle, stakes, decisive choice, change and resolution before growing. Source evidence is retained; unsupported quotes are removed. AI readers are asked for a causal account before event labels. The offline reader provides a deliberately tentative extraction with unanswered questions. Edit the musical gesture/ending and each moment’s dramatic role/tension to change the generated composition; prose edits record your interpretation.
 - **Music:** newly interpreted trees use a dramatic form: sparse statement, pressure, a selected climax, consequences and a returning theme. Sections vary in length, instruments enter and withdraw, phrases breathe, and quartet/trio players are not assigned conflicting simultaneous jobs. A story’s musical identity remains stable when node IDs change. Old trees without narrative annotations retain the legacy composition path. MIDI/score tests establish structure and consistency, not professional performance quality; listening review is still needed.
 - **Scene** lets you browse 54 places in six groups, then pick a variation. Use the Forest campsite for a tent and lantern, find a mineshaft under Cave, or explore the Backrooms under Liminal spaces. Season controls foliage. Time of day and weather are independent, so you can set a rainy dawn or a snowy night. Weather choices depend on the location and season.
-- **Make:** upright parts that exceed build height become accessible hollow shells. The planner counts every physical copy, preserves print orientation, reserves bed margins and gaps, and supports in-plane rotation. **Preview print plates** shows conservative bounds; the exported `print-plates.svg` and `print-plan.json` use measured STL dimensions. Oversized parts stop export. This does not slice or automatically cut every oversized object into arbitrary segments; use a larger bed or a smaller complete kit when shells still cannot fit.
+- **Build** splits tall parts into hollow shells. The planner counts every physical copy, preserves print orientation, reserves bed margins and gaps, and supports in-plane rotation. **Preview print plates** shows conservative bounds; the exported `print-plates.svg` and `print-plan.json` use measured STL dimensions. Oversized parts stop export. This does not slice or automatically cut every oversized object into arbitrary segments; use a larger bed or a smaller complete kit when shells still cannot fit.
 - **Electronics:** **Simulation + PCB kit** includes the sketch, standalone simulation runner and traces, wiring, BOM, connectivity schematic, carrier placement proposal and KiCad netlist. The simulator is checked against compiled firmware. The PCB is an unrouted prototype: routing, ERC/DRC, component footprints, power/servo loading and bench measurements remain work for a board revision.
-- **Woods:** use **More → Connect trees · Woods**, or open `/woods`. Import up to 12 trees, connect pairs with the meaning of their relationship, and export one portable woods file. Playback traverses the connected group once, in a common key and tempo while preserving each tree’s ensemble and motif. The digital transposition never retunes saved trees or printed pipes. This preview is local to the browser; multi-user editing and networked board synchronisation are not implemented.
+- **Woods** opens from Home at `/woods`. Choose **+ Woods** on a saved tree to add it to the collection. Import up to 12 trees, connect pairs with the meaning of their relationship, and export one portable woods file. Playback traverses the connected group once, in a common key and tempo while preserving each tree’s ensemble and motif. The digital transposition never retunes saved trees or printed pipes. This preview is local to the browser; multi-user editing and networked board synchronisation are not implemented.
 
 Woods also exports a **docking prototype** for open chains of trees at the same print size. The kit contains 110 mm square tiles that cradle each root base, two removable bridges per connection, exact quantities and plate layouts. The underside has captive M3 nut pockets. Print two tiles and two bridges first; check M3 × 8 mm bolts against your actual washer stack, fit, stability and load. There is no air or electrical connection through a dock. Tall trees require a supporting board. No physical print, acoustic calibration or PCB fabrication has been performed.
 
@@ -29,14 +29,14 @@ Additional regressions: `tests/narrative-and-woods.cjs`, `tests/reader-schema.cj
 
 ## Interface
 
-The tree and its meadow fill the whole window, and the controls float above them on frosted glass. The stage keeps the tree centred in the space the panels leave free.
+Opening the site takes you to **My trees** at `/home`. Use **New tree** to write a story, browse examples, build by hand or import a design. Replay the introduction with **Tutorial**.
 
-- **New tree** starts a story, opens examples, lets you build by hand or imports a design. Click the title to rename it.
-- Use **3D**, **Plan** and **Print** above the tree. **Scene** changes the location and weather. **Labels** toggles the annotations.
-- The right panel has **Story**, **Build**, **Music** and **Make**. Build shows the block palette on the left. Make lists the parts there.
-- **Play story** and **Score** control the composition in 3D and Plan. Print has **Hear wind** with Still, Breeze and Gusts presets.
-- **Settings** at bottom left controls the theme, accent colour, motion, graphics, speech language and wind test volume. Appearance preferences carry over to Woods and Card in this browser.
-- **More → Residents’ trees → Card** opens a saved tree’s QR card at `/card?tree=…`. Print it in A6 landscape, save it as a PDF or copy the link. Anyone with the QR code or link can open the tree and read its story.
+- **Edit** opens a saved tree in `/editor`. Click its title to rename it. **Save & exit** returns to Home. Personal trees are stored in this browser on this device. Use **Download design file** in the three-dot menu to keep a copy elsewhere. An existing local save and story draft are brought over on the first visit.
+- Select a branch in 3D or Plan to replace **Paths** on the left with its controls. Click that branch again or select empty ground to return to Paths. **Story** includes a collapsible **Breakdown**. **Build** has the physical parts, print options and assembly guide.
+- **3D**, **Plan** and **Print** sit above the tree. **Scene** changes location and weather. **Labels** toggles annotations. **Score → Music** controls the ensemble, key and tempo. Print has **Hear wind** with Still, Breeze and Gusts presets.
+- **View** opens `/viewer` with playback and an optional story panel. Choose **Walk** and use WASD, arrow keys or the on-screen arrows. Drag to look around. Escape or **Exit walk** restores the previous view. The walkable area depends on the setting.
+- **Settings** controls colour and motion across Home, the editor, Card and Woods. The editor also offers graphics, speech and wind test settings.
+- **Home → Residents’ trees** lets a signed-in helper save a copy of a local tree for a resident. **Card** opens its printable QR card at `/card?tree=…`. Anyone with the QR code or link can view the tree and its story. Existing links still work. Home asks about the helper sign-in cookie and lets visitors change that choice later. Viewing and personal trees work without signing in.
 
 On a phone or narrow window the stage sits on top and the panels follow below it.
 
@@ -54,7 +54,7 @@ The 3D view (the default for Story, Build and Music) shows the tree as a living 
 - **Labels:** each block carries a small tag with its kind (Growth, Sadness, Failure…). Turn **Labels** off to show natural branch tips and hide playback highlights. The music and score cursor continue, and the print preview still shows the physical voice parts. In Build, *Every moment* lists the blocks in the order the music plays them, and you can change a block's kind there or in its own panel; a kind that has no room for the limbs already growing from the block is greyed out.
 - **Scene:** the tree stands in one of 54 places, in a season and under a sky (clear, golden evening, overcast, mist, rain, snow, storm or night). The season is on the tree itself: new leaf and blossom in spring, each kind's own colours and falling leaves in autumn, bare boughs and snow in winter (a pine stays green). Both readers use an explicit setting before fitting a landscape to the story's mood. Downtown, apartments and subway stories choose the city; a village station or railway town chooses the low-rise town. A train mentioned in a city story does not move it to the countryside. Anything not chosen is fitted to the tree and its story: autumn for loss, winter for an ending without comfort, spring for recovery, summer for happiness; a storm for conflict, rain or mist for sorrow, evening light for friendship. The **Scene** button changes the setting, season and sky. The lake mirrors the tree.
 - **City and railway town:** buildings belong to a continuous place, with streets, pavements and a planted tree square. The town has low-rise main-street buildings, a station shelter, platforms and tracks; the city has varied connected blocks. Contemporary brick and stepped office buildings or European masonry façades share real entrances, recessed windows with jambs and sills, cornices, balconies and roof details. Pitched roofs, dormers, chimneys and parapets change the silhouettes. `dist/architecture.js` builds these from deterministic geometry, batches repeated pieces and lights selected windows at dusk. `dist/scene3d.js` places the blocks and street infrastructure together. Old city-skyline props are absorbed into a city setting instead of standing as towers in a meadow.
-- **A set built for each story:** the reader can add a few meaningful objects (`scene.set`) to the chosen place: a bicycle beside the pavement, luggage by a station, or a boat at its pier. It chooses one to four parts in two near positions at most and one far position; the server enforces these limits. City and town already supply their architecture and infrastructure, so separate buildings, windows, doors, rails and platforms are absorbed into the setting. New reader outputs omit detached windows and building fragments in natural landscapes. Other parts come from `TreeModel.PARTS`, with a position (`left`, `right`, `back-left`, `far`, ...) and a tone. `dist/setkit.js` builds them in the tree's world, sharing its light, shadows and painting style. Parts at the same position form a group; locations without enough ground or clearance are omitted. The offline reader selects a small group from the words it finds. The tree grows from earth in natural places and from a planted opening in built streets; the stone plinth is shown only with the printed tree in Make. Use Scene → Objects to add an object, position it, choose its colour or remove it. You can keep up to ten objects. On slopes the terrain can form a small level spot beneath them.
+- **A set built for each story:** the reader can add a few meaningful objects (`scene.set`) to the chosen place: a bicycle beside the pavement, luggage by a station, or a boat at its pier. It chooses one to four parts in two near positions at most and one far position; the server enforces these limits. City and town already supply their architecture and infrastructure, so separate buildings, windows, doors, rails and platforms are absorbed into the setting. New reader outputs omit detached windows and building fragments in natural landscapes. Other parts come from `TreeModel.PARTS`, with a position (`left`, `right`, `back-left`, `far`, ...) and a tone. `dist/setkit.js` builds them in the tree's world, sharing its light, shadows and painting style. Parts at the same position form a group; locations without enough ground or clearance are omitted. The offline reader selects a small group from the words it finds. The tree grows from earth in natural places and from a planted opening in built streets; the stone plinth is shown only with the printed tree in Build. Use Scene → Objects to add an object, position it, choose its colour or remove it. You can keep up to ten objects. On slopes the terrain can form a small level spot beneath them.
 - **Filter** offers Photo, Old photo, Realistic, Old tale and Anime. Photo and Realistic use screen-space contact shading. Old photo uses warm film grain. Old tale paints mineral colours and ink on silk. Anime uses distinct colour bands and ink outlines. The 3D scene uses branching woodland meshes, textured stone, drifting particles, snow on exposed surfaces and a depth-limited beam in caves.
 - **A painted backdrop, only when asked for:** the reader also writes the setting in words (`scene.picture`). Under Scene, *Paint the setting* sends those words to an image service once (`POST /api/paint`) and hangs the picture behind the tree in place of the set. It is off unless pressed: a flat picture cannot share the tree's light or ground. The scene menu shows the words that were painted, and can paint again or go back to the plain place. The 30 examples include settings matched to their stories. *The Last Train* uses the city neighbourhood.
 - **Courtyard:** a story set in a Chinese home stands in a courtyard house: a hall to the north, wing rooms east and west, a wall and gate to the south, with the roofs of the neighbouring lanes around it. The side between you and the tree is left out as you turn the view. At night the paper windows and the lanterns are lit; in winter the roofs carry snow. The brick and the paving are baked by `tools/blender-courtyard.py` into `dist/vendor/courtyard/`; the buildings themselves are built in `dist/scene3d.js` (`buildYard`). The offline reader chooses it when a story says 院子, 四合院, 胡同, courtyard or hutong more than in passing.
@@ -63,7 +63,7 @@ The motion is slowed and exaggerated so it reads clearly. It is a visualisation,
 
 ## Examples
 
-**Story → Browse examples** opens a searchable library with 116 stories across 54 places in six regions. Choose **Location** and a region, then open a card’s **Scene** menu. Each option shows a rendered preview of its own story, tree and setting. Opening it loads the corresponding generated score. For example, the crystal cavern opens *The Third Echo*, while the mineshaft opens *Number Forty-One*. **Instrument** lists ensembles and lead instruments separately. **Weather** and **Season** cover seven weather options and all four seasons. The first visit opens *The Last Train* with a jazz combo in a city square at night. A saved design takes priority on your next visit.
+**Home → New tree → Browse examples** opens a searchable library with 116 stories across 54 places in six regions. Choose **Location** and a region, then open a card’s **Scene** menu. Each option shows a rendered preview of its own story, tree and setting. Opening it loads the corresponding generated score. For example, the crystal cavern opens *The Third Echo*, while the mineshaft opens *Number Forty-One*. **Instrument** lists ensembles and lead instruments separately. **Weather** and **Season** cover seven weather options and all four seasons. The first visit opens *The Last Train* with a jazz combo in a city square at night. A saved design takes priority on your next visit.
 
 Try *Tea at Platform Two* for solo piano in a snowy railway town, *Above the Rain* for a violin and piano duet under jungle vines, or *The Room of Soft Clocks* for two pianos. All examples run offline.
 
@@ -71,7 +71,7 @@ The stories focus on the people and their choices. The library supplies the artw
 
 Reading the unchanged text of any example with **Read my story** uses the same saved interpretation locally, even with an AI reader selected. Leave **Start a new tree** checked and the settings unchanged to reproduce the tree, sheet music and playback. Extra whitespace and smart quotes are fine. Edit the wording to get a new interpretation from the selected reader.
 
-Choose **New tree → Write a story** for a blank draft. The current tree remains until you grow a replacement. **Build by hand** lets you choose a species and starts with a single growth block.
+Choose **Home → New tree → Write a story** for a blank draft. **Build by hand** lets you choose a species and starts with a single growth block.
 
 ### New settings to explore
 
@@ -216,7 +216,7 @@ Flowers add a grace note, fruit an octave, and intensity sets the dynamics.
 | Song band | electric piano, guitar, flute, clarinet | acoustic guitar, bass guitar and drums | pop and contemporary stories |
 | Folk band | fiddle, recorder, accordion, harmonica, clarinet, cello | harmonica, a picked guitar (strummed when it drives), a plucked bass on root and fifth | home, the countryside, childhood, a fable |
 
-- **Who chooses.** An AI reader chooses the ensemble with the key and the tempo. The offline reader chooses one only when the story is itself about making music (it names a jazz band, a piano, an orchestra); otherwise, and for a tree built by hand, the tree chooses: its kind sets a leaning (an oak toward the orchestra, a willow toward the quartet, a maple toward jazz) and the story decides, by what it is mostly made of, how long it is, how fast, how dark, and how often its mood turns. A band and a jazz combo need a lively tempo. You can choose another under **Ensemble** in the Music tab, or before growing in the Story tab; **Choose for me** gives the choice back to the tree.
+- **Who chooses.** An AI reader chooses the ensemble with the key and the tempo. The offline reader chooses one only when the story is itself about making music (it names a jazz band, a piano, an orchestra); otherwise, and for a tree built by hand, the tree chooses: its kind sets a leaning (an oak toward the orchestra, a willow toward the quartet, a maple toward jazz) and the story decides, by what it is mostly made of, how long it is, how fast, how dark, and how often its mood turns. A band and a jazz combo need a lively tempo. You can choose another under **Ensemble** in the **Score → Music** panel, or before growing in the Story tab; **Choose for me** gives the choice back to the tree.
 - Each thread of the story has its own instrument, in the order the threads appear, and a thread that returns is heard returning. A tree built by hand gives each voice an instrument the same way. A Voice leaf keeps the sound of its pipe (pan flute), except where the ensemble has no place for one (piano, vibraphone, violin).
 - **Registers.** Each instrument plays in the octave that keeps most of its notes within its compass (a flute's tune goes up an octave; cello, horn and trombone sound an octave below where they are written), and the held harmony stays in the middle, under the tune.
 - A moment's feeling changes how the ensemble plays, not who plays. See Expression below.
@@ -244,7 +244,7 @@ A slower moment is reached by slowing into it, and every phrase takes a little t
 - **Video** films the 3D stage with the music as the story plays and saves it (MP4 where the browser can, otherwise WebM). The panels, labels and caption are not in the video.
 - **Picture** saves the stage as a PNG.
 
-**Play it yourself.** In the Music tab, eight keys (A S D F G H J K, or on screen) play the notes of the piece's key on a plucked voice made with [Tone.js](https://tonejs.github.io/) (MIT), so whatever you play fits. It is loaded the first time a key is pressed.
+**Play it yourself.** In the **Score → Music** panel, eight keys (A S D F G H J K, or on screen) play the notes of the piece's key on a plucked voice made with [Tone.js](https://tonejs.github.io/) (MIT), so whatever you play fits. It is loaded the first time a key is pressed.
 
 **The sheet.** The full concert-pitch score opens by default, with separate solo parts, percussion and accompaniment. Each pianist has a labeled grand staff. The full score, playback and MIDI export use the same hand assignments. When story voices occupy all four hands, the backing can rest. Additional independent story voices can require another keyboard. Toggle **Full score** for a lead sheet with chord symbols. Printing and ABC downloads always use the full arrangement. The MIDI file includes performance timing and dynamics. The app uses the bundled [abcjs](https://www.abcjs.net/) engraver.
 
@@ -258,7 +258,7 @@ Printed leaves are voiced as a chord. Each leaf takes a different home-chord not
 
 ## Arduino
 
-The **Arduino kit** (Music tab) generates three files for an Arduino Nano ESP32:
+The **Arduino kit** (**Score → Music** panel) generates three files for an Arduino Nano ESP32:
 - a sketch
 - a wiring diagram
 - a parts list
@@ -315,9 +315,9 @@ A **wind valve** cuts the airflow on and off so pipes speak as notes, not one he
 
 This is an **uncalibrated sound sketch**. Printed channels form a coupled acoustic network, so real resonances can differ substantially. Onset thresholds, directional capture and harmonic balance are illustrative. Emotion names do not prescribe musical moods. A leaf's experimental wall window needs physical fan testing before it can be treated as a working wind instrument.
 
-## Make
+## Build
 
-The Make workspace exports:
+The Build workspace exports:
 
 - A two-piece socket fit-test ZIP.
 - A selected component as binary STL.
@@ -334,11 +334,11 @@ Parts **clip together like LEGO**, with no glue:
 - A **leaf spray** is a flat branch of twigs and leaves, 1.6 mm thick and up to about 12 cm across, printed lying down. Its tab pushes into a slot, so the spray stands out from the limb and rises along it. Each leaf clip takes two.
 - The leaves have the outline of the tree's own kind (an oak's lobes, a ginkgo's fan, pine needles). Each moment has its own spray: full for growth and success, weeping for sadness (and for every willow), sparse for failure and conflict, small for hope and for a Voice leaf, with blossom or fruit where the moment has them. Pause ends carry none.
 - Sprays keep clear of the limb and of the clip they stand on. Keep them away from the window of a Voice leaf when you assemble the tree.
-- Make lists how many of each to print and shows each spray's shape. Turn **Clip-on leaf sprays** off to export plain clips only.
+- Build lists how many of each to print and shows each spray's shape. Turn **Clip-on leaf sprays** off to export plain clips only.
 
-In Make, the 3D view shows what the printer makes: the pipes at their true thickness (the living view draws the trunk stouter at the foot) with the printed sprays at the joints, in place of the living canopy.
+In Build, the 3D view shows what the printer makes: the pipes at their true thickness (the living view draws the trunk stouter at the foot) with the printed sprays at the joints, in place of the living canopy.
 
-**Print size.** A story of ten moments prints about 1.1 m tall and takes about 1 kg of filament, most of it in the thick lower trunk. *Print size* in Make exports the same kit smaller:
+**Print size.** A story of ten moments prints about 1.1 m tall and takes about 1 kg of filament, most of it in the thick lower trunk. *Print size* in Build exports the same kit smaller:
 
 | Size | The ten-moment example | Use |
 |---|---|---|
@@ -348,11 +348,11 @@ In Make, the 3D view shows what the printer makes: the pipes at their true thick
 
 - Every part keeps its shape, its file name and its place in the assembly, so the parts list and the assembly guide are the same at every size.
 - The gap in each socket and leaf slot is **not** scaled. It is widened in the full-size shape before scaling, so it prints at the socket clearance setting whatever the size. Scaling the full-size files in a slicer instead would shrink that gap and the joints would bind.
-- Make shows the height and a filament estimate for the chosen size (PLA, three walls, 15% infill; good to about a fifth), and the part sizes and bed checks in real millimetres. Bore and wall stay written as full-size values.
+- Build shows the height and a filament estimate for the chosen size (PLA, three walls, 15% infill; good to about a fifth), and the part sizes and bed checks in real millimetres. Bore and wall stay written as full-size values.
 - Below full size the pipes are too narrow to be expected to sound: a 14 mm bore prints at 5.6 mm in a miniature. 40% is the floor: pipe walls come out about 1 mm, clip lips and leaf sprays about 0.6 mm. Use a 0.4 mm nozzle or finer.
 - No size has been physically printed. The fit test follows the chosen size; print it first.
 
-**Assembly guide.** *Assembly guide · 3D* in Make shows how the printed tree goes together, and how it comes apart:
+**Assembly guide.** *Assembly guide · 3D* in Build shows how the printed tree goes together, and how it comes apart:
 - It opens on an **exploded view**: every part of the kit pulled apart along its joints, bent parts as their two halves with the cut face and air channel showing.
 - **Play** assembles the tree from the base up, one part per step. Each step runs in the order you do it by hand: glue the two halves, push the socket over the outlet below, snap the clip, push in the two sprays. Bud caps go on last.
 - The camera goes to the part being worked on and the part it joins. The step is written out beside it with the kit's file names (`03-failure-a`, `leaf-clip-3XL`, `spray-narrow-sparse`).
@@ -403,7 +403,7 @@ ngrok http 8000
 
 The link works while this computer and `npm start` are running. Keys stay on this computer, but anyone with the link can use the AI readers, so the server allows 20 AI readings an hour in total (`READS_PER_HOUR` in `.env`). A static host such as GitHub Pages can serve `dist/` for the examples and the offline reader only.
 
-For a simple offline preview with Python 3, use the HTML filenames directly. Clean URLs, redirects from old links, and QR sharing are available with the Node server.
+Use the included Node server for navigation between Home, the editor, the viewer, Woods and QR cards. A static file server can preview individual HTML files but needs its own route mappings.
 
 ```sh
 python3 -m http.server 8000 --directory dist
@@ -425,7 +425,8 @@ Open http://localhost:8000. Browsers start audio only after a click, so press **
 - `dist/mesh.js`: implicit solids (pipes, clips, leaf clips, leaf sprays), marching tetrahedra, mesh checks, binary STL and uncompressed ZIP writer.
 - `dist/export-worker.js`: component-kit generation and assembly notes.
 - `dist/scene3d.js`: Three.js stage (ES module): limbs with a shared wind-bend shader, the procedural canopy (boughs, twigs, instanced leaves, blossom and fruit), meadow, air, growth, playback glow, camera and picking, and the assembly guide's parts and poses.
-- `dist/index.html`, `dist/style.css`: the interface: design tokens, the glass control layer, the score sheet and the phone layout.
+- `dist/home.html`, `dist/home.js` and `dist/library.js` manage the dashboard and browser saves.
+- `dist/index.html` serves the editor and viewer. `dist/walk.js` controls walking. `dist/appearance.css` shares theme and form styles across pages.
 - `dist/vendor/`: Three.js (MIT), abcjs (MIT), SpessaSynth (Apache-2.0), the cut-down MuseScore_General and FluidR3 sound banks (MIT), Lucide icons (ISC) and the Fraunces and DM Sans typefaces (OFL), each with its licence.
 - `tools/trim-soundbank.mjs`: rebuilds the cut-down sound banks from MuseScore_General.sf3 and FluidR3_GM.sf2; a drum kit is cut down to the drums that are played.
 - `tools/story-lab.cjs`: runs stories through the reader, the tree and the music without a browser and measures the result (limbs touching, moments heard out of order, clashing notes, voices, print fit); writes a digest, a drawing and a MIDI file for each.
@@ -456,7 +457,7 @@ Tests cover all nine block shapes, split halves and upright print pieces, the no
 On a shared site, a helper signs in to keep each person's tree on the server. The person is given a private link and a QR card, and needs no account.
 
 - **Before sharing the site**, set `HELPER_PASSWORD` in `.env` or the host's settings. Without it, anyone who can reach the server has helper access, including the list of residents, names, notes, edits, removal and AI features.
-- **Save a tree.** Open **More (⋯) → Residents' trees…**, sign in, write whose tree it is and save. **Card** opens a printable card with a QR code. **Copy link** copies the private link (`/?tree=…`).
+- **Save a tree.** Choose **Save & exit** in the editor, open **Residents’ trees** on Home and sign in. Choose the local tree and enter the resident’s name before saving. **Card** opens a printable card with a QR code. **Copy link** copies the private link (`/viewer?tree=…`).
 - **What the link shows.** The link opens that one tree and its story. The person's name and the helpers' note are shown only to signed-in helpers. Nobody can list the trees without signing in. **Remove** stops the link working and moves the tree to `trash/` on the server.
 - **Who can use AI.** The AI readers and the painter work only for a signed-in helper, so a shared link cannot run up the bill.
 - **Storage.** Trees are kept in `DATA_DIR` (default `./data`, git-ignored). Paintings are kept there too once `DATA_DIR` is set. Set `HOST=0.0.0.0` to listen beyond localhost.

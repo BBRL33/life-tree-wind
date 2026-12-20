@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "start": "node server.mjs",
-    "test": "node tests/shell.cjs && node tests/print-view.cjs && node tests/model-and-mesh.cjs && node tests/music-and-diary.cjs && node tests/story-corpus.cjs && node tests/arduino.cjs && node tests/export-worker.cjs && node tests/narrative-and-woods.cjs && node tests/fabrication.cjs && node tests/scene-layout.cjs && node tests/graphics.cjs && node tests/architecture.cjs && node tests/settlement.cjs && node tests/scene-setting.cjs && node tests/reader-schema.cjs && node tests/player.cjs && node tests/example-picker.cjs && node tests/examples-analysis.cjs && node tests/residents.cjs"
+    "test": "node tests/shell.cjs && node tests/workspace.cjs && node tests/print-view.cjs && node tests/model-and-mesh.cjs && node tests/music-and-diary.cjs && node tests/story-corpus.cjs && node tests/arduino.cjs && node tests/export-worker.cjs && node tests/narrative-and-woods.cjs && node tests/fabrication.cjs && node tests/scene-layout.cjs && node tests/graphics.cjs && node tests/architecture.cjs && node tests/settlement.cjs && node tests/scene-setting.cjs && node tests/reader-schema.cjs && node tests/player.cjs && node tests/example-picker.cjs && node tests/examples-analysis.cjs && node tests/residents.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "latest",

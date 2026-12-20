@@ -4,14 +4,15 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
+import {createWalker} from './walk.js?v=81';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=80';
-import {createHabitats} from './habitats.js?v=80';
-import {createNature} from './nature.js?v=80';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=80';
-import {createArchitecture} from './architecture.js?v=80';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=81';
+import {createHabitats} from './habitats.js?v=81';
+import {createNature} from './nature.js?v=81';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=81';
+import {createArchitecture} from './architecture.js?v=81';
 
-import {initGraphics} from './graphics.js?v=80';
+import {initGraphics} from './graphics.js?v=81';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -154,7 +155,9 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  for(const b of batches.values()){const mesh=new THREE.InstancedMesh(geos[b.shape],mat(b.id),b.items.length);mesh.name='District '+b.id;mesh.castShadow=b.id!=='road'&&b.id!=='paving'&&b.id!=='joint'&&b.id!=='mark';mesh.receiveShadow=true;b.items.forEach((it,i)=>{matrix.compose(position.set(...it.pos),q.setFromEuler(euler.set(...it.rotation)),scale.set(...it.size));mesh.setMatrixAt(i,matrix);});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();g.add(mesh);ownedMeshes.push(mesh);}
  g.userData.settlement={kind,architecture,paved:true,blocks:blocks.length,buildings:blocks.reduce((n,b)=>n+(b.g.userData.architecture?.buildings.length||0),0),roads:roadPlan,railway:town?{length:210,gauge:1.44,platforms:2}:null};
  const ray=new THREE.Ray(),target=new THREE.Vector3(),cameraPoint=new THREE.Vector3(),hit=new THREE.Vector3();
- return {g,pit,dress(sc,snow){const dusk=sc.stars?1:sc.dim<.6?.6:0;for(const b of blocks)b.dress(dusk);for(const l of lights){l.visible=dusk>0;l.intensity=dusk*16;}mat('light').emissiveIntensity=.05+1.7*dusk;mat('paving').color.set(colors.paving).lerp(new THREE.Color('#edf0ef'),snow===1?.82:snow*.5);mat('soil').color.set(colors.soil).lerp(new THREE.Color('#edf0ef'),snow===1?.85:0);},
+ return {g,pit,blocked(x,z){
+  return buildingBounds.some(({bounds:b})=>x>b.min.x-.25&&x<b.max.x+.25&&z>b.min.z-.25&&z<b.max.z+.25);
+ },dress(sc,snow){const dusk=sc.stars?1:sc.dim<.6?.6:0;for(const b of blocks)b.dress(dusk);for(const l of lights){l.visible=dusk>0;l.intensity=dusk*16;}mat('light').emissiveIntensity=.05+1.7*dusk;mat('paving').color.set(colors.paving).lerp(new THREE.Color('#edf0ef'),snow===1?.82:snow*.5);mat('soil').color.set(colors.soil).lerp(new THREE.Color('#edf0ef'),snow===1?.85:0);},
   root(height,k,visible){pit.visible=visible;pit.scale.set(Math.max(.65,k),Math.max(.07,height),Math.max(.65,k));},
   open(p,dt){cameraPoint.copy(p);g.worldToLocal(cameraPoint);target.set(0,1.6,0);const length=cameraPoint.distanceTo(target);ray.set(cameraPoint,target.clone().sub(cameraPoint).normalize());for(const b of buildingBounds){const intersects=ray.intersectBox(b.bounds,hit);fadeObstruction(b.g,b.bounds.containsPoint(cameraPoint)||intersects&&cameraPoint.distanceTo(hit)<length-.8,dt,0);}},
   dispose(){for(const b of buildingBounds)clearFade(b.g);for(const b of blocks)b.dispose();for(const m of ownedMeshes)m.dispose();for(const geo of Object.values(geos))geo.dispose();pit.traverse(o=>o.geometry?.dispose());for(const m of materials.values())m.dispose();g.clear();}};
@@ -327,7 +330,7 @@ void main(){vec3 d=normalize(vDir);vec3 c=mix(uHorizon,uTop,pow(smoothstep(-.02,
  const baseDisc=new THREE.Mesh(new THREE.CylinderGeometry(.43,.45,.05,64),cream);baseDisc.position.y=top+.025;
  for(const m of [plinth,inset,baseDisc]){m.castShadow=true;m.receiveShadow=true;}
  scene.add(ground,plinth,inset,baseDisc);
- // On the stage the tree grows out of the ground: a low mound of the place's own earth stands where the stone plinth is. The plinth belongs to the printed tree and is shown with it (Make).
+ // On the stage the tree grows out of the ground: a low mound of the place's own earth stands where the stone plinth is. The plinth belongs to the printed tree and is shown with it (Build).
  const mound=(()=>{const g=new THREE.LatheGeometry([[0,top+.012],[1.15,top+.012],[1.6,top-.05],[2.15,top-.2],[2.8,top-.4],[3.5,bottom+.06],[4.3,bottom-.03]].map(([x,y])=>new THREE.Vector2(x,y)),96),p=g.attributes.position,uv=g.attributes.uv;for(let i=0;i<p.count;i++){
    const a=Math.atan2(p.getZ(i),p.getX(i)),r=Math.hypot(p.getX(i),p.getZ(i));
    const k=1+THREE.MathUtils.smoothstep(r,1.46,4.3)*(.121*Math.sin(a*5)+.085*Math.sin(a*9)+.04*Math.cos(a*14));
@@ -1594,7 +1597,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   P.uColor.value.set(pl.dry?'#e9d3a4':C.seed);env.seeds=sc.stars||pl.urban||pl.acid||pl.id==='volcano'?0:pl.dry?.8:snowy||sc.fall||season==='autumn'?0:1;S.uColor.value.set(sc.stars?'#8c9cc0':sc.dim<.8?'#c9d2d6':C.streak);}
  // Canopy: the living tree around the printed limbs. Boughs and twigs sprout from every limb and carry instanced leaves,
  // blossom and fruit, swaying in the same wind as the limbs. Each moment grows in its own way: sorrow weeps, failure is nearly
- // bare, conflict keeps a few rust leaves, hope is pale new growth. The canopy is not printed, so Make mode shows the bare limbs.
+ // bare, conflict keeps a few rust leaves, hope is pale new growth. The canopy is not printed, so Build mode shows the bare limbs.
  const F={uCur:{value:1e9},uFoliage:{value:1},uPlay:{value:-1},uPulse:{value:0},uSunV:{value:new THREE.Vector3(0,1,0)},uThru:{value:0}};
  const SWAY=`attribute vec4 aLeaf;uniform float uCur,uFoliage,uPlay,uPulse;varying float vTip,vOn;
 vec3 spin(vec3 p,vec3 k,float a){return mix(dot(k,p)*k,p,cos(a))+cross(k,p)*sin(a);}`;
@@ -1841,7 +1844,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   // fitted sockets unchanged. Role and tension also shape the young shoots:
   // pressure bends them, a turning point opens out, a return reaches upward.
   // A real trunk is stout at the foot and fine at the tips, more so the taller the tree; the printed pipes are drawn with that taper.
-  // Make shows what the printer makes: the pipes at their true thickness, with the printed leaf sprays instead of the living canopy.
+  // Build shows what the printer makes: the pipes at their true thickness, with the printed leaf sprays instead of the living canopy.
   const bare=document.body.dataset.mode==='print',kit=bare&&!!st.guide,sp={...seasonal(SPECIES[d.tree]||SPECIES.apple,d.tree,env.season)},tree0=M.TREES[d.tree]||M.TREES[M.DEFAULT_TREE],skin=BARKS[sp.barkTex]||bark,barkOf=c=>sp.bark?mix(c,sp.bark,sp.barkMix):new THREE.Color(c);rootMat.color.copy(barkOf('#4b3c30'));if(rootMat.map!==skin){rootMat.map=skin;Object.assign(rootMat,relief(skin));rootMat.needsUpdate=true;}
   if(!bare&&stage==='sapling'){sp.girth*=.51;sp.dens*=.68;sp.reach*=.78;sp.fruiting=0;sp.tints=shade(sp.tints,'#c7db6a',.28);}
   if(!bare&&form.bonsai){
@@ -2212,7 +2215,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    const p0=clean(item.paths[0]),start=v3(p0[0]),dir=v3(p0[1]).sub(start).normalize(),Rc=L.gi.in*MM*fat(s0*MM),h=.07;
    const lip=(r,hh)=>[[r*.9,-hh/2],[r,-hh/2+.012],[r,hh/2-.012],[r*.9,hh/2]].map(([x,y])=>new THREE.Vector2(x,y));
    if(bare)add(withS(align(new THREE.LatheGeometry(lip(Rc*1.045,h),40),start.clone().addScaledVector(dir,h*.3),dir),s0*MM),bendable(new THREE.MeshStandardMaterial({color:mix(barkOf(L.bark),'#20180f',.22),map:skin,...relief(skin),roughness:.92}),grow),n.id,depth);
-   // In Make, the joint's two printed sprays stand in the slots of its leaf clip, a quarter turn round from the joint below.
+   // In Build, the joint's two printed sprays stand in the slots of its leaf clip, a quarter turn round from the joint below.
    {const kind=bare&&d.print.foliage!==false?M.sprayKind(d,n):null;if(kind){const J=M.joints(n,P,L.gi).inlet.radius,turn=items.length*Math.PI/2,side=new THREE.Vector3(),green=bendable(new THREE.MeshLambertMaterial({color:mix(sp.tints[0],'#ffffff',.08),side:THREE.DoubleSide}),grow);
     for(const flank of [M.SPRAY.BOSS_ANGLE,-M.SPRAY.BOSS_ANGLE]){around(dir,turn+flank*Math.PI/180,side);const m4=new THREE.Matrix4().makeBasis(side,dir,new THREE.Vector3().crossVectors(side,dir)).setPosition(start.clone().addScaledVector(dir,M.SPRAY.CLIP_H/2*MM).addScaledVector(side,(J+3.9+M.SPRAY.SLOT_AT)*MM));
      const g=sprayGeo(kind).clone().applyMatrix4(m4);Object.assign(add(withS(g,s0*MM),green,n.id,depth).userData,{kit:'spray',side:side.clone()});g.computeBoundingBox();box.union(g.boundingBox);}}}
@@ -2263,7 +2266,12 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   const pos=c.clone().addScaledVector(dir,dist);if(!animate){camera.position.copy(pos);controls.target.copy(c);goal.pos=pos;goal.target=c;goal.t=1;return;}
   goal.from={pos:camera.position.clone(),target:controls.target.clone()};goal.pos=pos;goal.target=c;goal.t=0;}
  let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;hideHint();});
- app.refit=()=>{userMoved=false;fit(true);};
+ const walk=app.viewer?createWalker({
+  camera,controls,host,surface:setGroundAt,ground:GROUND_Y,site:()=>env,
+  blocked:(x,z)=>(env.pl.precipice&&cliffRim(x,z)>-.32)||(env.pl.urban&&settlement?.blocked(x,z)),
+  activate(){goal.t=1;userMoved=true;hideHint();}
+ }):null;
+ app.refit=()=>{if(!walk?.active){userMoved=false;fit(true);}};
 
  // What kind each block is: a small tag beside it, kept clear of the others (the block that is playing or selected goes first, then story order).
  const labels=$('stageLabels'),taken=[];
@@ -2274,12 +2282,12 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  // Picking and hover labels.
  // Picking projects points on each bent centreline to the screen, so it matches what the wind has moved.
  const tip=$('stageTip'),pv=new THREE.Vector3(),pb=new THREE.Vector3();let down=null,hover=null,hoverId=null;
- function pick(ev){if(built.kit)return null;const r=canvas.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top,focal=r.height/2/Math.tan(THREE.MathUtils.degToRad(camera.fov/2));let best=null,bestD=Infinity;
+ function pick(ev){if(app.viewer||built.kit)return null;const r=canvas.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top,focal=r.height/2/Math.tan(THREE.MathUtils.degToRad(camera.fov/2));let best=null,bestD=Infinity;
   for(const c of pickPoints){pv.copy(c.p).add(bendOffset(c.s,c.p,pb));const dist=pv.distanceTo(camera.position);pv.project(camera);if(pv.z>1)continue;
    const d=Math.hypot((pv.x+1)/2*r.width-x,(1-pv.y)/2*r.height-y)-(c.r/dist*focal+5);if(d<bestD){bestD=d;best=c;}}
   return best&&bestD<=0?best:null;}
  host.addEventListener('pointerdown',ev=>{down={x:ev.clientX,y:ev.clientY};});
- host.addEventListener('pointerup',ev=>{if(down&&Math.hypot(ev.clientX-down.x,ev.clientY-down.y)<5){const hit=pick(ev);if(hit)app.select(hit.id,hit.port);}down=null;});
+ host.addEventListener('pointerup',ev=>{if(down&&Math.hypot(ev.clientX-down.x,ev.clientY-down.y)<5){const hit=pick(ev);if(!app.viewer&&!built.kit)app.select(hit?.id??null,hit?.port);}down=null;});
  host.addEventListener('pointermove',ev=>{hover=ev;});
  host.addEventListener('pointerleave',()=>{hover=null;hoverId=null;tip.hidden=true;canvas.classList.remove('pointing');});
  function updateHover(st){if(!hover)return;const ev=hover;hover=null;const hit=down?null:pick(ev),item=hit&&st.layout.get(hit.id);canvas.classList.toggle('pointing',!!item);tip.hidden=!item;hoverId=item?hit.id:null;if(!item)return;
@@ -2501,17 +2509,17 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
    if(k>=1)reveal=null;
   }
   // Labels controls the living tree only. Keep the physical parts and
-  // assembly cues intact in Make, independently of the stored preference.
+  // assembly cues intact in Build, independently of the stored preference.
   const natural=!built.bare&&!st.kinds;
   const playingDepth=natural?-1:st.playing;
-  const modeNow=document.body.dataset.mode,want=built.bare?0:!natural&&modeNow==='build'?.62:1;
+  const editing=!!st.selected||!!st.attachment,want=built.bare?0:!natural&&editing?.62:1;
   F.uFoliage.value+=(want-F.uFoliage.value)*Math.min(1,dt*4);
   F.uCur.value=reveal?.cur??1e9;
   const loud=playingDepth>=0?.5+Math.min(.5,(window.TreePlayer?.level()||0)*5):0;
   F.uPlay.value=playingDepth;
   F.uPulse.value=natural?0:F.uPulse.value+(loud-F.uPulse.value)*Math.min(1,dt*6);
   for(const m of boughs)m.visible=F.uFoliage.value>.04;
-  for(const m of clipRings)m.visible=built.bare||!natural&&modeNow==='build';
+  for(const m of clipRings)m.visible=built.bare||!natural&&editing;
   for(const m of built.naturalTips)m.visible=natural;
   if(gd)poseKit(gd,dt);
   for(const r of items){
@@ -2551,7 +2559,8 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
   for(const r of rings){if(!r.mesh.visible)continue;r.age+=dt;const k=r.age/r.life;if(k>=1){r.mesh.visible=false;continue;}
    r.mesh.scale.setScalar(.1+(1-(1-k)**3)*.8);r.mesh.material.opacity=.36*r.vel*(1-k)**1.8;r.mesh.quaternion.copy(camera.quaternion);}
   if(goal.t<1&&goal.from){goal.t=Math.min(1,goal.t+dt/.9);const e=1-(1-goal.t)**3;camera.position.lerpVectors(goal.from.pos,goal.pos,e);controls.target.lerpVectors(goal.from.target,goal.target,e);}
-  controls.update();understory?.update(camera.position);habitat.tick(camera.position,dt,calm?0:now);updateSurroundings(camera.position,dt,calm?0:now);sky.position.copy(camera.position);backdrop.position.copy(camera.position);if(backdrop.visible){camera.getWorldDirection(tmp);BD.uTilt.value=.62*Math.max(0,-tmp.y)/Math.max(.2,Math.hypot(tmp.x,tmp.z));floor.position.y=ground.position.y;}if(yard.visible&&yardKit)yardKit.open(camera.position,dt);if(settlement&&settlement.g.visible)settlement.open(camera.position,dt);if(stageSet&&stageSet.count){stageSet.open(camera.position,dt);stageSet.tick(now);}
+  if(walk?.active)walk.move(dt);else controls.update();
+  understory?.update(camera.position);habitat.tick(camera.position,dt,calm?0:now);updateSurroundings(camera.position,dt,calm?0:now);sky.position.copy(camera.position);backdrop.position.copy(camera.position);if(backdrop.visible){camera.getWorldDirection(tmp);BD.uTilt.value=.62*Math.max(0,-tmp.y)/Math.max(.2,Math.hypot(tmp.x,tmp.z));floor.position.y=ground.position.y;}if(yard.visible&&yardKit)yardKit.open(camera.position,dt);if(settlement&&settlement.g.visible)settlement.open(camera.position,dt);if(stageSet&&stageSet.count){stageSet.open(camera.position,dt);stageSet.tick(now);}
   // Haze starts just in front of the tree at any zoom, so a distant camera (a tall phone screen) does not fog it out.
   const cd=camera.position.distanceTo(controls.target);/* mist is carried by the land's own haze; the tree and the grass keep their colour */{const hz=Math.max(env.fall==='sand'?.22:.6,env.haze);scene.fog.near=cd-2-4*(1-hz);scene.fog.far=cd+4+(env.pl.interior?27:env.pl.id==='reef'?45:77)*hz;}S.uFogNear.value=cd*.6;S.uFogFar.value=cd*1.8;updateHover(st);
   placeTags(st,gd);
@@ -2561,7 +2570,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
    W.uTex.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);clip.constant=-h-.02;const hadParticles=falling.visible;water.visible=false;falling.visible=false;renderer.clippingPlanes=[clip];renderer.shadowMap.autoUpdate=false;
    renderer.setRenderTarget(mirror);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);renderer.clippingPlanes=[];renderer.shadowMap.autoUpdate=true;water.visible=true;falling.visible=hadParticles;}
   }
-  // Make shows the printed thing plainly; everywhere else the scene is painted in its hand.
+  // Build shows the printed thing plainly; everywhere else the scene is painted in its hand.
   {const hand=document.body.dataset.mode==='print'?'print':st.scene?.style||'photo';if(hand!==post.name)setHand(hand);}
   const wooded=env.place==='forest'||env.place==='bamboo'||env.place==='orchard'||env.pl.biome==='woods'||env.pl.biome==='farm'||env.variant==='jungle';
   const rays=env.painted||env.pl.cave||env.pl.cosmic||env.pl.interior?0:
@@ -2604,7 +2613,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  // assembly guide, the first frames) gets 60. Never more than 60, even on a 120 Hz screen.
  let lastDraw=0,busyUntil=0;const busy=()=>{busyUntil=performance.now()+1500;};
  for(const type of ['pointerdown','pointermove','wheel','keydown'])addEventListener(type,busy,{passive:true,capture:true});controls.addEventListener('change',busy);
- function lively(){const st=app.state();return performance.now()<busyUntil||st.playing>=0||!!reveal||goal.t<1||!!st.guide&&built.kit||!!startup?.open||rings.some(r=>r.mesh.visible);}
+ function lively(){const st=app.state();return walk?.active||performance.now()<busyUntil||st.playing>=0||!!reveal||goal.t<1||!!st.guide&&built.kit||!!startup?.open||rings.some(r=>r.mesh.visible);}
  function tick(){
   const t=performance.now(),busy=lively();
   if(t-lastDraw<(busy?1000/quality.fps:1000/30)-2)return;
@@ -2637,5 +2646,7 @@ void main(){vec2 uv=vUv,ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  new MutationObserver(sync).observe(host,{attributes:true,attributeFilter:['hidden']});sync();
 }
 
+if(await app.ready){
 if(renderer)start();
 else{const b=document.querySelector('[data-view="scene"]');if(b){b.disabled=true;b.title=app.sceneError;}app.setView('plan');startup?.close();}
+}

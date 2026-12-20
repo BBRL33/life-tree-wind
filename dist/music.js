@@ -175,20 +175,30 @@ const GESTURES={
  rocking:  [[0,2,0,2],[0,-2,0,1],[2,4,2,3],[0,2,0,4]],
  marching: [[0,0,4,2],[0,0,2,4],[-3,-3,0,2],[2,2,4,3]]
 };
-function compositionOf(design){const a=design.analysis||{},m=design.music?.composition||{},active=!!a.centralIdea||(design.nodes||[]).some(n=>n.role),identity=String(m.identity||a.centralIdea||design.title||''),gesture=Object.hasOwn(GESTURES,m.gesture)?m.gesture:'circling';return {active,identity,gesture,development:String(m.development||''),ending:['resolved','open','transformed'].includes(m.ending)?m.ending:'transformed'};}
+function compositionOf(design){const a=design.analysis||{},m=design.music?.composition||{},active=!!a.centralIdea||(design.nodes||[]).some(n=>n.role),identity=String(m.identity||a.centralIdea||design.title||''),gesture=Object.hasOwn(GESTURES,m.gesture)?m.gesture:'circling';return {active,identity,gesture,phrasing:m.phrasing,development:String(m.development||''),ending:['resolved','open','transformed'].includes(m.ending)?m.ending:'transformed'};}
 // A motif has a named contour and a distinctive rhythm. Its identity comes from the story, so rebuilding a tree with new node IDs cannot compose a different piece.
 function storyTheme(design,composition=compositionOf(design)){
  // For readings composed from prose, editorial notes and the displayed
  // title can change without supplying any of the musical material.
- const r=rng(design.music?.composition?.textSeed||composition.identity+'|'+(design.analysis?.desire||'')+'|'+(design.analysis?.motifs||[]).map(m=>m.image).join('|'));
+ const {textSeed,phrasing}=design.music?.composition||{};
+ const r=rng(textSeed||composition.identity+'|'+(design.analysis?.desire||'')+'|'+(design.analysis?.motifs||[]).map(m=>m.image).join('|'));
  const pick=items=>items[Math.floor(r()*items.length)],gesture=composition.gesture;
  const [a,b,c,d]=pick(GESTURES[gesture]);
  // Let a march state its repeated attack, leave a longer note in a sigh,
  // and give a leap or a turn room for a quicker answering figure.
- const head=gesture==='marching'?pick([[1,1,2],[2,2],[1,3]]):
-  gesture==='falling'?pick([[4],[3,1],[2,2]]):pick([[3,1],[2,2],[1,3],[2,1,1],[1,1,2]]);
- const tail=gesture==='hesitant'?pick([[4],[1,3],[3,1]]):
-  pick([[2,2],[1,3],[3,1],[1,1,2],[1,2,1],[2,1,1]]);
+ // Read the prose rhythm independently, keeping the original contour and harmony.
+ const rhythm=phrasing?rng(phrasing+'|'+textSeed):r;
+ const shapes=options=>options[Math.floor(rhythm()*options.length)];
+ const head=gesture==='marching'?shapes([[1,1,2],[2,2],[1,3]]):
+  gesture==='falling'?shapes([[4],[3,1],[2,2]]):
+  phrasing==='pickup'?shapes([[1,3],[1,1,2],[1,2,1]]):
+  phrasing==='broad'?shapes([[3,1],[2,2],[4]]):
+  shapes([[3,1],[2,2],[1,3],[2,1,1],[1,1,2]]);
+ const answers=gesture==='hesitant'?[[4],[1,3],[3,1]]:
+  [[2,2],[1,3],[3,1],[1,1,2],[1,2,1],[2,1,1]];
+ // Carry a longer sentence through the middle beat, with a different
+ // accent in the answer. Shorter sentences can repeat a rhythmic cell.
+ const tail=shapes(phrasing==='flowing'?answers.filter(x=>x[0]!==head[0]):answers);
  function pair(from,to,lengths){
   if(lengths.length===1)return [[from,4]];
   if(lengths.length===2)return [[from,lengths[0]],[to,lengths[1]]];
@@ -256,11 +266,13 @@ function phraseRhythms(s,swing){
   answer(line){
    const landing=line.at(-1),direction=Math.sign(line.at(-2).p-landing.p)||1;
    const options=gesture==='hesitant'?['rest','hold','space']:['hold','rest','step','echo'];
+   // A quick entrance can end in a full beat of air or a late pickup.
+   if(s.composition.phrasing&&['marching','leaping'].includes(gesture))options.push('space','lift');
    const same={'4':'hold','1,3':'step','2,2':'echo'}[tail.join()];
    const choice=pick(options.filter(x=>x!==same));
    if(choice==='hold')return line;
-   if(choice==='step'||choice==='echo'){
-    const [a,b]=choice==='step'?[1,3]:[2,2];
+   if(choice==='step'||choice==='echo'||choice==='lift'){
+    const [a,b]=choice==='step'?[1,3]:choice==='lift'?[3,1]:[2,2];
     return [...line.slice(0,-1),{...landing,p:landing.p+direction,len:a},{...landing,len:b}];
    }
    const gap=choice==='space'?2:1;
@@ -1546,7 +1558,11 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
    steady=groove&&!['failure','pause','sadness','hope'].includes(n.type),
    [entry,body,top,end]=curve;
   const prior=knots.at(-1)[1],bridge=Math.abs(entry-prior)>.16;
-  add(a,m&&continues(m-1)?prior*.76+entry*.24:bridge?(entry+prior)/2:entry);
+  // Shape the entrance of the theme like the first spoken clause. Ease
+  // into a broad opening, or let a pickup carry into the next downbeat.
+  const phrasing=design.music?.composition?.phrasing;
+  const approach=m||!phrasing?1:phrasing==='broad'?.94:phrasing==='pickup'?1.045:1.022;
+  add(a,m&&continues(m-1)?prior*.76+entry*.24:(bridge?(entry+prior)/2:entry)*approach);
   add(a+Math.round(L*.28),steady?top:body);
   if(L>=32&&!steady&&m!==peak){add(a+L/2-2,body*.92);add(a+L/2,body);}
   // Short sections used to place the crest and release on the same
@@ -1683,8 +1699,15 @@ function pianoHands(parts,bars,key,solo){
    // The closing voice leaves and the melody all last exactly one
    // measure. They can sound as a single right-hand chord if it fits.
    if(solo&&b===bars-1&&p.kind==='voice'&&placed[0]&&line.length===1&&hands[0].bars[b].length===1){
-    const ms=placed[0].concat(notes).map(n=>n.m);
-    if(ms.length<=5&&new Set(ms).size===ms.length&&Math.max(...ms)-Math.min(...ms)<=12){
+    // Move a sustained harmony by an octave if it would otherwise
+    // require a third hand. Keep the melody and the bass in place.
+    const shift=[0,1,-1,2,-2].find(o=>{
+     const ms=placed[0].map(n=>n.m).concat(notes.map(n=>n.m+12*o));
+     return ms.length<=5&&new Set(ms).size===ms.length&&Math.max(...ms)-Math.min(...ms)<=12;
+    });
+    if(shift!==undefined){
+     p.shift[b]+=shift;
+     for(const n of notes)n.m+=12*shift;
      const right=hands[0],event=right.bars[b][0],steps=7*(p.shift[b]-right.shift[b]);
      right.bars[b]=[{...event,ps:[...event.ps,...line[0].ps.map(x=>({...x,p:x.p+steps}))]}];
      placed[0].push(...notes);return true;
@@ -1871,7 +1894,15 @@ function midiFile(s,o={}){const from=Math.max(0,o.from??0),to=Math.min(s.bars-1,
   emit(evs);});
  return new Uint8Array(bytes);}
 // The note each Voice leaf wants to sustain, before its pipe is tuned to it.
-function leafNotes(design){const s=score(design),out=new Map();for(const n of design.nodes){const i=s.notes.get(n.id);if(n.type!=='leaf'||!i)continue;const last=[...i.notes].reverse().find(x=>x.p!==null);if(last)out.set(n.id,{p:last.p,acc:last.acc,edited:i.edited,key:s.key,hz:hz(last.p,last.acc,s.key)});}return out;}
+function leafNotes(design){
+ // Tune the physical pipes to the underlying theme. The prose phrasing
+ // varies the performance, without retuning a pipe when its rhythm changes.
+ const music=design.music;
+ if(music?.composition?.phrasing){
+  const {phrasing,...composition}=music.composition;
+  design={...design,music:{...music,composition}};
+ }
+ const s=score(design),out=new Map();for(const n of design.nodes){const i=s.notes.get(n.id);if(n.type!=='leaf'||!i)continue;const last=[...i.notes].reverse().find(x=>x.p!==null);if(last)out.set(n.id,{p:last.p,acc:last.acc,edited:i.edited,key:s.key,hz:hz(last.p,last.acc,s.key)});}return out;}
 function measureAbc(notes,key,chord,program=-1){const seen=new Map();return `X:1\nM:4/4\nL:1/8\n${program>=0?`%%MIDI program ${program}\n`:''}K:${key}\n`+(chord?`"${chordName(chord,key)}"`:'')+notes.map(n=>abcNote(n,key,seen)).join(' ')+' |]';}
 const chordRoot=(name,key)=>{const c=chordDef(name,key),p=mod7(c.root+(c.bass||0));return (midi(p,c.alter?.[p]||0,key)%12+12)%12;};
 return {rng,validLead,leadName,instrumentation,performanceNote,cultureOf,compositionOf,storyTheme,dramaticPlan,WEIGH,chordRoot,chordSteps:chordTones,chordOf,KEYS,keyName,ENSEMBLES,RANGE,MANNER,KIND,fitEnsemble,fitPhrase,FAMILY,LEADS,leadOf,namedLead,NAMED,MOTIFS,THEMES,TEMPLATES,settings,validNotes,validTheme,fit,score,abc,playAbc,midiFile,eighthAt,depthAt,seconds,secondsAt,leafNotes,measureAbc,label,midi,hz,chordName,lastPitch,develop};

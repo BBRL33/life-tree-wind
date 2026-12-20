@@ -18,7 +18,7 @@
   root.dataset.accent=prefs.accent;
   root.dataset.motion=reduced()?'reduce':'full';
   const theme=document.querySelector('meta[name="theme-color"]');
-  if(theme)theme.content=root.dataset.theme==='dark'?'#162320':'#eaf0e9';
+  if(theme)theme.content=root.dataset.theme==='dark'?({spruce:'#15221f',ocean:'#15212d',iris:'#231e31',rose:'#2c1c23',clay:'#2c1d18'})[prefs.accent]:'#eaf0e9';
   document.querySelectorAll('#settingsMenu [data-setting]').forEach(button=>{
    button.setAttribute('aria-pressed',String(prefs[button.dataset.setting]===button.value));
   });
@@ -34,6 +34,7 @@
  for(const query of [system,motion])query.addEventListener('change',apply);
  addEventListener('storage',e=>{if(e.key===key||!e.key){read();apply();}});
  document.addEventListener('DOMContentLoaded',()=>{
+  if(root.dataset.page==='viewer')return;
   const host=document.createElement('div');
   host.className='settings-anchor';
   host.innerHTML=`

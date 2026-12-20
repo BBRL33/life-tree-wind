@@ -141,13 +141,13 @@ search('no such instrument');assert.equal(examples.children.length,0);
 search('last train');child(examples.children[0],'example-open').onclick();
 assert.equal(selected.id,'lasttrain');
 const app=fs.readFileSync(path.join(__dirname,'../dist/app.js'),'utf8');
-// Run the real startup choice, with the library deliberately reordered.
-const start=app.slice(app.indexOf('// First visit:'),app.indexOf("{let draft='';try{draft="));
-for(const restored of [false,true]){
+// Exercise the viewer default and an explicit selection, even with a reordered catalogue.
+const start=app.slice(app.indexOf('const example=EXAMPLES.find(t=>t.id==='),app.indexOf('loadExample(example,true);')+'loadExample(example,true);'.length);
+for(const exampleId of [null,'clocks']){
  let result;
- require('node:vm').runInNewContext(start,{restored,EXAMPLES:rows.map(r=>r.ex).reverse(),
-  updateAll(){result='saved';},loadExample(ex,first){assert(first);result=ex.id;}});
- assert.equal(result,restored?'saved':'lasttrain');
+ require('node:vm').runInNewContext(start,{exampleId,EXAMPLES:rows.map(r=>r.ex).reverse(),
+  loadExample(ex,first){assert(first);result=ex.id;}});
+ assert.equal(result,exampleId||'lasttrain');
 }
 const css=fs.readFileSync(path.join(__dirname,'../dist/style.css'),'utf8');
 for(const selector of ['.example-choice','.example-search input','.example-setting summary','.example-setting[open]','.example-option[aria-pressed="true"]','.example-option:focus-visible','.example-open','.example-trail','.example-modes']){

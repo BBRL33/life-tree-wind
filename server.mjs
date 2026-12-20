@@ -200,7 +200,7 @@ async function paint(picture, hints, again) {
 }
 
 // Residents' trees. A helper (Brendan) signs in with HELPER_PASSWORD and saves each resident's tree on the server.
-// Each tree gets a long random id: its private link (/?tree=id) and the QR code printed with the singing tree. The link opens that tree and its story; nobody can list the trees without signing in, and the resident's name and the helpers' note are never shown through the link.
+// Each tree gets a long random id: its private link (/viewer?tree=id) and the QR code printed with the singing tree. The link opens that tree and its story; nobody can list the trees without signing in, and the resident's name and the helpers' note are never shown through the link.
 // Without HELPER_PASSWORD (a copy run on one's own computer) there is no sign-in and the AI readers stay open, as before.
 const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(here, 'data'), TREES_DIR = path.join(DATA, 'trees'), TRASH_DIR = path.join(DATA, 'trash');
 const PAINTED = process.env.DATA_DIR ? path.join(DATA, 'painted') : path.join(root, 'painted');
@@ -252,17 +252,17 @@ async function trees(req, res, url) {
   if (url.pathname === '/api/helper/sign-out' && req.method === 'POST') { res.setHeader('set-cookie', 'lt_helper=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(res, 200, { signedIn: false }); }
   if (parts[1] !== 'trees') return false;
   // The QR code and the tree itself open with the link alone: that is what the resident is given.
-  if (id && parts[3] === 'qr.svg') { if (!await readTree(id)) return send(res, 404, { error: 'No such tree.' }); return send(res, 200, await QRCode.toString(`${origin(req)}/?tree=${id}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), 'image/svg+xml'); }
-  if (id && req.method === 'GET') { const tree = await readTree(id); if (!tree) return send(res, 404, { error: 'This tree link is not right, or the tree was taken away.' }); return send(res, 200, helper ? { ...tree, link: `${origin(req)}/?tree=${id}` } : { id, design: tree.design, story: tree.story }); }
+  if (id && parts[3] === 'qr.svg') { if (!await readTree(id)) return send(res, 404, { error: 'No such tree.' }); return send(res, 200, await QRCode.toString(`${origin(req)}/viewer?tree=${id}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }), 'image/svg+xml'); }
+  if (id && req.method === 'GET') { const tree = await readTree(id); if (!tree) return send(res, 404, { error: 'This tree link is not right, or the tree was taken away.' }); return send(res, 200, helper ? { ...tree, link: `${origin(req)}/viewer?tree=${id}` } : { id, design: tree.design, story: tree.story }); }
   if (!helper) return send(res, 401, { error: 'Sign in first.' });
   if (!id && req.method === 'GET') {
     let names = []; try { names = (await fs.readdir(TREES_DIR)).filter(f => f.endsWith('.json')); } catch { /* none yet */ }
-    const list = (await Promise.all(names.map(f => readTree(f.slice(0, -5))))).filter(Boolean).map(t => ({ id: t.id, name: t.name, note: t.note, title: t.design.title, saved: t.saved, link: `${origin(req)}/?tree=${t.id}` }));
+    const list = (await Promise.all(names.map(f => readTree(f.slice(0, -5))))).filter(Boolean).map(t => ({ id: t.id, name: t.name, note: t.note, title: t.design.title, saved: t.saved, link: `${origin(req)}/viewer?tree=${t.id}` }));
     return send(res, 200, list.sort((a, b) => b.saved - a.saved));
   }
   if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Send JSON.' });
-  if (!id && req.method === 'POST') { const tree = { id: randomBytes(16).toString('base64url'), ...checkedTree(await body(req, 400000)), made: Date.now(), saved: Date.now() }; await writeTree(tree); return send(res, 201, { id: tree.id, link: `${origin(req)}/?tree=${tree.id}` }); }
-  if (id && req.method === 'PUT') { const old = await readTree(id); if (!old) return send(res, 404, { error: 'No such tree.' }); const tree = { ...old, ...checkedTree(await body(req, 400000)), id, saved: Date.now() }; await writeTree(tree); return send(res, 200, { id, link: `${origin(req)}/?tree=${id}` }); }
+  if (!id && req.method === 'POST') { const tree = { id: randomBytes(16).toString('base64url'), ...checkedTree(await body(req, 400000)), made: Date.now(), saved: Date.now() }; await writeTree(tree); return send(res, 201, { id: tree.id, link: `${origin(req)}/viewer?tree=${tree.id}` }); }
+  if (id && req.method === 'PUT') { const old = await readTree(id); if (!old) return send(res, 404, { error: 'No such tree.' }); const tree = { ...old, ...checkedTree(await body(req, 400000)), id, saved: Date.now() }; await writeTree(tree); return send(res, 200, { id, link: `${origin(req)}/viewer?tree=${id}` }); }
   // Taking a tree away moves it to trash/ on the server, so a mistake can be undone there.
   if (id && req.method === 'DELETE') { if (!await readTree(id)) return send(res, 404, { error: 'No such tree.' }); await fs.mkdir(TRASH_DIR, { recursive: true }); await fs.rename(treeFile(id), path.join(TRASH_DIR, `${id}.json`)); return send(res, 200, { removed: id }); }
   return send(res, 405, { error: 'Not allowed.' });
@@ -312,12 +312,17 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found.' });
     // Keep printed and bookmarked links working, including their tree token.
-    const page = /^\/(card|woods)(\.html|\/)?$/.exec(url.pathname);
-    if (page?.[2] || url.pathname === '/index.html') {
-      res.writeHead(308, { Location: (page ? '/' + page[1] : '/') + url.search });
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      const target = url.searchParams.has('tree') ? '/viewer' : url.pathname === '/' ? '/home' : '/editor';
+      res.writeHead(302, { Location: target + url.search, 'Cache-Control': 'no-store' });
       return res.end();
     }
-    if (page) url.pathname += '.html';
+    const page = /^\/(home|editor|viewer|card|woods)(\.html|\/)?$/.exec(url.pathname);
+    if (page?.[2]) {
+      res.writeHead(308, { Location: '/' + page[1] + url.search });
+      return res.end();
+    }
+    if (page) url.pathname = ['editor','viewer'].includes(page[1]) ? '/index.html' : '/' + page[1] + '.html';
     const base = url.pathname.startsWith('/painted/') ? PAINTED : root, file = path.normalize(path.join(base, base === root ? (url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)) : decodeURIComponent(url.pathname.slice('/painted/'.length))));
     if (!file.startsWith(base + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
     send(res, 200, await fs.readFile(file), TYPES_BY_EXT[path.extname(file)] || 'application/octet-stream', file.startsWith(path.join(root, 'vendor') + path.sep) ? 'public, max-age=604800' : 'no-store');

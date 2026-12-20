@@ -16,10 +16,16 @@
  accent-color:var(--brand);scrollbar-color:var(--line) transparent;scrollbar-width:thin;
 }
 :root[data-theme=dark]{
- color-scheme:dark;--brand:var(--bright);--base:#f1f6ef;--ink-2:#b6c9c0;--paper:#12201d;--surface:#1c2c28;--white:#34443f;
- --field:#263934;--glass:rgb(19 34 30/.91);--glass-solid:rgb(25 42 37/.99);--glass-sheen:#fff1;--glass-hi:#ffffff26;
- --glass-rim:#c7f2dd26;--glass-low:#fff1;--shadow-near:#0003;--shadow-far:#0009;--halo:#12201d;--dots:#91b6a640;
- --label:#d7e9da;--danger:#ffac9e;--chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23cee1d8' stroke-width='1.6'/%3E%3C/svg%3E")
+ color-scheme:dark;--brand:var(--bright);--base:#fafafa;
+ --paper:color-mix(in srgb,#131316 81%,var(--deep));
+ --surface:color-mix(in srgb,#1e1e22 78%,var(--deep));
+ --field:color-mix(in srgb,#29292e 78%,var(--deep));
+ --white:color-mix(in srgb,#39393c 84%,var(--deep));
+ --ink-2:color-mix(in srgb,#c5c5c8 83%,var(--bright));
+ --glass:color-mix(in srgb,var(--surface) 93%,transparent);--glass-solid:var(--surface);
+ --glass-sheen:#fff1;--glass-hi:#ffffff26;--glass-rim:#fff2;--glass-low:#fff1;
+ --shadow-near:#0003;--shadow-far:#0009;--halo:var(--paper);--dots:var(--line);
+ --label:var(--ink);--danger:#ffac9e;--chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23cee1d8' stroke-width='1.6'/%3E%3C/svg%3E")
 }
 :root .transport{--glass:var(--glass-solid)}
 :root .seg::before,:root .btn.primary,:root .play,:root .scene-pair .btn,.primary-action,
@@ -114,20 +120,20 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
 .identity .brand{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--brand)}
 .identity #treeTitle{field-sizing:fixed;width:100%;min-width:0;max-width:240px;text-shadow:none;font:500 17px/1.25 var(--font-body)}
 #treeMeta{display:none}
-#newTree{flex:none;min-height:43px;border-radius:22px;padding-inline:16px;white-space:nowrap;box-shadow:var(--float)}
+
 @media(min-width:901px){
  .bar{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px}
  .dock{top:calc(var(--edge) + 60px);max-height:calc(100dvh - var(--edge)*2 - 116px)}
- body:is([data-mode=story],[data-mode=listen]):not(.printing) .dock{display:none}
- body:is([data-mode=story],[data-mode=listen]):not(.printing) .transport{left:calc(50% - var(--insp-w)/2)}
- body:is([data-mode=story],[data-mode=listen]) .score-sheet{left:var(--edge)}
+
+
+
 }
 @media(min-width:901px) and (max-width:1070px){
  .bar .text-btn{padding:0 7px}.bar #save span{display:none}
  .bar .cluster{gap:0}.bar .tools{gap:4px}
 }
 @media(max-width:900px){
- body:is([data-mode=story],[data-mode=listen]):not(.printing) .dock{display:none}
+
  .bar{grid-template-columns:minmax(0,1fr) auto;gap:7px}
  .tools .cluster:first-child{grid-area:2/1;justify-self:start}
  .tools .cluster:last-child{grid-area:1/2;justify-self:end}
@@ -136,7 +142,7 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
  .bar .workspace-name{width:100%}
  .bar .tools .cluster{gap:0}
  .bar :is(.icon-btn,#save){width:34px;min-width:32px;padding:0}
- #newTree{padding-inline:12px;font-size:13px}
+
  #storyNewTreeRow,#storyPanel{scroll-margin-top:68px}
  .bar .views{grid-column:2}
  body:has(.canvas-wrap) .settings-anchor{position:absolute;top:calc(var(--stage-h) - 128px);bottom:auto}
@@ -149,7 +155,7 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
  .bar .identity{grid-area:1/1;min-width:0;width:100%;padding:5px 7px;column-gap:5px}
  .identity img{width:29px;height:29px}
  .identity #treeTitle{font-size:15px}
- #newTree{grid-area:3/1;justify-self:start;height:38px;min-height:38px}
+
  .bar .views button,.bar .text-btn{padding:0 8px;font-size:13px}
 }
 @media(max-width:364px){.bar .views button,.bar .text-btn{padding:0 6px;font-size:12px}.bar .tools :is(.icon-btn,#save){width:30px;min-width:29px}}
@@ -183,3 +189,20 @@ button:active:not(:disabled){scale:.975}
  .settings-anchor{display:none!important}
  html:root[data-theme] body:has(.score-sheet){--ink:#152720;--paper:white;--white:white;--sheet:white;color-scheme:light}
 }
+
+/* All scrolling surfaces, including dialog lists, nested fields and menus. */
+html,body *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--brand) 48%,transparent) transparent}
+@supports selector(::-webkit-scrollbar){
+ html,body *,body :is(.dock,.menu,.inspector-body,.score-sheet,#scoreWrap .row,#pageScroll,#listenPanel,.examples,dialog,textarea){scrollbar-width:auto;scrollbar-color:auto}
+ ::-webkit-scrollbar{height:10px;width:10px}
+ ::-webkit-scrollbar-track{background:transparent;margin-block:7px}
+ ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--brand) 44%,transparent);border-radius:16px;border:2px solid transparent;background-clip:padding-box}
+ ::-webkit-scrollbar-thumb:hover{background-color:var(--brand)}
+ ::-webkit-scrollbar-button{display:none}
+}
+html[data-theme] body select:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+html[data-theme] body select:hover{border-color:var(--brand)}
+html[data-theme] body select:disabled{opacity:.65}
+html[data-theme] body select option:is(:hover,:focus-visible){background:var(--well-2);color:var(--ink)}
+html[data-theme] body select:open{border-color:var(--brand)}
+select::picker(select){scrollbar-width:thin;scrollbar-color:var(--brand) var(--surface)}

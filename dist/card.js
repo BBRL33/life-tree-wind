@@ -6,7 +6,7 @@
  async function prepare(){
   if(!id){
    $('help').hidden=false;
-   say('To make a card, open Residents’ trees from the studio menu and choose a saved tree.');
+   say('To make a card, open Residents’ trees on Home and choose a saved tree.');
    return;
   }
   const path='/api/trees/'+encodeURIComponent(id);
@@ -14,7 +14,7 @@
    const response=await fetch(path);
    if(!response.ok)throw Error();
    const tree=await response.json();
-   const href=tree.link||location.origin+'/?tree='+encodeURIComponent(id);
+   const href=tree.link||location.origin+'/viewer?tree='+encodeURIComponent(id);
    $('link').textContent=$('link').href=$('openTree').href=href;
    $('title').textContent=tree.design.title||'Your tree';
    document.querySelector('.keepsake').classList.toggle('long-copy',$('title').textContent.length>38||(tree.name||'').length>34);

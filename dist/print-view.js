@@ -44,7 +44,7 @@ function setup(){
   const r=canvas.getBoundingClientRect();
   ray.setFromCamera({x:2*(e.clientX-r.left)/width-1,y:1-2*(e.clientY-r.top)/height},camera);
   const hit=ray.intersectObjects(model.children,false)[0]?.object;
-  if(hit?.userData.id)app.select(hit.userData.id);
+  app.select(hit?.userData.id??null);
  };
  canvas.onkeydown=e=>{
   const dir={ArrowLeft:1,ArrowRight:-1}[e.key];
@@ -155,7 +155,7 @@ function build(st){
   step();
  }
  try{
-  worker=new Worker('print-worker.js?v=80');
+  worker=new Worker('print-worker.js?v=81');
   worker.onmessage=e=>receive(e.data);
   worker.onerror=e=>{e.preventDefault();fallback();};
   worker.postMessage(design);

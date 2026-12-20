@@ -2,19 +2,23 @@
 const M=TreeModel,Mu=TreeMusic,D=TreeDiary,A=TreeArduino,N=TreeNarrative,$=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg',ABC=()=>window.ABCJS;
 // If any script fails to load or run, say so instead of leaving a half-working page.
 addEventListener('error',e=>{if(e.filename&&!e.filename.startsWith(location.origin))return;const t=$('toast');if(!t)return;t.textContent='Dodona could not finish loading. Reload the page. If this message stays, clear this site\u2019s cached files and reload.';t.classList.add('show');});
-const EXAMPLES=window.TreeExamples||[],DRAFT='life-tree-story-draft';
+const EXAMPLES=window.TreeExamples||[],library=window.DodonaLibrary;
+const viewer=document.documentElement.dataset.page==='viewer',params=new URLSearchParams(location.search);
+const sharedId=params.get('tree'),exampleId=params.get('example');
+let savedId=params.get('id'),resident=null,saving=false,sourceExample=exampleId;
 let storyPlan=null,board=null,lastMask=-1,flapPlan=null,autoPlayed=false,calmSince=0,score=null,scoreVisual=null,playback=null,playToken=0,loadingPlay=false,fullScore=true,musicCtx=null,noteIndex=0,diaryEntries=[];
-let design=M.sample(),selected=null,attachment=null,mode='build',layout=new Map(),history=[],toastTimer,worker=null,busy=false,saveDirty=false,exportUrl=null;
-let stageView='plan',viewFor={story:'scene',build:'scene',listen:'scene',print:'print'},scoreFor={story:false,build:false,listen:true,print:false},playingMeasure=-1,restored=false;
+let design=M.sample(),selected=null,attachment=null,mode='story',layout=new Map(),history=[],toastTimer,worker=null,busy=false,saveDirty=false,exportUrl=null;
+let stageView='plan',viewFor={story:'scene',print:'print'},scoreFor={story:false,print:false},playingMeasure=-1;
 const leafLevel=new Map(),pulses=[],budStates=new Map(),budRows=new Map();
 let audio=null,listening=false,volume=.32,voiceAudio=new Map(),lastFrame=0,view={x:-250,y:-650,w:500,h:750};
-try{const stored=localStorage.getItem('life-tree-builder-v2');if(stored){design=M.validate(JSON.parse(stored));restored=true;}}catch{}
-try{const returning=sessionStorage.getItem('life-tree-return');if(returning){design=M.validate(JSON.parse(returning));restored=true;sessionStorage.removeItem('life-tree-return');}}catch{}
-selected=M.freePorts(design)[0]?.node||design.nodes[0]?.id||null;
+
 function svg(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);parent.appendChild(e);return e;}
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),4500);}
 function node(){return design.nodes.find(n=>n.id===selected);}
 function checkpoint(){history.push(JSON.stringify(design));if(history.length>40)history.shift();$('undo').disabled=false;}
+addEventListener('beforeunload',event=>{
+ if(!viewer&&saveDirty){event.preventDefault();event.returnValue=true;}
+});
 function dirty(){if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}$('readyDownload').hidden=true;saveDirty=true;$('save').classList.add('dirty');}
 // A tree whose kind nobody has chosen (built by hand, or saved before there were kinds) takes the kind that fits what it holds: a tree its notes keep naming, else the feeling that fills most of its blocks.
 let kindToast=false;function fitKind(quiet){
@@ -143,10 +147,69 @@ function stageOptions(select,source){
  function setStage(target,value){if(value==='auto')delete target.stage;else target.stage=value;}
  $('treeForm').onchange=()=>{checkpoint();design.form=$('treeForm').value;dirty();updateAll();};
  $('treeStage').onchange=()=>{checkpoint();setStage(design,$('treeStage').value);dirty();updateAll();};
-function updateAll(fit=true){$('treeForm').value=design.form||'natural';stageOptions($('treeStage'),design);fitKind();updateSceneControls();paintIfNeeded();layout=M.layout(design);score=Mu.score(design,M.leafSteps(layout));stopPlay();if(selected&&!layout.has(selected))selected=design.nodes[0]?.id||null;if(attachment&&(M.occupied(design,attachment.node,attachment.port)||!layout.has(attachment.node)))attachment=null;if(!attachment&&selected){const n=node(),p=Array.from({length:M.outputCount(n)},(_,i)=>i).find(i=>!M.occupied(design,n.id,i));if(p!==undefined)attachment={node:n.id,port:p};}draw(fit);updateEditor();updateWindControls();updateParts();updateVoices();$('treeTitle').value=design.title;$('treeKindName').textContent=M.TREES[design.tree].name+(design.form==='bonsai'?' · Bonsai':'');$('treeKind').querySelector('small').textContent={you:'Tree',story:'Tree · from your story'}[design.treeBy]||'Tree · chosen for you';$('treeKindIcon').replaceChildren(leafIcon(M.TREES[design.tree].leaf));$('treeMeta').textContent=`${M.TREES[design.tree].name} · ${M.STAGES[M.growthStage(design)]} · ${design.nodes.length} blocks · ${design.nodes.filter(n=>n.type==='leaf').length} voice${design.nodes.filter(n=>n.type==='leaf').length===1?'':'s'} · ${M.freePorts(design).length} open path${M.freePorts(design).length===1?'':'s'}`;$('emptyState').hidden=design.nodes.length>0;syncAudio();updateBudRows();renderScore();if(!diaryEntries.length)renderAnalysis(true);updateMusicControls();updateFlaps();if(guide.on){if(!design.nodes.length)closeGuide();else{guide.steps=guideSteps();guide.pos=guide.at=guide.to=Math.min(guide.pos,guide.steps.length);guide.playing=false;guideShown='';renderGuide();}}}
-function setMode(next){const changed=next!==mode;if(next!=='print')closeGuide();mode=next;document.body.dataset.mode=mode;document.querySelectorAll('button[data-mode]').forEach(b=>{b.classList.toggle('chosen',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode));});for(const p of ['story','build','listen','print'])$(p+'Panel').hidden=p!==mode;$('palette').hidden=mode==='print';$('partList').hidden=mode!=='print';$('attachmentHint').hidden=mode==='print';$('libraryHeading').textContent=mode==='print'?'Parts':'Blocks';$('libraryIntro').hidden=mode!=='print';$('libraryIntro').textContent='Select a part to export it. Bent parts print as two halves.';if(changed){$('inspectorBody').scrollTop=0;setView(viewFor[mode]);setScore(stageView!=='print'&&scoreFor[mode]);}}
-for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
-function choose(id,port){selected=id;attachment=null;const n=node();if(port!==undefined)attachment={node:id,port};else {const free=Array.from({length:M.outputCount(n)},(_,p)=>p).find(p=>!M.occupied(design,id,p));if(free!==undefined)attachment={node:id,port:free};}draw(false);updateEditor();updateParts();}
+function updateAll(fit=true){$('treeForm').value=design.form||'natural';stageOptions($('treeStage'),design);fitKind();updateSceneControls();paintIfNeeded();layout=M.layout(design);score=Mu.score(design,M.leafSteps(layout));stopPlay();if(selected&&!layout.has(selected))selected=null;if(attachment&&(M.occupied(design,attachment.node,attachment.port)||!layout.has(attachment.node)))attachment=null;if(!attachment&&selected){const n=node(),p=Array.from({length:M.outputCount(n)},(_,i)=>i).find(i=>!M.occupied(design,n.id,i));if(p!==undefined)attachment={node:n.id,port:p};}draw(fit);updateEditor();updateWindControls();updateParts();updateVoices();$('treeTitle').value=design.title;$('treeKindName').textContent=M.TREES[design.tree].name+(design.form==='bonsai'?' · Bonsai':'');$('treeKind').querySelector('small').textContent={you:'Tree',story:'Tree · from your story'}[design.treeBy]||'Tree · chosen for you';$('treeKindIcon').replaceChildren(leafIcon(M.TREES[design.tree].leaf));$('treeMeta').textContent=`${M.TREES[design.tree].name} · ${M.STAGES[M.growthStage(design)]} · ${design.nodes.length} blocks · ${design.nodes.filter(n=>n.type==='leaf').length} voice${design.nodes.filter(n=>n.type==='leaf').length===1?'':'s'} · ${M.freePorts(design).length} open path${M.freePorts(design).length===1?'':'s'}`;$('emptyState').hidden=design.nodes.length>0;syncAudio();updateBudRows();
+ // abcjs measures its parent while engraving. A closed sheet on a phone
+ // has no height, so wait for a visible page and skip engraving in Viewer.
+ if(!viewer&&page.dataset.open==='true')renderScore();
+ else{scoreVisual=null;indexScore(null);}
+ if(!diaryEntries.length)renderAnalysis(true);updateMusicControls();updateFlaps();if(guide.on){if(!design.nodes.length)closeGuide();else{guide.steps=guideSteps();guide.pos=guide.at=guide.to=Math.min(guide.pos,guide.steps.length);guide.playing=false;guideShown='';renderGuide();}}}
+function showDock(){
+ const parts=mode==='print',edit=!parts&&!!node();
+ $('paths').hidden=parts||edit;
+ $('buildPanel').hidden=!edit;
+ for(const id of ['partList','libraryHeading','libraryIntro'])$(id).hidden=!parts;
+ $('libraryIntro').textContent='Select a part to export it. Bent parts print as two halves.';
+ document.body.classList.toggle('editing-branch',edit);
+}
+function setMode(next){
+ const changed=next!==mode;
+ if(next!=='print')closeGuide();
+ mode=next;document.body.dataset.mode=mode;
+ for(const b of document.querySelectorAll('button[data-mode]')){
+  b.classList.toggle('chosen',b.dataset.mode===mode);
+  b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+ }
+ $('storyPanel').hidden=mode!=='story';$('printPanel').hidden=mode!=='print';
+ if(changed){
+  if(selected||attachment)choose(null);
+  $('inspectorBody').scrollTop=0;
+  showDock();setView(viewFor[mode]);setScore(stageView!=='print'&&scoreFor[mode]);
+ }
+}
+for(const b of document.querySelectorAll('button[data-mode]'))b.onclick=()=>setMode(b.dataset.mode);
+function choose(id,port){
+ if(viewer)return;
+ const bud=port!==undefined;
+ if(bud&&mode==='print')setMode('story');
+ if(!id||!layout.has(id)||(!bud&&id===selected)){selected=null;attachment=null;}
+ else if(bud){
+  selected=null;
+  attachment=attachment?.node===id&&attachment.port===port?null:{node:id,port};
+ }else{
+  selected=id;attachment=null;
+  const free=Array.from({length:M.outputCount(node())},(_,i)=>i).find(p=>!M.occupied(design,id,p));
+  if(free!==undefined)attachment={node:id,port:free};
+ }
+ draw(false);updateEditor();updateParts();
+ if(mode!=='print'){
+  const dock=$('paths').closest('.dock');
+  dock.scrollTop=0;
+  if((selected||attachment)&&matchMedia('(max-width:900px)').matches)dock.scrollIntoView({block:'start'});
+ }
+}
+$('backPaths').onclick=()=>choose(null);
+$('insertAfter').onclick=()=>{
+ if(!node())return;
+ attachment={node:selected,port:0,insert:true};selected=null;
+ draw(false);updateEditor();updateParts();$('paths').closest('.dock').scrollTop=0;
+};
+$('tree').addEventListener('click',e=>{if(!e.target.closest('.tree-node,.port'))choose(null);});
+document.addEventListener('pointerdown',e=>{
+ if((selected||attachment)&&mode==='story'&&!e.target.closest('.dock,.canvas-wrap,dialog,[popover]'))choose(null);
+});
+addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&(selected||attachment)&&!document.querySelector('dialog[open],[popover]:popover-open'))choose(null);
+});
 // A block's own shape as a small icon: paths come from the model's centreline, endings are drawn by hand.
 const END_ICONS={leaf:['M50 92C50 76 46 68 50 56','M50 60C28 50 26 24 50 7C74 24 72 50 50 60Z'],pause:['M50 92V46M33 41H67','']};
 function shapeIcon(type){const color=M.TYPES[type].color,s=document.createElementNS(NS,'svg'),line={fill:'none',stroke:color,'stroke-linecap':'round','stroke-linejoin':'round'};s.setAttribute('class','shape');s.setAttribute('aria-hidden','true');
@@ -157,9 +220,9 @@ for(const [title,types]of [['Paths',['growth','success','failure','conflict','sa
  for(const type of types){const meta=M.TYPES[type],b=document.createElement('button');b.className='block-button';b.style.setProperty('--block-color',meta.color);b.title=meta.description;b.setAttribute('aria-label','Add '+meta.label);
   const text=document.createElement('span');text.className='label';text.textContent=meta.label;const plus=document.createElement('span');plus.className='plus';plus.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>';b.append(shapeIcon(type),text,plus);b.onclick=()=>add(type);$('palette').appendChild(b);}}
 // Where a new block goes: the chosen open +, else straight after the selected block (its old child moves onto the new block), else the first open + in the tree.
-function placement(type){if(!design.nodes.length)return {node:null,port:0};if(attachment&&!M.occupied(design,attachment.node,attachment.port))return attachment;const n=node();if(n&&M.outputCount(n)&&M.outputCount({type}))return {node:n.id,port:0,insert:true};return M.freePorts(design)[0]||null;}
+function placement(type){if(!design.nodes.length)return {node:null,port:0};if(attachment?.insert)return M.outputCount({type})?attachment:null;if(attachment&&!M.occupied(design,attachment.node,attachment.port))return attachment;const n=node();if(n&&M.outputCount(n)&&M.outputCount({type}))return {node:n.id,port:0,insert:true};return M.freePorts(design)[0]||null;}
 function place(type,at,label,note){return M.place(design,type,at,label,note);}
-function add(type){if(design.nodes.length>=48){toast('This prototype supports up to 48 blocks.');return;}const at=placement(type);if(!at){toast('Every path has ended. Select a growing block to insert after it, or remove a Pause or Voice leaf.');return;}checkpoint();const n=place(type,at);selected=n.id;attachment=null;dirty();updateAll();toast(M.TYPES[type].label+(at.insert?' inserted after '+design.nodes.find(v=>v.id===at.node)?.label+'.':' added.'));}
+function add(type){if(design.nodes.length>=48){toast('This prototype supports up to 48 blocks.');return;}const at=placement(type);if(!at){toast(attachment?.insert?'Choose a path or fork to insert between branches.':'Select a branch to insert a path, or remove a closed end.');return;}checkpoint();place(type,at);selected=null;attachment=null;dirty();updateAll();toast(M.TYPES[type].label+(at.insert?' inserted after '+design.nodes.find(v=>v.id===at.node)?.label+'.':' added.'));}
 function pathD(ps){return ps.map(p=>p.map((v,i)=>(i?'L':'M')+v.x.toFixed(3)+' '+(-v.y).toFixed(3)).join(' ')).join(' ');}
 function outline(pts,s,rad,f=1){const left=[],right=[];pts.forEach((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],l=Math.hypot(b.x-a.x,b.y-a.y)||1,nx=(a.y-b.y)/l,ny=(b.x-a.x)/l,w=rad(s[i])*f;left.push((p.x+nx*w).toFixed(2)+' '+(-(p.y+ny*w)).toFixed(2));right.push((p.x-nx*w).toFixed(2)+' '+(-(p.y-ny*w)).toFixed(2));});return f===1?'M'+left.join('L')+'L'+right.reverse().join('L')+'Z':'M'+left.join('L')+'M'+right.join('L');}
 function along(pts,s,f){const at=f*s[s.length-1];let i=1;while(i<pts.length-1&&s[i]<at)i++;const a=pts[i-1],b=pts[i],u=M.clamp((at-s[i-1])/((s[i]-s[i-1])||1),0,1),l=Math.hypot(b.x-a.x,b.y-a.y)||1;return {x:a.x+(b.x-a.x)*u,wy:a.y+(b.y-a.y)*u,deg:Math.atan2(b.x-a.x,b.y-a.y)*180/Math.PI,nx:(a.y-b.y)/l,ny:(b.x-a.x)/l,at};}
@@ -199,7 +262,7 @@ function insets(){const s=document.querySelector('.canvas-wrap').getBoundingClie
  for(const e of document.querySelectorAll('[data-inset]')){if(e.dataset.open==='false')continue;const r=e.getBoundingClientRect();if(!r.width||r.bottom<=s.top||r.top>=s.bottom||r.right<=s.left||r.left>=s.right)continue;const k=e.dataset.inset;o[k]=Math.max(o[k],k==='l'?r.right-s.left:k==='r'?s.right-r.left:k==='t'?r.bottom-s.top:s.bottom-r.top);}
  return {...o,w:s.width,h:s.height};}
 // Project the same growth field as the living tree. Keep the physical
-// layout in millimetres for export, the Make drawing, and all tuning.
+// layout in millimetres for export, the Build drawing, and all tuning.
 function planLayout(){
  if(mode==='print')return layout;
  let top=.3;
@@ -266,14 +329,17 @@ function planGround(scene,minX,maxX,rr){
  }
  if(!stilt)svg('path',{d:`M${-rr*1.7} 20Q${-rr} 10 ${-rr} 0L${rr} 0Q${rr} 10 ${rr*1.7} 20Z`,fill:BARK.trunk},g);
 }
-function draw(fit=true){const scene=$('scene');scene.replaceChildren();const R=design.print.bore/2+design.print.wall;const projection=planLayout(),entries=[...projection.values()];let minX=-70,maxX=70,minY=-55,maxY=100;for(const item of entries)for(const p of item.paths)for(const v of p){minX=Math.min(minX,v.x-R-25);maxX=Math.max(maxX,v.x+R+25);minY=Math.min(minY,v.y-R-35);maxY=Math.max(maxY,v.y+R+35);}if(mode==='print'){minX-=18;maxY+=20;}if(fit){const I=insets(),m=16,fw=Math.max(120,I.w-I.l-I.r-2*m),fh=Math.max(160,I.h-I.t-I.b-2*m),k=Math.min(fw/(maxX-minX),fh/(maxY-minY),2.4);view={w:I.w/k,h:I.h/k,x:(minX+maxX)/2-(I.l+m+fw/2)/k,y:-(minY+maxY)/2-(I.t+m+fh/2)/k};}$('tree').setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);for(const [k,v]of Object.entries({x:view.x,y:view.y,width:view.w,height:view.h}))$('background').setAttribute(k,v);const root=design.nodes.find(n=>!n.parent);if(root)planGround(scene,minX,maxX,M.girth(design,root,design.print,layout).in);
+function draw(fit=true){
+ // A renderer failure can request Plan before a shared design has arrived.
+ if(!layout.size&&design.nodes.length)return;
+ const scene=$('scene');scene.replaceChildren();const R=design.print.bore/2+design.print.wall;const projection=planLayout(),entries=[...projection.values()];let minX=-70,maxX=70,minY=-55,maxY=100;for(const item of entries)for(const p of item.paths)for(const v of p){minX=Math.min(minX,v.x-R-25);maxX=Math.max(maxX,v.x+R+25);minY=Math.min(minY,v.y-R-35);maxY=Math.max(maxY,v.y+R+35);}if(mode==='print'){minX-=18;maxY+=20;}if(fit){const I=insets(),m=16,fw=Math.max(120,I.w-I.l-I.r-2*m),fh=Math.max(160,I.h-I.t-I.b-2*m),k=Math.min(fw/(maxX-minX),fh/(maxY-minY),2.4);view={w:I.w/k,h:I.h/k,x:(minX+maxX)/2-(I.l+m+fw/2)/k,y:-(minY+maxY)/2-(I.t+m+fh/2)/k};}$('tree').setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);for(const [k,v]of Object.entries({x:view.x,y:view.y,width:view.w,height:view.h}))$('background').setAttribute(k,v);const root=design.nodes.find(n=>!n.parent);if(root)planGround(scene,minX,maxX,M.girth(design,root,design.print,layout).in);
 for(const item of entries){const n=item.node,meta=M.TYPES[n.type],g=svg('g',{class:'tree-node'+(n.id===selected?' selected':''),tabindex:0,role:'button','aria-label':`Select ${n.label}, ${n.id}`},scene),{ord,bark,tb}=look(item,false),d=tb.map((t,i)=>outline(item.paths[i],t.s,t.radius)).join(' ');g.classList.add(ord);decorate(n,item,tb,g,true,ord);svg('path',{d,class:'highlight',stroke:meta.color,'stroke-width':12},g);svg('path',{d,class:'tube',fill:bark,stroke:bark},g);tb.forEach((t,i)=>{const P=item.paths[i];for(const [v,w]of [[P[0],t.radius(0)],[P[P.length-1],t.radius(t.L)]])svg('circle',{cx:v.x,cy:-v.y,r:w,fill:bark},g);for(const f of {trunk:[.6,.25,-.1,-.45],branch:[.4,-.3],twig:[]}[ord])svg('path',{d:outline(P,t.s,t.radius,f).split('M')[f>0?1:2].replace(/^/,'M'),class:'grain'},g);});decorate(n,item,tb,g,false,ord);const p=item.paths[0],mid=p[Math.floor(p.length/2)],cx=mid.x,cy=-mid.y;svg('circle',{cx,cy,r:7,class:'node-id-dot',fill:meta.color},g);const num=svg('text',{x:cx,y:cy+2,'text-anchor':'middle',class:'node-number'},g);num.textContent=design.nodes.indexOf(n)+1;const label=svg('text',{x:cx+tb[0].radius(tb[0].L/2)+5,y:cy-8,class:'node-label'},g);label.textContent=n.id===selected&&n.label!==meta.label?(meta.label+' · '+n.label).slice(0,40):meta.label;if(n.type==='leaf'){const e=p[p.length-1],a=item.outputs[0].angle*180/Math.PI,transform=`translate(${e.x},${-e.y}) rotate(${-a})`;
  const leaf=svg('g',{transform,class:'voice-leaf','data-id':n.id},g);
  const twig=svg('g',{transform,class:'voice-branch'},g);
  svg('path',{fill:bark,d:'M-4 2Q-2 -7 -3 -13L-10 -20Q-6 -18 -2 -15L1 -27Q0 -20 1 -16L9 -22L1 -13Q1 -6 4 2Z'},twig);
  svg('path',{d:'M0 8Q-18 -7 0 -25Q18 -7 0 8Z',fill:'#dce5cb',stroke:meta.color,'stroke-width':1.5},leaf);svg('rect',{x:-4,y:-14,width:8,height:5,rx:1,fill:meta.color},leaf);}g.addEventListener('click',()=>choose(n.id));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(n.id);}});layout.get(n.id).group=g;}
-for(const f of M.freePorts(design)){const item=projection.get(f.node),out=item.outputs[f.port],g=svg('g',{class:'port'+(attachment?.node===f.node&&attachment.port===f.port?' active':''),role:'button',tabindex:0,'aria-label':`Attach to ${item.node.label}, outlet ${f.port+1}`},scene);const x=out.point.x,y=out.point.y,dx=-Math.sin(out.angle),dy=Math.cos(out.angle);svg('circle',{cx:x+dx*14,cy:-(y+dy*14),r:20,class:'port-hit'},g);svg('path',{d:'M0 3C-7 0 -8 -10 0 -19C8 -10 7 0 0 3Z',class:'bud',transform:`translate(${x.toFixed(2)},${(-y).toFixed(2)}) rotate(${(-out.angle*180/Math.PI).toFixed(1)})`},g);svg('circle',{cx:x+dx*29,cy:-(y+dy*29),r:8,class:'badge'},g);const t=svg('text',{x:x+dx*29,y:-(y+dy*29)},g);t.textContent='+';g.onclick=e=>{e.stopPropagation();choose(f.node,f.port);setMode('build');};g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(f.node,f.port);setMode('build');}};}
-{const from=attachment&&layout.get(attachment.node)?.node,n=node();$('attachmentHint').textContent=!design.nodes.length?'Plant your first block':from?`Growing from ${from.label}${M.outputCount(from)>1?', bud '+(attachment.port+1):''}`:n&&M.outputCount(n)?`Inserting after ${n.label}`:M.freePorts(design).length?'Growing from the first open bud':'Select a block to insert after it';}}
+for(const f of M.freePorts(design)){const item=projection.get(f.node),out=item.outputs[f.port],g=svg('g',{class:'port'+(attachment?.node===f.node&&attachment.port===f.port?' active':''),role:'button',tabindex:0,'aria-label':`Attach to ${item.node.label}, outlet ${f.port+1}`},scene);const x=out.point.x,y=out.point.y,dx=-Math.sin(out.angle),dy=Math.cos(out.angle);svg('circle',{cx:x+dx*14,cy:-(y+dy*14),r:20,class:'port-hit'},g);svg('path',{d:'M0 3C-7 0 -8 -10 0 -19C8 -10 7 0 0 3Z',class:'bud',transform:`translate(${x.toFixed(2)},${(-y).toFixed(2)}) rotate(${(-out.angle*180/Math.PI).toFixed(1)})`},g);svg('circle',{cx:x+dx*29,cy:-(y+dy*29),r:8,class:'badge'},g);const t=svg('text',{x:x+dx*29,y:-(y+dy*29)},g);t.textContent='+';g.onclick=e=>{e.stopPropagation();choose(f.node,f.port);};g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(f.node,f.port);}};}
+{const from=attachment&&layout.get(attachment.node)?.node,n=node();$('attachmentHint').textContent=!design.nodes.length?'Plant your first block':attachment?.insert?`Inserting after ${from.label}`:from?`Growing from ${from.label}${M.outputCount(from)>1?', bud '+(attachment.port+1):''}`:n&&M.outputCount(n)?`Inserting after ${n.label}`:M.freePorts(design).length?'Growing from the first open bud':'Select a block to insert after it';}}
 // ---- What kind each block is: shown on the tree, listed in order, and yours to change ----
 let showKinds=true;try{showKinds=localStorage.getItem('life-tree-kinds')!=='off';}catch{}
 function syncKinds(){document.body.classList.toggle('kinds-on',showKinds);$('kindsToggle').setAttribute('aria-pressed',showKinds);$('kindsToggle').classList.toggle('chosen',showKinds);}
@@ -286,13 +352,14 @@ function renderMoments(){const box=$('momentList');box.replaceChildren();const w
  for(const n of order){const info=score?.notes.get(n.id),row=document.createElement('div'),sel=document.createElement('select'),text=document.createElement('p'),meta=document.createElement('small');row.className='story-entry'+(n.id===selected?' chosen':'');row.style.setProperty('--block-color',M.TYPES[n.type].color);
   sel.setAttribute('aria-label','Kind of moment: '+n.label);for(const [k,v]of Object.entries(M.TYPES)){const o=document.createElement('option');o.value=k;o.textContent=v.label;o.disabled=!M.canRetype(design,n.id,k);sel.appendChild(o);}sel.value=n.type;sel.onclick=e=>e.stopPropagation();sel.onchange=()=>setKind(n.id,sel.value);
   text.textContent=n.label!==M.TYPES[n.type].label?n.label:n.note||'';meta.textContent=info?`Bars ${info.at/8+1} to ${info.at/8+info.bars} · ${Mu.MANNER[n.type]?.says||''}`:'';row.append(sel,text,meta);row.onclick=()=>choose(n.id);box.appendChild(row);}}
-function updateEditor(){renderMoments();const n=node();$('nodeEditor').hidden=!n;$('noSelection').hidden=!!n;if(!n)return;const m=M.TYPES[n.type];$('blockKind').value=n.type;for(const o of $('blockKind').options)o.disabled=!M.canRetype(design,n.id,o.value);$('blockKindNote').textContent=[m.description,M.crownTraits(n).meaning,n.motivation].filter(Boolean).join(' ')+' In the music, '+(Mu.MANNER[n.type]?.says||'').toLowerCase()+'.';$('selectedIcon').replaceChildren(shapeIcon(n.type));$('selectedType').textContent=m.label;$('selectedId').textContent=n.id;$('blockLabel').value=n.label;$('blockNote').value=n.note;$('blockSize').value=Math.round(n.size*100);$('sizeOut').textContent=Math.round(n.size*100)+'%';$('mirror').checked=n.mirror;$('blockIntensity').value=n.intensity;$('blockBloom').value=n.bloom;{const up=n.parent&&design.nodes.find(v=>v.id===n.parent);$('connectionText').textContent=up?`Grows from ${up.label}${M.outputCount(up)>1?', bud '+(n.port+1):''}.`:'Stands on the root base.';}$('portButtons').replaceChildren();const total=M.outputCount(n);if(!total){const p=document.createElement('p');p.textContent=n.type==='pause'?'This is a closed end. Remove it to continue the path.':'This voice finishes the path.';$('portButtons').appendChild(p);}for(let i=0;i<total;i++){const used=M.occupied(design,n.id,i),b=document.createElement('button');b.textContent=used?`Bud ${i+1} taken`:total>1?`Grow from bud ${i+1}`:'Grow from its bud';b.disabled=used;b.onclick=()=>choose(n.id,i);$('portButtons').appendChild(b);}const bounds=M.componentBounds(n,design.print,M.girth(design,n,design.print,layout));$('selectedDimensions').textContent=`Part envelope: ${bounds.width.toFixed(0)} × ${bounds.depth.toFixed(0)} × ${bounds.height.toFixed(0)} mm. Socket size stays constant.`;updateBlockMusic();fillRanges();}
+function updateEditor(){showDock();const n=node();$('nodeEditor').hidden=!n;if(!n)return;
+ renderMoments();$('insertAfter').hidden=!M.outputCount(n)||!M.occupied(design,n.id,0);const m=M.TYPES[n.type];$('blockKind').value=n.type;for(const o of $('blockKind').options)o.disabled=!M.canRetype(design,n.id,o.value);$('blockKindNote').textContent=[m.description,M.crownTraits(n).meaning,n.motivation].filter(Boolean).join(' ')+' In the music, '+(Mu.MANNER[n.type]?.says||'').toLowerCase()+'.';$('selectedIcon').replaceChildren(shapeIcon(n.type));$('selectedType').textContent=m.label;$('selectedId').textContent='Moment '+(design.nodes.indexOf(n)+1)+' of '+design.nodes.length;$('blockLabel').value=n.label;$('blockNote').value=n.note;$('blockSize').value=Math.round(n.size*100);$('sizeOut').textContent=Math.round(n.size*100)+'%';$('mirror').checked=n.mirror;$('blockIntensity').value=n.intensity;$('blockBloom').value=n.bloom;{const up=n.parent&&design.nodes.find(v=>v.id===n.parent);$('connectionText').textContent=up?`Grows from ${up.label}${M.outputCount(up)>1?', bud '+(n.port+1):''}.`:'Stands on the root base.';}$('portButtons').replaceChildren();const total=M.outputCount(n);if(!total){const p=document.createElement('p');p.textContent=n.type==='pause'?'This is a closed end. Remove it to continue the path.':'This voice finishes the path.';$('portButtons').appendChild(p);}for(let i=0;i<total;i++){const used=M.occupied(design,n.id,i),b=document.createElement('button');b.textContent=used?`Bud ${i+1} taken`:total>1?`Grow from bud ${i+1}`:'Grow from its bud';b.disabled=used;b.onclick=()=>choose(n.id,i);$('portButtons').appendChild(b);}const bounds=M.componentBounds(n,design.print,M.girth(design,n,design.print,layout));$('selectedDimensions').textContent=`Part envelope: ${bounds.width.toFixed(0)} × ${bounds.depth.toFixed(0)} × ${bounds.height.toFixed(0)} mm. Socket size stays constant.`;updateBlockMusic();fillRanges();}
 let typingCheckpoint=null;for(const [field,key]of [['blockLabel','label'],['blockNote','note']]){$(field).addEventListener('focus',()=>typingCheckpoint=null);$(field).addEventListener('input',()=>{const n=node();if(!n)return;if(typingCheckpoint!==field){checkpoint();typingCheckpoint=field;}n[key]=$(field).value;dirty();if(key==='label'){draw(false);updateParts();updateVoices();}});}
 $('blockSize').addEventListener('pointerdown',()=>{if(node())checkpoint();});$('blockSize').addEventListener('keydown',()=>{if(node())checkpoint();});$('blockSize').oninput=()=>{if(!node())return;node().size=Number($('blockSize').value)/100;dirty();updateAll();};$('mirror').onchange=()=>{if(!node())return;checkpoint();node().mirror=$('mirror').checked;dirty();updateAll();};
 $('blockShape').onclick=()=>{const n=node();if(!n)return;checkpoint();n.variant=((n.variant||0)+1)%3;dirty();updateAll(false);};
 for(const [id,key]of [['blockIntensity','intensity'],['blockBloom','bloom']])$(id).onchange=()=>{const n=node();if(!n)return;checkpoint();n[key]=key==='intensity'?Number($(id).value):$(id).value;dirty();updateAll(false);};
-$('remove').onclick=()=>{if(!node())return;checkpoint();const n=node(),parent=n.parent,ids=M.descendants(design,n.id);design.nodes=design.nodes.filter(v=>!ids.has(v.id));selected=parent;attachment=null;dirty();updateAll();toast(`Removed ${ids.size} block${ids.size===1?'':'s'}. Undo restores them.`);};
-$('undo').onclick=()=>{if(!history.length)return;design=M.validate(JSON.parse(history.pop()));$('undo').disabled=!history.length;selected=design.nodes.find(n=>n.id===selected)?.id||design.nodes[0]?.id||null;attachment=null;dirty();updateAll();};
+$('remove').onclick=()=>{if(!node())return;checkpoint();const n=node(),parent=n.parent,ids=M.descendants(design,n.id);design.nodes=design.nodes.filter(v=>!ids.has(v.id));selected=null;attachment=null;dirty();updateAll();toast(`Removed ${ids.size} block${ids.size===1?'':'s'}. Undo restores them.`);};
+$('undo').onclick=()=>{if(!history.length)return;design=M.validate(JSON.parse(history.pop()));$('undo').disabled=!history.length;selected=null;attachment=null;dirty();updateAll();};
 $('treeTitle').addEventListener('focus',()=>typingCheckpoint=null);$('treeTitle').oninput=()=>{if(typingCheckpoint!=='title'){checkpoint();typingCheckpoint='title';}design.title=$('treeTitle').value;dirty();};
 // A new tree starts as a twig with one bud, so there is always something to grow from.
 // ---- The kind of tree: chosen when planting, changed from the dock, or suggested by the story reader ----
@@ -302,36 +369,44 @@ function askTree(title,hint,current,done){treeAsk=done;$('treeDialogTitle').text
 $('treeCancel').onclick=()=>$('treeDialog').close();
 $('treeKind').onclick=()=>askTree('Choose your tree','The kind of tree sets its shape, bark, leaves, blossom and fruit, and the leaves that are printed. The story and the music stay the same.',design.treeBy?design.tree:'auto',id=>{const was=design.tree;if(id==='auto'?!design.treeBy:id===was&&design.treeBy==='you')return;checkpoint();delete design.beforeHabitat;if(id==='auto'){design.treeBy='';fitKind(true);}else{design.tree=id;design.treeBy='you';}if(design.tree!==was)M.arrange(design,design.nodes.map(n=>n.id));dirty();updateAll(false);toast(id==='auto'?`Chosen for you: ${aTree(design.tree)}. It follows what the tree holds.`:`Now growing as ${aTree(id)}.`);});
 let startingTree=false;
-$('newTree').onclick=()=>$('startDialog').showModal();
-$('startDialog').addEventListener('click',event=>{
- const action=event.target.closest('button')?.id;
- if(!action)return;
- $('startDialog').close();
- if(action==='buildFirst')buildFirst();
- if(action==='importFirst')$('load').click();
- if(action==='exploreFirst')$('showExamples').click();
- if(action==='writeFirst'){
-  setMode('story');stopPlay();
-  const field=$('storyText'),previous=field.value,restore=$('restoreDraft');
-  startingTree=true;
-  if(previous.trim()&&!D.exampleFor(previous)){
-   restore.hidden=false;
-   restore.onclick=()=>{field.value=previous;field.dispatchEvent(new Event('input'));startingTree=false;field.focus();};
-  }
-  field.value='';clearReading();storyNote();
-  $('inspectorBody').scrollTop=0;field.focus();
-  if(matchMedia('(max-width:900px)').matches)$('storyPanel').scrollIntoView({block:'start'});
- }
-});
 function clearReading(){
  diaryEntries=[];storyPlan=null;
- $('storyAnalysis').hidden=$('growStory').hidden=$('storyNewTreeRow').hidden=true;
+ $('breakdown').hidden=$('growStory').hidden=$('storyNewTreeRow').hidden=true;
  $('storyEntries').replaceChildren();
 }
-const buildFirst=()=>askTree('Plant a new tree','Choose the kind of tree to plant. You can change it later under Scene.',null,id=>{checkpoint();design=M.empty();if(id!=='auto'){design.tree=id;design.treeBy='you';}const seed=M.newNode('growth');seed.size=.65;seed.label='Beginning';design.nodes.push(seed);selected=seed.id;attachment=null;startingTree=false;clearReading();dirty();updateAll();setMode('build');toast(`${M.TREES[design.tree].name} planted${id==='auto'?'; its kind will follow what you grow':''}. Choose what grows from its bud, or tell a story. Undo brings back your previous tree.`);});
-$('fitView').onclick=()=>refit();$('save').onclick=()=>{try{localStorage.setItem('life-tree-builder-v2',JSON.stringify(design));saveDirty=false;$('save').classList.remove('dirty');toast('Tree saved in this browser. Download a design file for a portable copy.');}catch{toast('Browser storage is unavailable. Download your design instead.');}};
+function seedTree(){
+ design=M.empty();
+ const seed=M.newNode('growth');seed.size=.65;seed.label='Beginning';design.nodes.push(seed);
+}
+$('fitView').onclick=()=>refit();
+async function saveTree(exit){
+ if(viewer||saving)return;
+ saving=true;
+ $('save').disabled=$('saveExit').disabled=true;
+ const payload={design:structuredClone(design),story:$('storyText').value};
+ try{
+  if(resident){
+   const r=await fetch('/api/trees/'+encodeURIComponent(sharedId),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({...payload,...resident})});
+   if(!r.ok)throw Error((await r.json()).error||'Could not save the resident’s tree.');
+   if(JSON.stringify(design)!==JSON.stringify(payload.design)||payload.story!==$('storyText').value){
+    toast('You made more changes while saving. Save again before leaving.');return;
+   }
+  }else{
+   const id=savedId||library.fresh();
+   library.save({id,...payload,example:sourceExample});
+   savedId=id;window.history.replaceState(null,'','/editor?id='+id);
+  }
+  saveDirty=false;$('save').classList.remove('dirty');
+  if(exit)location.assign(resident?'/home?residents=1':'/home');
+  else toast(resident?'Resident’s tree saved.':'Saved to My trees on this device.');
+ }catch(e){toast(resident?e.message:'Couldn’t save in this browser. Check storage or download a design file.');}
+ finally{saving=false;$('save').disabled=$('saveExit').disabled=false;}
+}
+$('save').onclick=()=>saveTree(false);$('saveExit').onclick=()=>saveTree(true);
 function download(bytes,name,type){const blob=new Blob([bytes],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
-$('downloadDesign').onclick=()=>download(JSON.stringify(design,null,2),'life-tree-design.json','application/json');$('load').onclick=()=>$('designFile').click();$('designFile').onchange=async()=>{const f=$('designFile').files[0];if(!f)return;try{if(f.size>300000)throw Error('This design file is too large.');const imported=M.validate(JSON.parse(await f.text()));checkpoint();design=imported;selected=design.nodes[0]?.id||null;attachment=null;dirty();updateAll();toast('Editable tree opened.');}catch(e){toast(e.message);}$('designFile').value='';};
+$('downloadDesign').onclick=()=>download(JSON.stringify(design,null,2),'life-tree-design.json','application/json');$('load').onclick=()=>$('designFile').click();$('designFile').onchange=async()=>{const f=$('designFile').files[0];if(!f)return;try{if(f.size>300000)throw Error('This design file is too large.');const imported=M.validate(JSON.parse(await f.text()));checkpoint();design=imported;selected=null;attachment=null;sourceExample=null;
+ if(!resident){savedId=null;window.history.replaceState(null,'','/editor');}
+ startingTree=false;$('storyText').value='';clearReading();storyNote();dirty();updateAll();toast('Editable tree opened.');}catch(e){toast(e.message);}$('designFile').value='';};
 function updateWindControls(){
  const {speed,gust}=design.wind;
  const preset=!speed?'still':speed===5&&gust===45?'breeze':speed===9&&gust===85?'gusts':'';
@@ -362,12 +437,12 @@ $('printer').onchange=()=>{
 };
 for(const k of ['bore','wall','clearance','bedX','bedY','bedZ']){const input=$(k);let editing=false;input.onfocus=()=>{editing=false;};input.oninput=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)||value===design.print[k])return;if(!editing){checkpoint();editing=true;}if(k.startsWith('bed'))delete design.print.printer;design.print[k]=value;dirty();updateAll(false);};input.onchange=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)){input.value=design.print[k];toast('Use a value within the displayed range.');}};}
 function assemblySvg(){const src=$('tree').cloneNode(true);src.querySelectorAll('.port,.highlight,.voice-branch').forEach(e=>e.remove());src.setAttribute('xmlns',NS);src.setAttribute('width','1000');src.setAttribute('height','1200');const style=document.createElementNS(NS,'style');style.textContent='.tube{fill:none;stroke-linecap:round;stroke-linejoin:round}.seam{fill:none;stroke:#eee;stroke-width:1}.node-label{font-size:7px;fill:#344}.node-number{font-size:6px;fill:white}';src.prepend(style);return new XMLSerializer().serializeToString(src);}
-function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=80');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
+function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=81');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
 for(const s of M.SCALES)$('printScale').appendChild(Object.assign(document.createElement('option'),{value:s.k,textContent:s.k===1?s.name:`${s.name} · ${s.k*100}%`}));
 $('printScale').onchange=()=>{checkpoint();design.print.scale=Number($('printScale').value);dirty();updateAll(false);};
 $('foliage').onchange=()=>{checkpoint();design.print.foliage=$('foliage').checked;dirty();updateAll(false);};
 // Check the print: the worker measures every part (air channel, walls, joints, overhangs) and says what it found.
-$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=80');
+$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=81');
  w.onmessage=e=>{const data=e.data;if(data.progress){box.textContent=data.progress;return;}busy=false;w.terminate();if(data.error){box.textContent='The check failed: '+data.error;return;}const c=data.check,list=(items,cls)=>{const ul=document.createElement('ul');if(cls)ul.className=cls;for(const t of items)ul.appendChild(Object.assign(document.createElement('li'),{textContent:t}));return ul;},head=t=>Object.assign(document.createElement('h4'),{textContent:t});
   box.replaceChildren(...(c.problems.length?[head(`${c.problems.length} thing${c.problems.length===1?'':'s'} to fix before printing`),list(c.problems,'bad')]:[head('Nothing found that would stop a print')]),head('What was measured'),list(c.fine),Object.assign(document.createElement('p'),{className:'hint',textContent:'Measured from the same solids the STL files are cut from. It cannot tell how your printer and filament behave: print the socket fit test before the kit.'+(JSON.stringify(design)!==asked?' The tree has changed since this check.':'')}));};
  w.postMessage({design,mode:'check'});};
@@ -422,7 +497,7 @@ function updateBudRows(){
   const gate=svg('path',{},chart),cursor=svg('line',{x1:0,x2:0,y1:0,y2:19},chart);
   box.append(row);budRows.set(n.id,{row,state,chart,gate,cursor});
  }
- $('windHint').textContent=small?'Display scale. Choose full size in Make to test the pipes.':
+ $('windHint').textContent=small?'Display scale. Choose full size in Build to test the pipes.':
   !budRows.size?'Add a Voice leaf to hear the wind. Capped tips stay silent.':
   'Select a bud to trace its pipe. Air crossing the window excites a tone above about 1.5 m/s in this model. Longer pipes give lower notes.';
  $('listen').disabled=small||!budRows.size;
@@ -733,7 +808,7 @@ function loadTone(){if(tone)return Promise.resolve(tone);if(!toneLoading)toneLoa
 function keyNote(i){return Mu.midi(i,0,score.key)+(Mu.midi(0,0,score.key)<60?12:0);}
 function renderKeys(){const box=$('keys');box.replaceChildren();for(let i=0;i<8;i++){const b=document.createElement('button'),name=Mu.label(i,0,score.key).replace(/\d+$/,'');b.dataset.step=i;b.innerHTML=`<strong></strong><span>${KEYS8[i].toUpperCase()}</span>`;b.firstChild.textContent=name;b.setAttribute('aria-label','Play '+name);b.onpointerdown=e=>{e.preventDefault();strike(i);};box.appendChild(b);}}
 async function strike(i){const b=$('keys').children[i];b?.classList.add('down');setTimeout(()=>b?.classList.remove('down'),160);try{const {T,voice}=await loadTone();await T.start();voice.triggerAttackRelease(T.Frequency(keyNote(i),'midi').toFrequency(),.6);}catch(e){toast(e.message);}}
-addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||mode!=='listen'||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))return;const i=KEYS8.indexOf(e.key.toLowerCase());if(i>=0){e.preventDefault();strike(i);}});
+addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||$('listenPanel').hidden||$('scoreWrap').dataset.open!=='true'||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))return;const i=KEYS8.indexOf(e.key.toLowerCase());if(i>=0){e.preventDefault();strike(i);}});
 $('downloadMidi').onclick=()=>{if(!score.measures){toast('Add a block or tell your story first.');return;}download(Mu.midiFile(score),fileStem()+'.mid','audio/midi');};
 // ---- One block's first bar: generated from its meaning, then yours to rewrite ----
 const LEN={1:'♪',2:'♩',3:'♩.',4:'half',8:'whole'};
@@ -753,12 +828,20 @@ $('varyBlock').onclick=()=>{const n=node();if(!n)return;checkpoint();const befor
 // ---- Story: sentences become blocks ----
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let recognizer=null;
 $('mic').onclick=()=>{if(!SR){toast('Voice typing is not available in this browser. Type your story instead.');return;}if(recognizer){recognizer.stop();return;}recognizer=new SR();recognizer.lang=$('storyLang').value;recognizer.continuous=true;recognizer.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){const t=e.results[i][0].transcript.trim(),box=$('storyText');if(t)box.value+=(box.value&&!/\s$/.test(box.value)?' ':'')+t+(/[.!?。！？]$/.test(t)?'':recognizer.lang.startsWith('zh')?'。':'.');}$('storyText').dispatchEvent(new Event('input'));};recognizer.onerror=e=>toast('Voice typing stopped: '+e.error);recognizer.onend=()=>{recognizer=null;$('mic').querySelector('span').textContent='Speak';$('mic').classList.remove('active');};recognizer.start();$('mic').querySelector('span').textContent='Stop';$('mic').classList.add('active');};
-function renderAnalysis(readonly=false){const box=$('storyAnalysis');box.replaceChildren();const a=diaryEntries.length?storyPlan?.analysis:design.analysis;box.hidden=!a;if(!a)return;
- const h=document.createElement('h3');h.textContent='What holds this story together';const note=document.createElement('p');note.className='hint';note.textContent=a.method==='offline'?'Draft from local cues. Refine the central idea and motives before growing; unstated details remain open.':'Review the interpretation before growing. The music follows this dramatic shape.';box.append(h,note);
+function renderAnalysis(readonly=false){const box=$('storyAnalysis');box.replaceChildren();const a=diaryEntries.length?storyPlan?.analysis:design.analysis;$('breakdown').hidden=!a;if(!a)return;
+ const note=document.createElement('p');note.className='hint';note.textContent=a.method==='offline'?'Draft from local cues. Refine the central idea and motives before growing; unstated details remain open.':'Review the interpretation before growing. The music follows this dramatic shape.';box.append(note);
  for(const [key,label]of [['centralIdea','Central idea'],['protagonist','Whose story'],['desire','What they want'],['obstacle','What resists them'],['stakes','What is at stake'],['turningPoint','The decisive choice'],['transformation','What changes'],['resolution','Where it leaves us']]){const row=document.createElement('label');row.className='field';const title=document.createElement('span');title.textContent=label;row.append(title);if(readonly||!diaryEntries.length){const p=document.createElement('p');p.textContent=a[key]||'Not established in this reading.';row.append(p);}else{const input=document.createElement('textarea');input.rows=key==='centralIdea'?3:2;input.maxLength=500;input.value=a[key]||'';input.setAttribute('aria-label',label);input.placeholder='Not established — add your interpretation';input.oninput=()=>{a[key]=input.value;a.method='edited';if(key==='centralIdea'&&storyPlan.music?.composition)storyPlan.music.composition.identity=input.value;};row.append(input);}box.append(row);}
  const phases=diaryEntries.length?diaryEntries:a.arc;if(phases?.length){const chart=document.createElement('div');chart.className='tension-arc';chart.setAttribute('aria-label','Story tension from beginning to ending');for(const phase of phases){const bar=document.createElement('span');bar.style.height=(12+48*phase.tension)+'px';bar.title=phase.label+' · '+phase.role+' · '+Math.round(phase.tension*100)+'% tension';chart.append(bar);}box.append(chart);}
  for(const q of a.questions||[]){const p=document.createElement('p');p.className='hint';p.textContent=q;box.append(p);}const c=diaryEntries.length?storyPlan?.music?.composition:design.music?.composition;if(c){if(!readonly&&diaryEntries.length){for(const [key,label,values]of [['gesture','Musical gesture',N.GESTURES],['ending','Musical ending',['resolved','open','transformed']]]){const row=document.createElement('label');row.className='field';row.append(label);const select=document.createElement('select');select.setAttribute('aria-label',label);for(const value of values){const option=document.createElement('option');option.value=value;option.textContent=value;select.append(option);}select.value=c[key];select.onchange=()=>{c[key]=select.value;if(key==='gesture')delete storyPlan.music.theme;};row.append(select);box.append(row);}const hint=document.createElement('p');hint.className='hint';hint.textContent='The gesture shapes the motif. Edit each moment’s role and tension below to change the arrangement. Text fields record your interpretation.';box.append(hint);}const p=document.createElement('p');p.className='composition-note';p.textContent='Musical idea: '+c.identity+' '+c.development;box.append(p);}}
-function renderEntries(readonly=false){renderAnalysis(readonly);const box=$('storyEntries');box.replaceChildren();if(readonly&&diaryEntries.length){const p=document.createElement('p');p.className='hint';p.textContent='How this story was read. Each moment is one block of the tree and one phrase of the music.';box.appendChild(p);}
+function renderEntries(readonly=false){
+ renderAnalysis(readonly);
+ const box=$('storyEntries'),breakdown=$('breakdown');
+ box.replaceChildren();
+ // Keep a finished reading together. A new reading leaves the choices
+ // visible so you can customize the tree before growing it.
+ if(readonly&&diaryEntries.length){breakdown.hidden=false;breakdown.append(box);}
+ else breakdown.after(box);
+ if(readonly&&diaryEntries.length){const p=document.createElement('p');p.className='hint';p.textContent='How this story was read. Each moment is one block of the tree and one phrase of the music.';box.appendChild(p);}
  // The kind of tree the reader chose for this story, and why. Before growing, you can choose another.
  if(diaryEntries.length&&M.TREES[storyPlan?.tree]){
   if(!readonly){const heading=document.createElement('h3');heading.textContent='Customize your tree';box.append(heading);}
@@ -792,7 +875,7 @@ function newTreeHint(){const fresh=$('storyNewTree').checked,made=id=>document.g
  $('storyNewTreeRow').querySelector('small').textContent=!fresh?'Adds these moments to the tree you have':
   D.exampleFor($('storyText').value)?'Keep the original settings to recreate the example.':'Title, kind of tree and music come from the reader';}
 $('storyNewTree').onchange=newTreeHint;
-function grow(entries){startingTree=false;const fresh=$('storyNewTree').checked,was=design.tree;if(fresh){checkpoint();design=M.plant(storyPlan);selected=null;attachment=null;}
+function grow(entries,quiet=false){startingTree=false;const fresh=$('storyNewTree').checked,was=design.tree;if(fresh){checkpoint();design=M.plant(storyPlan);selected=null;attachment=null;}
  if(!fresh)checkpoint();const start=placement('growth')||M.reopen(design);if(!start){toast('Every path has ended. Select a growing block to continue from it.');return;}const {count,last,at,cut}=M.grow(design,entries,start);
  // Added to a tree you already have, the moments leave its kind alone unless you chose another in the story panel.
  if(!fresh&&storyPlan?.formEdited)design.form=storyPlan.form;
@@ -802,7 +885,7 @@ function grow(entries){startingTree=false;const fresh=$('storyNewTree').checked,
   setEnsemble(design.music,ensembleValue(storyPlan.music));
   if(!design.music.ensemble)delete design.music.ensembleBy;
  }
- selected=last?.id||selected;attachment=at&&!at.insert?at:null;dirty();updateAll();diaryEntries=[];renderEntries();/* the story stays in its box beside the tree it grew into */toast(cut?`${count} of ${entries.length} moments grew into your tree: it holds up to 48 blocks. Press Play story to hear it.`:`${count} moment${count===1?'':'s'} grew into your tree. Press Play story to hear it.`);}
+ selected=null;attachment=null;dirty();updateAll();diaryEntries=[];renderEntries();/* the story stays in its box beside the tree it grew into */if(!quiet)toast(cut?`${count} of ${entries.length} moments grew into your tree: it holds up to 48 blocks. Press Play story to hear it.`:`${count} moment${count===1?'':'s'} grew into your tree. Press Play story to hear it.`);}
 $('growStory').onclick=()=>{
  grow(diaryEntries);
  if(matchMedia('(max-width:900px)').matches)window.scrollTo({top:0,behavior:window.DodonaUI?.reduced()?'instant':'smooth'});
@@ -816,21 +899,13 @@ function loadExample(ex,first=false){
  const reading=D.story(ex.text);
  storyPlan=reading.plan;
  $('storyNewTree').checked=true;
- grow(reading.entries);
+ grow(reading.entries,true);
  diaryEntries=reading.entries;
  renderEntries(true);
  diaryEntries=[];
  if(first){history.length=0;$('undo').disabled=true;saveDirty=false;$('save').classList.remove('dirty');}
- toast(`Example: ${ex.name}. Its story is in the Story tab. Press Play story to hear it.`);}
-const openExamples=TreeExamplePicker.mount(M,Mu,EXAMPLES,leafIcon,ex=>{
- setMode('story');loadExample(ex);$('inspectorBody').scrollTop=0;
-});
-$('exampleMenu').onclick=$('showExamples').onclick=()=>{
- if($('fileMenu').matches(':popover-open'))$('fileMenu').hidePopover();
- openExamples();
-};
-// Keep an unfinished story across reloads, in this browser only.
-$('storyText').addEventListener('input',()=>{try{localStorage.setItem(DRAFT,$('storyText').value.slice(0,60000));}catch{}});
+}
+$('storyText').addEventListener('input',dirty);
 // ---- Arduino: live wind in over Web Serial, flap commands out while the score plays ----
 function arduinoPlan(){return A.plan(design,layout,score,i=>M.resonance(i,design));}
 function updateFlaps(){flapPlan=arduinoPlan();$('flapList').replaceChildren();flapPlan.flaps.forEach((f,i)=>{const row=document.createElement('div');row.className='leaf-row';const t=document.createElement('strong');t.textContent=`${f.pin} · servo ${i+1}`;const v=document.createElement('span');v.textContent=`${f.label} · ${f.note}`;const dial=document.createElement('i');dial.className='servo';dial.hidden=true;row.append(t,v,dial);$('flapList').appendChild(row);});if(sim)startSim();if(!flapPlan.flaps.length){const p=document.createElement('p');p.className='hint';p.textContent='Add a Voice leaf to give the Arduino a flap to play.';$('flapList').appendChild(p);}}
@@ -870,7 +945,6 @@ $('viewWiring').onclick=()=>{const url=URL.createObjectURL(new Blob([A.wiring(ar
 let serverUp=false;
 function storyNote(){
  const text=$('storyText').value,example=D.exampleFor(text);
- if(text.trim())$('restoreDraft').hidden=true;
  if(example){
   $('readerNote').textContent=`“${example.name}” is an example. Edit these words to grow your own version.`;
   return;
@@ -931,7 +1005,14 @@ function setView(next){
 }
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{viewFor[mode]=b.dataset.view;setView(b.dataset.view);};
 $('openPrint').onclick=()=>{viewFor[mode]='print';setView('print');};
-function setScore(open){if(!open)expandPage(false);$('scoreWrap').dataset.open=open;$('scoreToggle').setAttribute('aria-expanded',open);$('scoreToggle').classList.toggle('chosen',open);refit();}
+function musicPanel(open){
+ $('listenPanel').hidden=!open;$('toggleMusic').setAttribute('aria-expanded',String(open));
+ $('toggleMusic').classList.toggle('primary',open);
+}
+$('toggleMusic').onclick=()=>musicPanel($('listenPanel').hidden);
+function setScore(open){if(!open){expandPage(false);musicPanel(false);}page.dataset.open=open;
+ if(open&&!scoreVisual&&!viewer)renderScore();
+ $('scoreToggle').setAttribute('aria-expanded',open);$('scoreToggle').classList.toggle('chosen',open);refit();}
 $('scoreToggle').onclick=()=>{scoreFor[mode]=$('scoreWrap').dataset.open!=='true';setScore(scoreFor[mode]);};$('scoreClose').onclick=()=>{scoreFor[mode]=false;setScore(false);};
 // Slide each segmented control's thumb under its chosen button, and fill each slider up to its thumb.
 function syncSegs(){for(const s of document.querySelectorAll('.seg')){const b=s.querySelector('.chosen');s.style.setProperty('--seg-on',b?1:0);if(b){s.style.setProperty('--seg-x',b.offsetLeft+'px');s.style.setProperty('--seg-w',b.offsetWidth+'px');}}}
@@ -972,21 +1053,66 @@ $('guideScrub').oninput=()=>{const v=+$('guideScrub').value;guide.playing=false;
 $('guideExplode').onclick=()=>{guide.explode=!guide.explode;$('guideExplode').setAttribute('aria-pressed',guide.explode);guideShown='';renderGuide();};
 // What the 3D stage (scene3d.js, an ES module that loads after this script) reads and calls.
 setTimeout(()=>{kindToast=true;},1500);
-window.LifeTree={reportPlacement,budStates,state:()=>({design,layout,selected,attachment,listening,score,kinds:showKinds,scene:sceneNow,flaps:sim?flapOpen:null,playing:playback?playingMeasure:-1,guide:guide.on?guide:null}),look,wind:windAt,levels:leafLevel,pulses,select:(id,port)=>{choose(id,port);if(port!==undefined&&mode!=='build')setMode('build');},setView,insets,refit:null,sceneError:null,
+window.LifeTree={reportPlacement,budStates,state:()=>({design,layout,selected,attachment,listening,score,kinds:showKinds,scene:sceneNow,flaps:sim?flapOpen:null,playing:playback?playingMeasure:-1,guide:guide.on?guide:null}),look,wind:windAt,levels:leafLevel,pulses,select:choose,viewer,setView,insets,refit:null,sceneError:null,
   // Server links must replace the current reading as well as the visible tree.
   open:(saved,story)=>{
    const next=M.validate(saved);
    checkpoint();
-   design=next;selected=design.nodes[0]?.id||null;attachment=null;
+   design=next;selected=null;attachment=null;
    diaryEntries=[];storyPlan=null;
    $('storyText').value=typeof story==='string'?story:'';
-   storyNote();dirty();updateAll();renderEntries(true);setMode('listen');
+   storyNote();updateAll();renderEntries(true);
   },
   current:()=>structuredClone(design),story:()=>$('storyText').value,toast
 };
-// First visit: open on an example so the path from story to tree to music is on show. A saved tree opens as it was left.
-if(restored||!EXAMPLES.length)updateAll();else loadExample(EXAMPLES.find(ex=>ex.id==='lasttrain')||EXAMPLES[0],true);
-{let draft='';try{draft=localStorage.getItem(DRAFT)||'';}catch{}if(draft.trim()){$('storyText').value=draft;clearReading();}}
-storyNote();mode=null;setMode(restored?'build':'story');fillRanges();syncSegs();requestAnimationFrame(frame);
-
-$('openWoods').onclick=()=>{try{sessionStorage.setItem('life-tree-return',JSON.stringify(M.validate(design)));localStorage.setItem('life-tree-woods-pending',JSON.stringify(M.validate(design)));location.href='/woods';}catch(e){toast('Could not add the tree to the woods: '+e.message);}};
+// Load only the requested design. In particular a shared visitor must never see the last local tree.
+async function startWorkspace(){
+ try{
+  if(viewer){
+   showKinds=false;syncKinds();$('tree').inert=true;
+   $('viewerTools').hidden=false;
+   document.title='Dodona · Viewer';
+  }
+  if(sharedId!==null){
+   if(!/^[a-zA-Z0-9_-]{22}$/.test(sharedId))throw Error('This shared link is incomplete.');
+   const r=await fetch('/api/trees/'+encodeURIComponent(sharedId));
+   if(!r.ok)throw Error('The link is invalid or this tree has been removed.');
+   const item=await r.json();
+   if(!viewer){
+    if(!item.name)throw Error('Sign in as a helper on Home to edit this resident’s tree.');
+    resident={name:item.name,note:item.note};
+    $('saveNotice').textContent='Saving updates the resident’s shared tree and story. Anyone with their link or card can open it.';
+    $('save').dataset.tip='Update resident’s tree';
+   }
+   window.LifeTree.open(item.design,item.story);
+  }else if(savedId!==null){
+   const item=library.get(savedId);
+   if(!item)throw Error('This tree is saved in another browser or has been removed.');
+   sourceExample=item.example;
+   window.LifeTree.open(item.design,item.story);
+  }else if(exampleId||viewer){
+   const example=EXAMPLES.find(t=>t.id===(exampleId||'lasttrain'));
+   if(!example)throw Error('This example is unavailable.');
+   loadExample(example,true);
+  }else{
+   startingTree=true;seedTree();updateAll();
+   if(params.get('new')==='manual'){
+    const pick=()=>$('treeKind').click();
+    if($('startup').open)$('startup').addEventListener('close',pick,{once:true});else pick();
+   }
+  }
+  if(viewer){
+   $('viewerTitle').textContent=design.title;
+   $('viewerStory').textContent=$('storyText').value||design.analysis?.centralIdea||'';
+   $('viewReading').hidden=!$('viewerStory').textContent;
+  }
+  history.length=0;$('undo').disabled=true;saveDirty=false;$('save').classList.remove('dirty');
+  storyNote();mode=null;setMode('story');fillRanges();syncSegs();requestAnimationFrame(frame);
+  return true;
+ }catch(e){
+  $('startup').close();$('loadReason').textContent=e.message;
+  $('loadError').addEventListener('cancel',e=>e.preventDefault());$('loadError').showModal();
+  return false;
+ }
+}
+window.LifeTree.ready=startWorkspace();
