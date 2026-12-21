@@ -226,13 +226,14 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  animate({yaw:3.05});assert(root.rotation.y===-2.91,'angle wrapping does not force a pivot');
  body.exit();
  console.log('PASS full shadow, optional body, head turning, steps, jumping, landing and swimming');
- const inputs={},listeners={};
+ const inputs={},listeners={},windowEvents=new Set();
  const listen=(key,fn)=>{listeners[key]=fn;};
  global.document={getElementById:id=>inputs[id]??={setAttribute(){},addEventListener:listen,showModal(){this.open=true;},close(){this.open=false;}},
   body:{classList:{toggle(){},add(){},remove(){}}},addEventListener:listen,
+  hasFocus:()=>true,elementFromPoint:()=>inputs.pauseMenu,
   exitPointerLock(){this.pointerLockElement=null;listeners.pointerlockchange();}};
  let bobbing=false,sensitivity=1,reduced=false;
- global.window={addEventListener:listen,DodonaUI:{bobbing:()=>bobbing,sensitivity:()=>sensitivity,reduced:()=>reduced}};
+ global.window={addEventListener(type,fn){windowEvents.add(type);listen(type,fn);},DodonaUI:{bobbing:()=>bobbing,sensitivity:()=>sensitivity,reduced:()=>reduced}};
  const camera=new THREE.PerspectiveCamera(42,1,.2,100);
  camera.position.set(4,7,12);
  const controls={enabled:true,target:new THREE.Vector3(0,2,0),update(){}};
@@ -270,7 +271,16 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  assert(camera.position.z<=9&&camera.position.z>8.8);
  barrier=false;move('ArrowDown',780);
  assert(distance()<=104.00001&&distance()>103.8);
+ const assertNativePointer=()=>{
+  for(const type of ['pointermove','pointerdown','pointerup','click','wheel']){
+   assert(!windowEvents.has(type),'Walk should leave native '+type+' handling to the menu and viewer');
+  }
+ };
  key('Escape');key('Escape');
+ assertNativePointer();
+ const pausedView=camera.quaternion.clone();
+ listeners.mousemove({movementX:24,movementY:-4});
+ assert(camera.quaternion.equals(pausedView),'moving the mouse in the menu never rotates the camera');
  assert(walker.paused&&inputs.pauseMenu.open&&!document.pointerLockElement);
  let cancelled=false;
  listeners.cancel({preventDefault(){cancelled=true;}});
@@ -304,6 +314,7 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  document.exitPointerLock();assert(walker.paused);
  walker.exit();
  assert(!walker.active&&controls.enabled&&!inputs.pauseMenu.open);
+ assertNativePointer();
  assert.equal(camera.near,.2);assert.equal(camera.fov,42);
  assert.deepEqual(camera.position.toArray(),[4,7,12]);
  assert.deepEqual(controls.target.toArray(),[0,2,0]);

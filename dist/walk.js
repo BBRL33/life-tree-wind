@@ -198,98 +198,14 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   clearTimeout(timer);hints.textContent=text;hints.hidden=false;
   timer=setTimeout(()=>{hints.hidden=true;},6000);
  }
- // Pointer Lock restores the OS cursor at the original click. While
- // paused, map that point to the middle of the dialog and hit-test the
- // displayed pointer. Leave keyboard, touch and normal orbit input native.
- let cursor=null,anchor=null;
- function nativeCursor(){
-  if(!cursor)return;
-  cursor.controller.abort();cursor.node.remove();
-  cursor.hover?.classList.remove('walk-hover');
-  document.documentElement.classList.remove('walk-cursor');
-  cursor=null;
- }
- function centerCursor(inMenu){
-  nativeCursor();
-  if(!hadLock||!document.elementFromPoint||!document.hasFocus())return;
-  const node=document.createElement('div');
-  node.className='walk-pointer';node.setAttribute('aria-hidden','true');
-  node.setAttribute('popover','manual');
-  (inMenu?menu:document.body).append(node);
-  node.showPopover?.();
-  document.documentElement.classList.add('walk-cursor');
-  const controller=new AbortController(),opts={signal:controller.signal,capture:true};
-  const state=cursor={node,controller},cx=window.innerWidth/2,cy=window.innerHeight/2;
-  let x=cx,y=cy,origin=anchor,slider,down;
-  const at=()=>{
-   const item=document.elementFromPoint(x,y)?.closest('input,button,select,label,a,summary');
-   return inMenu&&item&&!menu.contains(item)?null:item;
-  };
-  function draw(){
-   node.style.transform='translate3d('+x+'px,'+y+'px,0)';
-   const item=inMenu&&at();
-   if(item===state.hover)return;
-   state.hover?.classList.remove('walk-hover');
-   state.hover=item||null;state.hover?.classList.add('walk-hover');
-  }
-  function setSlider(){
-   const rect=slider.getBoundingClientRect();
-   const progress=clamp((x-rect.left-8)/Math.max(1,rect.width-16),0,1);
-   slider.value=Number(slider.min)+progress*(slider.max-slider.min);
-   slider.dispatchEvent(new Event('input',{bubbles:true}));
-  }
-  // Keep both screen edges reachable even if Walk was clicked in a corner.
-  function map(v,base,mid){
-   const span=v<base?base:2*mid-base;
-   return mid+mid*(v-base)/Math.max(1,span);
-  }
-  function point(e){
-   if(e.pointerType!=='mouse'){nativeCursor();return;}
-   origin??={x:e.clientX,y:e.clientY};
-   x=map(e.clientX,origin.x,cx);y=map(e.clientY,origin.y,cy);
-   anchor={x:e.clientX,y:e.clientY};
-   if(!inMenu&&Math.hypot(x-cx,y-cy)>1){nativeCursor();return;}
-   if(slider)setSlider();
-   draw();
-  }
-  draw();
-  window.addEventListener('pointermove',point,opts);
-  window.addEventListener('pointerdown',e=>{
-   if(e.button!==0||e.pointerType!=='mouse'){nativeCursor();return;}
-   point(e);
-   if(!cursor)return;
-   e.preventDefault();e.stopImmediatePropagation();
-   down=at();
-   if(down?.type==='range'){slider=down;slider.focus({preventScroll:true});setSlider();}
-  },opts);
-  window.addEventListener('pointerup',e=>{
-   if(!down)return;
-   e.preventDefault();e.stopImmediatePropagation();
-   if(slider){slider.dispatchEvent(new Event('change',{bubbles:true}));slider=null;}
-  },opts);
-  window.addEventListener('click',e=>{
-   if(!e.detail||!e.isTrusted)return;
-   e.preventDefault();e.stopImmediatePropagation();
-   const item=at();
-   if(!item||item!==down)return;
-   down=null;
-   if(item.tagName==='SELECT'){
-    nativeCursor();item.focus();item.showPicker?.();
-   }else if(item.type!=='range')item.click();
-  },opts);
-  if(inMenu)window.addEventListener('wheel',e=>{
-   e.preventDefault();menu.scrollTop+=e.deltaY*(e.deltaMode===1?18:1);draw();
-  },{...opts,passive:false});
-  for(const type of ['blur','resize','keydown'])window.addEventListener(type,nativeCursor,{signal:controller.signal});
-  document.documentElement.addEventListener('pointerleave',e=>{if(!e.relatedTarget)nativeCursor();},{signal:controller.signal});
- }
+ // Leave the pointer and all menu events to the browser on unlock.
+ // Walk sensitivity only applies to camera rotation while exploring.
  function unlock(){
   lockRequest++;previousLock=false;
   if(document.pointerLockElement===host)document.exitPointerLock();
   document.body.classList.remove('mouse-locked');
  }
  function lock(){
-  nativeCursor();
   const request=++lockRequest;
   const fallback=()=>{if(request===lockRequest)lockFailed();};
   if(window.matchMedia?.('(pointer: coarse)').matches){notify(mobile);return;}
@@ -313,7 +229,6 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   get('pauseHint').textContent=window.matchMedia?.('(pointer: coarse)').matches?mobile:keyboard;
   get('resumeWalk').textContent='Resume walk';get('exitWalk').hidden=false;
   menu.setAttribute('closedby','none');menu.showModal();menu.scrollTop=0;
-  centerCursor(true);
  }
  function closePause(){
   paused=false;
@@ -332,7 +247,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  function exit(){
   if(!orbit)return;
   closePause();
-  clearTimeout(timer);reset();unlock();centerCursor(false);hadLock=false;hints.hidden=true;
+  clearTimeout(timer);reset();unlock();hadLock=false;hints.hidden=true;
   camera.position.copy(orbit.position);controls.target.copy(orbit.target);
   camera.fov=orbit.fov;camera.near=orbit.near;controls.enabled=true;
   orbit=null;shapes.clear();controls.update();deactivate();camera.updateProjectionMatrix();
@@ -633,16 +548,12 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   look();animate(elapsed,camera.position.x-x,camera.position.z-z);
   turnBudget=clamp(elapsed*15,.095,.42);
  }
- button.disabled=false;button.onclick=e=>{
-  if(orbit){pause();return;}
-  anchor=e?.detail?{x:e.clientX,y:e.clientY}:null;
-  start();
- };
+ button.disabled=false;button.onclick=()=>orbit?pause():start();
  document.addEventListener('pointerlockchange',()=>{
   const locked=document.pointerLockElement===host;
   if(locked&&(!orbit||paused)){unlock();return;}
   document.body.classList.toggle('mouse-locked',locked);
-  if(locked&&!previousLock){nativeCursor();resetLook();hadLock=true;}
+  if(locked&&!previousLock){resetLook();hadLock=true;}
   if(!locked&&previousLock)pause();
   previousLock=locked;
  });

@@ -9,7 +9,7 @@
 - Rendered new example previews for all 116 variations across 54 locations.
 - Moved example browsing back under New tree and removed the six featured trees from Home.
 - My trees now stores 3D previews in the browser and creates missing previews for older saves.
-- Smoothed Walk camera movement, tightened collision shapes around props and buildings, and centered the on-screen pointer when pausing or leaving Walk.
+- Smoothed Walk camera movement, tightened collision shapes around props and buildings, and restored the native mouse cursor and sensitivity when pausing or leaving Walk.
 - Refined animal proportions, foot placement and wing movement, including the railway café cat. Added rooftop detail and corrected window fittings that crossed lit panes.
 - Added a shadow distance setting and fixed slider fills when reopening settings.
 
