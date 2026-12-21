@@ -43,11 +43,11 @@ export function outerTerrain(theme,x,z,y,color,cover,mix,broad,grain,noise){
  return lerp(y,height,mix);
 }
 
-// Join approach points in a short spanning network. The pathfinder works
-// in metre cells and steers around the occupied core of each habitat.
-export function trails(seats,scale){
+// Route each story link between the two habitat approaches.
+export function trails(seats,scale,pairs){
+ if(!pairs?.length)return ()=>5;
  const starts=seats.map(s=>({x:s.x,z:s.z+(s.direct?0:s.palette.reef?8.7:s.palette.route==='street'?4.8:s.palette.raised?6.4:s.palette.inside?4.6:4.1)}));
- const paths=[],connected=[starts[0]],todo=starts.slice(1);
+ const paths=[];
  const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
  const x0=Math.floor(min(...starts.map(s=>s.x)))-11,z0=Math.floor(min(...starts.map(s=>s.z)))-18;
  const width=Math.ceil(max(...starts.map(s=>s.x))-x0)+12,depth=Math.ceil(max(...starts.map(s=>s.z))-z0)+6;
@@ -58,8 +58,8 @@ export function trails(seats,scale){
   const p=point(i);
   for(const s of seats){
    const dx=abs(p.x-s.x),dz=p.z-s.z,r=hypot(dx,dz);
-   if(r>12*scale)continue;
-   const margin=s.direct?0:s.palette.reef?8.2:s.palette.route==='street'?8.5:s.palette.raised?6.3:s.palette.inside?4.7:5.86;
+   if(r>12*scale||s.direct)continue;
+   const margin=s.palette.reef?8.2:s.palette.route==='street'?8.5:s.palette.raised?6.3:s.palette.inside?4.7:5.86;
    if(s.setting.place==='volcano'&&p.x>s.x-.52&&p.x<s.x+4.55&&dz> -10.5&&dz<8.11){
     map[i]=180;continue;
    }
@@ -68,26 +68,51 @@ export function trails(seats,scale){
    map[i]=max(map[i],penalty*(r<margin-1?60:6));
   }
  }
- function route(a,b){
-  const from=index(a),to=index(b),cost=new Float32Array(map.length).fill(Infinity);
-  const prior=new Int32Array(map.length).fill(-1),queue=[from],closed=new Set();
-  cost[from]=0;
-  while(queue.length){
-   let best=0,low=Infinity;
-   for(let i=0;i<queue.length;i++){
-    const k=queue[i],score=cost[k]+distance(point(k),b);
-    if(score<low){low=score;best=i;}
+ // Dense woods can have 66 roads. Reuse the search buffers and take
+ // the lowest-cost cell from a heap, without rescanning the frontier.
+ const cost=new Float64Array(map.length),prior=new Int32Array(map.length);
+ const closed=new Uint8Array(map.length),queue=[];
+ function push(n,score){
+  let i=queue.length;
+  while(i>0){
+   const parent=(i-1)>>1;
+   if(queue[parent].score<=score)break;
+   queue[i]=queue[parent];i=parent;
+  }
+  queue[i]={n,score};
+ }
+ function pop(){
+  const first=queue[0].n,last=queue.pop();
+  if(queue.length){
+   let i=0;
+   while(2*i+1<queue.length){
+    let child=2*i+1;
+    if(child+1<queue.length&&queue[child+1].score<queue[child].score)child++;
+    if(last.score<=queue[child].score)break;
+    queue[i]=queue[child];i=child;
    }
-   const k=queue[best];queue[best]=queue.at(-1);queue.pop();
+   queue[i]=last;
+  }
+  return first;
+ }
+ function route(a,b){
+  const from=index(a),to=index(b),goal=point(to),length=distance(a,b)||1;
+  const dx=(b.x-a.x)/length,dz=(b.z-a.z)/length;
+  cost.fill(Infinity);prior.fill(-1);closed.fill(0);queue.length=0;
+  cost[from]=0;push(from,0);
+  while(queue.length){
+   const k=pop();
    if(k===to)break;
-   if(closed.has(k))continue;
-   closed.add(k);
+   if(closed[k])continue;
+   closed[k]=1;
    for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
     const n=k+x+z*width;
-    if(k%width+x<0||k%width+x>=width||n<0||n>=map.length||closed.has(n))continue;
-    const d=cost[k]+(x&&z?1.414:1)+map[n];
+    if(k%width+x<0||k%width+x>=width||n<0||n>=map.length||closed[n])continue;
+    // Prefer the straight link where clear, then bend around habitats.
+    const p=point(n),offset=abs((p.x-a.x)*dz-(p.z-a.z)*dx);
+    const d=cost[k]+(x&&z?Math.SQRT2:1)+map[n]+.032*offset;
     if(d>=cost[n])continue;
-    cost[n]=d;prior[n]=k;queue.push(n);
+    cost[n]=d;prior[n]=k;push(n,d+distance(p,goal));
    }
   }
   const line=[b];
@@ -100,13 +125,7 @@ export function trails(seats,scale){
   }
   paths.push(line);
  }
- while(todo.length){
-  let best=Infinity,a,b;
-  for(const u of connected)for(const v of todo)if(distance(u,v)<best){
-   best=distance(u,v);a=u;b=v;
-  }
-  route(a,b);connected.push(b);todo.splice(todo.indexOf(b),1);
- }
+ for(const [a,b] of pairs)route(starts[a],starts[b]);
  // Index short path sections locally, instead of checking every section
  // of every trail for every terrain vertex.
  const cells=new Map(),key=(x,z)=>Math.floor(x/3)*1000+Math.floor(z/3);

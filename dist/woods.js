@@ -67,7 +67,14 @@ function resolve(scenes,requested='auto'){
  const label=realm==='space'&&lunar?'Lunar basin':nativeNames[realm]||themes[theme][0];
  return {theme,realm,lunar,label};
 }
-function setting(w){return resolve(w.trees.map(t=>M.sceneOf(t.design)),w.theme);}
+function setting(w){
+ const plan=resolve(w.trees.map(t=>M.sceneOf(t.design)),w.theme);
+ // Seats stay in story order even when Layout moves their coordinates.
+ // Include endpoints in the terrain cache key, independent of link text.
+ const index=new Map(w.trees.map((t,i)=>[t.id,i]));
+ plan.pairs=w.links.map(l=>[index.get(l.from),index.get(l.to)]);
+ return plan;
+}
 function background(w){return setting(w).theme;}
 const point=t=>({x:(t.x-600)/280,y:(t.y-455)/220});
 const store=(tree,p)=>{tree.x=600+280*p.x;tree.y=455+220*p.y;};

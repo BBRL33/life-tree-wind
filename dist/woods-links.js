@@ -17,9 +17,9 @@ export function sharedLayout(points,realm){
  return points.map(p=>({x:snap(p.x),z:snap(p.z)}));
 }
 
-// Grow a network from the first door, stopping a branch as soon as it
-// reaches the network. Every junction shares its floor and open sides.
-export function floorPlan(seats,realm){
+// Each link has a destination door. Record just the openings actually
+// traversed so parallel galleries don't silently merge along their sides.
+export function floorPlan(seats,realm,pairs){
  const [pitch,r]=block[realm],occupied=new Set(),cells=new Map();
  const doors=seats.map(s=>{
   const i=round(s.x/pitch),j=round(s.z/pitch);
@@ -27,30 +27,41 @@ export function floorPlan(seats,realm){
   return {x:i,z:j+r+1};
  });
  const get=(x,z)=>cells.get(key(x,z));
- const put=({x,z})=>cells.set(key(x,z),{x,z});
- if(seats.length>1){
-  put(doors[0]);
-  for(const door of doors.slice(1)){
-   const queue=[door],seen=new Set([key(door.x,door.z)]);
-   for(let i=0;i<queue.length;i++){
-    let p=queue[i];
-    if(get(p.x,p.z)){
-     while(p){put(p);p=p.parent;}
-     break;
+ function put({x,z}){
+  if(!get(x,z))cells.set(key(x,z),{x,z,open:[false,false,false,false]});
+  return get(x,z);
+ }
+ function entrance(door){
+  const c=put(door);c.door=true;c.open[2]=true;
+ }
+ function route(door,target){
+  const queue=[door],seen=new Set([key(door.x,door.z)]);
+  for(let i=0;i<queue.length;i++){
+   let p=queue[i];
+   if(target?p.x===target.x&&p.z===target.z:get(p.x,p.z)){
+    while(p.parent){
+     put(p.parent).open[p.dir]=true;
+     put(p).open[(p.dir+2)%4]=true;
+     p=p.parent;
     }
-    // Continue straight on a tie to avoid a staircase of tiny elbows.
-    for(let k=0;k<4;k++){
-     const dir=((p.dir||0)+k)%4,[u,v]=directions[dir];
-     const x=p.x+u,z=p.z+v,id=key(x,z);
-     if(occupied.has(id)||seen.has(id))continue;
-     seen.add(id);queue.push({x,z,dir,parent:p});
-    }
+    entrance(door);
+    if(target)entrance(target);
+    return;
+   }
+   // Continue straight on a tie to avoid a staircase of tiny elbows.
+   for(let k=0;k<4;k++){
+    const dir=((p.dir||0)+k)%4,[u,v]=directions[dir];
+    const x=p.x+u,z=p.z+v,id=key(x,z);
+    if(occupied.has(id)||seen.has(id))continue;
+    seen.add(id);queue.push({x,z,dir,parent:p});
    }
   }
-  for(const d of doors)get(d.x,d.z).door=true;
  }
- for(const c of cells.values()){
-  c.open=directions.map(([u,v],i)=>!!get(c.x+u,c.z+v)||(i===2&&!!c.door));
+ if(pairs){
+  for(const [i,j] of pairs)route(doors[i],doors[j]);
+ }else if(seats.length>1){
+  entrance(doors[0]);
+  for(const door of doors.slice(1))route(door);
  }
  const half=pitch*(r+.5);
  function contains(x,z){
@@ -62,7 +73,7 @@ export function floorPlan(seats,realm){
   }
   return seats.some(s=>{
    const dx=abs(x-s.x),dz=z-s.z;
-   if(seats.length>1&&dx<.86&&dz>0&&dz<=half)return true;
+   if(!s.solo&&seats.length>1&&dx<.86&&dz>0&&dz<=half)return true;
    if(realm==='cave')return hypot(dx,dz)<3.54;
    return max(dx,abs(dz))<(realm==='tomb'?4.57:half-.29);
   });
@@ -72,7 +83,7 @@ export function floorPlan(seats,realm){
 
 function corridors(studio,world,seats,field,ticks){
  const realm=field.realm,roof=realm==='rooftop',office=realm==='backrooms',tomb=realm==='tomb';
- const {cells,pitch:w,half,contains}=floorPlan(seats,realm),y=seats[0].altitude;
+ const {cells,pitch:w,half,contains}=floorPlan(seats,realm,field.pairs),y=seats[0].altitude;
  field.network={contains,height:y,cells,pitch:w};
  const route=new T.Group(),cover=new T.Group();
  route.name=roof?'Rooftop footbridges':office?'Fluorescent passages':tomb?'Burial galleries':'Mine tunnels';
@@ -197,7 +208,7 @@ function corridors(studio,world,seats,field,ticks){
      }
     }
    }
-   if(seats.length===1)b('box',wall,x,height/2,z+half-.06,w+.12,height,.15);
+   if(s.solo||seats.length===1)b('box',wall,x,height/2,z+half-.06,w+.12,height,.15);
    if(!office){
     for(const side of [-1,1]){
      b('box',stone,x+side*1.29,1.5,z+half-1.45,.32,3.18,3.14);
@@ -211,24 +222,46 @@ function corridors(studio,world,seats,field,ticks){
  deck.finish();lid.finish();
 }
 
-// A Euclidean spanning tree keeps the cables short and non-crossing.
-// Adjacent branches are at least 60 degrees apart at a station.
-export function cableLayout(seats){
- const joined=[seats[0]],todo=seats.slice(1),edges=[];
+// Linked islands need a dock for every destination, including loops.
+export function cableLayout(seats,pairs){
+ const edges=[];
  for(const s of seats)s.docks=[];
- while(todo.length){
-  let start,end,length=Infinity;
-  for(const a of joined)for(const b of todo){
-   const d=hypot(b.x-a.x,b.z-a.z);
-   if(d<length){start=a;end=b;length=d;}
+ function dock(seat,other){
+  const bearing=Math.atan2(other.z-seat.z,other.x-seat.x);
+  const d={kind:'cable',seat,other,bearing,y:10.4};
+  seat.docks.push(d);return d;
+ }
+ function link(a,b){edges.push([dock(a,b),dock(b,a)]);}
+ if(pairs){
+  for(const [i,j] of pairs)link(seats[i],seats[j]);
+ }else{
+  const joined=[seats[0]],todo=seats.slice(1);
+  while(todo.length){
+   let start,end,length=Infinity;
+   for(const a of joined)for(const b of todo){
+    const d=hypot(b.x-a.x,b.z-a.z);
+    if(d<length){start=a;end=b;length=d;}
+   }
+   link(start,end);joined.push(end);todo.splice(todo.indexOf(end),1);
   }
-  const u=(end.x-start.x)/length,v=(end.z-start.z)/length;
-  const dock=(seat,other,u,v)=>{
-   const d={kind:'cable',seat,other,u,v,x:seat.x+4.24*u,z:seat.z+4.24*v,y:10.4};
-   seat.docks.push(d);return d;
-  };
-  edges.push([dock(start,end,u,v),dock(end,start,-u,-v)]);
-  joined.push(end);todo.splice(todo.indexOf(end),1);
+ }
+ // Separate platforms when several links leave in the same direction.
+ for(const seat of seats){
+  const docks=seat.docks.sort((a,b)=>a.bearing-b.bearing);
+  const gap=min(.82,2*PI/docks.length);
+  for(let pass=0;pass<24&&docks.length>1;pass++){
+   let moved=false;
+   for(let i=0;i<docks.length;i++){
+    const a=docks[i],b=docks[(i+1)%docks.length];
+    const push=(gap-(b.bearing-a.bearing+(b===docks[0]?2*PI:0)))/2;
+    if(push>.0001){a.bearing-=push;b.bearing+=push;moved=true;}
+   }
+   if(!moved)break;
+  }
+  for(const d of docks){
+   d.u=cos(d.bearing);d.v=sin(d.bearing);
+   d.x=seat.x+4.24*d.u;d.z=seat.z+4.24*d.v;
+  }
  }
  return edges;
 }

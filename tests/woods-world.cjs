@@ -83,6 +83,33 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    assert(!contains(1000,1000));
   }
  }
+ // Moving the trees must not turn 1-2-3-4 into a shorter 1-4-3-2.
+ const moved=W.position(examples.build('heights'),[{x:0,y:1.4},{x:-2,y:0},{x:0,y:-1.6},{x:1,y:0}]);
+ const chain=W.setting(moved).pairs;
+ assert.deepEqual(chain,[[0,1],[1,2],[2,3]]);
+ let web=moved;
+ for(const [a,b] of [[0,3],[0,2],[1,3]])web=W.connect(web,web.trees[a].id,web.trees[b].id,'Test');
+ const pairs=W.setting(web).pairs;
+ assert.equal(pairs.length,6);
+ // Sample the actual terrain mask between the approaches of four plots.
+ const corners=[[-14,13],[-14,-13],[14,-13],[14,13]].map(([x,z])=>({x,z,direct:'space',setting:{},palette:{}}));
+ const open=trails(corners,1,chain),complete=trails(corners,1,pairs);
+ assert(open(-14,0)<.1&&open(0,-13)<.1&&open(14,0)<.1);
+ assert(open(0,13)>3&&open(0,0)>3,'no shortcut to the fourth tree');
+ for(const [a,b] of pairs){
+  const x=.68*corners[a].x+.32*corners[b].x,z=.68*corners[a].z+.32*corners[b].z;
+  assert(complete(x,z)<1,'road for '+a+' to '+b);
+ }
+ const without=trails(corners,1,pairs.filter(([a,b])=>a!==0||b!==2));
+ assert(without(-5,4.6)>3&&without(-5,-4.6)<1,'removing one diagonal leaves the other in place');
+ assert.equal(trails(corners,1,[])(0,13),5,'removing the last link clears all roads');
+ assert.equal(links.cableLayout(corners,pairs).length,6);
+ assert(corners.every(s=>s.docks.length===3));
+ assert.equal(links.cableLayout(corners,[]).length,0);
+ const roofSeats=links.sharedLayout(corners,'rooftop');
+ const onlyPair=links.floorPlan(roofSeats,'rooftop',[[0,2]]);
+ assert.equal([...onlyPair.cells.values()].filter(c=>c.door).length,2);
+ assert.equal(links.floorPlan(roofSeats,'rooftop',[]).cells.size,0);
  const reefs=[0,1].map(i=>({x:i*22,z:0,setting:{place:'reef'},palette:{reef:true}}));
  const sharedSea=landscape(reefs,noise,null,'coast',1,{realm:'reef'});
  for(let x=0;x<22;x+=.15){
@@ -147,7 +174,8 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
   const w=examples.build(g.id),group=seats(w),scale=W.sizes[w.size];
   const wider=arrange(w.trees.map(t=>({...t,...model.sceneOf(t.design)})),scale);
   group.forEach((p,i)=>assert(Math.hypot(p.x*scale-wider[i].x,p.z*scale-wider[i].z)<.001));
-  const field=landscape(group,noise,null,W.background(w),scale);
+  // Exercise every example's entrances with its links on a shared surface.
+  const field=landscape(group,noise,null,W.background(w),scale,{pairs:W.setting(w).pairs});
   for(const t of group){
    const z=t.z+(t.palette.reef?8.7:t.palette.route==='street'?4.8:t.palette.raised?6.4:t.palette.inside?4.6:4.1);
    assert(field.pathAt(t.x,z)<.001,g.id+' approach is connected');

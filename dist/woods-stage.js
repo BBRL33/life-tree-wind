@@ -173,7 +173,9 @@ export function mount(selectTree){
    if(!a||!b)continue;
    const mid=a.anchor.clone().lerp(b.anchor,.5);mid.y+=Math.min(3,a.anchor.distanceTo(b.anchor)*.16);
    const curve=new T.QuadraticBezierCurve3(a.anchor,mid,b.anchor);
-   const line=new T.Mesh(new T.TubeGeometry(curve,32,.021,5,false),new T.MeshBasicMaterial({transparent:true,depthWrite:false}));
+   const line=new T.Mesh(new T.TubeGeometry(curve,32,.021,5,false),new T.MeshBasicMaterial({transparent:true,depthWrite:false,depthTest:false,fog:false}));
+   // The overview connector remains legible across tall city blocks.
+   line.renderOrder=100;
    line.userData.ids=[a.id,b.id];line.name=edge.meaning;links.add(line);
   }
   caption();

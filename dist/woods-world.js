@@ -64,7 +64,7 @@ export function palette(tree){
 export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges=[]){
  const {realm='surface',label,lunar}=plan;
  const indoor=['tomb','backrooms','cave'].includes(realm);
- const pathAt=theme&&!indoor&&realm!=='skyland'?trails(seats,scale):()=>5;
+ const pathAt=theme&&!indoor&&!['skyland','rooftop'].includes(realm)?trails(seats,scale,plan.pairs):()=>5;
  const lakes=seats.filter(s=>s.palette.reef);
  const facilities=seats.filter(s=>s.palette.raised);
  const courts=seats.filter(s=>s.palette.inside);
@@ -87,9 +87,10 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
   if(realm==='reef'){
    // One seabed with shallow sand channels between the coral heads.
    const seat=nearest(x,z),d=hypot(x-seat.x,z-seat.z);
-   const shelf=ss(d,2.61,6),sand=.71+grain*.29+.065*sin(z*6+sin(x)*4);
+   const channel=(1-ss(pathAt(x,z)+.17*(grain-.5),.46,1.57))*ss(d,2.66,4.33);
+   const shelf=ss(d,2.61,6),sand=.71+grain*.29+.065*sin(z*6+sin(x)*4)+.24*channel;
    return {seat,height:-lakeDepth+shelf*(.65*(broad-.46)+.26*(grain-.5))-
-    1.67*ss(d,9,19)*broad,color:[.205*sand,.399*sand,.395*sand],cover:[0,.87,.13,0]};
+    1.67*ss(d,9,19)*broad-.16*channel,color:[.205*sand,.399*sand,.395*sand],cover:[0,.87,.13,0]};
   }
   const [u,v]=warp(x,z);
   let nearestDistance=Infinity,total=0,y=0,r=0,g=0,b=0,dominant,high=-1;
@@ -243,7 +244,7 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
   return x<left||x>right||z<back||z>front;
  }
  const walkDiameter=max(250,2*hypot(max(abs(left),abs(right))+8,max(abs(back),abs(front))+32));
- const field={nearest,sample,pathAt,walkSurface,blocked,transport,scale,theme,realm,indoor,label,lunar,walkDiameter,heightAt:(x,z)=>sample(x,z).height};
+ const field={nearest,sample,pathAt,pairs:plan.pairs,walkSurface,blocked,transport,scale,theme,realm,indoor,label,lunar,walkDiameter,heightAt:(x,z)=>sample(x,z).height};
  return field;
 }
 
@@ -681,13 +682,14 @@ function reef(studio,world,seat,field,ticks){
 
 export function buildWorld(studio,root,seats,ticks,theme='woodland',scale=1,plan={}){
  const direct=plan.realm&&plan.realm!=='surface'?plan.realm:null;
- const edges=direct==='skyland'?cableLayout(seats):[];
+ const edges=direct==='skyland'?cableLayout(seats,plan.pairs):[];
  const world=new T.Group();world.name='Surface';root.add(world);
  const top=new C(0),bottom=new C(0);
- for(const seat of seats){
+ const linked=plan.pairs?new Set(plan.pairs.flat()):null;
+ for(const [i,seat] of seats.entries()){
   seat.palette=palette(seat);
   if(seat.setting.variant==='tomb'||seat.setting.variant==='backrooms')seat.palette.ice=false;
-  seat.direct=direct;seat.solo=seats.length===1;
+  seat.direct=direct;seat.solo=linked?!linked.has(i):seats.length===1;
   seat.offworld=direct==='space';
   if(seat.offworld){
    // The planet is the ground itself. Suppress landing pads, lawn and frost.
