@@ -53,12 +53,20 @@ export function atmosphere(studio,field,seats,hemi){
   air.setScalar(0);light.setScalar(0);sky.setScalar(0);fill.setScalar(0);dir.setScalar(0);
   let total=0,weight=0,key=0,bounce=0,shade=0,dark=0,haze=0;
   const wanted=Object.create(null);
+  // The camera passes the doorway continuously. Sample the same mix of
+  // exterior and interior on both sides of the portal plane, even on
+  // reduced motion or after a slow frame.
+  const portal=walking&&area?.stop?.below?area.stop:null;
+  const threshold=portal&&Math.abs(eye.x-portal.x)<1.55&&Math.abs(eye.z-portal.z)<1.8;
+  const room=threshold?portal.seat:field.below;
+  const depth=threshold?smoothstep(portal.z-eye.z,-1.8,1.8):+!!field.below;
   let subject=seats[0],wooded=0,frost=0;
   for(const c of local){
    const s=c.seat,d2=(eye.x-s.x)**2+(eye.z-s.z)**2;
    const remote=s.stop?.kind==='ship'?space:s.room?0:1;
    const share=terrestrial?remote:1;
-   const w=field.below?+(s===field.below):share*lerp(1/seats.length,1/(1+d2/(52*(field.scale||1)**2))**2,near);
+   const surface=share*lerp(1/seats.length,1/(1+d2/(52*(field.scale||1)**2))**2,near);
+   const w=lerp(surface,+(s===room),depth);
    const name=s.setting.style||'real';
    wanted[name]=(wanted[name]||0)+w;
    if(s.palette.trees)wooded+=w;
@@ -78,10 +86,10 @@ export function atmosphere(studio,field,seats,hemi){
   }
   for(const c of [air,light,sky,fill])c.multiplyScalar(1/total);
   dir.y=Math.max(.52*total,dir.y);dir.normalize();
-  const p=subject.palette,indoor=field.indoor?1:p.inside&&field.below?near:0;
+  const indoor=field.indoor?1:depth*near;
   night=lerp(night,Math.max(dark/total,space),mix);
   cloud=lerp(cloud,shade/total,mix);
-  const chamber=(field.indoor||!!field.below)&&subject.setting.variant==='backrooms';
+  const chamber=(field.indoor||!!room)&&subject.setting.variant==='backrooms';
   if(indoor){
    air.lerp(new C(chamber?'#c4ac68':'#575771'),indoor);
    fill.lerp(new C(chamber?'#fff4cc':'#b7b9ed'),indoor);

@@ -145,7 +145,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  let trunkRadius=1.15;
  let vx=0,vz=0,vy=0,feet=0,grounded=true,water=false,phase=0,bob=0,jump=0;
  let supportY=0,launchY=0,grace=0,launched=false,touchdown=0;
- let stepLag=0,landing=0,landingTime=0,depth=0,onDeck=false;
+ let stepLag=0,landing=0,landingTime=0,depth=0,onDeck=false,ice=false;
  // Use the resolved ground, including steps and piers. Sample nearby ground
  // separately under each boot so a planted sole can follow uneven terrain.
  function footing(x,z){
@@ -489,7 +489,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   orbit={position:camera.position.clone(),target:controls.target.clone(),fov:camera.fov,near:camera.near};
   controls.enabled=false;camera.fov=68;camera.near=.045;
   grace=touchdown=0;launched=false;supportY=entry.y;
-  feet=entry.y;water=entry.wet;depth=water?entry.line-feet:0;onDeck=false;grounded=true;vy=phase=bob=stepLag=landing=landingTime=0;
+  feet=entry.y;water=entry.wet;ice=!!entry.ice;depth=water?entry.line-feet:0;onDeck=false;grounded=true;vy=phase=bob=stepLag=landing=landingTime=0;
   camera.position.set(entry.x,feet+standing,entry.z);yaw=entry.angle;pitch=.19;
   look();animate(0,0,0);camera.updateProjectionMatrix();
   button.setAttribute('aria-pressed','true');button.textContent='Pause';
@@ -504,7 +504,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   const speed=(water?2.34:sprint?runSpeed:walkSpeed)/Math.max(1,Math.hypot(side,forward));
   // Reduced traction on the frozen surface. A dry pier or crossing
   // restores normal grip immediately, even over an iced lake.
-  const ice=grounded&&!onDeck&&level(x,z)?.ice;
+  // Reuse the resolved floor from the previous physics substep.
   const grip=ice?(forward||side?2.28:1.46):(forward||side?10:14);
   const response=1-Math.exp(-dt*(grounded?grip:3.5));
   vx+=((side*Math.cos(yaw)-forward*Math.sin(yaw))*speed-vx)*response;
@@ -536,7 +536,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
    if(!wasGrounded)touchdown=impact;
    feet=floor.y;vy=0;launched=false;
   }
-  supportY=floor.y;water=floor.wet&&grounded;
+  supportY=floor.y;water=floor.wet&&grounded;ice=grounded&&!!floor.ice;
   depth=water?floor.line-feet:0;onDeck=!!floor.deck;
   // Smooth steps and curbs only. In flight the eye follows the ballistic arc.
   if(grounded&&wasGrounded)stepLag+=oldFeet-feet;
@@ -577,7 +577,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   if(!orbit||paused||ride||!grounded)return false;
   const start={x:camera.position.x,y:feet,z:camera.position.z};
   vx=vz=vy=jump=bob=stepLag=landing=depth=0;
-  onDeck=true;water=false;
+  onDeck=true;water=false;ice=false;
   let time=0;
   ride=dt=>{
    time=Math.min(duration,time+dt);

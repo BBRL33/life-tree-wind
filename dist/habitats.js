@@ -324,6 +324,108 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   }
   return coral;
  }
+ // The walk surface and the mesh share a bank-to-bank profile in local
+ // habitat coordinates. The Woods versions use a smaller terrain scale.
+ let span=null;
+ function crossingAt(x,z,margin=0){
+  if(!span||Math.abs(z-span.z)>span.width/2+margin||x<span.a-margin||x>span.b+margin)return null;
+  return span.top(x);
+ }
+ function hazardBridge(place,soil,rand){
+  const hot=place==='volcano',scale=woods?(hot?.315:.43):1;
+  const z=hot?6.45:0,width=(hot?1.33:1.57)/scale;
+  const unit=1/scale,vent=nature.vent;
+  let a,b;
+  if(hot){
+   const center=vent.path(z),reach=Math.max(vent.width(z)*1.65,1.34)+.53*unit;
+   a=center-reach;b=center+reach;
+  }else{
+   // The refinery tanks and the two outfalls flank the open centre bay.
+   // Follow the first submerged reach from the tree to the outer bank.
+   const water=woods?soil(0,z).water:-.06;
+   const wet=x=>soil(x,z).height<water+.04*unit;
+   const dir=woods?1:-1;
+   let i=.6*unit;
+   while(i<14&&!wet(dir*i))i+=.09;
+   if(i>=14)return;
+   const from=i;
+   while(i<18&&wet(dir*i))i+=.09;
+   a=Math.min(dir*from,dir*i)-.43*unit;b=Math.max(dir*from,dir*i)+.43*unit;
+  }
+  const y0=soil(a,z).height+.092*unit,y1=soil(b,z).height+.092*unit;
+  const length=b-a,mid=(a+b)/2;
+  const cap=Math.max(y0,y1,(hot?vent.level(z):woods?soil(0,z).water:-.06)+.34*unit);
+  const top=x=>{
+   const t=Math.max(0,Math.min(1,(x-a)/length));
+   return y0+(y1-y0)*t+4*t*(1-t)*(cap-(y0+y1)*.5+.049*unit);
+  };
+  span={a,b,width,z,top};
+  const g=add(new T.Group(),mid,0,z),volumes=g.userData.walkVolumes=[];
+  g.name=hot?'Obsidian causeway':'Refinery catwalk';
+  const rows=[],iron=[],studs=[];
+  const n=Math.ceil(length*scale/(hot?.34:.13)),pitch=length/n;
+  const beam=(list,x,y,v,w,h,d,tone,angle=0)=>list.push([x-mid,y,v,w,h,d,tone,angle]);
+  if(hot){
+   // Fractured glassy caps over a rib of older columnar basalt. Flatten
+   // only the tread so the outside faces keep their chipped silhouettes.
+   const glass=solid('#ffffff',{roughness:.24,metalness:.29});
+   glass.userData.mineral=true;
+   const flank=solid('#ffffff',{roughness:.73});flank.userData.mineral=true;
+   const slab=nature.rock(19,4),p=slab.attributes.position;
+   slab.computeBoundingBox();const size=slab.boundingBox.getSize(new T.Vector3());
+   slab.center();slab.scale(1/size.x,1/size.y,1/size.z);
+   for(let i=0;i<p.count;i++)p.setY(i,Math.min(.18,p.getY(i)));
+   slab.computeVertexNormals();
+   for(let j=0;j<n;j++){
+    const x=a+(j+.5)*pitch,y=top(x),angle=Math.atan2(top(x+pitch/2)-top(x-pitch/2),pitch);
+    for(const side of [-1,1]){
+     const u=x+side*.06*pitch;
+     beam(rows,u,y-.19*unit,side*width*.224,1.69*pitch,1.06*unit,width*(.72+.11*rand()),
+      ['#26212d','#383442','#171925','#302933'][j%4],angle);
+     const depth=.85+rand()*.38;
+     beam(iron,u,y-(depth*.5+.086)*unit,side*width*(.37+.064*rand()),pitch*.67,depth*unit,pitch*.76,
+      rand()<.5?'#3d3134':'#251e24',angle);
+    }
+   }
+   batch(slab,glass,rows,g);
+   batch(new T.CylinderGeometry(.86,1,1,7),flank,iron,g);
+   return;
+  }
+  // Serrated steel treads, drain slots and a pair of channel stringers.
+  const rust=()=>['#984f2d','#773d28','#a66038','#744636','#a1764b'][Math.floor(rand()*5)];
+  for(let j=0;j<n;j++){
+   const x=a+(j+.5)*pitch,y=top(x),slope=Math.atan2(top(x+pitch/2)-top(x-pitch/2),pitch);
+   beam(rows,x,y-.035*unit,0,pitch*.86,.069*unit,width,j%4?'#525854':'#686b61',slope);
+   for(const sign of [-1,1]){
+    const u=sign*width*.43;
+    beam(rows,x,y-.124*unit,u,pitch*1.09,.181*unit,.079*unit,rust(),slope);
+    beam(rows,x,y-.199*unit,u,pitch*1.09,.032*unit,.15*unit,'#403d39',slope);
+    beam(rows,x,y+.007*unit,sign*width*.386,pitch*.88,.009*unit,.073*unit,j%4<2?'#e6ad3b':'#242828',slope);
+    beam(studs,x,y+.011*unit,u,.014*unit,.022*unit,.014*unit,'#bbb4a4');
+   }
+  }
+  const bays=Math.max(3,Math.ceil(length*scale/1.22));
+  for(const sign of [-1,1]){
+   const v=sign*(width/2-.067*unit);
+   for(let i=0;i<=bays;i++){
+    const x=a+i*length/bays,y=top(x);
+    beam(iron,x,y+.441*unit,v,.043*unit,.957*unit,.043*unit,rust());
+    for(const h of [.065,.46,.899])beam(iron,x,y+h*unit,v,.057*unit,.078*unit,.057*unit,'#645042');
+    beam(rows,x,y+.02*unit,v,.145*unit,.04*unit,.145*unit,'#303431');
+    if(i===0||i===bays)beam(rows,x,y-.493*unit,v,.209*unit,.94*unit,.205*unit,'#5f584e');
+    if(i===bays)continue;
+    const dx=length/bays,dy=top(x+dx)-y;
+    for(const h of [.46,.9]){
+     const r=(h>.5?.037:.024)*unit;
+     beam(iron,x+dx/2,y+dy/2+h*unit,v,r,Math.hypot(dx,dy)+.033*unit,r,rust(),-Math.atan2(dx,dy));
+    }
+    volumes.push([x-mid+dx/2,y+dy/2,v,dx,.95*unit,.078*unit,'box']);
+   }
+  }
+  const steel=solid('#ffffff',{roughness:.68,metalness:.56});
+  batch(new T.BoxGeometry(),steel,rows,g);
+  batch(new T.CylinderGeometry(1,1,1,12),steel,[...iron,...studs],g);
+ }
  function landscape(id,rand,soil,clearance,variant){
   // Store parts in batches, keeping tall clusters independent where a
   // camera may pass through a grove, arch or bank of planted shelves.
@@ -699,6 +801,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    for(let j=0;j<175;j++){
     const z=-22+rand()*37,u=vent.path(z),w=vent.width(z),sign=j%2?1:-1;
     const x=u+sign*w*(1.06+rand()*.95),y=soil(x,z).height;
+    if(crossingAt(x,z,.56)!==null)continue;
     blob(x,y-.037,z,.27+rand()*.26,.21+rand()*.24,.28+rand()*.46,'#382731',.24*rand(),rand()*tau);
    }
    const basalt=solid('#ffffff');basalt.userData.mineral=true;
@@ -2189,8 +2292,14 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   motes.name='Bank fireflies';animate.push(t=>{time.value=t;});
  }
  return {
+  crossingAt,
   build(place,key,night,sample=()=>({height:0,land:true}),clearance=()=>true,options={}){
-   clear();const random=seeded(key+' '+place);
+   clear();span=null;const random=seeded(key+' '+place);
+   if(place==='volcano'||place==='waste'){
+    hazardBridge(place,sample,seeded('crossing '+key));
+    const free=clearance;
+    clearance=(x,z)=>crossingAt(x,z,woods?1.95:.79)===null&&free(x,z);
+   }
    const variant=options.variant||(place==='city'?'square':'');
    if(place==='rooftop')roof(random,night,options.architecture,variant,options.skyline);
    if(place==='town'){

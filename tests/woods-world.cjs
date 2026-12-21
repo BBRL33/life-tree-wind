@@ -10,10 +10,11 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  const {trails,outerTerrain,gridSearch}=Function('T',source('woods-scenery.js')+'\nreturn {trails,outerTerrain,gridSearch};')(T);
  const corridors=Function('T','gridSearch',source('woods-corridors.js')+
   '\nreturn {corridors,crossings,shapeCorridors,fallsCenter,lipHeight,reserved,buildCorridors};')(T,gridSearch);
+ corridors.iceShelf=Function('T',source('woods-ice.js')+'\nreturn iceShelf;')(T);
  const W=require('../dist/woods.js');
  const routes=Function('T',source('woods-routes.js')+'\nreturn {builder,routeFor,routes,elevated,passage,entryFor,transit,onLanding};')(T);
  const passages=Function('T','builder',source('woods-passages.js')+
-  '\nreturn {cavernShell,adornEntrance,stair};')(T,routes.builder);
+  '\nreturn {cavernShell,adornEntrance,stair,doorViews};')(T,routes.builder);
  const links=Function('T','builder',source('woods-links.js')+
   '\nreturn {sharedLayout,floorPlan,cableLayout,onIsland,joinHabitats};')(T,routes.builder);
  const {arrange,palette,landscape,lakeDepth,ground,waterfall}=Function('T','routeFor','transit','onLanding','trails','outerTerrain',...Object.keys(corridors),source('woods-world.js')+
@@ -255,6 +256,33 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
     if(key)press(false);
    }};
   }
+  // The fractured coastline, visible floes and walking surface must agree.
+  const winter={x:0,z:0,phase:0,setting:{place:'lake',season:'winter'},site:{},climate:{}};
+  winter.palette=palette(winter);
+  const coast=landscape([winter],noise,null,'coast'),iceScene=new T.Group(),ticks=[];
+  ground(kit,[winter],iceScene,coast,ticks);
+  const plate=iceScene.getObjectByName('Fractured lake ice'),chips=iceScene.getObjectByName('Drifting ice floes');
+  assert(plate&&chips&&plate.material===chips.material&&chips.material===coast.water.material);
+  assert(coast.walkSurface(-5,1).frozen&&!coast.walkSurface(17,0).frozen);
+  const {pieces,contact}=coast.ice;
+  assert(pieces.length>=3);
+  const shard=pieces.find(p=>p.r>.4&&p.z> -8);
+  assert(shard&&coast.walkSurface(shard.x,shard.z).frozen);
+  const eye=new T.PerspectiveCamera(64,1,.045,120);
+  eye.position.set(0,4,0);eye.lookAt(0,12,1);eye.updateMatrixWorld();
+  assert(!coast.waterVisible(eye),'skip reflection when all water is behind the view');
+  eye.lookAt(0,0,-9);eye.updateMatrixWorld();assert(coast.waterVisible(eye));
+  const offsets=chips.geometry.attributes.uv.array.slice(),start=chips.geometry.attributes.position.array.slice();
+  const tick=ticks.at(-1);
+  contact(shard,shard.y,1.62,.016,()=>{});
+  assert.equal(shard.load,1);
+  let pushes=0;
+  contact({x:shard.x+shard.r+.18,z:shard.z},-.73,1.62,.016,()=>pushes++);
+  assert(pushes>0&&shard.vx<0,'a swimmer displaces a floe');
+  for(let i=0;i<60;i++)tick(i/60,1/60);
+  assert.notDeepEqual(start,chips.geometry.attributes.position.array);
+  assert.deepEqual(offsets,chips.geometry.attributes.uv.array,'texture stays attached while drifting');
+  for(const p of pieces)assert(coast.heightAt(p.x,p.z)<0&&Number.isFinite(p.y));
   const span=f.routes.crossings[0],a=span.axis;
   for(const kind of ['log','stone','timber','rocks']){
    const crossing=new T.Group();
@@ -267,6 +295,24 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    if(kind==='rocks'){events.keydown({key:' ',preventDefault(){}});events.keyup({key:' ',preventDefault(){}});}
    step(63,'w');
    assert((p.x-span.x)*a.x+(p.z-span.z)*a.z< -1.6&&p.y>1.81,kind+' reaches the opposite bank');
+  }
+  const nature=Function('T',source('nature.js')+'\nreturn createNature(T,true);')(T);
+  const habitat=Function(source('habitats.js')+'\nreturn createHabitats;')();
+  const scenery=Function('T','createHabitats','clearFade',source('woods-places.js')+'\nreturn sceneryFor;')(T,habitat,()=>{});
+  for(const [place,variant] of [['volcano','original'],['waste','refinery'],['waste','lagoon']]){
+   const h={x:0,z:0,setting:{place,variant},site:{},phase:0,climate:{},id:variant};
+   h.palette=palette(h);
+   const plot=landscape([h],noise,nature.vent,'basalt'),parent=new T.Group();
+   ground(kit,[h],parent,plot,[]);h.floor=plot.heightAt(0,0);
+   scenery({...studio,nature,dressSurfaces(){}},parent,h,plot,[]);
+   const hot=place==='volcano',z=hot?6.45*.315:0;
+   const center=hot?.315*nature.vent.path(6.45):3.1;
+   assert(h.crossingAt(center,z)!=null&&!plot.walkSurface(center,z).blocked);
+   assert(plot.walkSurface(hot?.315*nature.vent.path(-5):3,hot?-5*.315:-1.14).blocked,'exposed liquid remains blocked');
+   const entry={x:hot?.98:2.35,z,angle:-Math.PI/2,radius:1.97};
+   const rider=walkIn(plot,entry,parent);
+   rider.step(hot?82:115,'w');
+   assert(rider.p.x>(hot?1.96:5.13)&&h.crossingAt(rider.p.x,z)===null&&plot.heightAt(rider.p.x,z)>0,place+' crossing reaches dry land at '+rider.p.x);
   }
   const tower=new T.Group(),s={x:0,z:0,setting:{place:'rooftop'},site:{},phase:0};
   s.palette=palette(s);routes.elevated(studio,tower,s);
@@ -310,6 +356,32 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
   }
   assert.equal(rayHit(shell,0,eye,s.center),Infinity,'there is a clear way into the stair');
   for(const side of [-1,1])assert(rayHit(shell,0,eye,s.center,side*1.48,0,4.6)<6,'closed jamb');
+ }
+ {
+  const scene=new T.Scene(),world=new T.Group(),room=new T.Group(),camera=new T.PerspectiveCamera(68,1.5,.045,360);
+  scene.add(world,room);
+  const seat={x:0,z:0,room,id:'office',setting:{place:'liminal',variant:'backrooms'}};
+  seat.floor=routes.passage(studio,world,room,seat);
+  const door=seat.stop,test={transport:{portals:[door]},walking:true};
+  let target=null,draws=0,width=0;
+  const renderer={getRenderTarget:()=>target,setRenderTarget:v=>{target=v;},shadowMap:{autoUpdate:true},
+   getDrawingBufferSize:v=>v.set(1200,800),clear(){},render(){draws++;width=target.scissor.z;}};
+  passages.doorViews({...studio,scene,camera,renderer},world,test,[]);
+  room.visible=false;test.prepareDoors();
+  assert(draws===1&&world.visible&&!room.visible&&!target&&renderer.shadowMap.autoUpdate);
+  function crossing(d,dir){
+   test.below=d<0?seat:null;world.visible=d>=0;room.visible=d<0;
+   camera.position.set(0,door.low+1.62,door.z+d);
+   camera.lookAt(0,door.low+1.62,door.z+d+dir);camera.updateMatrixWorld();
+   test.preview();
+   assert(!target&&renderer.shadowMap.autoUpdate&&room.visible===(d<0));
+  }
+  crossing(3,-1);assert(draws===2&&width<900,'limit doorway rendering to visible pixels');
+  crossing(.02,-1);assert.equal(draws,3);
+  crossing(-.02,-1);assert.equal(draws,3,'skip the reverse pass behind the player');
+  crossing(-.02,1);assert.equal(draws,4);
+  crossing(.02,1);assert.equal(draws,4,'no extra room render on exit');
+  test.cleanup.forEach(fn=>fn());
  }
  const depths=seats(examples.build('depths')),below=landscape(depths,noise);
  for(const s of depths){

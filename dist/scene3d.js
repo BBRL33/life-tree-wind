@@ -713,7 +713,11 @@ float surfaceSun(){
 // The wind on the water. Still air leaves it nearly a mirror. A breeze brings ripples that run downwind. Gusts cross it in darker patches where the ripples are sharper, and a strong wind raises waves that roll with it.
 void main(){
  if(uIce>.5){
+  #ifdef WOODS_WATER
+  vec2 st=vOut;
+  #else
   vec2 st=vW.xz;
+  #endif
   vec3 grain=texture2D(drift,st*.051).rgb;
   vec3 chip=texture2D(drift,mat2(.8,.6,-.6,.8)*st*.39+grain.gb*.16).rgb;
   vec2 bend=(grain.rg-.5)*.16+(chip.rg-.5)*.039;
@@ -721,6 +725,9 @@ void main(){
   float crack=iceSeam(st*.32+bend*.43+(chip.bg-.5)*.018+(fleck.br-.5)*.007);
   crack*=smoothstep(.22,.71,grain.b*.6+chip.b*.31+fleck.g*.22)*(1.-smoothstep(5.,16.,distance(vW,cameraPosition)));
   float snow=clamp((1.-smoothstep(.04,1.26,vBank.r))*.68+grain.b*.29+grain.r*.16+chip.b*.12-.085,0.,1.);
+  #ifdef WOODS_WATER
+  crack+=vBank.g*.72;
+  #endif
   vec3 eye=normalize(cameraPosition-vW);
   float glaze=pow(1.-max(0.,eye.y),3.);
   vec3 base=mix(vec3(.125,.285,.39),vec3(.84,.93,.97),snow);
@@ -1892,6 +1899,8 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   const districtKey=pl.urban?pl.urban+':'+env.architecture+':'+env.variant:'';if(districtKey!==settlementKey){if(settlement){land.remove(settlement.g);settlement.dispose();settlement=null;}settlementKey=districtKey;if(districtKey){settlement=buildSettlement(pl.urban,env.architecture,{hazed,seeded,glowTex,groundTextures:GT,compact,variant:env.variant});settlement.g.position.y=GROUND_Y;land.add(settlement.g);}}
   env.mapRadius=80;env.nearHeight=env.outerHeight=null;
   if(!painted&&pl.far)horizonLine(pl.far,pl.farCol,sc,season,sea,!!isle,groundCol);else terrainHeight=()=>0;env.originalHeight=terrainHeight;env.terrainColor=groundCol.clone().multiplyScalar(1.12);placeSet();const clear=(x,z)=>{
+   if(s.place==='waste'&&Math.abs(z)<1.6&&x< -2&&x> -9||
+    s.place==='volcano'&&Math.abs(z-6.45)<1.6&&Math.abs(x-nature.vent.path(6.45))<3.7)return false;
    if(s.place==='liminal'&&s.variant==='highway'&&Math.abs(x+6)<3.28)return false;
    if(pl.cliffFalls&&x<lipX(z)&&x>-14&&Math.abs(z+4)<2.5)return false;
    return !landmarks.covers(x,z)&&(!stageSet||!stageSet.covers(x,z));
@@ -2735,12 +2744,14 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    W.uSky.value.copy(field.top);W.uHorizon.value.copy(field.mist);
    W.uHasSky.value=+!!field.panorama;W.tSky.value=field.panorama||null;
    W.uMirror.value=0;
-   if(camera.position.y<.09||quality.mirror<=320)return;
+   if(camera.position.y<.09||quality.mirror<=320||!field.waterVisible(camera))return;
    W.uMirror.value=.78;
    mirrorCam.fov=Math.min(110,camera.fov*2);mirrorCam.aspect=1;
    mirrorCam.near=.076;mirrorCam.far=camera.far;
    mirrorCam.position.copy(camera.position);mirrorCam.position.y*=-1;
-   reflectionTarget.copy(controls.target);reflectionTarget.y*=-1;
+   if(field.walking)camera.getWorldDirection(reflectionTarget).add(camera.position);
+   else reflectionTarget.copy(controls.target);
+   reflectionTarget.y*=-1;
    mirrorCam.lookAt(reflectionTarget);mirrorCam.updateProjectionMatrix();mirrorCam.updateMatrixWorld();
    W.uTex.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
    const old=renderer.getRenderTarget(),planes=renderer.clippingPlanes,shadows=renderer.shadowMap.autoUpdate;
@@ -2789,6 +2800,8 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   contact:contacts.resolve,
   colliders:range=>collectWalkShapes(THREE,scene,range),
   surface(x,z){
+   const deck=habitat.crossingAt(x,z);
+   if(deck!==null)return {height:deck+land.position.y,land:true,water:null};
    const soil=setGroundAt(x,z);
    // Planting clearances are not barriers. Use the visible footprint of
    // the floor here, leaving walls and curbs to the collision system.

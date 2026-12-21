@@ -41,7 +41,7 @@ export function fallsCenter(s,z){
 }
 export const lipHeight=z=>3.02+.083*max(0,-z-4);
 export function corridors(seats,{left,right,back,front}){
- const rivers=[],roads=[],sources=[];
+ const rivers=[],roads=[],sources=[],hazards=seats.filter(s=>['acid','lava'].includes(s.palette.liquid));
  const x0=floor(left)-4,z0=floor(back)-4,w=ceil(right)-x0+5,h=ceil(front)-z0+5;
  const point=k=>({x:x0+k%w,z:z0+floor(k/w)});
  const id=p=>Math.round(p.x-x0)+Math.round(p.z-z0)*w;
@@ -136,7 +136,7 @@ export function corridors(seats,{left,right,back,front}){
   }
  }
  const water=index(rivers),road=index(roads);
- return {rivers,roads,sources,water,road,crossings:[]};
+ return {rivers,roads,sources,water,road,hazards,crossings:[]};
 }
 
 // Carve last, after road grading and biome blending. Never let a trail
@@ -218,6 +218,9 @@ export function crossings(routes,pathAt,theme){
 }
 export function reserved(routes,x,z,r=0){
  if(!routes)return false;
+ if(routes.hazards.some(s=>s.palette.liquid==='acid'?
+  abs(z-s.z)<.95+r&&abs(x-s.x-3.15)<2.46+r:
+  abs(z-s.z-2.03)<.89+r&&abs(x-s.x-.82)<1.57+r))return true;
  if(routes.road(x,z)?.edge<r+.2)return true;
  if(routes.water(x,z)?.edge<r+.12)return true;
  if(routes.sources.some(s=>abs(x-s.x-2.75)<2.3+r&&z<s.z-2.66+r&&z>s.z-8.37-r))return true;

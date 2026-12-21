@@ -101,7 +101,7 @@ export function sceneryFor(studio,world,seat,field,ticks){
  };
  const clear=(x,z)=>{
   const u=x*scale,v=z*scale,r=hypot(u,v);
-  return r<(p.raised?3.54:8.13*field.scale)&&available(seat,u,v)&&field.nearest(seat.x+u,seat.z+v)===seat;
+  return !field.reserved?.(seat.x+u,seat.z+v,.18)&&r<(p.raised?3.54:8.13*field.scale)&&available(seat,u,v)&&field.nearest(seat.x+u,seat.z+v)===seat;
  };
  function skyline(x,z,w,d,y){
   const u=x*scale,v=z*scale,hw=w*scale/2,hd=d*scale/2;
@@ -146,6 +146,10 @@ export function sceneryFor(studio,world,seat,field,ticks){
    if(o.userData.wall)fadeObstruction(o,blocked,dt,min,!dt);
   },clearFade,woods:true});
  kit.build(id,roof?'Woods skyline':s.picture||seat.id,lamps,soil,clear,roof?{...s,architecture:'plain',skyline}:s);
+ if(volcano||id==='waste')seat.crossingAt=(x,z)=>{
+  const deck=kit.crossingAt((x-seat.x)/scale,(z-seat.z)/scale);
+  return deck===null?null:floor+high*deck;
+ };
  const g=kit.root;
  if(roof)g.position.set(-seat.x,0,-seat.z);
  else g.position.y=floor-seat.floor;
@@ -198,13 +202,15 @@ export function groundLife(studio,world,seats,field,ticks){
   for(const job of patches.values())job.then(pair=>pair?.forEach(g=>g.dispose()));
   patches.clear();
  });
- const lamps=[];
- world.traverseVisible(o=>{if(o.isPointLight||o.isSpotLight)lamps.push(o);});
- // Avoid a shader variant per camera position. Keep a fixed count of
- // nearby lights, with priority for beacons and the brightest fixtures.
- if(lamps.length){
-  const pos=new T.Vector3();
-  ticks.push(()=>{
+ // Select a fixed light budget independently for each render layer.
+ // Competing across hidden rooms changed NUM_POINT_LIGHTS as the eye
+ // moved, compiling new shader variants mid-stride and at the doorway.
+ const pos=new T.Vector3();
+ for(const layer of [field.surface,...seats.map(s=>s.room).filter(Boolean)]){
+  const lamps=[];
+  layer.traverse(o=>{if(o.isPointLight||o.isSpotLight)lamps.push(o);});
+  if(!lamps.length)continue;
+  function rank(){
    for(const l of lamps){
     const d=l.getWorldPosition(pos).distanceToSquared(studio.camera.position);
     l.userData.priority=l.intensity/(1+d)+(l.userData.beacon?1:0);
@@ -212,7 +218,8 @@ export function groundLife(studio,world,seats,field,ticks){
    lamps.sort((a,b)=>b.userData.priority-a.userData.priority);
    let point=0,spot=0;
    for(const l of lamps)l.visible=l.isSpotLight?spot++<2:point++<5;
-  });
+  }
+  rank();ticks.push(rank);
  }
  for(const seat of seats){
   animate(studio,seat,field,ticks,shapes,seats.length>1);
@@ -228,7 +235,7 @@ export function groundLife(studio,world,seats,field,ticks){
    return {height,land:height>.02};
   };
   const clearance=(x,z)=>{
-   if(field.pathAt(seat.x+x,seat.z+z)<.93||seat.docks?.some(d=>abs(x*d.v-z*d.u)<1.21&&x*d.u+z*d.v>0))return false;
+   if(field.reserved(seat.x+x,seat.z+z,.27)||field.pathAt(seat.x+x,seat.z+z)<.93||seat.docks?.some(d=>abs(x*d.v-z*d.u)<1.21&&x*d.u+z*d.v>0))return false;
    if(((p.raised||p.inside)&&hypot(x,z)>3.47)||!available(seat,x,z))return false;
    return hypot(x,z)<8.2*field.scale&&field.nearest(seat.x+x,seat.z+z)===seat&&(!p.reef||hypot(x,z)>5.55);
   };

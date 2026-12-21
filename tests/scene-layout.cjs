@@ -560,6 +560,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert(live.habitat.root.getObjectByName(label)?.children.length,label);
  }
  assert.equal(live.W.uAcid.value,1);
+ const catwalk=live.habitat.root.getObjectByName('Refinery catwalk');
+ assert(catwalk?.userData.walkVolumes.length>=6,'railings have collision');
+ assert(live.habitat.crossingAt(catwalk.position.x,0)>0);
  assert(live.W.uMirror.value>0&&live.water.visible);
  assert(live.setGroundAt(0,0).land,'dry roots');
  const wet=(x,z)=>live.setGroundAt(x,z).height<-.06;
@@ -572,6 +575,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  loadScene('volcano','original');
  assert.equal(live.W.uAcid.value,0);
  assert(!live.water.visible&&!live.habitat.root.getObjectByName('Acid bubbles and vapour'));
+ const causeway=live.habitat.root.getObjectByName('Obsidian causeway');
+ assert(causeway&&live.habitat.crossingAt(causeway.position.x,causeway.position.z)>nature.vent.level(causeway.position.z));
+ assert.equal(live.habitat.crossingAt(catwalk.position.x,0),null,'old catwalk removed');
  const lava=live.habitat.root.getObjectByName('Lava channel');
  assert(lava.geometry.index.count>10000&&lava.material.uniforms.clock.value===4);
  assert(live.habitat.root.getObjectByName('Rising embers').isPoints);

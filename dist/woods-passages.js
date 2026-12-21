@@ -307,7 +307,7 @@ export function doorViews(studio,world,field,ticks){
  if(!portals.length)return;
  const {renderer,camera,scene}=studio;
  const view=new T.PerspectiveCamera(),projection=new T.Matrix4();
- const target=new T.WebGLRenderTarget(512,384,{depthBuffer:true});
+ const target=new T.WebGLRenderTarget(512,384,{depthBuffer:true,type:T.HalfFloatType});
  const plane=new T.Plane(),clip=new T.Vector4(),corner=new T.Vector4();
  const size=new T.Vector2(),direction=new T.Vector3();
  (field.cleanup??=[]).push(()=>target.dispose());
@@ -320,7 +320,8 @@ export function doorViews(studio,world,field,ticks){
   const face=new T.Mesh(new T.PlaneGeometry(width,2.68),new T.ShaderMaterial({
    side:T.DoubleSide,uniforms:{preview:{value:null},lit:{value:0}},toneMapped:false,
    vertexShader:`varying vec4 here;void main(){
-    here=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=here;}`,
+    here=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=here;
+    gl_Position.z=max(gl_Position.z,-gl_Position.w*.9999);}`,
    fragmentShader:`varying vec4 here;uniform sampler2D preview;uniform float lit;
     void main(){vec2 q=here.xy/here.w*.5+.5;
     gl_FragColor=vec4(mix(vec3(.01,.009,.007),texture2D(preview,q).rgb,lit),1.);}`
@@ -337,6 +338,67 @@ export function doorViews(studio,world,field,ticks){
    ticks.push(t=>{s.lamp.intensity=5.6+.43*Math.sin(5*t)-3.6*Math.pow(Math.max(0,Math.cos(t*3.8)),62);});
   }
  }
+ // Touch each destination's buffers and light configuration in a small
+ // offscreen pass during loading. A shader compile alone skips uploads.
+ field.prepareDoors=()=>{
+  const previous=renderer.getRenderTarget(),auto=renderer.shadowMap.autoUpdate;
+  const shown=portals.map(s=>s.seat.room.visible),outside=world.visible;
+  const {sun}=studio,light=sun?.position.clone(),focus=sun?.target.position.clone();
+  const shadow=sun?.shadow.camera,original=shadow?.clone();
+  target.setSize(16,16);
+  try{
+   // Include the depth variants used on the first step inside.
+   renderer.shadowMap.autoUpdate=true;world.visible=false;
+   if(shadow){
+    Object.assign(shadow,{left:-18,right:18,top:18,bottom:-18,near:.4,far:100});
+    shadow.updateProjectionMatrix();
+   }
+   for(const s of portals)s.seat.room.visible=false;
+   view.fov=105;view.aspect=1.6;view.near=.04;view.far=180;view.updateProjectionMatrix();
+   renderer.setRenderTarget(target);
+   for(const s of portals){
+    const room=s.seat.room;
+    room.visible=true;
+    if(sun){
+     // Shadow culling uses the light's frustum, not the eye camera.
+     // Aim at the tree in the destination, including offset chambers.
+     sun.target.position.set(s.x,s.high+1.9,s.center);
+     sun.position.copy(sun.target.position).add(new T.Vector3(14,36,19));
+    }
+    view.position.set(s.x,s.low+1.62,s.z-.08);
+    view.lookAt(s.x,s.low+1.62-(s.length?.68:0),s.z-1);
+    renderer.render(scene,view);
+    room.visible=false;
+   }
+  }finally{
+   renderer.setRenderTarget(previous);renderer.shadowMap.autoUpdate=auto;
+   if(sun){sun.position.copy(light);sun.target.position.copy(focus);shadow.copy(original);}
+   world.visible=outside;
+   portals.forEach((s,i)=>{s.seat.room.visible=shown[i];});
+  }
+ };
+ const point=new T.Vector4(),bounds=new T.Vector4(),windowRect=new T.Vector4();
+ // Project the actual doorway, including the camera's vertical aim.
+ // A portal behind the walker needs no second scene pass. Off-axis
+ // openings need only the pixels that can be seen through the frame.
+ function aperture(s){
+  const w=s.kind==='door'?1.115:1.205;
+  let left=1,bottom=1,right=-1,top=-1,front=0;
+  for(const sign of [-1,1])for(const y of [0,2.68]){
+   point.set(s.x+sign*w,s.low+y,s.z,1).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+   if(point.w<=0)continue;
+   front++;
+   const x=point.x/point.w,v=point.y/point.w;
+   left=min(left,x);right=max(right,x);bottom=min(bottom,v);top=max(top,v);
+  }
+  if(!front)return false;
+  if(front<4)bounds.set(0,0,1,1);
+  else{
+   if(right<=left||top<=bottom)return false;
+   bounds.set((left+1)/2,(bottom+1)/2,(right-left)/2,(top-bottom)/2);
+  }
+  return true;
+ }
  field.preview=()=>{
   let selected=null,best=Infinity;
   const inside=field.below?.stop;
@@ -351,12 +413,14 @@ export function doorViews(studio,world,field,ticks){
      const a=side*open*1.53;
      g.rotation.y=a;
      g.position.set(s.x+side*1.11*(1-Math.cos(a)),s.low,s.z+.056+side*1.11*Math.sin(a));
+     // Door panels move after the shared frame transform pass.
+     g.updateMatrixWorld();
     }
     if(!open&&!inside)continue;
    }
    if(inside&&s!==inside||!inside&&dz>.075)continue;
    if(d>1.61&&dx*direction.x+dz*direction.z<-.15*d)continue;
-   if(d<best&&d<(inside?36:field.walking?15:11)){selected=s;best=d;}
+   if(d<best&&d<(inside?36:field.walking?15:11)&&aperture(s)){selected=s;best=d;windowRect.copy(bounds);}
   }
   if(!selected)return;
   const s=selected,room=s.seat.room;
@@ -364,6 +428,10 @@ export function doorViews(studio,world,field,ticks){
   renderer.getDrawingBufferSize(size);
   const scale=min(1,960/max(size.x,size.y));
   target.setSize(max(1,Math.round(size.x*scale)),max(1,Math.round(size.y*scale)));
+  const x=max(0,Math.floor(windowRect.x*target.width)-2),y=max(0,Math.floor(windowRect.y*target.height)-2);
+  target.scissor.set(x,y,min(target.width-x,Math.ceil(windowRect.z*target.width)+5),
+   min(target.height-y,Math.ceil(windowRect.w*target.height)+5));
+  target.scissorTest=true;
   view.copy(camera,false);view.updateMatrixWorld();
   // Replace the near plane with the threshold in eye space.
   const sign=inside?1:-1;

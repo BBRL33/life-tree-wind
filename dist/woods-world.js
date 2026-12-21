@@ -8,6 +8,7 @@ import {backdrop,outerTerrain,finishRoutes,trails} from './woods-scenery.js?v=93
 import {doorViews,cavernShell} from './woods-passages.js?v=93';
 import {joinHabitats,cableLayout} from './woods-links.js?v=93';
 import {corridors,crossings,shapeCorridors,fallsCenter,lipHeight,reserved,buildCorridors} from './woods-corridors.js?v=93';
+import {iceShelf} from './woods-ice.js?v=93';
 import {makeSet} from './setkit.js?v=93';
 
 const {sin,cos,hypot,max,min,abs,PI}=Math,ss=T.MathUtils.smoothstep;
@@ -131,7 +132,10 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
      hypot(dx*.86,dz-1.1)-2.66+.8*(broad-.5)+.44*(grain-.5):.99-ribbon;
     const approach=dz>0&&p.route==='shore'?ss(abs(dx+.36*sin(dz)),.73,1.62):
      id==='volcano'?ss(abs(dz-2.38),.61,1.28):1;
-    const channel=ss(delta,-.56,.49)*ss(d,1.38,2.45)*(1-ss(d,6*scale,12*scale))*approach;
+    // Keep an irregular opposite bank inside the refinery, even on
+    // expansive layouts where the rest of the lagoon extends much farther.
+    const quay=id==='waste'?1-ss(dx+.29*(grain-.48)+.18*sin(dz*2.2),4.03,5.06)*(1-ss(abs(dz),1.1,2.54)):1;
+    const channel=ss(delta,-.56,.49)*ss(d,1.38,2.45)*(1-ss(d,6*scale,12*scale))*approach*quay;
     h+=(min(-.56,h-1.14)-h)*channel;
    }
    const tone=p.ground;
@@ -236,8 +240,21 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
   const wet=routes.water(x,z);
   const seat=wet?.edge<.32?wet.route.seat:nearest(x,z),height=field.heightAt(x,z),p=seat.palette;
   const sea=realm!=='reef'&&theme==='coast'&&hypot(x-seat.x,z-seat.z)>9*scale;
-  const hazard=!sea&&height<0&&(p.liquid==='acid'||p.liquid==='lava');
-  return {height,seat,land:true,blocked:hazard,water:height<0?0:null,frozen:!sea&&p.ice,dive:!sea&&p.reef};
+  const deck=seat.crossingAt?.(x,z);
+  if(deck!=null)return {height:deck,seat,land:true,water:null};
+  // Lava descends from a raised crater. Much of the moving surface lies
+  // above zero even though the lower pool sits below the water plane.
+  let hot=false;
+  if(vent&&p.liquid==='lava'){
+   const u=(x-seat.x)/.315,v=(z-seat.z)/.315;
+   const lake=b=>hypot(u-b.x,v-b.z)<b.r*vent.shore(Math.atan2(v-b.z,u-b.x));
+   hot=lake(vent.summit)||lake(vent.basin)||
+    v>vent.summit.z&&v<vent.basin.z&&abs(u-vent.path(v))<vent.width(v);
+  }
+  const hazard=hot||!sea&&height<0&&(p.liquid==='acid'||p.liquid==='lava');
+  const ice=height<0&&!hazard&&!p.reef?field.ice?.surface(x,z):null;
+  return {height,seat,land:true,blocked:hazard,water:height<0?ice??0:null,
+   frozen:field.ice?ice!=null:!sea&&p.ice&&!hazard,dive:!sea&&p.reef};
  }
  function blocked(x,z){
   const tunnel=transport.inside;
@@ -289,7 +306,7 @@ function landmarks(studio,seat,world,sample,ticks,seats,field){
   s.variant==='suburbs'?['house','streetlamp']:s.variant==='jungle'?['doorway']:scenery[s.place]||[];
  const objects=[...(s.set||[])];
  for(const part of entries)if(!objects.some(item=>item.part===part))objects.push({part,at:'back'});
- if(p.route==='stream'||seat.site.cliffFalls){
+ if(p.route==='stream'||seat.site.cliffFalls||p.liquid==='lava'||p.liquid==='acid'){
   // The crossing is fitted to both banks once the whole layout is known.
   for(let i=objects.length-1;i>=0;i--)if(objects[i].part==='bridge')objects.splice(i,1);
  }
@@ -373,7 +390,7 @@ function ground(studio,seats,world,field,ticks){
   if(bay)water.push(.036,.26,.36,0);
   else water.push(p.water.r,p.water.g,p.water.b,p.reef?1:p.liquid==='lava'?-1:0);
   if(bay)flow.push(0,0,.13,0);
-  else flow.push(+!!(p.ice&&p.liquid!=='acid'&&p.liquid!=='lava'),+(p.liquid==='acid'),
+  else flow.push(0,+(p.liquid==='acid'),
    river||p.liquid==='lava'?.96:p.liquid==='acid'?.67:.16,seat.climate.fall==='rain'?1:0);
   if(i&&j)ix.push(k-nx-2,k-1,k-nx-1,k-1,k,k-nx-1);
  }
@@ -441,6 +458,14 @@ function ground(studio,seats,world,field,ticks){
  if(field.realm==='reef')return;
  if(field.theme==='coast'||seats.some(t=>t.palette.liquid)){
   const shore=[],out=[],visible=[],L=nx+1;
+  const bounds=new Map(),frustum=new T.Frustum(),vp=new T.Matrix4(),point=new V();
+  // Bound wet tiles locally. A single bounding sphere for the entire
+  // water plane effectively renders a mirror behind every walker.
+  field.waterVisible=camera=>{
+   frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+   for(const box of bounds.values())if(frustum.intersectsBox(box))return true;
+   return false;
+  };
   const depth=k=>Math.max(0,-pos[k*3+1]);
   for(let k=0;k<pos.length/3;k++){
    const x=depth(k-1)-depth(k+1),z=depth(k-L)-depth(k+L);
@@ -454,7 +479,18 @@ function ground(studio,seats,world,field,ticks){
    shore.push(Math.min(5,depth(k)*1.69),churn,.61);
   }
   // Draw only wet triangles, including the last partly submerged strip.
-  for(let k=0;k<ix.length;k+=3)if(depth(ix[k])+depth(ix[k+1])+depth(ix[k+2])>0)visible.push(ix[k],ix[k+1],ix[k+2]);
+  for(let k=0;k<ix.length;k+=3){
+   if(!depth(ix[k])&&!depth(ix[k+1])&&!depth(ix[k+2]))continue;
+   visible.push(ix[k],ix[k+1],ix[k+2]);
+   const a=3*ix[k],id=Math.floor(pos[a]/7)*65536+Math.floor(pos[a+2]/7);
+   let box=bounds.get(id);
+   if(!box){box=new T.Box3();bounds.set(id,box);}
+   for(let j=0;j<3;j++){
+    const p=3*ix[k+j];
+    box.expandByPoint(point.set(pos[p],0,pos[p+2]));
+   }
+  }
+  for(const box of bounds.values())box.expandByScalar(.18);
   const surface=new T.BufferGeometry();
   const pack=(name,data,n)=>surface.setAttribute(name,new T.Float32BufferAttribute(data,n));
   pack('position',pos,3);const a=surface.attributes.position;
@@ -463,6 +499,8 @@ function ground(studio,seats,world,field,ticks){
   surface.setIndex(visible);
   const sheet=field.water=mesh(world,surface,studio.liquid);
   sheet.name='Watersheds';sheet.onBeforeRender=studio.waterShadow;sheet.castShadow=false;sheet.renderOrder=3;
+  field.cold=seats.filter(s=>s.palette.ice&&!['acid','lava','reef'].includes(s.palette.liquid));
+  if(field.cold.length)field.ice=iceShelf(field,sheet,pos,studio,ticks);
  }
 }
 

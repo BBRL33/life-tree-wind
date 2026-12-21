@@ -65,6 +65,7 @@ export function mount(selectTree){
    return shapes;
   },
   contact(p,feet,h,dt,push){
+   if(!field.transport.inside)field.ice?.contact(p,feet,h,dt,push);
    for(const s of seats)if(s.contacts&&(s.room?field.transport.inside?.seat===s:!field.transport.inside)&&Math.hypot(s.x-p.x,(s.room?s.stop.center:s.z)-p.z)<13){
     s.contacts.resolve({get x(){return p.x-s.x;},get z(){return p.z-(s.room?s.stop.center:s.z);}},feet,h,dt,push);
    }
@@ -311,6 +312,12 @@ export function mount(selectTree){
   world.updateMatrixWorld(true);
   scene.add(world);
   pins.replaceChildren(...seats.map(s=>s.pin));
+  if(field.prepareDoors){
+   loading.textContent='Preparing the passages…';
+   await turn();
+   if(ticket!==serial)return;
+   field.prepareDoors();
+  }
   connect(woods);previousKey=key;resize();invalidate();
  }
  function invalidate(){
@@ -326,7 +333,11 @@ export function mount(selectTree){
   if(!seats.length||previousKey===null)return;
   if(motion)elapsed+=dt;
   if(walker.active){
-   walker.move(dt);body.show(window.DodonaUI.walkBody());
+   walker.move(dt);
+   // The last physics substep may have crossed a threshold. Switch the
+   // rendered layer now, before drawing the camera's new position.
+   field.transport.follow(camera.position);
+   body.show(window.DodonaUI.walkBody());
   }else advanceCamera(dt);
   if(portrait&&!flight&&!walker.active&&camera.position.distanceTo(controls.target)>portraitRange){
    portrait=null;links.visible=true;camera.fov=39;camera.updateProjectionMatrix();
@@ -344,9 +355,15 @@ export function mount(selectTree){
     m.count=Math.min(m.instanceMatrix.count,Math.round(limit));
    }
   }
-  if(field.water&&!field.below&&field.realm!=='reef')studio.reflect(field.water,field,elapsed,motion?dt:0);
-  field.preview?.();
-  studio.draw(effects);
+  // Reflection, door and main passes see the same transforms. Updating
+  // the whole forest once per pass was costly on densely planted plots.
+  const auto=scene.matrixWorldAutoUpdate;
+  if(auto){scene.updateMatrixWorld();scene.matrixWorldAutoUpdate=false;}
+  try{
+   if(field.water&&!field.below&&field.realm!=='reef')studio.reflect(field.water,field,elapsed,motion?dt:0);
+   field.preview?.();
+   studio.draw(effects);
+  }finally{scene.matrixWorldAutoUpdate=auto;}
   loading.hidden=true;
   if(!raf&&(motion||walker.active||dirty||!studio.loaded()))raf=requestAnimationFrame(frame);
  }
