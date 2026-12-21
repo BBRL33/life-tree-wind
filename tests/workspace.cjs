@@ -228,7 +228,8 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  console.log('PASS full shadow, optional body, head turning, steps, jumping, landing and swimming');
  const inputs={},listeners={},windowEvents=new Set();
  const listen=(key,fn)=>{listeners[key]=fn;};
- global.document={getElementById:id=>inputs[id]??={setAttribute(){},addEventListener:listen,showModal(){this.open=true;},close(){this.open=false;}},
+ global.document={getElementById:id=>inputs[id]??={setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];},
+  addEventListener:listen,showModal(){this.open=true;},close(){this.open=false;}},
   body:{classList:{toggle(){},add(){},remove(){}}},addEventListener:listen,
   hasFocus:()=>true,elementFromPoint:()=>inputs.pauseMenu,
   exitPointerLock(){this.pointerLockElement=null;listeners.pointerlockchange();}};
@@ -262,7 +263,12 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  const tick=n=>{for(let i=0;i<n;i++)walker.move(.04);};
  function move(k,n){key(k);tick(n);key(k,false);}
  const start=()=>inputs.walk.onclick();
- start();
+ const mouseWalk=()=>inputs.walk.onclick({detail:1,pointerType:'mouse'});
+ mouseWalk();
+ assert(inputs.pauseMenu.open&&inputs.pauseMenu['data-walk']==='ready'&&!document.pointerLockElement,'the corner button never captures the mouse');
+ inputs.walkCancel.onclick();
+ assert(!walker.active&&!inputs.pauseMenu.open);
+ mouseWalk();inputs.startWalk.onclick();
  assert(walker.active&&!controls.enabled&&document.pointerLockElement===host);
  assert(Math.abs(distance()-2)<.001,'enter Walk next to the trunk');
  assert(Math.abs(camera.rotation.y-Math.atan2(camera.position.x,camera.position.z))<.001,'face the tree');
@@ -282,6 +288,11 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  listeners.mousemove({movementX:24,movementY:-4});
  assert(camera.quaternion.equals(pausedView),'moving the mouse in the menu never rotates the camera');
  assert(walker.paused&&inputs.pauseMenu.open&&!document.pointerLockElement);
+ assert.equal(inputs.pauseMenu['data-walk'],'paused');
+ inputs.walkSettings.onclick();
+ assert.equal(inputs.pauseMenu['data-walk'],'options');
+ inputs.walkBack.onclick();
+ assert.equal(inputs.pauseMenu['data-walk'],'paused');
  let cancelled=false;
  listeners.cancel({preventDefault(){cancelled=true;}});
  assert(cancelled,'prevent the browser dismissing a paused walk');

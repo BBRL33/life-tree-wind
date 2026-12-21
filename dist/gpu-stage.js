@@ -247,7 +247,7 @@ async function makeStage(T,d,failed){
    if(m.userData.finish==='effluent')return 32;
    if(m.userData.finish)return 18;
    if(o.geometry.attributes.aS)return 1;
-   if(o===ground||o===islet||o.name==='Outer terrain'||o.name==='Root soil')return 19;
+   if(o===ground||o===islet||o.name==='Outer terrain')return 19;
    if(m.isMeshBasicMaterial)return 15;
    if(o.geometry.type==='BoxGeometry')return 16;
    return 0;

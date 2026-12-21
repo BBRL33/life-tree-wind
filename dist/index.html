@@ -87,16 +87,22 @@
  <article id="reading" popover><h2 id="viewerTitle"></h2><p id="viewerStory"></p></article>
  <div class="glass" id="walkHints" hidden>WASD to move · Shift to sprint · Space to jump · Esc to pause</div>
 </div>
-<dialog id="pauseMenu" class="glass" aria-labelledby="pauseTitle">
- <h2 id="pauseTitle">Viewer settings</h2>
- <p id="pauseHint" class="hint"></p>
+<dialog id="pauseMenu" class="glass" aria-labelledby="pauseTitle" aria-describedby="pauseHint">
+ <div class="walk-info">
+  <h2 id="pauseTitle">Viewer settings</h2>
+  <p id="pauseHint" class="hint"></p>
+ </div>
+ <button id="startWalk" class="btn primary">Start walk</button>
  <button id="resumeWalk" class="btn primary">Return to view</button>
+ <button id="walkBack" class="btn">Back to pause menu</button>
+ <div class="walk-cancel"><button class="btn" id="walkCancel">Cancel</button></div>
  <div class="pause-actions">
   <button class="play-btn btn"><span class="play-label">Play story</span></button>
+  <button class="btn" id="walkSettings">Settings</button>
   <button class="btn" id="exitWalk" hidden>Exit walk</button>
+  <button class="btn" id="pauseExit">Exit</button>
  </div>
  <div id="pauseSettings"></div>
- <button class="btn" id="pauseExit">Exit</button>
 </dialog>
 <dialog id="loadError" class="glass"><h2>Couldn’t open this tree</h2><p id="loadReason"></p><a class="btn primary" href="/home">Return home</a></dialog>
 <dialog id="treeDialog" class="glass tree-dialog" aria-labelledby="treeDialogTitle"><h2 id="treeDialogTitle">Choose your tree</h2><p id="treeDialogHint" class="subtle"></p><div id="treeChoices" class="tree-choices"></div><div class="dialog-foot"><button id="treeCancel" class="btn small">Cancel</button></div></dialog>

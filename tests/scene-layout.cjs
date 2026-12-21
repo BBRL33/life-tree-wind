@@ -328,7 +328,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()}),insets:()=>({w:1100,h:800,l:0,r:0,t:60,b:80})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
-  'return {landmarks,contacts,wildlife,walk,scene,tree,frame,streaks,ground,islet,mound,moundHeight,setCalm(v){calm=v},setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+  'return {landmarks,contacts,wildlife,walk,scene,tree,frame,streaks,ground,islet,grass,litter,lawn,plinth,setCalm(v){calm=v},setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
  // Height-aware contacts divide displacement by mass in both directions.
  function collision(mass,wall=false){
   const c=createMovingBodies(()=>-.8),b=c.add('test',.25,.4,0,1.3,mass);
@@ -368,7 +368,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   }
  }
  terrainCaster(live.ground);
- checkSurface(live.mound,live.moundHeight);
+ assert(!live.scene.getObjectByName('Root soil'),'no separate hill covering the ground under the tree');
  function loadScene(place,variant,settings={}){
   const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
   live.setScene(s);live.dressSurfaces(live.scene);
@@ -653,6 +653,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert.equal(live.F.uPlay.value,2);
  display.playing=-1;display.kinds=false;
  mockDoc.body.dataset.mode='print';live.frame();
+ assert(live.plinth.visible&&live.lawn.visible,'Print keeps the physical base');
  assert(live.voiceEnds.every(v=>v.mesh.visible)&&!live.tips.length,'Make retains the printed parts');
  mockDoc.body.dataset.mode='story';live.frame();
  assert(live.tips.every(m=>m.visible)&&live.voiceEnds.every(v=>!v.mesh.visible));
@@ -666,6 +667,26 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(coated>0,'snow reaches the main tree');
  const keyLight=live.scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
  keyLight.shadow.map={texture:new THREE.Texture()};
+ // Read the instance transforms in the actual terrain, from the root
+ // collar out through the old 1.62 m clearance. Blades should be planted
+ // just under the same surface as the walker, even on the island grid.
+ for(const place of ['forest','meadow','lake','desert']){
+  design.scene={place,placeBy:'you',time:'day',season:'autumn',weather:'clear',style:'real'};
+  live.frame();
+  assert(!live.plinth.visible&&!live.lawn.visible);
+  const grass=live.grass,matrix=new THREE.Matrix4(),p=new THREE.Vector3();
+  const rings=[0,0,0];
+  for(let i=0;i<grass.count;i++){
+   grass.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix);
+   const r=Math.hypot(p.x,p.z);
+   if(r>2.3)continue;
+   assert(r>=live.state.rootRadius-1e-5,'grass stays out of the stem');
+   const h=live.setGroundAt(p.x,p.z).height;
+   assert(Math.abs(p.y+.8-h+.021)<.001,place+' grass follows ground');
+   rings[r<.85?0:r<1.62?1:2]++;
+  }
+  assert(rings.every(n=>n>0),place+' has ground cover up to its roots '+rings);
+ }
  design.scene={place:'forest',variant:'original',time:'day',weather:'clear',style:'real'};
  live.frame();
  const sunRays=live.post.u.uRays.value;
@@ -792,10 +813,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  // Check the ends of real root meshes against the same sampled soil height
  // they receive in the browser. Test lifted ground and a submerged inlet.
 
- const base=new Function('THREE','seeded','rootWood','mound',
+ const base=new Function('THREE','seeded','rootWood',
   'const MM=.01,BASE_Y=-.22,roots=new THREE.Group(),rootMat=new THREE.MeshBasicMaterial(),baseDisc=new THREE.Object3D(),stem=new THREE.Object3D(),storyKey="base",GT={},env={place:"mountain",season:"winter"};let soil=0;const setGroundAt=()=>({height:soil});'+
   section('function taperTube(', '// In the assembly guide a bent part')+
-  'return (form,floor,depth)=>{soil=depth;rebuildBase(16,false,form,floor,true);return roots.children;}')(THREE,seeded,rootWood,{visible:false});
+  'return (form,floor,depth)=>{soil=depth;rebuildBase(16,false,form,floor,true);return roots.children;}')(THREE,seeded,rootWood);
  for(const [form,floor,depth] of [[{},-.8,0],[{},-.3,0],[{cliff:true},-.76,0],[{stilt:true},-.7,-.34]]){
   const meshes=base(form,floor,depth);
   assert(new THREE.Box3().setFromObject(meshes[0]).max.y>0,'trunk collar overlaps the first limb');

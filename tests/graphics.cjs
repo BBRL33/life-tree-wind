@@ -155,6 +155,21 @@ async function assets(){
   assert(closest.geometry.index.count>count);
   floor.update(new T.Vector3(0,0,100));assert.equal(closest.geometry.index.count,count);
   await floor.build(options);assert.deepEqual(snapshot(),initial,'same story, same layout');
+  await floor.build({...options,place:'lake',rootRadius:.23,clearance:()=>true,
+   soil:(x,z)=>{const r=Math.hypot(x,z);return {land:r<4,height:Math.min(0,3.96-r)};}});
+  let reeds=0,smallPlants=0;
+  for(const batch of floor.group.children){
+   if(!['reeds','fern','bloom'].includes(batch.name))continue;
+   const matrix=new T.Matrix4(),p=new T.Vector3();
+   for(let i=0;i<batch.count;i++){
+    batch.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix);
+    const r=Math.hypot(p.x,p.z);
+    assert(r>=.23&&r<4,'plants stay outside the trunk and on land');
+    if(batch.name==='reeds'){assert(r>2.65,'reeds follow the shore');reeds++;}
+    else if(r<1.4)smallPlants++;
+   }
+  }
+  assert(reeds&&smallPlants,'lower growth can reach the roots while tall reeds hug the shore');
  }finally{global.fetch=original;}
 }
 

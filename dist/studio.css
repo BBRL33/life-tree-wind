@@ -145,8 +145,33 @@ html[data-page=viewer],html[data-page=viewer] body{height:100%;overflow:hidden}
 #pauseMenu h2{font-size:23px;letter-spacing:-.03em;font-weight:550}
 #pauseHint{margin:7px 0 18px;line-height:1.6}
 #pauseMenu>.btn{width:100%;text-decoration:none}
-.pause-actions{display:flex;gap:10px;margin-top:10px}
-.pause-actions button{flex:1}
+.pause-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+#pauseMenu:not([data-walk=ready]) :is(#startWalk,.walk-cancel),
+#pauseMenu:not([data-walk=paused]) #walkSettings,
+#pauseMenu:not([data-walk=options]) #walkBack,
+#pauseMenu:is([data-walk=ready],[data-walk=options]) :is(#resumeWalk,.pause-actions),
+#pauseMenu:is([data-walk=ready],[data-walk=paused]) #pauseSettings{display:none}
+/* Don't animate a change between the scrolling settings and the button grid. */
+:root #pauseMenu[open][data-walk]{transition:opacity .18s}
+/* Equal tracks keep the mouse capture button at the center of the viewport. */
+#pauseMenu[open]:is([data-walk=ready],[data-walk=paused]){
+ display:grid;grid-template-rows:1fr auto 1fr;text-align:center;row-gap:18px;
+}
+#pauseMenu[data-walk] .walk-info{align-self:center}
+#pauseMenu[data-walk] #pauseHint{margin-bottom:0;white-space:pre-line;text-wrap:balance}
+#pauseMenu[data-walk] .walk-cancel{justify-self:center}
+#pauseMenu:is([data-walk=ready],[data-walk=paused]) :is(#startWalk,#resumeWalk){
+ justify-self:center;width:auto;padding:0 20px;min-height:44px;border-radius:24px;
+}
+#pauseMenu[data-walk=paused] .pause-actions{margin-top:0;align-self:center}
+#pauseMenu[data-walk=options] #walkBack{margin-top:12px}
+#pauseMenu[data-walk=options] #pauseHint{display:none}
+#walkCancel{background:transparent;color:var(--ink)}
+#walkCancel:hover{background:var(--well);color:var(--ink)}
+@media(max-height:400px){
+ #pauseMenu[open][data-walk]{padding-block:12px;row-gap:8px}
+ #pauseMenu[data-walk] #pauseHint{display:none}
+}
 #pauseSettings #settingsMenu{
  display:flex;flex-direction:column;gap:10px;position:static;width:100%;max-height:none;
  padding:16px 0;margin:14px 0;overflow:visible;box-shadow:none;border:0;border-radius:0;

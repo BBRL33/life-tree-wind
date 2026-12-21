@@ -1154,6 +1154,7 @@ $('editMode').onclick=()=>switchWorkspace(false);
 function viewerMenu(){
  const walk=window.LifeTree.walker;
  if(walk?.active){walk.pause();return;}
+ $('pauseMenu').removeAttribute('data-walk');
  $('pauseTitle').textContent='Viewer settings';
  $('pauseHint').textContent='Adjust graphics, appearance and walking controls.';
  $('resumeWalk').textContent='Return to view';

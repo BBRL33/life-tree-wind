@@ -11,6 +11,8 @@
 - My trees now stores 3D previews in the browser and creates missing previews for older saves.
 - Smoothed Walk camera movement, tightened collision shapes around props and buildings, and restored the native mouse cursor and sensitivity when pausing or leaving Walk.
 - Refined animal proportions, foot placement and wing movement, including the railway café cat. Added rooftop detail and corrected window fittings that crossed lit panes.
+- Walk now takes mouse capture on centered Start and Resume buttons. Escape restores the native pointer at that click with normal sensitivity.
+- Removed the separate soil hill under living trees. Grass, roots, leaves and footsteps now follow the same terrain. Reeds follow the waterline.
 - Added a shadow distance setting and fixed slider fills when reopening settings.
 
 ## V3 · Home, Viewer and Walk

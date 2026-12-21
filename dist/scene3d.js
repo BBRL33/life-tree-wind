@@ -435,15 +435,15 @@ void main(){vec3 d=normalize(vDir);vec3 c=mix(uHorizon,uTop,pow(smoothstep(-.02,
     p[l+3]*(u+v-1)+p[k+3]*(1-v)+p[l]*(1-u))-GROUND_Y;
   };
  }
- // Island shorelines and root mounds have uneven radial rings. Resolve
+ // Island shorelines and distant hills have uneven radial rings. Resolve
  // the query along the two adjacent spokes, then find the enclosing ring.
- function radialSurface(g,spokes,rings,lathe=false){
+ function radialSurface(g,spokes,rings){
   const p=g.attributes.position,step=2*Math.PI/spokes,sin=Math.sin(step);
   const radii=new Float64Array(p.count);
   for(let i=0;i<p.count;i++)radii[i]=Math.hypot(p.getX(i),p.getZ(i));
-  const da=lathe?rings+1:1,dr=lathe?1:spokes+1;
+  const da=1,dr=spokes+1;
   return (x,z)=>{
-   const a=((lathe?Math.atan2(x,z):Math.atan2(z,x))+2*Math.PI)/step%spokes;
+   const a=(Math.atan2(z,x)+2*Math.PI)/step%spokes;
    const j=Math.floor(a),start=j*da,r=Math.hypot(x,z);
    const u=r*Math.sin((1-a+j)*step)/sin,v=r*Math.sin((a-j)*step)/sin;
    if(radii[start]&&u/radii[start]+v/radii[start+da]<.999999)return -Infinity;
@@ -472,16 +472,6 @@ void main(){vec3 d=normalize(vDir);vec3 c=mix(uHorizon,uTop,pow(smoothstep(-.02,
  const baseDisc=new THREE.Mesh(new THREE.CylinderGeometry(.43,.45,.05,64),cream);baseDisc.position.y=top+.025;
  for(const m of [plinth,inset,baseDisc]){m.castShadow=true;m.receiveShadow=true;}
  scene.add(ground,plinth,inset,baseDisc);
- // On the stage the tree grows out of the ground: a low mound of the place's own earth stands where the stone plinth is. The plinth belongs to the printed tree and is shown with it (Build).
- const mound=(()=>{const g=new THREE.LatheGeometry([[0,top+.012],[1.15,top+.012],[1.6,top-.05],[2.15,top-.2],[2.8,top-.4],[3.5,bottom+.06],[4.3,bottom-.03]].map(([x,y])=>new THREE.Vector2(x,y)),96),p=g.attributes.position,uv=g.attributes.uv;for(let i=0;i<p.count;i++){
-   const a=Math.atan2(p.getZ(i),p.getX(i)),r=Math.hypot(p.getX(i),p.getZ(i));
-   const k=1+THREE.MathUtils.smoothstep(r,1.46,4.3)*(.121*Math.sin(a*5)+.085*Math.sin(a*9)+.04*Math.cos(a*14));
-   p.setXYZ(i,p.getX(i)*k,p.getY(i),p.getZ(i)*k);
-   uv.setXY(i,p.getX(i)/3.2,p.getZ(i)/3.2);
-  }
-  g.computeVertexNormals();
-  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:C.ground,roughness:1,side:THREE.DoubleSide}));terrainShadow(m);m.visible=false;return m;})();mound.name='Root soil';scene.add(mound);
- const moundHeight=radialSurface(mound.geometry,96,6,true);
  const BARKS={furrow:barkTexture('furrow'),band:barkTexture('band'),plate:barkTexture('plate')},bark=BARKS.furrow,cutTex=ringTexture();for(const t of Object.values(BARKS))t.anisotropy=renderer.capabilities.getMaxAnisotropy();
  // Bark with real depth: colour and normal maps baked in Blender from procedural nodes (tools/blender-bark.py), tiling along and around a limb. Until they load, or if they do not, the drawn bark above is used.
  const RELIEF={},relief=skin=>{const k=Object.keys(BARKS).find(id=>BARKS[id]===skin),n=RELIEF[k];return n?{normalMap:n,normalScale:new THREE.Vector2(1.5,1.5),bumpMap:null}:{bumpMap:skin,bumpScale:1.5};};
@@ -512,12 +502,9 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vH,vWave;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(.42,1.08,vH);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.22+.025,vWave*vH);');};
  grassMat.customProgramCacheKey=()=>'life-tree-grass';
  const count=compact?16000:42000,grass=new THREE.InstancedMesh(blade,grassMat,count),m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),col=new THREE.Color(),greens=['#8ea277','#9fb185','#83996d','#abba8d','#a2ae82','#b5c095'].map(c=>new THREE.Color(c));
- for(let i=0;i<count;i++){const r=1.62+12.5*Math.random()**1.55,a=Math.random()*Math.PI*2,h=(.1+Math.random()**1.4*.28)*(.55+.9*THREE.MathUtils.smoothstep(r,1.8,6));e.set((Math.random()-.5)*.35,Math.random()*Math.PI,(Math.random()-.5)*.35);
-  m4.compose(new THREE.Vector3(Math.cos(a)*r,GROUND_Y,Math.sin(a)*r),q.setFromEuler(e),new THREE.Vector3(.035+Math.random()*.03,h,1));grass.setMatrixAt(i,m4);
-  grass.setColorAt(i,col.copy(greens[i%greens.length]).multiplyScalar(.85+Math.random()*.3));}
+ grass.count=0;
  grass.receiveShadow=true;grass.frustumCulled=false;scene.add(grass);
- // Lawn inside the mown ring, sorted from the outside in. A twig grows straight out of the lawn; as the tree grows,
- // its stone base widens and rises out of the ground and the innermost blades are dropped (see rebuild).
+ // Only the physical model in Print needs a lawn cut to fit a round plinth.
  const lawnR=Array.from({length:compact?2600:6500},()=>.5+1.14*Math.sqrt(Math.random())).sort((a,b)=>b-a),lawn=new THREE.InstancedMesh(blade,grassMat,lawnR.length);
  lawnR.forEach((r,i)=>{const a=Math.random()*Math.PI*2;e.set((Math.random()-.5)*.35,Math.random()*Math.PI,(Math.random()-.5)*.35);m4.compose(new THREE.Vector3(Math.cos(a)*r,GROUND_Y,Math.sin(a)*r),q.setFromEuler(e),new THREE.Vector3(.035+Math.random()*.03,(.1+Math.random()**1.4*.28)*.55,1));lawn.setMatrixAt(i,m4);lawn.setColorAt(i,col.copy(greens[i%greens.length]).multiplyScalar(.85+Math.random()*.3));});
  lawn.receiveShadow=true;lawn.frustumCulled=false;scene.add(lawn);
@@ -808,7 +795,7 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
    const c=document.createElement('canvas');c.width=64;c.height=32;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(x.image,0,0,64,32);const row=y=>{const d=g.getImageData(0,y,64,1).data;let r=0,gr=0,b=0;for(let i=0;i<64;i++){r+=d[i*4];gr+=d[i*4+1];b+=d[i*4+2];}return new THREE.Color().setRGB(r/16320,gr/16320,b/16320,THREE.SRGBColorSpace);};
    const lit=x.clone();lit.mapping=THREE.EquirectangularReflectionMapping;lit.needsUpdate=true;SKYTEX[name]={tex:x,horizon:row(14),low:row(11),top:row(4),env:lit};then(SKYTEX[name]);});}
  // The ground takes the texture of where it is: sand, snow, rock or earth. Each tile is about three metres of ground at the tree's scale.
- function dressGround(){const g=GT[env.ground];for(const m of [ground.material,islet.material,farMat]){m.map=g?g.map:null;m.normalMap=g?g.nor:null;m.normalScale.setScalar(env.ground==='rock'?.33:.78);m.needsUpdate=true;}{const e=env.ground==='paving'?GT.earth:g,m=mound.material;m.map=e?e.map:null;m.normalMap=e?e.nor:null;m.needsUpdate=true;}if(g){g.map.repeat.set(1,1);g.nor.repeat.set(1,1);}}
+ function dressGround(){const g=GT[env.ground];for(const m of [ground.material,islet.material,farMat]){m.map=g?g.map:null;m.normalMap=g?g.nor:null;m.normalScale.setScalar(env.ground==='rock'?.33:.78);m.needsUpdate=true;}if(g){g.map.repeat.set(1,1);g.nor.repeat.set(1,1);}}
  {const uv=ground.geometry.attributes.uv,pos=ground.geometry.attributes.position;for(let i=0;i<uv.count;i++)uv.setXY(i,pos.getX(i)/3.2,pos.getZ(i)/3.2);}
  // Smooth noise for shaping land: fbm rolls, ridged makes crests.
  const hash2=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s);},vnoise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),f=x-i,g=y-j,u=f*f*(3-2*f),v=g*g*(3-2*g);return (hash2(i,j)*(1-u)+hash2(i+1,j)*u)*(1-v)+(hash2(i,j+1)*(1-u)+hash2(i+1,j+1)*u)*v;},
@@ -937,10 +924,10 @@ roughnessFactor=clamp(roughnessFactor+grain*.32-uDamp*(.12+.26*stain.r),.23,1.);
  // What lies beyond: real land out to the horizon, lit by the same sun and fading into the air. Mountains with snow on the heights, rolling wooded hills, or dunes. By the sea it sinks under the water on the seaward side; by a lake it rises from the far shore.
  const far=new THREE.Group();scene.add(far);let terrainHeight=()=>0;const hazeU={uHaze:{value:new THREE.Color(C.horizon)},uHazeFar:{value:230}};
  const farMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,fog:false}),hazed=m=>{m.fog=false;m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,hazeU);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vFar;').replace('#include <project_vertex>','#include <project_vertex>\nvFar=length(mvPosition.xyz);');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uHaze;uniform float uHazeFar;varying float vFar;').replace('#include <tonemapping_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze,(.19*smoothstep(16.,68.,vFar)+.61*smoothstep(35.,uHazeFar,vFar)));\n#include <tonemapping_fragment>');};m.customProgramCacheKey=()=>'life-tree-haze';return weather(m,m===farMat||m===ground.material||m===islet.material||m===mound.material?'ground':'masonry');};
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uHaze;uniform float uHazeFar;varying float vFar;').replace('#include <tonemapping_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze,(.19*smoothstep(16.,68.,vFar)+.61*smoothstep(35.,uHazeFar,vFar)));\n#include <tonemapping_fragment>');};m.customProgramCacheKey=()=>'life-tree-haze';return weather(m,m===farMat||m===ground.material||m===islet.material?'ground':'masonry');};
  // The near ground fades into the same air as the far land, so there is no bright seam of fog between them.
  weather(stone,"masonry");weather(rootMat,"wood");
- hazed(farMat);hazed(ground.material);hazed(islet.material);hazed(mound.material);
+ hazed(farMat);hazed(ground.material);hazed(islet.material);
  // Keep the soil used for plant placement and the drawn terrain in sync.
  function buildTerrain(groundCol,pl){
   const g=islet.geometry,N=pl.id==='volcano'?(compact?214:316):(pl.stream||pl.water||pl.sea)?(compact?174:268):(compact?126:204),verts=[],colors=[],uv=[],indices=[];
@@ -1334,17 +1321,23 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  const precipitation={rain:['#dfe8ee'],snow:['#ffffff'],sand:['#ffd59a','#c08960','#e0b479']};
  // Sow the grass for a place and a season: how thick, how far out, in what colours, and only where there is land.
  function sow(dens,tones,onLand,reach=12.5,clumps=false){const cols=tones.map(c=>new THREE.Color(c)),n=Math.round(count*Math.min(1,dens*quality.density)),tuft=[];let k=0;
-  const random=seeded(storyKey+env.place+'grass'),near=env.rolling?.37:1.62;
+  const random=seeded(storyKey+env.place+'grass'),near=env.rootRadius;
   for(let i=0;i<n;i++){
-   let r=near+reach*random()**1.32,a=random()*6.283,x=Math.cos(a)*r,z=Math.sin(a)*r;
+   let r=reach*random()**1.18,a=random()*6.283,x=Math.cos(a)*r,z=Math.sin(a)*r;
    if(clumps||env.rolling&&i%3){
     if(!tuft.length||i%17<2)tuft[0]=[x,z];
     const d=.42*random()**.7,b=random()*6.28;
     x=tuft[0][0]+Math.cos(b)*d;z=tuft[0][1]+Math.sin(b)*d;r=Math.hypot(x,z);
    }
    const patch=vnoise(.43*x+19,.43*z+27),fade=1-ss(r/reach,.39+patch*.25,1.12);
-   if(r<near||random()>fade*(.34+.95*patch)||!onLand(x,z))continue;
-   const h=(.1+random()**1.4*.26)*(.41+.82*ss(r,.5,4))*(.68+.63*patch)*fade;
+   if(random()>fade*(.34+.95*patch)||!onLand(x,z))continue;
+   // Short, scattered blades between the root flares. A noisy transition
+   // keeps the density change from tracing a circle around the tree.
+   const d=Math.hypot(x,z/env.rootAspect)-near;
+   if(d<0)continue;
+   const cover=d>1.3?1:ss(d,.015,.28+vnoise(2.7*x+7,2.7*z-3));
+   if(cover<1&&random()>.14+.86*cover)continue;
+   const h=(.1+random()**1.4*.26)*(.32+.35*cover+.56*ss(r,.5,4))*(.68+.63*patch)*fade;
    e.set((random()-.5)*.35,random()*Math.PI,(random()-.5)*.35-(env.pl.wind?.48:0));
    m4.compose(new THREE.Vector3(x,GROUND_Y+setGroundAt(x,z).height-.021,z),q.setFromEuler(e),new THREE.Vector3(.035+random()*.03,h,1));
    grass.setMatrixAt(k,m4);grass.setColorAt(k,col.copy(cols[i%cols.length]).multiplyScalar(.68+random()*.25+patch*.31));k++;
@@ -1624,7 +1617,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  }
  function plantGroundDetails(){
   if(!understory||!env.groundDetails)return;
-  understory.build({...env.groundDetails,quality}).catch(e=>console.warn('Ground detail unavailable',e));
+  understory.build({...env.groundDetails,quality,rootRadius:env.rootRadius,rootAspect:env.rootAspect}).catch(e=>console.warn('Ground detail unavailable',e));
  }
  function updateSurroundings(p,dt,time,walking=false){
   const distance=Math.max(.01,Math.hypot(p.x,p.z));
@@ -1825,7 +1818,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   rim.intensity=sc.stars?1.25:0;sun.color.set(sc.light);sun.intensity=sc.sunI;hemi.intensity=sc.hemi;hemi.color.set(sc.stars?'#8fa3d6':sc.amb||'#f8f5ec');hemi.groundColor.set(sc.stars?'#5a6688':'#8a977a');for(const m of [ground.material,islet.material])m.normalScale.setScalar(sc.stars?.35:1);renderer.toneMappingExposure=sc.exp;env.haze=sc.haze;
   // Ground, grass and rocks.
   const groundCol=new THREE.Color(pl.ground),open=new THREE.Color(PLACE.meadow.ground);for(const c of pl.built||pl.urban?[open]:[groundCol])if(!pl.dry&&!pl.cave&&!pl.barren){if(season==='spring')c.lerp(new THREE.Color('#8fa56f'),.6);if(season==='autumn')c.lerp(new THREE.Color('#a39a6a'),.6);}if(snowy)for(const c of [groundCol,open])c.lerp(new THREE.Color('#eef1f1'),snowy===1?.94:snowy);
-  ground.visible=!isle&&!pl.roof&&!pl.urban;ground.position.z=sea?72:0;env.ground=snowy===1?'snow':pl.built||pl.urban||pl.id==='greenhouse'?'paving':pl.dry||pl.biome==='sand'||['atoll','salt','zen'].includes(pl.id)?'sand':s.place==='mountain'||pl.cave||pl.cosmic||['stone','moon'].includes(pl.biome)?'rock':'earth';{const bright=groundCol.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18);ground.material.color.copy(bright);}inset.material.color.set(snowy===1?'#eef1f1':C.inset);mound.material.color.copy(pl.built&&snowy!==1?new THREE.Color('#6f6250').multiplyScalar(sc.stars?.5:1):ground.material.color);
+  ground.visible=!isle&&!pl.roof&&!pl.urban;ground.position.z=sea?72:0;env.ground=snowy===1?'snow':pl.built||pl.urban||pl.id==='greenhouse'?'paving':pl.dry||pl.biome==='sand'||['atoll','salt','zen'].includes(pl.id)?'sand':s.place==='mountain'||pl.cave||pl.cosmic||['stone','moon'].includes(pl.biome)?'rock':'earth';{const bright=groundCol.clone().multiplyScalar(sc.stars?.5:sc.dim<.8?.95:1.18);ground.material.color.copy(bright);}inset.material.color.set(snowy===1?'#eef1f1':C.inset);
   env.frozen=!pl.acid&&(season==='winter'||sc.fall==='snow')&&!!(isle||sea||pl.stream||pl.water||pl.cliffFalls);
   W.uIce.value=+env.frozen;
   env.pl=pl;env.rolling=!!(pl.far&&!isle&&!pl.built&&!pl.urban&&!painted&&(!pl.dry||pl.sea));
@@ -1844,7 +1837,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   if(env.rolling){ground.visible=false;buildTerrain(env.terrainColor,pl);}
   landmarks.build(s,setGroundAt,seeded('landmarks:'+s.place+':'+s.variant));
   const onLand0=isle?(x,z)=>Math.hypot(x,z)<isleR(Math.atan2(z,x),isle)*SHORE-.3:sea?(x,z)=>setGroundAt(x,z).height>0:()=>true,onLand=(x,z)=>onLand0(x,z)&&(!env.rolling||setGroundAt(x,z).land)&&inlet(Math.hypot(x,z),z)>-.04&&clear(x,z),tones=pl.cosmic?['#59b7ab','#85dcdf','#ab7bdf']:pl.cave?['#476150','#668572']:snowy===1?TURF.winter:pl.dry?TURF.dry:TURF[season]||TURF.summer;env.lawn=pl.urban?0:painted?.2:snowy===1?.3:pl.dry?.25:pl.built?.55:1;
-  env.sow=[painted||pl.urban?0:pl.dry?Math.max(pl.grass,.1):pl.grass*(tidal?.37:snowy===1?.2:season==='autumn'?.85:1),tones,onLand,isle?isle*.8:pl.built?5.6:painted?6.5:env.rolling?23:12.5,tidal||!!pl.dry||snowy===1||!!pl.built];sow(...env.sow);grassMat.color.set(sc.stars?'#c9d4f0':sc.dim<.6?'#b4c2ba':sc.dim<.8?'#cfd8d2':'#ffffff');canopyMat.color.set(sc.stars?'#ffffff':sc.dim<.6?'#d0d8d3':sc.dim<.8?'#e4e9e5':'#ffffff');env.tint=sc.dim<.8;
+  env.sow=[painted||pl.urban?0:pl.dry?Math.max(pl.grass,.1):pl.grass*(tidal?.37:snowy===1?.2:season==='autumn'?.85:1),tones,onLand,isle?isle*.8:pl.built?5.6:painted?6.5:env.rolling?23:12.5,tidal||!!pl.dry||snowy===1||!!pl.built];env.groundCoverDirty=true;grassMat.color.set(sc.stars?'#c9d4f0':sc.dim<.6?'#b4c2ba':sc.dim<.8?'#cfd8d2':'#ffffff');canopyMat.color.set(sc.stars?'#ffffff':sc.dim<.6?'#d0d8d3':sc.dim<.8?'#e4e9e5':'#ffffff');env.tint=sc.dim<.8;
   {const rand=seeded('rocks:'+s.place+storyKey),tone=new THREE.Color(pl.rock||'#888');let k=0;for(let i=0;i<(pl.rocks||0);i++){const r=isle?isle*(SHORE-.12)+rand()*isle*.1:2.4+rand()**1.3*13,a=rand()*6.28,x=Math.cos(a)*r,z=Math.sin(a)*r,sz=(.12+rand()**2*.55)*(isle?.6:1);if(!onLand(x,z))continue;
     e.set(rand()*.5,rand()*6.28,rand()*.5);m4.compose(new THREE.Vector3(x,GROUND_Y+setGroundAt(x,z).height+sz*.12,z),q.setFromEuler(e),new THREE.Vector3(sz*(.8+rand()*.7),sz*(.5+rand()*.5),sz*(.8+rand()*.6)));rocks.setMatrixAt(k,m4);rocks.setColorAt(k,col.copy(tone).multiplyScalar(.8+rand()*.35).lerp(new THREE.Color('#f2f4f4'),snowy===1?.45:0));k++;}
    rocks.count=k;rocks.instanceMatrix.needsUpdate=true;if(rocks.instanceColor)rocks.instanceColor.needsUpdate=true;}
@@ -1853,7 +1846,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   habitat.build(painted?'':s.place,storyKey,s.time==='night'||!!sc.stars,setGroundAt,clear,s);
   env.groundDetails={place:painted?'':s.place,season,variant:s.variant,soil:setGroundAt,clearance:clear,
    key:storyKey,snow:snowy};
-  plantGroundDetails();
+  // Plant after rebuild measures the actual trunk and pot.
   // Water and the far ground.
   water.visible=!!(isle||sea||pl.stream||pl.cliffFalls||pl.water);W.uMirror.value=water.visible?(isle?1:sea?.5:pl.acid?.53:.86):0;W.uWave.value=sea?1.5:sc.hard?1.4:sc.fall==='rain'?1:.5;W.uDim.value=sc.dim;
   // Reflected skylight from the nearest bank, attenuated at night.
@@ -2071,10 +2064,8 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    const wood=rootMat.clone();wood.vertexColors=true;
    const soilAt=(x,z)=>{
     if(form.bonsai)return floorY+.535;
-    const soil=floorY+setGroundAt(x,z).height;
     if(env.pl?.urban)return BASE_Y+.012;
-    if(!mound.visible)return soil;
-    return Math.max(soil,GROUND_Y+moundHeight(x/mound.scale.x,z/mound.scale.z));
+    return floorY+setGroundAt(x,z).height;
    };
    part(rootWood(THREE,R,form,soilAt,rand,kind),wood);
    if(form.cliff&&!env.pl?.precipice){
@@ -2169,17 +2160,31 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   // without storing hundreds of thousands of surplus needle transforms.
   const leafBudget=compact?11000:26000,sampleLeaf=seeded(storyKey+' foliage');
   let seenLeaves=0;
-  // The stone base is as big as the tree needs. For a twig the lawn comes up around it, so the twig stands in the grass.
-  if(Math.abs((env.reach||0)-reach)>.25){env.reach=reach;if(env.set&&env.set.length){const cut=terrainHeight!==env.originalHeight;placeSet();
-   if(env.rolling&&(cut||terrainHeight!==env.originalHeight)){
-    islet.geometry.dispose();islet.geometry=new THREE.BufferGeometry();buildTerrain(env.terrainColor,env.pl);
+  // Keep the printed plinth separate. Living trees, grass, and scattered
+  // leaves all sit directly on the surface sampled by setGroundAt.
+  const rootItem=[...st.layout.values()].find(it=>!it.node.parent);
+  const rootSize=(rootItem?app.look(rootItem,false).gi.in:P.bore/2+P.wall)*fat(0);
+  const k=Math.min(1,Math.max(.4,(reach*.55+.4)/1.5)),lift=form.bonsai&&!bare?0:(1-k)/.6*(env.pl?.urban?.35:.5);
+  plinth.scale.set(k,1,k);inset.scale.set(k,1,k);
+  plinth.visible=inset.visible=lawn.visible=bare;if(!st.guide)baseDisc.visible=bare;
+  if(Math.abs((env.reach||0)-reach)>.25){
+   env.reach=reach;
+   if(env.set?.length){
+    const cut=terrainHeight!==env.originalHeight;placeSet();
+    if(env.rolling&&(cut||terrainHeight!==env.originalHeight)){
+     islet.geometry.dispose();islet.geometry=new THREE.BufferGeometry();buildTerrain(env.terrainColor,env.pl);
+    }
+    env.groundCoverDirty=true;
    }
-   if(env.sow)sow(...env.sow);}}
-  const k=Math.min(1,Math.max(.4,(reach*.55+.4)/1.5)),lift=form.bonsai&&!bare?0:(1-k)/.6*(env.pl?.urban?.35:.5);plinth.scale.set(k,1,k);inset.scale.set(k,1,k);{const bare=document.body.dataset.mode==='print';mound.scale.set(k,1,k);
-   const p=mound.geometry.attributes.position,uv=mound.geometry.attributes.uv;
-   for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i)*k/3.2,p.getZ(i)*k/3.2);
-   uv.needsUpdate=true;
-   mound.visible=!bare&&!form.bonsai&&!env.rolling&&!env.pl?.urban&&!env.pl?.roof&&!env.pl?.cave&&!form.stilt&&!form.cliff;plinth.visible=inset.visible=bare;lawn.visible=bare;if(!st.guide)baseDisc.visible=bare;}fire.position.set(-(1.5*k+.9),GROUND_Y,1.5*k+.35);
+  }
+  const radius=bare?1.62:form.bonsai?1.57:Math.max(.035,Math.round(rootSize*MM*40)/40);
+  const aspect=!bare&&form.bonsai?.72:1;
+  if(env.sow&&(env.groundCoverDirty||env.rootRadius!==radius||env.rootAspect!==aspect||built.bare!==bare)){
+   env.rootRadius=radius;env.rootAspect=aspect;env.groundCoverDirty=false;
+   sow(...env.sow);
+   plantGroundDetails();
+  }
+  fire.position.set(-(1.5*k+.9),GROUND_Y,1.5*k+.35);
    if(fire.visible){
     const site=setGroundAt(fire.position.x,fire.position.z);
     fire.visible=site.land;
@@ -2201,13 +2206,17 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    });
    // What has already fallen lies under the tree: leaves in autumn, petals in spring, a few brown leaves on the snow.
    const down=bare||d.tree==='pine'?null:env.season==='autumn'?[AUTUMN[d.tree]||sp.tints,compact?260:620,1]:env.season==='spring'?[sp.blossom,compact?140:320,.45]:env.season==='winter'?[['#8a6a45','#7a5a3a'],60,.9]:null,rand=seeded('litter:'+d.tree+env.key);let put=0;
-   if(down)for(let i=0;i<down[1];i++){const r=(1.5*k+.1)+(reach*1.25)*rand()**1.4,a=rand()*6.28,sz=leafSize*down[2]*(.7+.6*rand()),x=Math.cos(a)*r,z=Math.sin(a)*r;const soil=setGroundAt(x,z);if(!soil.land||inlet(r,z)<-.04||env.pl?.isle&&r>isleR(a,env.pl.isle)*SHORE-.2||env.pl?.sea&&z<-6.6)continue;
+   if(down)for(let i=0;i<down[1];i++){
+     const a=rand()*6.28,sz=leafSize*down[2]*(.7+.6*rand());
+     const edge=radius/Math.hypot(Math.cos(a),Math.sin(a)/aspect);
+     const r=edge+.04+Math.sqrt(rand())*(Math.max(1.65,reach*1.25)+.5*rand()),x=Math.cos(a)*r,z=Math.sin(a)*r;
+     const soil=setGroundAt(x,z);if(!soil.land||inlet(r,z)<-.04||env.pl?.isle&&r>isleR(a,env.pl.isle)*SHORE-.2||env.pl?.sea&&z<-6.6)continue;
      e.set(-Math.PI/2+(rand()-.5)*.5,rand()*6.28,(rand()-.5)*.4,'YXZ');m4.compose(new THREE.Vector3(x,GROUND_Y+soil.height+.012+rand()*.02,z),q.setFromEuler(e),new THREE.Vector3(sz,sz,sz));litter.setMatrixAt(put,m4);litter.setColorAt(put,col.set(down[0][Math.floor(rand()*down[0].length)]).multiplyScalar(.8+.3*rand()));put++;}
    litter.count=put;litter.instanceMatrix.needsUpdate=true;if(litter.instanceColor)litter.instanceColor.needsUpdate=true;}
   const liftGround=lift;
   const box=new THREE.Box3(new THREE.Vector3(-1.5*k,GROUND_Y+lift,-1),new THREE.Vector3(1.5*k,2.4,1));// room for a young tree to grow into
-  const ids=new Set(d.nodes.map(n=>n.id)),fresh=[...ids].filter(id=>startup?.open||!built.ids.has(id)),all=!built.ids.size||fresh.length===ids.size,rootItem=[...st.layout.values()].find(it=>!it.node.parent);
-  rebuildBase((rootItem?app.look(rootItem,false).gi.in:P.bore/2+P.wall)*fat(0),bare,form,GROUND_Y+lift,!!rootItem,d.tree);
+  const ids=new Set(d.nodes.map(n=>n.id)),fresh=[...ids].filter(id=>startup?.open||!built.ids.has(id)),all=!built.ids.size||fresh.length===ids.size;
+  rebuildBase(rootSize,bare,form,GROUND_Y+lift,!!rootItem,d.tree);
   const troubled=d.nodes.filter(n=>n.type==='conflict'||n.role==='pressure'&&n.tension>=.7).sort((a,b)=>(b.tension||0)-(a.tension||0))[0];
   const home=d.nodes.find(n=>n.type==='friendship'||n.role==='resolution'&&!['pause','leaf'].includes(n.type));
   const ornaments=new Set();let umbrella=false;
@@ -2610,7 +2619,6 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   colliders:range=>collectWalkShapes(THREE,scene,range),
   surface(x,z){
    const soil=setGroundAt(x,z);
-   if(mound.visible)soil.height=Math.max(soil.height,moundHeight(x/mound.scale.x,z/mound.scale.z)-land.position.y);
    // Planting clearances are not barriers. Use the visible footprint of
    // the floor here, leaving walls and curbs to the collision system.
    if(env.pl.roof)soil.land=Math.abs(x)<8.45&&Math.abs(z)<7.5;

@@ -64,7 +64,7 @@ export function createUnderstory(T,land,nature,floor,seeded,dress){
   for(const mesh of group.children){mesh.dispose();if(mesh.material!==shadeMat)mesh.material.dispose();}
   group.clear();batches.length=0;
  }
- async function build({place,season,variant,soil,clearance,key,quality,snow}){
+ async function build({place,season,variant,soil,clearance,key,quality,snow,rootRadius=.15,rootAspect=1}){
   const ticket=++generation;
   clear();
   const mix=layers(place,season,variant);
@@ -94,19 +94,29 @@ export function createUnderstory(T,land,nature,floor,seeded,dress){
     }
     let count=0;
     for(let j=0;j<limit*14&&count<limit;j++){
-     const angle=rng()*6.283,r=(log?3:debris?1.32:2.05)+rng()**.84*(place==='cave'?6:16);
+     // Small plants and litter can fill the gaps between roots. Leave room
+     // for the actual trunk or pot and keep logs off the walking approach.
+     const angle=rng()*6.283,r=(log?3:stone?2.05:0)+rng()**.84*(place==='cave'?6:16);
      const x=r*Math.sin(angle),z=r*Math.cos(angle);
-     if(!clearance(x,z))continue;
+     if(Math.hypot(x,z/rootAspect)<rootRadius+(debris?.06:grass?.24:.4)||!clearance(x,z))continue;
      const ground=soil(x,z),y=ground.height;
      if(!ground.land||y< -3.5||place==='volcano'&&Math.abs(x-4+1.65*Math.sin(z*.24))<1.15)continue;
-     if(kind==='reeds'&&place!=='paddies'&&place!=='shore'&&y>.36)continue;
+     if(kind==='reeds'&&place!=='paddies'){
+      // Lake interiors are nearly as low as the bank. Look for actual
+      // water nearby so tall stems follow the shoreline and tidal inlets.
+      if(y>.36)continue;
+      const reach=.48+.85*rng();
+      if(Math.min(soil(x+reach,z).height,soil(x-reach,z).height,
+        soil(x,z+reach).height,soil(x,z-reach).height)>-.055)continue;
+     }
      const zone=Math.sin(.81*x+.4*z)+Math.sin(1.34*z-x*.51);
      if(grass&&zone<-.26&&rng()<.86)continue;
      const slopeX=(soil(x+.17,z).height-soil(x-.17,z).height)/.34;
      const slopeZ=(soil(x,z+.17).height-soil(x,z-.17).height)/.34;
      if(Math.hypot(slopeX,slopeZ)>(stone?2.15:log?.39:debris?.51:1.15)||!spaced(x,z))continue;
      groundNormal.set(-slopeX,1,-slopeZ).normalize();
-     const size=stone?.08+rng()**2*(place==='scree'?.84:.56):.57+rng()*.79;
+     const scaleNear=grass?Math.min(1,.46+.31*Math.max(0,r-rootRadius)):1;
+     const size=stone?.08+rng()**2*(place==='scree'?.84:.56):(.57+rng()*.79)*scaleNear;
      const yaw=rng()*6.283;
      if(log){
       const ends=[-1,1].map(dir=>[x+dir*size*Math.cos(yaw),z-dir*size*Math.sin(yaw)]);

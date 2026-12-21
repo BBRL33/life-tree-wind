@@ -137,7 +137,8 @@ const maxSlope=Math.tan(80*Math.PI/180)+1e-6;
 export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},pose=()=>{},contact,colliders=()=>[],splash=()=>{}}){
  const get=id=>document.getElementById(id);
  const button=get('walk'),hints=get('walkHints'),menu=get('pauseMenu'),keys=new Set();
- const keyboard='WASD to move · Shift to sprint · Space to jump · Esc to pause';
+ const controlsHint=['WASD to move · Shift to sprint','Space to jump · Esc to pause'];
+ const keyboard=controlsHint.join(' · ');
  const mobile='Drag left to move, right to look · Double-tap to jump';
  let orbit=null,paused=false,shapes=new Map(),yaw=0,pitch=0,previousLock=false;
  let trunkRadius=1.15;
@@ -222,13 +223,29 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
    get('pauseHint').textContent='Mouse capture was released. Select Resume walk to try again.';
   }else notify('Drag to look · '+keyboard);
  }
+ // The browser restores the cursor where it acquired pointer lock. Take
+ // that click on a centered control, both on entry and after a pause.
+ function walkMenu(ready){
+  menu.setAttribute('data-walk',ready?'ready':'paused');
+  get('pauseTitle').textContent=ready?'Walk around your tree':'Walk paused';
+  get('pauseHint').textContent=window.matchMedia?.('(pointer: coarse)').matches?mobile:controlsHint.join('\n');
+  get('resumeWalk').textContent='Resume walk';get('exitWalk').hidden=false;
+  if(!menu.open)menu.showModal();
+  menu.scrollTop=0;
+  get(ready?'startWalk':'resumeWalk').focus?.({preventScroll:true});
+ }
+ get('startWalk').onclick=()=>{menu.close();start();};
+ get('walkCancel').onclick=()=>menu.close();
+ get('walkSettings').onclick=()=>{
+  menu.setAttribute('data-walk','options');
+  get('pauseTitle').textContent='Walk settings';
+  menu.scrollTop=0;get('walkBack').focus?.({preventScroll:true});
+ };
+ get('walkBack').onclick=()=>walkMenu(false);
  function pause(){
   if(!orbit||paused)return;
   paused=true;reset();unlock();hints.hidden=true;
-  get('pauseTitle').textContent='Walk paused';
-  get('pauseHint').textContent=window.matchMedia?.('(pointer: coarse)').matches?mobile:keyboard;
-  get('resumeWalk').textContent='Resume walk';get('exitWalk').hidden=false;
-  menu.setAttribute('closedby','none');menu.showModal();menu.scrollTop=0;
+  menu.setAttribute('closedby','none');walkMenu(false);
  }
  function closePause(){
   paused=false;
@@ -548,7 +565,13 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   look();animate(elapsed,camera.position.x-x,camera.position.z-z);
   turnBudget=clamp(elapsed*15,.095,.42);
  }
- button.disabled=false;button.onclick=()=>orbit?pause():start();
+ button.disabled=false;button.onclick=e=>{
+  if(orbit)return pause();
+  if(e?.detail&&e.pointerType!=='touch'&&host.requestPointerLock&&!window.matchMedia?.('(pointer: coarse)').matches){
+   walkMenu(true);return;
+  }
+  start();
+ };
  document.addEventListener('pointerlockchange',()=>{
   const locked=document.pointerLockElement===host;
   if(locked&&(!orbit||paused)){unlock();return;}
@@ -560,7 +583,14 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  document.addEventListener('pointerlockerror',lockFailed);
  function key(e,on){
   if(!orbit)return;
-  if(e.key==='Escape'){e.preventDefault();if(on&&!paused&&!e.repeat)pause();return;}
+  if(e.key==='Escape'){
+   e.preventDefault();
+   if(on&&!e.repeat){
+    if(!paused)pause();
+    else if(menu.getAttribute?.('data-walk')==='options')walkMenu(false);
+   }
+   return;
+  }
   if(paused||on&&(e.altKey||e.ctrlKey||e.metaKey))return;
   if(e.code==='Space'||e.key===' '){
    e.preventDefault();if(on&&!e.repeat)jump=.14;return;
