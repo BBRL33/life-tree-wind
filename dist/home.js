@@ -96,22 +96,6 @@
  }
  const browse=TreeExamplePicker.mount(M,TreeMusic,TreeExamples,leafIcon,ex=>location.assign('/editor?example='+encodeURIComponent(ex.id)));
  $('exploreFirst').onclick=()=>{$('startDialog').close();browse();};
- // A few finished stories, always on Home, so there is something to show before anyone has made a tree.
- const SHELF=['lighthouse','names','peel','kitchens','field-mountain','kites'];
- $('exampleShelf').replaceChildren(...SHELF.map(id=>TreeExamples.find(e=>e.id===id)).filter(Boolean).map(ex=>{
-  const article=document.createElement('article');article.className='saved-tree example-tree';
-  article.innerHTML=`<a class="card-art"><img alt="" loading="lazy" width="640" height="360"></a>
-   <div class="card-info"><h2></h2><p></p>
-   <div class="card-actions"><a class="view btn primary">View</a><a class="edit btn">Make it mine</a></div></div>`;
-  const find=s=>article.querySelector(s);
-  find('img').src='previews/'+ex.id+'.webp?v=93';
-  find('.card-art').href=find('.view').href='/viewer?example='+encodeURIComponent(ex.id);
-  find('.card-art').setAttribute('aria-label','View '+ex.name);
-  find('.edit').href='/editor?example='+encodeURIComponent(ex.id);
-  find('h2').textContent=ex.name;find('p').textContent=ex.blurb;
-  return article;
- }));
- $('allExamples').onclick=browse;
 
  const lessons=[
   ['Start with a story','Choose New tree to write, build by hand, open a file or browse examples. If you’re writing, select Read my story, check the Breakdown, then choose Grow my tree.','lasttrain'],

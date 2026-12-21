@@ -7,6 +7,7 @@
 - Expanded location variations beyond the editable prop list. Examples include a working fjord waterfront, an expedition base, cable crossings, gardens and a greenhouse library. Paths reserve space in nearby vegetation.
 - Extended city streets with more building fronts and distant windows. Kept the Backrooms camera inside the three-storey atrium and sealed gaps beyond the wallpaper and ceiling.
 - Rendered new example previews for all 116 variations across 54 locations.
+- Moved example browsing back under New tree and removed the six featured trees from Home.
 
 ## V3 · Home, Viewer and Walk
 

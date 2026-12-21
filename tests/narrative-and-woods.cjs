@@ -26,6 +26,5 @@ const p={...design.print,bedZ:100},node={...M.newNode('growth'),size:1.5};assert
  assert.throws(()=>X.build('nowhere'),/unavailable/);
  const page=fs.readFileSync(path.join(__dirname,'../dist/woods.html'),'utf8'),app=fs.readFileSync(path.join(__dirname,'../dist/woods-app.js'),'utf8');
  assert(page.includes('id="exampleGroves"')&&page.includes('id="exampleWoods"'));for(const g of X.list)assert(app.includes("'"+g.id+"','"+g.title+"'"),g.title+' is offered on the Woods page');
- const home=fs.readFileSync(path.join(__dirname,'../dist/home.js'),'utf8'),shelf=JSON.parse(/const SHELF=(\[[^\]]*\])/.exec(home)[1].replace(/'/g,'"')),ids=new Set(require('../dist/examples.js').map(e=>e.id));
- assert(shelf.length>=6);for(const id of shelf){assert(ids.has(id),id+' is an example');assert(fs.existsSync(path.join(__dirname,'../dist/previews',id+'.webp')),id+' has a preview');}}
+}
 console.log('PASS narrative evidence, uncertainty, persistence, story-driven composition, woods connections, portability and non-mutating conversation');
