@@ -1,6 +1,10 @@
 # Dodona changelog
 
-## V4 · Wildlife and expanded locations
+## V4 · Wildlife, Walk and the last 2D Woods map
+
+V4 preserves the application from December 20, 2026 at `984bbc8`. It is the last commit before `ac75d69` introduced a shared 3D world for Woods. Individual trees already have a 3D Editor, Viewer and Walk mode. Woods connects stories on a 2D map, plays their music together and exports the docking kit.
+
+The application changes from V3 at `f19411e` span 149 files, with 2,685 lines added and 248 removed. These counts exclude the changelog and Render configuration.
 
 - Added animated visitors matched to location, season, weather and time. Deer, camels and six-wheel rovers follow ground routes. Birds bank and flap, while ducks disturb the water.
 - Added two-way Walk contact for mobile visitors and individual reef fish. A heavier animal or vehicle displaces the player more than a small swimmer does.
@@ -27,7 +31,7 @@ The previous V2 branch ended at `f19411e` on December 20, 2026. That snapshot is
 
 ## V2 · Last editor-only release
 
-This December 19, 2026 snapshot at `48b8c89` opens directly in the editor. It is the parent of `1b6c8c4`, which introduced Home and Viewer. The comparison with V1 spans 169 files, with 4,983 lines added and 561 removed. The archived application is unchanged. Its Render Blueprint explicitly points the hosted service at V4 so the archive cannot replace the live app.
+This December 19, 2026 snapshot at `48b8c89` opens directly in the editor. It is the parent of `1b6c8c4`, which introduced Home and Viewer. The comparison with V1 spans 169 files, with 4,983 lines added and 561 removed. The archived application is unchanged. At the time of archiving, its Render Blueprint pointed to the production branch then named V4.
 
 - Renamed the site Dodona and introduced WebGPU alongside WebGL, adaptive quality and streamed ground detail.
 - Reworked the coast, volcanic terrain, urban settings, water and atmospheric lighting. Corrected shadow bounds and tied precipitation to wind.

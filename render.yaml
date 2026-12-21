@@ -2,7 +2,7 @@
 services:
   - type: web
     name: life-tree
-    branch: V4
+    branch: V5
     runtime: node
     plan: starter
     buildCommand: npm ci

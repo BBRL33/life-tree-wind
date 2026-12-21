@@ -2,7 +2,9 @@
 
 Tell your life story and watch it grow into a tree, hear it as music, read it as sheet music, and 3D-print it as a wind instrument whose voices play your final chord.
 
-## Browser rendering on V2
+**V4** preserves the last 2D Woods map. Open individual trees in 3D or use Walk in Viewer. For connected 3D landscapes, see [V5](https://github.com/BBRL33/life-tree-wind/tree/V5). See the [changelog](CHANGELOG.md) for release details.
+
+## Browser rendering
 
 Start the local app with `npm start` and open [localhost](http://localhost:8000). Use **Settings → Graphics** to see the active renderer and quality level. Automatic tries WebGPU on supported browsers at localhost or HTTPS and switches to WebGL 2 if the device is unavailable. You can select either renderer directly. Preferences stay in this browser and **Reset graphics** restores automatic selection.
 
@@ -14,7 +16,7 @@ Both renderers trace sunlight through gaps in the canopy at half resolution. Sce
 
 Blender is only needed to regenerate the nine pairs of ground meshes stored under `dist/vendor/habitat/`. Run `blender --background --factory-startup --python-exit-code 1 --python tools/blender-understory.py` from the repository root. The browser loads the relevant meshes per scene and changes detail at a distance. Update the asset query version in `dist/understory.js` when replacing the files. Run `node tests/graphics.cjs` and `node tests/scene-layout.cjs` for the rendering regressions. Check the badge and actual output in a WebGPU browser when changing shaders.
 
-## Next version: one idea, a connected woods
+## Stories, music and Woods
 
 This revision connects whole-story interpretation to composition, improves the physical grounding of scene objects, and adds practical print/electronics outputs. Existing v2 tree files still load; the new analysis is optional. The separate Woods file is version 1.
 
