@@ -9,11 +9,26 @@ $('importTrees').onclick=()=>$('files').click();
 // Example woods. The example stories are large, so they are fetched only when a grove is asked for.
 
 const script=src=>new Promise((done,fail)=>{const s=document.createElement('script');s.src=src;s.onload=done;s.onerror=()=>fail(Error('Couldn’t load the example woods. Check your connection and try again.'));document.head.append(s);});
+async function loadStories(){
+ const v=new URL(document.querySelector('script[src*="woods-app.js"]').src).search.slice(1);
+ if(!window.TreeDiary)await script('diary.js?'+v);
+ if(!window.TreeExamples)await script('examples.js?'+v);
+}
+async function canReplaceWoods(message){
+ if(!woods.trees.length)return true;
+ if(TreeWoodsExamples.list.some(g=>g.title===woods.title)){
+  try{
+   await loadStories();
+   if(TreeWoodsExamples.isExample(woods))return true;
+  }catch{} // If examples are unavailable, keep the normal import safeguard.
+ }
+ return confirm(message);
+}
 async function openGrove(id){
- if(woods.trees.length&&!confirm('Replace these woods with the example? Choose Save woods file first to keep them.'))return;
  try{
+  if(!await canReplaceWoods('Replace these woods with the example? Choose Save woods file first to keep them.'))return;
   say('Planting the example woods…');
-  {const v=new URL(document.querySelector('script[src*="woods-app.js"]').src).search.slice(1);if(!window.TreeDiary)await script('diary.js?'+v);if(!window.TreeExamples)await script('examples.js?'+v);}
+  await loadStories();
   woods=window.TreeWoodsExamples.build(id);worldView=true;save();
   say('Select a tree and choose Walk to explore from there. Play conversation follows the connections.');
  }catch(e){say(e.message);}
@@ -120,7 +135,7 @@ function render(){
 for(const key of Object.keys(Mu.KEYS)){const o=document.createElement('option');o.value=key;o.textContent=Mu.keyName(key);$('key').append(o);}
 $('title').onchange=()=>{woods.title=$('title').value.trim()||'Our woods';save();};$('key').onchange=()=>{woods.key=$('key').value;save();};$('tempo').onchange=()=>{const tempo=Number($('tempo').value);if(!Number.isInteger(tempo)||tempo<50||tempo>140){$('tempo').value=woods.tempo;say('Choose a tempo between 50 and 140 BPM.');return;}woods=W.validate({...woods,tempo});save();};
 $('connect').onclick=()=>{try{woods=W.connect(woods,$('from').value,$('to').value,$('meaning').value.trim());$('meaning').value='';save();say('Connected. These stories now answer each other in the conversation.');}catch(e){say(e.message);}};
-$('files').onchange=async e=>{try{let next=woods;for(const file of e.target.files){if(file.size>2e6)throw Error('Use JSON files under 2 MB.');const v=JSON.parse(await file.text());if(v.format==='life-tree-woods'){if(e.target.files.length>1)throw Error('Open one woods file, or several individual tree files.');next=W.validate(v);if(woods.trees.length&&!confirm('Replace these woods with the imported collection?'))return;}else next=W.add(next,v);}woods=next;save();say('Imported. Connect trees to include them in one conversation.');}catch(e){say('Import failed: '+e.message);}finally{e.target.value='';}};
+$('files').onchange=async e=>{try{let next=woods;for(const file of e.target.files){if(file.size>2e6)throw Error('Use JSON files under 2 MB.');const v=JSON.parse(await file.text());if(v.format==='life-tree-woods'){if(e.target.files.length>1)throw Error('Open one woods file, or several individual tree files.');next=W.validate(v);if(!await canReplaceWoods('Replace these woods with the imported collection?'))return;}else next=W.add(next,v);}woods=next;save();say('Imported. Connect trees to include them in one conversation.');}catch(e){say('Import failed: '+e.message);}finally{e.target.value='';}};
 $('exportWoods').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(W.validate(woods),null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='our-woods.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('play').onclick=async()=>{stop();const mine=token;$('play').disabled=true;$('stop').hidden=false;try{if(!window.TreePlayer)throw Error('Instrument player is still loading. Try again.');ctx||=new AudioContext();await ctx.resume();if(mine!==token)return;const queue=W.conversation(woods,$('from').value);async function next(i){if(mine!==token)return;if(i===queue.length){stop();say('The conversation is complete.');return;}const item=queue[i];say(`Loading ${item.title}…`);try{const started=await TreePlayer.play(ctx,item.midi,{banks:Mu.ENSEMBLES[item.score.ensemble].banks});if(mine!==token||started===false)return;window.woodsStage?.playing(item.id);if(window.woodsStage)$('walkListen').textContent='Stop music';document.querySelectorAll('.woods-tree').forEach(e=>e.classList.toggle('active',e.dataset.id===item.id));say(`${i+1} of ${queue.length} · ${item.title}`);timer=setTimeout(()=>next(i+1),(item.seconds+1.5)*1000);}catch(e){if(mine!==token)return;stop();say('Playback failed: '+e.message);}}await next(0);}catch(e){if(mine!==token)return;stop();say(e.message);}};
 $('stop').onclick=()=>{stop();say('Conversation stopped.');};addEventListener('pagehide',stop);render();

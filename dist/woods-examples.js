@@ -63,5 +63,11 @@ function build(id){
  const shape=shapes[grove.shape];
  return shape?W.position(woods,shape.map(([x,y])=>({x,y}))):woods;
 }
-return {list:GROVES.map(({id,title,about,trees,size='standard'})=>({id,title,about,trees,size})),build};
+// Compare the full grove so even a saved example from a previous
+// session is recognized, while edits under the same title stay protected.
+function isExample(woods){
+ const example=GROVES.find(g=>g.title===woods.title);
+ return !!example&&JSON.stringify(woods)===JSON.stringify(build(example.id));
+}
+return {isExample,list:GROVES.map(({id,title,about,trees,size='standard'})=>({id,title,about,trees,size})),build};
 });

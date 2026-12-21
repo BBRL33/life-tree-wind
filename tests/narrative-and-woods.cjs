@@ -28,6 +28,14 @@ const p={...design.print,bedZ:100},node={...M.newNode('growth'),size:1.5};assert
  }
  assert.equal(W.setting(X.build('galleries')).realm,'cave');
  for(const g of X.list){const grove=X.build(g.id);assert.deepEqual(W.validate(JSON.parse(JSON.stringify(grove))),grove);assert.equal(grove.title,g.title);assert(grove.trees.length>=(pairs[g.id]?2:3)&&W.order(grove).length===grove.trees.length);assert.equal(W.conversation(grove).length,grove.trees.length,g.title+' plays every tree');assert.equal(new Set(grove.trees.map(t=>t.design.title)).size,grove.trees.length);}
+ for(const g of X.list){
+  const saved=W.validate(JSON.parse(JSON.stringify(X.build(g.id))));
+  assert(X.isExample(saved),g.title+' can be replaced without prompting after reload');
+  assert(!X.isExample({...saved,tempo:saved.tempo+1}));
+  saved.trees[0].design.title+=' edited';
+  assert(!X.isExample(saved),'matching the title alone cannot discard a changed tree');
+ }
+ assert(!X.isExample(W.empty()));
  assert.throws(()=>X.build('nowhere'),/unavailable/);
  const page=fs.readFileSync(path.join(__dirname,'../dist/woods.html'),'utf8'),app=fs.readFileSync(path.join(__dirname,'../dist/woods-app.js'),'utf8');
  assert(page.includes('id="exampleGroves"')&&page.includes('id="exampleWoods"'));
