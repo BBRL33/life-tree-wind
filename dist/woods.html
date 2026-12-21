@@ -25,6 +25,7 @@
    <input id="files" type="file" accept=".json,application/json" multiple hidden>
    <button id="importTrees" class="primary-action">＋ Import trees</button>
    <button id="exportWoods">Save woods file</button>
+   <select id="exampleWoods" aria-label="Example woods"><option value="">Example woods…</option></select>
   </div>
  </section>
  <div class="woods-layout">
@@ -38,6 +39,8 @@
       <h2>Plant the first tree</h2>
       <p>Import a saved design, or choose “＋ Woods” on a tree in My trees.</p>
       <a href="/home" class="text-link">Go to My trees →</a>
+      <p class="or">Or open example woods to see and hear how it works:</p>
+      <div id="exampleGroves"></div>
      </div>
     </div>
     <p id="status" role="status">Your woods are saved in this browser.</p>

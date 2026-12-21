@@ -6,6 +6,23 @@ function stop(){token++;clearTimeout(timer);window.TreePlayer?.stop();$('play').
 function save(){stop();try{localStorage.setItem(KEY,JSON.stringify(woods));}catch{say('Browser storage is full. Export the woods file to keep these changes.');}render();}
 function element(tag,attrs,parent){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);parent.append(e);return e;}
 $('importTrees').onclick=()=>$('files').click();
+// Example woods. The example stories are large, so they are fetched only when a grove is asked for.
+const GROVES=[['table','Around one table'],['generations','Grandparents and grandchildren'],['players','People who play together']];
+const script=src=>new Promise((done,fail)=>{const s=document.createElement('script');s.src=src;s.onload=done;s.onerror=()=>fail(Error('Couldn’t load the example woods. Check your connection and try again.'));document.head.append(s);});
+async function openGrove(id){
+ if(woods.trees.length&&!confirm('Replace these woods with the example? Choose Save woods file first to keep them.'))return;
+ try{
+  say('Planting the example woods…');
+  if(!window.TreeWoodsExamples){const v=new URL(document.querySelector('script[src*="woods-app.js"]').src).search.slice(1);if(!window.TreeDiary)await script('diary.js?'+v);if(!window.TreeExamples)await script('examples.js?'+v);await script('woods-examples.js?'+v);}
+  woods=window.TreeWoodsExamples.build(id);save();
+  say('Example woods opened. Press Play to hear the stories take turns.');
+ }catch(e){say(e.message);}
+}
+for(const [id,title] of GROVES){
+ $('exampleWoods').add(new Option(title,id));
+ const b=document.createElement('button');b.textContent=title;b.onclick=()=>openGrove(id);$('exampleGroves').append(b);
+}
+$('exampleWoods').onchange=()=>{const id=$('exampleWoods').value;$('exampleWoods').value='';if(id)openGrove(id);};
 function selectTree(id){
  $('from').value=id;
  if($('to').value===id&&woods.trees.length>1)$('to').value=woods.trees.find(t=>t.id!==id).id;

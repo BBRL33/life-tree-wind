@@ -59,6 +59,10 @@ input::placeholder{color:var(--ink-2);opacity:.78}
 #grove{display:block;width:100%;height:clamp(340px,50vh,590px)}
 #empty{position:absolute;inset:0;display:grid;justify-items:center;align-content:center;gap:12px;padding:20px;text-align:center}
 #empty p{max-width:39ch;font-size:14px}
+#empty .or{margin-top:6px;color:var(--ink-2)}
+#exampleGroves{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#exampleGroves button{font-size:13px;padding:9px 14px}
+#exampleWoods{font-size:13px;max-width:190px}
 .woods-tree{cursor:pointer;outline:none}
 .woods-tree text,.connection-label{fill:var(--ink);font-weight:550;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
 .tree-seat{fill:transparent;stroke:transparent;transition:fill .24s,stroke .24s}
