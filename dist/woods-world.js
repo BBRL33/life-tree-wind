@@ -5,8 +5,9 @@ import {createMovingBodies} from './wildlife.js?v=93';
 import {routeFor,elevated,passage,tomb,transit,onLanding} from './woods-routes.js?v=93';
 import {sceneryFor,groundLife} from './woods-places.js?v=93';
 import {backdrop,outerTerrain,finishRoutes,trails} from './woods-scenery.js?v=93';
-import {doorViews} from './woods-passages.js?v=93';
+import {doorViews,cavernShell} from './woods-passages.js?v=93';
 import {joinHabitats,cableLayout} from './woods-links.js?v=93';
+import {corridors,crossings,shapeCorridors,fallsCenter,lipHeight,reserved,buildCorridors} from './woods-corridors.js?v=93';
 import {makeSet} from './setkit.js?v=93';
 
 const {sin,cos,hypot,max,min,abs,PI}=Math,ss=T.MathUtils.smoothstep;
@@ -64,7 +65,11 @@ export function palette(tree){
 export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges=[]){
  const {realm='surface',label,lunar}=plan;
  const indoor=['tomb','backrooms','cave'].includes(realm);
- const pathAt=theme&&!indoor&&!['skyland','rooftop'].includes(realm)?trails(seats,scale,plan.pairs):()=>5;
+ const xs=seats.map(s=>s.x),zs=seats.map(s=>s.z);
+ const left=min(...xs)-10,right=max(...xs)+10,back=min(...zs)-10,front=max(...zs)+10;
+ const routes=corridors(seats,{left,right,back,front});
+ const pathAt=theme&&!indoor&&!['skyland','rooftop'].includes(realm)?trails(seats,scale,plan.pairs,routes):()=>5;
+ if(routes.rivers.length)crossings(routes,pathAt,theme);
  const lakes=seats.filter(s=>s.palette.reef);
  const facilities=seats.filter(s=>s.palette.raised);
  const courts=seats.filter(s=>s.palette.inside);
@@ -120,7 +125,7 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
     h+=rim*(1-ss(d,6.48,9.1))*(.72+3.07*broad)*ss(abs(dx)+max(0,-dz),1.34,2.03);
     h+=ss(dz,3.02,6.5)*(1-ss(dz,6.58,10))*.66;
    }
-   if(p.liquid&&!p.reef){
+   if(p.liquid&&!p.reef&&p.route!=='stream'&&!seat.site.cliffFalls){
     const ribbon=abs(dx-2.48-.53*sin(.82*dz+seat.phase)-.55*(grain-.4));
     const delta=p.route==='shore'?
      hypot(dx*.86,dz-1.1)-2.66+.8*(broad-.5)+.44*(grain-.5):.99-ribbon;
@@ -211,10 +216,13 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
    const shoulder=(1-ss(edge,.79,2.44))*ss(nearestDistance,6.82,8.3);
    height+=(.46-height)*shoulder;
   }
+  if(routes.rivers.length||routes.roads.length){
+   const shaped=shapeCorridors(routes,x,z,height,color,cover,grain,broad);
+   return {height:shaped.height,color,cover,seat:shaped.river||dominant,river:shaped.river};
+  }
   return {height,color,cover,seat:dominant};
  }
- const xs=seats.map(s=>s.x),zs=seats.map(s=>s.z);
- const left=min(...xs)-10,right=max(...xs)+10,back=min(...zs)-10,front=max(...zs)+10;
+
  const transport=transit(seats,edges.flat());
  function walkSurface(x,z){
   const tunnel=transport.inside;
@@ -225,7 +233,8 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
   const stop=transport.upper;
   if(stop)return {land:true,height:stop.high,seat:stop.seat};
   if(field.network)return {land:true,height:field.network.height,seat:nearest(x,z)};
-  const seat=nearest(x,z),height=field.heightAt(x,z),p=seat.palette;
+  const wet=routes.water(x,z);
+  const seat=wet?.edge<.32?wet.route.seat:nearest(x,z),height=field.heightAt(x,z),p=seat.palette;
   const sea=realm!=='reef'&&theme==='coast'&&hypot(x-seat.x,z-seat.z)>9*scale;
   const hazard=!sea&&height<0&&(p.liquid==='acid'||p.liquid==='lava');
   return {height,seat,land:true,blocked:hazard,water:height<0?0:null,frozen:!sea&&p.ice,dive:!sea&&p.reef};
@@ -244,7 +253,7 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
   return x<left||x>right||z<back||z>front;
  }
  const walkDiameter=max(250,2*hypot(max(abs(left),abs(right))+8,max(abs(back),abs(front))+32));
- const field={nearest,sample,pathAt,pairs:plan.pairs,walkSurface,blocked,transport,scale,theme,realm,indoor,label,lunar,walkDiameter,heightAt:(x,z)=>sample(x,z).height};
+ const field={nearest,sample,pathAt,routes,reserved:(x,z,r)=>reserved(routes,x,z,r),pairs:plan.pairs,walkSurface,blocked,transport,scale,theme,realm,indoor,label,lunar,walkDiameter,heightAt:(x,z)=>sample(x,z).height};
  return field;
 }
 
@@ -273,13 +282,17 @@ function reservePath(group,owner,seats,sample){
   bounds.translate(new V(dx,delta,0));
  }
 }
-function landmarks(studio,seat,world,sample,ticks,seats){
+function landmarks(studio,seat,world,sample,ticks,seats,field){
  const s=seat.setting,p=seat.palette;
  const compact=p.inside||p.reef||p.raised;
  const entries=compact?[]:s.variant==='camp'?['tent','lantern']:s.variant==='backrooms'?['wall','doorway']:
   s.variant==='suburbs'?['house','streetlamp']:s.variant==='jungle'?['doorway']:scenery[s.place]||[];
  const objects=[...(s.set||[])];
  for(const part of entries)if(!objects.some(item=>item.part===part))objects.push({part,at:'back'});
+ if(p.route==='stream'||seat.site.cliffFalls){
+  // The crossing is fitted to both banks once the whole layout is known.
+  for(let i=objects.length-1;i>=0;i--)if(objects[i].part==='bridge')objects.splice(i,1);
+ }
  if(!objects.length)return [];
  const kit=makeSet({hazed:m=>m,seeded:studio.seeded,glowTex:studio.glowTex});
  // Build each design's actual props at their normal scale, then fit their
@@ -310,7 +323,7 @@ function landmarks(studio,seat,world,sample,ticks,seats){
    const dz=boat?-1.8+i*.61:tall?-3.32-radius:-cos(a)*2.6;
    x=seat.x+dx;z=seat.z+dz;
    const spot=sample(x,z);h=spot.height;
-   if((h>.07||boat)&&(dz<0||abs(dx)>radius+.79)&&occupied.every(q=>hypot(dx-q.dx,dz-q.dz)>radius+q.radius)){
+   if((h>.07||boat)&&(boat||!field.reserved(x,z,radius))&&(dz<0||abs(dx)>radius+.79)&&occupied.every(q=>hypot(dx-q.dx,dz-q.dz)>radius+q.radius)){
     occupied.push({dx,dz,radius});break;
    }
   }
@@ -342,7 +355,7 @@ function ground(studio,seats,world,field,ticks){
  const resolution=min(6,Math.sqrt(255000/(w*d)));
  const fringeCells=44,padding=2*fringeCells;
  const nx=Math.ceil(w*resolution)+padding,nz=Math.ceil(d*resolution)+padding;
- const pos=[],cols=[],uv=[],ix=[],water=[],flow=[],cover=[];
+ const pos=[],cols=[],uv=[],ix=[],water=[],flow=[],current=[],cover=[];
  const axis=(i,n,span)=>{
   const k=i-n/2,fringe=max(0,abs(k)-(n-padding)/2)/fringeCells;
   return k*span/(n-padding)+Math.sign(k)*156*fringe**2.91;
@@ -350,8 +363,10 @@ function ground(studio,seats,world,field,ticks){
  const centerX=(max(...xs)+min(...xs))/2,centerZ=(max(...zs)+min(...zs))/2;
  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
   const x=centerX+axis(i,nx,w),z=centerZ+axis(j,nz,d);
-  const {height:h,color,seat,cover:weights}=sample(x,z),p=seat.palette;
+  const {height:h,color,seat,cover:weights,river}=sample(x,z),p=seat.palette;
   const bay=field.realm!=='reef'&&field.theme==='coast'&&hypot(x-seat.x,z-seat.z)>9*field.scale;
+  const dir=river&&field.routes.water(x,z)?.d;
+  current.push(dir?.x??0,dir?.z??1);
   cover.push(...weights);
   const k=i+j*(nx+1);
   pos.push(x,h,z);uv.push(x/2.8,z/2.8);cols.push(...color);
@@ -359,7 +374,7 @@ function ground(studio,seats,world,field,ticks){
   else water.push(p.water.r,p.water.g,p.water.b,p.reef?1:p.liquid==='lava'?-1:0);
   if(bay)flow.push(0,0,.13,0);
   else flow.push(+!!(p.ice&&p.liquid!=='acid'&&p.liquid!=='lava'),+(p.liquid==='acid'),
-   p.route==='stream'||p.liquid==='lava'?.96:p.liquid==='acid'?.67:.16,seat.climate.fall==='rain'?1:0);
+   river||p.liquid==='lava'?.96:p.liquid==='acid'?.67:.16,seat.climate.fall==='rain'?1:0);
   if(i&&j)ix.push(k-nx-2,k-1,k-nx-1,k-1,k,k-nx-1);
  }
  const geo=new T.BufferGeometry(),attr=(name,array,n)=>geo.setAttribute(name,new T.Float32BufferAttribute(array,n));
@@ -431,7 +446,12 @@ function ground(studio,seats,world,field,ticks){
    const x=depth(k-1)-depth(k+1),z=depth(k-L)-depth(k+L);
    const n=Math.hypot(x,z)||1;
    out.push(x/n||0,z/n||0);
-   shore.push(Math.min(5,depth(k)*1.69),0,.61);
+   let churn=0;
+   for(const s of field.routes.sources){
+    const dx=pos[k*3]-fallsCenter(s,-3.1),dz=pos[k*3+2]-s.z+3.1;
+    churn=max(churn,Math.exp(-dx*dx-3.1*dz*dz));
+   }
+   shore.push(Math.min(5,depth(k)*1.69),churn,.61);
   }
   // Draw only wet triangles, including the last partly submerged strip.
   for(let k=0;k<ix.length;k+=3)if(depth(ix[k])+depth(ix[k+1])+depth(ix[k+2])>0)visible.push(ix[k],ix[k+1],ix[k+2]);
@@ -439,7 +459,7 @@ function ground(studio,seats,world,field,ticks){
   const pack=(name,data,n)=>surface.setAttribute(name,new T.Float32BufferAttribute(data,n));
   pack('position',pos,3);const a=surface.attributes.position;
   for(let i=0;i<a.count;i++)a.setY(i,0);
-  pack('waterTint',water,4);pack('waterKind',flow,4);pack('uv',out,2);pack('color',shore,3);
+  pack('current',current,2);pack('waterTint',water,4);pack('waterKind',flow,4);pack('uv',out,2);pack('color',shore,3);
   surface.setIndex(visible);
   const sheet=field.water=mesh(world,surface,studio.liquid);
   sheet.name='Watersheds';sheet.onBeforeRender=studio.waterShadow;sheet.castShadow=false;sheet.renderOrder=3;
@@ -448,7 +468,8 @@ function ground(studio,seats,world,field,ticks){
 
 // Scatter geometry across the transition rather than lining up miniature
 // stages. Near plants, scree, distant stands and landmarks share one light.
-function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
+function dress(studio,seats,world,field,ticks,scale){
+ const {sample,nearest,pathAt}=field;
  const {nature,seeded}=studio,bins=new Map(),dummy=new T.Object3D();
  const leaves=nature.leaves(),stone=new T.MeshStandardMaterial({roughness:.92});
  stone.userData.mineral=true;
@@ -464,7 +485,7 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
  }
  for(const seat of seats){
   const {setting:s,site:pl,palette:p}=seat,rand=seeded('edge'+seat.id+s.place+s.variant);
-  const obstacles=seat.obstacles=landmarks(studio,seat,seat.room||world,sample,ticks,seats);
+  const obstacles=seat.obstacles=landmarks(studio,seat,seat.room||world,sample,ticks,seats,field);
   if(seat.direct&&p.inside)continue;
   if(seat.room){
    // Keep a continuous opening from the path to the underground threshold.
@@ -529,6 +550,7 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
   const rocks=seat.offworld||pl.rocks||p.peak>4||p.dry||crystal;
   const grassTint=p.ice?'#dce3d8':s.season==='autumn'?'#edac57':p.dry?'#c6ac73':'#97bd69';
   function plant(kind,x,z,size,tint,variant,stretch=1){
+   if(field.reserved(x,z,kind==='grass'||kind==='flower'?0:size*.22))return;
    if(pathAt(x,z)<(kind==='grass'||kind==='flower'?.45:1.38))return;
    const h=sample(x,z).height;
    if(h<.035)return;
@@ -545,7 +567,7 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
    if(nearest(x,z)!==seat)continue;
    if(z>seat.z&&abs(x-seat.x)<1.39)continue;
    const at=sample(x,z),peak=ss(r,3,8);
-   if(pathAt(x,z)<1.84||at.seat.palette.reef||at.seat.palette.raised||seats.some(q=>abs(x-q.x)<1.45&&z>q.z&&z-q.z<9.5))continue;
+   if(field.reserved(x,z,1.02)||pathAt(x,z)<1.84||at.seat.palette.reef||at.seat.palette.raised||seats.some(q=>abs(x-q.x)<1.45&&z>q.z&&z-q.z<9.5))continue;
    const size=(.064+rand()**3*(.4+peak*1.43)),shard=crystal&&i%3===0;
    const color=shard?(pl.acid?'#9ff536':i%2?'#75e5dc':'#b098ed'):p.ice?'#dbe0de':pl.rock||'#a2947f';
    add(shard?'crystal':'rock',x,at.height+size*(shard?.67:.1),z,size,size*(shard?2.6:.38+rand()),size*.81,a,new C(color).multiplyScalar(.68+.67*rand()),i%3);
@@ -566,7 +588,7 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
    const a=rand()*PI*2,r=8+rand()*5*scale,x=seat.x+sin(a)*r,z=seat.z+cos(a)*r;
    if(nearest(x,z)!==seat||seats.some(q=>hypot(x-q.x,z-q.z)<10))continue;
    const h=sample(x,z).height;
-   if(h<.01||pathAt(x,z)<1.48)continue;
+   if(h<.01||pathAt(x,z)<1.48||field.reserved(x,z,.87))continue;
    if((!p.urban&&!p.dry&&!pl.barren&&i%4!==0)||(density>.48&&i%3===0)){
     const size=(1.58+rand()*3.7)*(z>seat.z?.46:1);
     add('distant'+kind,x,h-.34,z,size,size,size,a,new C(p.ice?'#c9d2d1':pine?'#608474':'#80985e'),i%2);
@@ -592,28 +614,40 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
 // The curtain bends over the ledge, accelerates and widens where it
 // meets the river. Use the same turbulent shader and spray as the viewer.
 function waterfall(studio,world,seat,add,ticks,rand){
- const river=z=>seat.x+2.48+.53*sin(.82*z+seat.phase),x=river(-4),z=seat.z-4;
- for(let i=-4;i<=4;i++){
-  const h=abs(i)<2?2.58:2.32+rand()*1.28;
-  add('rock',x+i*.74,h*.41,z-1.36+.24*cos(i),1,h*.64,1.13,i,new C('#817c72'),abs(i%3));
-  if(abs(i)>1)add('rock',x+i*.63,.49,z-.1+rand()*.6,.65,.82+rand()*.68,.81,i,new C('#777961'),abs(i%3));
+ const river=z=>fallsCenter(seat,z),x=river(-4),z=seat.z-4;
+ // A sheltered spring behind the ridge feeds one continuous sloped
+ // sheet. Rock is confined to the banks and the head of the spring.
+ for(const side of [-1,1]){
+  for(let j=0;j<=6;j++){
+   const u=-4.14-j*.56,h=1.36+rand()*.79;
+   add('rock',river(u)+side*(1.56+rand()*.31),lipHeight(u)-.89,seat.z+u,
+    .82,h,.85,rand()*6,new C('#78796c'),j%3);
+  }
+  for(let j=0;j<4;j++){
+   const u=1.29+j*.54,h=1.68-j*.28;
+   add('rock',x+side*u,h*.87,z-.46+rand()*.45,.59,h,.71,j,new C('#77786a'),j%3);
+  }
  }
- const clock={value:0},sheet=new T.PlaneGeometry(1,1,44,40);
+ for(let j=-3;j<=3;j++){
+  const h=1.57+rand()*.78;
+  add('rock',river(-7.6)+j*.64,2.92,seat.z-7.94+.23*cos(j),.94,h,.91,j,new C('#717260'),abs(j%3));
+ }
+ const clock={value:0},sheet=new T.PlaneGeometry(1,1,48,80);
  const {position,uv}=sheet.attributes,colour=[];
  for(let i=0;i<position.count;i++){
-  const u=(uv.getX(i)-.5)*4.34,v=1.45*(1-uv.getY(i))-.45,k=max(0,v);
-  const end=river(-3.1),splay=k*k*(.03*sin(u*11)+.085);
-  const lip=3.02+.047*sin(u*6)+.032*sin(u*13);
-  position.setXYZ(i,x+(end-x)*k+u*(.35+splay),lip-(lip+.09)*k*k,
-   z+.08+(v<0?3*v:.82*v)+.074*sin(u*4.2)+.086*k*sin(u*9));
-  uv.setXY(i,u,v);
+  const u=(uv.getX(i)-.5)*4.34,v=2*(1-uv.getY(i))-1,k=max(0,v);
+  const up=min(0,v)*3.82,center=river(-4+up),splay=k*k*(.03*sin(u*11)+.085);
+  const lip=lipHeight(-4+up)+.029*sin(u*6+up)+.021*sin(u*13-up);
+  position.setXYZ(i,T.MathUtils.lerp(center,river(-3.1),k)+u*(.445+splay),lip-(lip+.16)*k*k,
+   z+up+.9*k+.052*sin(u*4.2)+.086*k*sin(u*9));
+  uv.setXY(i,u,v+up*.19);
   const a=.5+.5*sin(u*7);
   colour.push(.048+.081*a,.21+.16*a,.29+.19*a);
  }
  sheet.setAttribute('color',new T.Float32BufferAttribute(colour,3));sheet.computeVertexNormals();
  const frozen=seat.palette.ice;
  const material=frozen?new T.MeshStandardMaterial({color:'#bdd9e9',side:T.DoubleSide,roughness:.42}):studio.cascadeMaterial(studio.nature,clock);
- const veil=mesh(world,sheet,material);veil.castShadow=frozen;veil.renderOrder=1;
+ const veil=mesh(world,sheet,material);veil.name='Spring to plunge pool';veil.castShadow=frozen;veil.renderOrder=1;
  if(frozen)return;
  const impacts=Array.from({length:270},()=>[(rand()-.5)*4,0,rand()-.5]);
  const mist=studio.nature.plume('falls',impacts,clock);
@@ -782,13 +816,15 @@ export function buildWorld(studio,root,seats,ticks,theme='woodland',scale=1,plan
  if(field.indoor)sky.visible=false;
  if(!field.indoor&&direct!=='skyland')ground(studio,seats,world,field,ticks);
  joinHabitats(studio,world,seats,field,ticks,edges);
- dress(studio,seats,world,field.sample,field.nearest,ticks,scale,field.pathAt);
+ buildCorridors(studio,world,field);
+ dress(studio,seats,world,field,ticks,scale);
  if(!field.indoor&&direct!=='skyland'&&direct!=='reef')backdrop(studio,world,seats,field);
  for(const seat of seats){
   const y=seat.altitude??field.heightAt(seat.x,seat.z);
   seat.floor=y;
   if(seat.palette.reef)reef(studio,world,seat,field,ticks);
   const layer=seat.room||world;
+  if(seat.setting.place==='cave')cavernShell(studio,layer,seat);
   if(seat.setting.variant==='tomb')tomb(layer,seat);
   const width=max(.19,(seat.trunkRadius-.24)*2);
   seat.model.userData.walkVolumes=[[0,seat.base,0,width,seat.span,width,'trunk']];

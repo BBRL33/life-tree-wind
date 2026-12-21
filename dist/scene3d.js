@@ -650,8 +650,8 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  const W={uSunShadow:{value:1},uIce:{value:0},uRain:{value:0},uSunSpace:{value:sun.shadow.matrix},uShadeMap:{value:null},uShadePixel:{value:0},uShadeBias:{value:0},
   uWake:{value:wake.data},uWakeOn:{value:0},drift:{value:nature.flow},uAcid:{value:0},uFlow:{value:0},uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uMirror:{value:0},uWave:{value:1},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({uniforms:W,vertexColors:true,
-  vertexShader:(app.woods?'attribute vec4 waterKind,waterTint; varying vec4 vKind,vTint;':'')+
-   'uniform mat4 uTex;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;void main(){'+(app.woods?'vKind=waterKind;vTint=waterTint;':'')+'vBank=color;vOut=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
+  vertexShader:(app.woods?'attribute vec2 current; varying vec2 vCurrent; attribute vec4 waterKind,waterTint; varying vec4 vKind,vTint;':'')+
+   'uniform mat4 uTex;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;void main(){'+(app.woods?'vKind=waterKind;vTint=waterTint;vCurrent=current;':'')+'vBank=color;vOut=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader:glsl(nature.advect+`uniform vec4 uWake[8];uniform float uWakeOn,uAcid;uniform sampler2D tRefl,tRip,tSky;uniform vec3 uDeep,uSky,uHorizon,uSunDir,uSunCol;uniform float uTime,uFlow,uMirror,uWave,uDim,uHasSky,uWind,uGust,uRoll,uPhase;uniform vec2 uDirW,uDriftA,uDriftB;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;
 #include <packing>
 uniform mat4 uSunSpace;
@@ -660,6 +660,7 @@ uniform float uShadePixel,uShadeBias,uIce,uRain,uSunShadow;
 #ifdef WOODS_WATER
 // One lake mesh carries the surface properties of each watershed.
 varying vec4 vKind,vTint;
+varying vec2 vCurrent;
 #define uIce vKind.x
 #define uAcid vKind.y
 #define uFlow vKind.z
@@ -734,14 +735,32 @@ void main(){
  }
  vec2 p=vW.xz,side=vec2(-uDirW.y,uDirW.x);float along=dot(p,uDirW),across=dot(p,side);
  float paw=(sin(along*.3-uPhase*2.+sin(across*.22)*1.6)*.5+.5)*(sin(along*.11-uPhase*1.2+across*.07)*.5+.5),lively=(.1+1.5*uWind)*(1.+2.2*uGust*paw);
- vec4 eddies=turbulence(p*.113,uTime*.32,vec2(.065,.28*uFlow));
+ vec2 downstream=vec2(0.,1.);
+ #ifdef WOODS_WATER
+ downstream=vCurrent;
+ #endif
+ vec4 eddies=turbulence(p*.113,uTime*.32,vec2(.065,0.)+.28*uFlow*downstream);
  p+=(eddies.rg-.5)*(.13+.52*uFlow+.39*uAcid);
  if(uFlow>.5){
   vec2 flow=texture2D(tRip,p*.036+vec2(.017,-.012)*uTime).rg-.5;
-  p+=flow*.71-vec2(.26*sin(p.y*.34),uTime*.85);
+  p+=flow*.71-vec2(.26*sin(p.y*.34),0.);
+  #ifndef WOODS_WATER
+  p.y-=uTime*.85;
+  #endif
   lively+=.55;
  }
  vec3 a=texture2D(tRip,p*.11-uDriftA).xyz*2.-1.,b=texture2D(tRip,p*.043-uDriftB).xyz*2.-1.;vec2 n=(a.xy+b.xy)*.5*uWave*lively;
+ #ifdef WOODS_WATER
+ // Two looping phases advect the ripples along bends without stretching
+ // the normal map more and more as the scene runs.
+ if(uFlow>.5){
+  float k=fract(uTime*.48),j=fract(k+.5);
+  vec2 offset=downstream*1.77;
+  vec2 r0=texture2D(tRip,(p-offset*k)*.11-uDriftA).xy;
+  vec2 r1=texture2D(tRip,(p-offset*j)*.11-uDriftA).xy;
+  n+=(mix(r0,r1,abs(2.*k-1.))*2.-1.-a.xy)*.5*uWave*lively;
+ }
+ #endif
  n+=(eddies.gb-.5)*(.044+.14*uFlow+.12*uAcid);
  float big=uWind*uWind*uWave,w1=along*.9+sin(across*.35)*.8-uRoll,w2=along*.47+across*.12-uRoll*.7;n+=uDirW*(cos(w1)*.9+cos(w2)*.6)*big*1.3+side*cos(across*.6+along*.2-uRoll*.4)*big*.3;
  float d=vBank.r,nearBank=1.-smoothstep(0.,1.65,d);

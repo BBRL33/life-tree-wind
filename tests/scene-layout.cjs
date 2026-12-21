@@ -133,7 +133,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const corridor=new THREE.Vector3(19,4,-2);
  woodsGallery.tick(corridor,0,1);
  for(let i=1;i<=3;i++)assert(cutaway.has('Gallery '+i),'front gallery must clear the local camera on every level');
+ const lining=woodsGallery.root.getObjectByName('Gallery lining');
+ assert(!lining.visible,'overview can look into the atrium');
  cutaway.clear();woodsGallery.tick(corridor,0,1,true);
+ assert(lining.visible,'the walk view has backing across the panel seams');
+ lining.updateWorldMatrix(true,false);
+ const entryRay=(x,y)=>new THREE.Raycaster(new THREE.Vector3(19+x,1+y,-7),new THREE.Vector3(0,0,1)).intersectObject(lining);
+ assert(!entryRay(0,1.62).length,'ground floor doorway is open');
+ for(const [x,y] of [[1.15,1.4],[-1.15,1.4],[0,2.54],[0,5.68]])assert(entryRay(x,y).length,'backing meets the doorframe');
  assert.equal(cutaway.size,0,'walking through a room keeps its walls solid');
  woodsGallery.build('meadow','clear',false);
  const places=createHabitats(THREE,new THREE.Group(),{seeded,compact:true,nature,fadeObstruction:S.fadeObstruction,clearFade:S.clearFade});

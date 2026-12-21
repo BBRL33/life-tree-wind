@@ -1100,6 +1100,25 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     [0,pitch*1.5,s*18.08,36.4,pitch*3+.2,.2,dark]);
   }
   if(!woods)batch(unit,trim,liner).name='Atrium enclosure';
+  else{
+   // Back the tile seams from the inside. Leave a single ground-level
+   // opening that fits the portal and the narrower shared corridors.
+   const height=pitch*3,back=span+.025,gap=2.48,head=2.57;
+   const shell=[[0,height+.025,0,back*2,.1,back*2,ceiling],
+    [0,height/2,-back,back*2,height,.12,dark],
+    [0,(height+head)/2,back,gap*2,height-head,.12,dark]];
+   for(const side of [-1,1]){
+    shell.push([side*back,height/2,0,.12,height,back*2,dark],
+     [side*(back+gap)/2,height/2,back,back-gap,height,.12,dark],
+     [side*2.77,head/2,17.81,.59,head,.5,rail]);
+   }
+   shell.push([0,head+.08,17.81,6.12,.18,.5,rail]);
+   const backing=batch(unit,trim,shell);
+   backing.name='Gallery lining';backing.userData.walkVolumes=[];
+   backing.castShadow=false;
+   // Keep the overhead cutaway available outside Walk.
+   animate.push((time,walking)=>{backing.visible=walking;});
+  }
   add(new T.PointLight('#ffedaa',27,18),0,7.49,0);
   const flicker=add(new T.PointLight('#fff5c2',12,6),-3.17,5.27,8.42);
   animate.push(t=>{
@@ -1194,7 +1213,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
      glow(u,.71,j,.089,.045,.11,s>0?'#ffe3a1':'#ff7d5d');
     }
    }
-   for(let j=-l/2;j<l/2;j+=5)box(x,.084,z,.12,.016,2.5,'#eedba1');
+   for(let j=-l/2+1.25;j<l/2;j+=5)box(x,.084,z+j,.12,.016,2.5,'#eedba1');
   }
   function lamp(x,z,turn=0){
    const u=x-1.5*Math.cos(turn),v=z+1.5*Math.sin(turn);
@@ -1650,7 +1669,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
      lamp(parent.position.x,parent.position.z,a-Math.PI/2);
     }
    }else{
-    road(-6,0,6.4,155);
+    road(-6,0,6.4,woods?15.6/.43:155);
     for(let j=-7;j<=7;j++){
      const z=j*10;
      section(-2.12,z,1.5,6);parent.name='East verge lamps';lamp(-2.12,z);
@@ -1984,9 +2003,10 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   // The narrowing upper rings leave an opening directly over the crown.
   for(let i=0;i<18;i++){
    const a=i*tau/18,x=Math.sin(a),z=Math.cos(a);
-   if(woods&&z>.78)continue;
+   // Only the lower stones need to make way for the entrance.
+   const entrance=woods&&z>.78;
    const g=group(12*x,12*z,3.8,18,true),rows=[];
-   for(let j=0;j<6;j++){
+   for(let j=entrance?3:0;j<6;j++){
     const inset=j<3?random():1+(j-3)*2.1;
     const size=3.2+random();
     rows.push([-inset*x,j*3.15,-inset*z,size,3.45,size,
@@ -2002,7 +2022,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     teeth.push([r*Math.sin(t)-12*x,15-H/2,r*Math.cos(t)-12*z,.26+random(),H,.57,palette[n%4],Math.PI]);
    }
    batch(nature.displace(new T.ConeGeometry(1,1,10,5),i),stone,teeth,g);
-   if(lime||mine)continue;
+   if(lime||mine||entrance)continue;
    for(let k=0;k<9;k++){
     const r=4.6+random()*3.8,t=a+(random()-.5)*.19,h=.28+random()**2*1.8;
     crystals.push([r*Math.sin(t),h*.33,r*Math.cos(t),.1+h*.09,h,.16,ice?'#c3efff':k%3?'#63d2c4':'#b19ade',(random()-.5)*.96,t]);
@@ -2192,7 +2212,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
   },
   tick(p,dt,t,walking=false){
-   for(const update of animate)update(t);
+   for(const update of animate)update(t,walking);
    if(walking)return;
    if(hasWalls)root.worldToLocal(eye.copy(p));
    for(const g of obstacles){

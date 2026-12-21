@@ -7,13 +7,17 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
 
 (async()=>{
  const T=await import('data:text/javascript;base64,'+Buffer.from(read('vendor/three/three.module.min.js')).toString('base64'));
- const {trails,outerTerrain}=Function('T',source('woods-scenery.js')+'\nreturn {trails,outerTerrain};')(T);
+ const {trails,outerTerrain,gridSearch}=Function('T',source('woods-scenery.js')+'\nreturn {trails,outerTerrain,gridSearch};')(T);
+ const corridors=Function('T','gridSearch',source('woods-corridors.js')+
+  '\nreturn {corridors,crossings,shapeCorridors,fallsCenter,lipHeight,reserved,buildCorridors};')(T,gridSearch);
  const W=require('../dist/woods.js');
  const routes=Function('T',source('woods-routes.js')+'\nreturn {builder,routeFor,routes,elevated,passage,entryFor,transit,onLanding};')(T);
+ const passages=Function('T','builder',source('woods-passages.js')+
+  '\nreturn {cavernShell,adornEntrance,stair};')(T,routes.builder);
  const links=Function('T','builder',source('woods-links.js')+
   '\nreturn {sharedLayout,floorPlan,cableLayout,onIsland,joinHabitats};')(T,routes.builder);
- const {arrange,palette,landscape,lakeDepth}=Function('T','routeFor','transit','onLanding','trails','outerTerrain',source('woods-world.js')+
-  '\nreturn {arrange,palette,landscape,lakeDepth};')(T,routes.routeFor,routes.transit,routes.onLanding,trails,outerTerrain);
+ const {arrange,palette,landscape,lakeDepth,ground,waterfall}=Function('T','routeFor','transit','onLanding','trails','outerTerrain',...Object.keys(corridors),source('woods-world.js')+
+  '\nreturn {arrange,palette,landscape,lakeDepth,ground,waterfall};')(T,routes.routeFor,routes.transit,routes.onLanding,trails,outerTerrain,...Object.values(corridors));
  const studio={groundNoise:noise,seeded:()=>()=>.37,GT:{},nature:{rock:()=>new T.BoxGeometry()}};
  function seats(woods){
   const plans=woods.trees.map(t=>({...model.sceneOf(t.design),x:t.x,y:t.y}));
@@ -94,11 +98,28 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  // Sample the actual terrain mask between the approaches of four plots.
  const corners=[[-14,13],[-14,-13],[14,-13],[14,13]].map(([x,z])=>({x,z,direct:'space',setting:{},palette:{}}));
  const open=trails(corners,1,chain),complete=trails(corners,1,pairs);
- assert(open(-14,0)<.1&&open(0,-13)<.1&&open(14,0)<.1);
  assert(open(0,13)>3&&open(0,0)>3,'no shortcut to the fourth tree');
+ // Trace each curved road in cross sections, including the diagonals.
+ // Other links and reversed endpoints must leave its centreline intact.
  for(const [a,b] of pairs){
-  const x=.68*corners[a].x+.32*corners[b].x,z=.68*corners[a].z+.32*corners[b].z;
-  assert(complete(x,z)<1,'road for '+a+' to '+b);
+  const road=trails(corners,1,[[b,a]]);
+  const p=corners[a],dx=corners[b].x-p.x,dz=corners[b].z-p.z,len=Math.hypot(dx,dz);
+  let bend=0,previous=0;
+  for(let i=0;i<=40;i++){
+   const x=p.x+i*dx/40,z=p.z+i*dz/40;
+   let best=Infinity,offset=0;
+   for(let j=-24;j<=24;j++){
+    const d=road(x-dz*j/(10*len),z+dx*j/(10*len));
+    if(d<best){best=d;offset=j/10;}
+   }
+   assert(best<.06&&Math.abs(offset-previous)<.5,'continuous, gently curving road');
+   const u=x-dz*offset/len,v=z+dx*offset/len;
+   assert(complete(u,v)<.06,'web keeps road '+a+' to '+b);
+   if(b===a+1)assert(open(u,v)<.06,'chain keeps road '+a+' to '+b);
+   if(!i||i===40)assert(road(x,z)<.001,'curve meets the entrance');
+   bend=Math.max(bend,Math.abs(offset));previous=offset;
+  }
+  assert(bend>.55&&bend<2.4,'visible bend without a large detour');
  }
  const without=trails(corners,1,pairs.filter(([a,b])=>a!==0||b!==2));
  assert(without(-5,4.6)>3&&without(-5,-4.6)<1,'removing one diagonal leaves the other in place');
@@ -182,6 +203,114 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    assert(Number.isFinite(field.sample(t.x-26,t.z-33).height));
   }
  }
+ // Use actual terrain triangles and collision volumes, including the
+ // coarser mesh beyond the playable area and a crossing on a route.
+ {
+  const w=examples.build('players'),scale=W.sizes[w.size],group=seats(w);
+  group.forEach(s=>{s.x*=scale;s.z*=scale;s.climate={};});
+  const spring=group[1];spring.site.falls=true;
+  const f=landscape(group,noise,null,W.background(w),scale,{pairs:W.setting(w).pairs});
+  const scene=new T.Group(),kit={...studio,liquid:new T.MeshBasicMaterial()};
+  ground(kit,group,scene,f,[]);
+  const stream=f.routes.rivers[0],rail=f.routes.roads.find(r=>r.kind==='rail');
+  assert(rail&&stream&&f.routes.crossings.length>0);
+  for(const r of [stream,...f.routes.roads]){
+   const last=r.line.at(-1);
+   assert(f.blocked(last.x,last.z),'long routes continue outside walking bounds');
+   assert(Math.hypot(last.x-r.seat.x,last.z-r.seat.z)>120);
+   for(let i=1;i<r.line.length;i++){
+    const a=r.line[i-1],b=r.line[i];
+    for(const t of [.25,.5,.75,1]){
+     const x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;
+     if(r===stream)assert(f.heightAt(x,z)<0,'continuous river down to the horizon at '+[x,z]);
+     else if(!f.blocked(x,z))assert(f.heightAt(x,z)<.47,'clear paving or rails');
+    }
+   }
+  }
+  assert.equal(rail.line[0].z,rail.seat.z-10.25*.39);
+  assert.equal(rail.line[0].x,rail.seat.x+rail.side*7.8);
+  assert(scene.getObjectByName('Watersheds').geometry.getAttribute('current').count>0);
+  const frozen={...spring,palette:{...spring.palette,ice:true}};
+  waterfall(kit,scene,frozen,()=>{},[],()=>.31);
+  const sheet=scene.getObjectByName('Spring to plunge pool').geometry.getAttribute('position');
+  const feed=i=>sheet.getY(i)-f.heightAt(sheet.getX(i),sheet.getZ(i));
+  assert(feed(24)<0,'upstream edge buried in a rock spring');
+  for(let j=7;j<=40;j++)assert(feed(49*j+24)>0,'unbroken feeder above the bed');
+  assert(sheet.getY(sheet.count-25)<0&&feed(sheet.count-25)>0,'water reaches the plunge pool');
+  const controls={target:new T.Vector3()},buttons={},events={};
+  const listen=(k,fn)=>{events[k]=fn;},doc={getElementById:id=>buttons[id]??={setAttribute(){}},
+   body:{classList:{add(){},remove(){}}},addEventListener:listen};
+  const {createWalker,collectWalkShapes}=Function('document','window','setTimeout',source('walk.js')+
+   '\nreturn {createWalker,collectWalkShapes}')(doc,{addEventListener:listen},()=>{});
+  function walkIn(field,entry,parent){
+   const camera=new T.PerspectiveCamera();
+   const walk=createWalker({camera,controls,site:()=>({pl:{},entry,trunkRadius:0}),ground:0,activate(){},
+    host:{addEventListener:listen},colliders:()=>collectWalkShapes(T,parent),
+    surface:field.walkSurface,blocked:field.blocked});
+   buttons.walk.onclick();
+   return {p:camera.position,walk,step(n,key){
+    const press=on=>events[on?'keydown':'keyup']({key,preventDefault(){}});
+    if(key)press(true);
+    for(let i=0;i<n;i++)walk.move(1/60);
+    if(key)press(false);
+   }};
+  }
+  const span=f.routes.crossings[0],a=span.axis;
+  for(const kind of ['log','stone','timber','rocks']){
+   const crossing=new T.Group();
+   corridors.buildCorridors(kit,crossing,{routes:{roads:[],crossings:[{...span,kind}]}});
+   const colliders=collectWalkShapes(T,crossing);
+   assert(colliders.filter(v=>v.kind==='platform').length>=(kind==='rocks'?3:1));
+   const entry={x:span.x+.8*a.x,z:span.z+.8*a.z,angle:Math.atan2(a.x,a.z),radius:1.98};
+   const {p,step}=walkIn(f,entry,crossing);
+   step(36,'w'); // Reach the first stone before jumping.
+   if(kind==='rocks'){events.keydown({key:' ',preventDefault(){}});events.keyup({key:' ',preventDefault(){}});}
+   step(63,'w');
+   assert((p.x-span.x)*a.x+(p.z-span.z)*a.z< -1.6&&p.y>1.81,kind+' reaches the opposite bank');
+  }
+  const tower=new T.Group(),s={x:0,z:0,setting:{place:'rooftop'},site:{},phase:0};
+  s.palette=palette(s);routes.elevated(studio,tower,s);
+  const lobby=landscape([s],noise),{p,walk,step}=walkIn(lobby,routes.entryFor(s),tower);
+  for(const down of [false,true]){
+   assert(lobby.transport.ride(walk,p));step(275);
+   assert(Math.hypot(p.x-s.stop.x,p.z-s.stop.z)<.001,'stand still in the open cabin');
+   if(!down){
+    step(28,'w');assert(p.z<3.5,'exit onto the roof manually');
+    step(22,'s');
+   }
+  }
+  step(35,'s');assert(p.z>5.7,'walk out of the lobby manually');
+ }
+ // Probe both faces of the throat. A solid surround must cover the
+ // exposed ceiling corners while the walker's sightline stays open.
+ function rayHit(object,x,y,z,dx=0,dy=0,dz=1){
+  const ray=new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(dx,dy,dz).normalize());
+  return ray.intersectObject(object,true)[0]?.distance??Infinity;
+ }
+ for(const variant of Object.keys(model.VARIANTS.cave)){
+  const world=new T.Group(),room=new T.Group(),seat={x:0,z:0,room,id:variant,setting:{place:'cave',variant}};
+  seat.floor=routes.passage(studio,world,room,seat);
+  const s=seat.stop,dress=new T.Group(),build=routes.builder(dress);
+  passages.adornEntrance(studio,dress,s,build.piece);
+  passages.cavernShell(studio,room,seat);passages.stair(studio,s);
+  dress.updateMatrixWorld(true);room.updateMatrixWorld(true);
+  const shell=room.getObjectByName('Cavern lining'),face=dress.getObjectByName('Tunnel arch');
+  const inside=room.getObjectsByProperty('name','Tunnel arch');
+  assert.equal(inside.length,2);
+  for(const arch of [face,...inside]){
+   const p=arch.getWorldPosition(new T.Vector3());
+   for(const x of [-1.13,-.86,0,.86,1.13]){
+    assert(rayHit(arch,p.x+x,p.y+2.46,p.z+1,0,0,-1)<1,variant+' header closes both corners');
+   }
+   assert.equal(rayHit(arch,p.x,p.y+1.62,p.z+1,0,0,-1),Infinity,'arch leaves the stairs open');
+  }
+  const eye=seat.floor+1.62;
+  for(const x of [-2,0,2])for(let y=3.1;y<=11;y+=.46){
+   assert(rayHit(shell,0,eye,s.center,x,y-1.62,4.6)<11,variant+' lining hides stairs above the doorway');
+  }
+  assert.equal(rayHit(shell,0,eye,s.center),Infinity,'there is a clear way into the stair');
+  for(const side of [-1,1])assert(rayHit(shell,0,eye,s.center,side*1.48,0,4.6)<6,'closed jamb');
+ }
  const depths=seats(examples.build('depths')),below=landscape(depths,noise);
  for(const s of depths){
   const t=s.stop,p={x:s.x,y:2.08,z:t.z+.1};
@@ -219,6 +348,9 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
     const point=sample(i/100,start);
     assert(Math.abs(p.y-1.62-point.y)<.38);
     Object.assign(p,point);p.y+=1.62;
+   }
+   if(stop.kind==='elevator'){
+    assert(Math.hypot(p.x-stop.x,p.z-stop.z)<.00001,'rider stays in the cabin after either door opens');
    }
    done();return true;
   }};

@@ -44,30 +44,9 @@ export function outerTerrain(theme,x,z,y,color,cover,mix,broad,grain,noise){
 }
 
 // Route each story link between the two habitat approaches.
-export function trails(seats,scale,pairs){
- if(!pairs?.length)return ()=>5;
- const starts=seats.map(s=>({x:s.x,z:s.z+(s.direct?0:s.palette.reef?8.7:s.palette.route==='street'?4.8:s.palette.raised?6.4:s.palette.inside?4.6:4.1)}));
- const paths=[];
- const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
- const x0=Math.floor(min(...starts.map(s=>s.x)))-11,z0=Math.floor(min(...starts.map(s=>s.z)))-18;
- const width=Math.ceil(max(...starts.map(s=>s.x))-x0)+12,depth=Math.ceil(max(...starts.map(s=>s.z))-z0)+6;
- const map=new Float32Array(width*depth);
- const point=i=>({x:x0+i%width,z:z0+Math.floor(i/width)});
- const index=p=>Math.round(p.x-x0)+Math.round(p.z-z0)*width;
- for(let i=0;i<map.length;i++){
-  const p=point(i);
-  for(const s of seats){
-   const dx=abs(p.x-s.x),dz=p.z-s.z,r=hypot(dx,dz);
-   if(r>12*scale||s.direct)continue;
-   const margin=s.palette.reef?8.2:s.palette.route==='street'?8.5:s.palette.raised?6.3:s.palette.inside?4.7:5.86;
-   if(s.setting.place==='volcano'&&p.x>s.x-.52&&p.x<s.x+4.55&&dz> -10.5&&dz<8.11){
-    map[i]=180;continue;
-   }
-   const lane=dz>0&&dx<1.72;
-   const penalty=lane?.2:1-ss(r,margin,margin+1.55);
-   map[i]=max(map[i],penalty*(r<margin-1?60:6));
-  }
- }
+// Shared least-cost search for point-to-point trails and routes that can
+// leave the wood through any edge. Return the winning cell chain in order.
+export function gridSearch(map,width){
  // Dense woods can have 66 roads. Reuse the search buffers and take
  // the lowest-cost cell from a heap, without rescanning the frontier.
  const cost=new Float64Array(map.length),prior=new Int32Array(map.length);
@@ -95,37 +74,105 @@ export function trails(seats,scale,pairs){
   }
   return first;
  }
- function route(a,b){
-  const from=index(a),to=index(b),goal=point(to),length=distance(a,b)||1;
-  const dx=(b.x-a.x)/length,dz=(b.z-a.z)/length;
+ return (sources,done,estimate,penalty)=>{
   cost.fill(Infinity);prior.fill(-1);closed.fill(0);queue.length=0;
-  cost[from]=0;push(from,0);
+  for(const k of sources){cost[k]=0;push(k,estimate(k));}
   while(queue.length){
    const k=pop();
-   if(k===to)break;
    if(closed[k])continue;
+   if(done(k)){
+    const line=[];
+    for(let i=k;i>=0;i=prior[i])line.push(i);
+    return line.reverse();
+   }
    closed[k]=1;
    for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
     const n=k+x+z*width;
     if(k%width+x<0||k%width+x>=width||n<0||n>=map.length||closed[n])continue;
-    // Prefer the straight link where clear, then bend around habitats.
-    const p=point(n),offset=abs((p.x-a.x)*dz-(p.z-a.z)*dx);
-    const d=cost[k]+(x&&z?Math.SQRT2:1)+map[n]+.032*offset;
+    const d=cost[k]+(x&&z?Math.SQRT2:1)+map[n]+penalty(k,n);
     if(d>=cost[n])continue;
-    cost[n]=d;prior[n]=k;push(n,d+distance(p,goal));
+    cost[n]=d;prior[n]=k;push(n,d+estimate(n));
    }
   }
-  const line=[b];
-  for(let i=prior[to];i>=0&&i!==from;i=prior[i])line.push(point(i));
-  line.push(a);
-  for(let i=1;i<line.length-1;i++){
-   const p=line[i];
-   p.x=.5*p.x+.25*(line[i-1].x+line[i+1].x);
-   p.z=.5*p.z+.25*(line[i-1].z+line[i+1].z);
+  return [];
+ };
+}
+
+export function trails(seats,scale,pairs,routes){
+ if(!pairs?.length)return ()=>5;
+ const starts=seats.map(s=>({x:s.x,z:s.z+(s.direct?0:s.palette.reef?8.7:s.palette.route==='street'?4.8:s.palette.raised?6.4:s.palette.inside?4.6:4.1)}));
+ const paths=[];
+ const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+ const x0=Math.floor(min(...starts.map(s=>s.x)))-11,z0=Math.floor(min(...starts.map(s=>s.z)))-18;
+ const width=Math.ceil(max(...starts.map(s=>s.x))-x0)+12,depth=Math.ceil(max(...starts.map(s=>s.z))-z0)+6;
+ const map=new Float32Array(width*depth);
+ const point=i=>({x:x0+i%width,z:z0+Math.floor(i/width)});
+ const index=p=>Math.round(p.x-x0)+Math.round(p.z-z0)*width;
+ for(let i=0;i<map.length;i++){
+  const p=point(i);
+  if(routes?.water(p.x,p.z)?.edge<.5)map[i]=2.15;
+  for(const s of seats){
+   const dx=abs(p.x-s.x),dz=p.z-s.z,r=hypot(dx,dz);
+   if(r>12*scale||s.direct)continue;
+   const margin=s.palette.reef?8.2:s.palette.route==='street'?8.5:s.palette.raised?6.3:s.palette.inside?4.7:5.86;
+   if(s.setting.place==='volcano'&&p.x>s.x-.52&&p.x<s.x+4.55&&dz> -10.5&&dz<8.11){
+    map[i]=180;continue;
+   }
+   const lane=dz>0&&dx<1.72;
+   const penalty=lane?.2:1-ss(r,margin,margin+1.55);
+   map[i]=max(map[i],penalty*(r<margin-1?60:6));
   }
-  paths.push(line);
  }
- for(const [a,b] of pairs)route(starts[a],starts[b]);
+ const search=gridSearch(map,width);
+ // Bend the routed centreline in clear terrain. Measure along the path
+ // so diagonal stretches and turns have the same gentle rhythm.
+ function curve(line,phase){
+  const last=line.length-1,arc=new Float64Array(line.length);
+  for(let i=1;i<=last;i++)arc[i]=arc[i-1]+distance(line[i-1],line[i]);
+  const length=arc[last],span=min(2.15,length*.066),lead=min(10,length*.3);
+  const wavelength=33+5*cos(phase);
+  const bent=line.map((p,i)=>{
+   if(!i||i===last||map[index(p)]>0)return p;
+   const a=line[max(0,i-3)],b=line[min(last,i+3)],s=arc[i];
+   const wave=.76*sin(2*PI*s/wavelength+phase)+.31*sin(.109*s-phase);
+   const offset=span*wave*ss(min(s,length-s),0,lead)/(distance(a,b)||1);
+   const dx=(a.z-b.z)*offset,dz=(b.x-a.x)*offset;
+   // Stop a bend at the edge of a habitat or a protected entrance.
+   let q=p;
+   for(let t=.25;t<=1;t+=.25){
+    const next={x:p.x+t*dx,z:p.z+t*dz};
+    if(map[index(next)]>0)break;
+    q=next;
+   }
+   return q;
+  });
+  // Round grid corners symmetrically without cutting through obstacles.
+  for(let pass=0;pass<6;pass++){
+   let prev=bent[0];
+   for(let i=1;i<last;i++){
+    const p=bent[i],next=bent[i+1];
+    const q={x:(prev.x+2*p.x+next.x)/4,z:(prev.z+2*p.z+next.z)/4};
+    if(map[index(q)]<=map[index(p)])bent[i]=q;
+    prev=p;
+   }
+  }
+  return bent;
+ }
+ function route(a,b,phase){
+  const from=index(a),to=index(b),goal=point(to),length=distance(a,b)||1;
+  const dx=(b.x-a.x)/length,dz=(b.z-a.z)/length;
+  const steps=search([from],n=>n===to,n=>distance(point(n),goal),(k,n)=>{
+   const p=point(n);
+   return .032*abs((p.x-a.x)*dz-(p.z-a.z)*dx);
+  });
+  const line=[b,...steps.slice(1,-1).reverse().map(point),a];
+  paths.push(curve(line,phase));
+ }
+ // Give each undirected link a repeatable shape, independent of link order.
+ for(const [i,j] of pairs){
+  const a=min(i,j),b=max(i,j);
+  route(starts[a],starts[b],a*2.4+b*1.41+.79);
+ }
  // Index short path sections locally, instead of checking every section
  // of every trail for every terrain vertex.
  const cells=new Map(),key=(x,z)=>Math.floor(x/3)*1000+Math.floor(z/3);
@@ -138,7 +185,7 @@ export function trails(seats,scale,pairs){
    cells.get(k).push(part);
   }
  }
- return (x,z)=>{
+ const pathAt=(x,z)=>{
   const near=cells.get(key(x,z));if(!near)return 5;
   let best=25;
   for(const {a,dx,dz,len} of near){
@@ -147,6 +194,8 @@ export function trails(seats,scale,pairs){
   }
   return Math.sqrt(best);
  };
+ pathAt.lines=paths;
+ return pathAt;
 }
 
 // Batch the skyline and clustered, uneven tree line across the entire wood.
@@ -166,7 +215,7 @@ export function backdrop(studio,world,seats,field){
   const blocks=studio.buildSettlement('city','plain',{hazed:m=>m,compact:true,seeded:studio.seeded,
    skylineOnly:true,groundTextures:studio.GT,glowTex:studio.glowTex,woodsFloor(x,z){
     const a=x*.55,b=z*.55;
-    if(abs(a)>X+53||abs(b)>Z+53||nearest(a,b)<21*scale||abs(a)<X+6&&abs(b)<Z+6||field.pathAt(a,b)<4.98)return null;
+    if(field.reserved(a,b,3.2)||abs(a)>X+53||abs(b)>Z+53||nearest(a,b)<21*scale||abs(a)<X+6&&abs(b)<Z+6||field.pathAt(a,b)<4.98)return null;
     if(['city','town','rooftop'].includes(field.nearest(a,b).setting.place))return null;
     return field.heightAt(a,b)/.55-.44;
    }});
@@ -177,7 +226,7 @@ export function backdrop(studio,world,seats,field){
  for(let i=0;i<n;i++){
   const x=(rand()*2-1)*(X+44),z=(rand()*2-1)*(Z+44);
   const d=nearest(x,z);
-  if(field.pathAt(x,z)<2.3||d<8.2*scale||d>51||abs(x)<X+4&&z>Z&&z<Z+10)continue;
+  if(field.reserved(x,z,1.82)||field.pathAt(x,z)<2.3||d<8.2*scale||d>51||abs(x)<X+4&&z>Z&&z<Z+10)continue;
   const y=field.heightAt(x,z);
   if(y<.03)continue;
   const front=z>Z&&x>-X-6&&x<X+6,far=ss(d,12,32);
@@ -218,17 +267,17 @@ export function backdrop(studio,world,seats,field){
  }
 }
 
-// A station sits at a double-ended terminus in a small habitat. Hide the
-// saw-cut rail ends behind working-height buffer stops, lamps and sleepers.
+// Only cap the closed end. The through line meets the same sleepers and rails.
 export function finishRoutes(studio,world,seat,field){
  const place=seat.setting.place;
  if(place!=='town'&&place!=='city')return;
  const group=new T.Group(),pieces=[],lights=[];
  const box=(x,y,z,w,h,d,c,a=0)=>pieces.push([x,y,z,w,h,d,c,a]);
- group.position.set(seat.x,seat.floor-.031,seat.z);group.scale.setScalar(.39);world.add(group);
+ group.position.set(seat.x,seat.floor-.022,seat.z);group.scale.setScalar(.39);world.add(group);
  group.name=place==='town'?'Railway buffers and end signals':'Street approaches';
  const volumes=group.userData.walkVolumes=[];
  for(const side of [-1,1]){
+  if(field.routes?.roads.some(r=>r.seat===seat&&r.side===side)&&place==='town')continue;
   if(place==='town'){
    const z=-10.25;
    for(const row of [-1,1]){
@@ -247,6 +296,7 @@ export function finishRoutes(studio,world,seat,field){
    // Bollards and a paved turning apron at the end of each short street.
    for(const [x,z,horizontal] of [[side*19.7,-10,true],[side*10.9,8.68,false]]){
     for(let i=-2;i<=2;i++){
+     if(horizontal&&field.routes?.roads.some(r=>r.seat===seat&&r.side===side))continue;
      const u=x+(horizontal?0:i*1.22),v=z+(horizontal?i*1.22:0);
      box(u,.49,v,.18,.83,.18,'#4b5451');
      box(u,.82,v,.19,.11,.19,'#ebc785');

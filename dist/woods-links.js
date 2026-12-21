@@ -194,19 +194,9 @@ function corridors(studio,world,seats,field,ticks){
    const {x,z}=s;
    if(!office){
     b('box',stone,x,-.107,z,half*2,.208,half*2);
-    if(!tomb){
-     for(let j=1;j<16;j++){
-      const a=j*PI/8;
-      b('box','#453e3d',x+5.37*sin(a),5.52,z+5.37*cos(a),2.37,11.15,.34,a);
-     }
-     lid.piece('box','#4b4242',x,10.5,z,11,.27,11);
-    }else{
-     lid.piece('box','#534335',x,8,z,10.16,.25,10.16);
-     for(const side of [-1,1]){
-      b('box','#625447',x+side*5.04,5.07,z,.187,5.93,10.28);
-      b('box','#625447',x,5.07,z+side*5.04,10.28,5.93,.187);
-     }
-    }
+    // Cave vaults and tomb walls belong to their rooms. Only the flat
+    // tomb ceiling comes off with the shared corridor's overhead cutaway.
+    if(tomb)lid.piece('box','#534335',x,8,z,10.31,.25,10.31);
    }
    if(s.solo||seats.length===1)b('box',wall,x,height/2,z+half-.06,w+.12,height,.15);
    if(!office){

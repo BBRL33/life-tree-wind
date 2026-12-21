@@ -55,11 +55,11 @@ function street(studio,group,seat,field){
   let low=Infinity,high=-Infinity;
   for(const a of [-.5,.5])for(const b of [-.5,.5]){
    const u=seat.x+scale*(x+a*w),v=seat.z+scale*(z+b*d);
-   if(field.nearest(u,v)!==seat||field.pathAt(u,v)<1.3)return null;
+   if(field.reserved(u,v,1)||field.nearest(u,v)!==seat||field.pathAt(u,v)<1.3)return null;
    const y=field.heightAt(u,v);
    low=min(low,y);high=max(high,y);
   }
-  if(field.pathAt(seat.x+x*scale,seat.z+z*scale)<3.9)return null;
+  if(field.reserved(seat.x+x*scale,seat.z+z*scale,max(w,d)*scale*.58)||field.pathAt(seat.x+x*scale,seat.z+z*scale)<3.9)return null;
   if(low<0||high-low>.72)return null;
   return (low-seat.floor)/scale-.18;
  }
@@ -68,7 +68,7 @@ function street(studio,group,seat,field){
   compact:true,variant:s.variant,woodsFloor
  });
  town.pit.removeFromParent();
- town.g.scale.setScalar(scale);town.g.position.y=-.031;
+ town.g.scale.setScalar(scale);town.g.position.y=-.022;
  town.dress(seat.climate,+seat.palette.ice);
  group.add(town.g);
  return town;
@@ -105,6 +105,7 @@ export function sceneryFor(studio,world,seat,field,ticks){
  };
  function skyline(x,z,w,d,y){
   const u=x*scale,v=z*scale,hw=w*scale/2,hd=d*scale/2;
+  if(field.reserved?.(u,v,hypot(hw,hd)))return null;
   if(field.realm==='rooftop'){
    for(const c of field.network.cells.values()){
     const pitch=field.network.pitch;

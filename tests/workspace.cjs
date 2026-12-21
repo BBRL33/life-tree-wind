@@ -394,6 +394,13 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  walker.exit();slope=0;shore=7;place.frozen=true;start();move('s',97);
  assert(distance()>14&&Math.abs(camera.position.y-.76)<.001,'walk across ice at water surface level');
  assert.equal(splashes.length,0,'solid ice makes no wake');
+ const released=distance();tick(10);
+ assert(distance()>released+.82,'boots coast after letting go on ice');
+ const sliding=distance();move('w',3);
+ assert(distance()>sliding,'reversing on ice has to brake first');
+ walker.exit();shore=Infinity;start();move('s',97);const dry=distance();tick(10);
+ assert(distance()<dry+.45,'dry ground retains normal braking');
+ shore=7;
  walker.exit();place.frozen=false;start();move('s',97);
  assert(splashes.length>=4,'entry and movement disturb water');
  const {createWake}=await import(moduleURL(read('water-drift.js')));

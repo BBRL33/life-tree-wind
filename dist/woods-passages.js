@@ -3,6 +3,68 @@ import {builder} from './woods-routes.js?v=93';
 
 const {abs,max,min,hypot,PI,sin}=Math;
 
+// An inward-facing rock skin backs the loose boulders, including the
+// sector around the passage. The opening overlaps both the stair throat
+// and the level gallery used by an all-cave wood.
+export function cavernShell(studio,layer,seat){
+ const variant=seat.setting.variant;
+ const tint=({ice:'#809eb6',crystal:'#685e75',mine:'#74604e',limestone:'#998e7a'})[variant]||'#73685c';
+ const pos=[],uv=[],index=[],cols=[],color=new T.Color(tint);
+ const colsAround=112,doorCols=8,rows=40,lintel=10;
+ const half=.226,noise=studio.groundNoise;
+ for(let i=0;i<=rows;i++){
+  const tilt=max(0,i-lintel)/(rows-lintel)*PI/2;
+  const y=i<=lintel?-.23+2.85*i/lintel:2.62+7.91*sin(tilt);
+  const radius=i===rows?0:4.69*Math.cos(tilt)**.78;
+  for(let j=0;j<=colsAround;j++){
+   const angle=j<=doorCols?half*(2*j/doorCols-1):
+    half+(2*PI-2*half)*(j-doorCols)/(colsAround-doorCols);
+   const x=sin(angle),z=Math.cos(angle);
+   const stratum=noise(2.3*x+y*.21,2.8*z+y*.89,4);
+   const relief=noise(11*x+y,11*z-y*.61,3);
+   const edge=T.MathUtils.smoothstep(Math.max(abs(x),1-z,(y-2.62)*.3),.245,.72);
+   const r=radius*(1+edge*((stratum-.48)*.18+(relief-.5)*.056));
+   const shade=.52+.46*stratum+.23*relief;
+   pos.push(x*r,y,z*r);
+   uv.push(angle*2.8,y*.57);
+   cols.push(color.r*shade,color.g*shade,color.b*shade);
+   if(!i||!j||i<=lintel&&j<=doorCols)continue;
+   const n=i*(colsAround+1)+j;
+   index.push(n-colsAround-2,n-1,n,n-colsAround-2,n,n-colsAround-1);
+  }
+ }
+ const geo=new T.BufferGeometry();
+ for(const [name,values,size] of [['position',pos,3],['uv',uv,2],['color',cols,3]])
+  geo.setAttribute(name,new T.Float32BufferAttribute(values,size));
+ geo.setIndex(index);geo.computeVertexNormals();
+ const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:variant==='ice'?.43:.94});
+ if(studio.GT.rock){mat.map=studio.GT.rock.map;mat.normalMap=studio.GT.rock.nor;}
+ mat.userData.mineral=true;
+ const shell=new T.Mesh(geo,mat);
+ shell.name='Cavern lining';shell.position.set(seat.x,seat.floor,seat.z);
+ shell.receiveShadow=true;shell.userData.walkVolumes=[];layer.add(shell);
+}
+
+// Close the space between the rectangular frame and the curved bore.
+// Extend the reveal through the portal plane so oblique views cannot
+// catch the exposed ends of the ceiling, stair treads or side courses.
+function arch(studio,parent,y,z,tint){
+ const rim=new T.Shape();
+ rim.moveTo(-1.44,-.12);rim.lineTo(-1.44,2.86);rim.lineTo(1.44,2.86);
+ rim.lineTo(1.44,-.12);rim.lineTo(.97,-.12);
+ rim.lineTo(.97,1.52);
+ rim.bezierCurveTo(.97,1.98,.52,2.29,0,2.29);
+ rim.bezierCurveTo(-.52,2.29,-.97,1.98,-.97,1.52);
+ rim.lineTo(-.97,-.12);rim.closePath();
+ const geo=new T.ExtrudeGeometry(rim,{depth:.21,bevelThickness:.021,bevelSize:.019,bevelSegments:3,curveSegments:18});
+ const mat=new T.MeshStandardMaterial({color:tint,roughness:.91});
+ if(studio.GT.rock){mat.map=studio.GT.rock.map;mat.normalMap=studio.GT.rock.nor;}
+ mat.userData.mineral=true;
+ const surround=new T.Mesh(geo,mat);surround.name='Tunnel arch';
+ surround.position.set(0,y,z);surround.receiveShadow=surround.castShadow=true;
+ surround.userData.walkVolumes=[];parent.add(surround);
+}
+
 // Continuous hewn bore, with longitudinal seams rather than repeated
 // panels. The end ring sits flush against the outside rock face.
 function rockBore(studio,group,s,rand,ice,mine,b){
@@ -79,6 +141,7 @@ function adornEntrance(studio,group,s,b){
  const stone=new T.MeshStandardMaterial({color:cold?'#a4cada':ruin?'#a2937c':'#8a8071',roughness:.94});
  if(studio.GT.rock){stone.map=studio.GT.rock.map;stone.normalMap=studio.GT.rock.nor;}
  stone.userData.mineral=true;
+ if(!ruin)arch(studio,group,0,s.z-s.seat.z-.052,stone.color);
  const variants=[0,1,2].map(j=>studio.nature.rock(j+7,4));
  const lumps=new Map(variants.map(g=>[g,[]])),m=new T.Object3D();
  for(let i=0;i<108;i++){
@@ -150,7 +213,11 @@ function stair(studio,s){
  group.name='Descending passage';group.userData.walkVolumes=[];
  seat.room.add(group);
  // Keep the walking surface continuous half a riser below the nosing.
- if(!tomb)rockBore(studio,group,s,rand,ice,mine,b);
+ if(!tomb){
+  rockBore(studio,group,s,rand,ice,mine,b);
+  arch(studio,group,low-high,length-.19,stone);
+  arch(studio,group,0,-.16,stone);
+ }
  const count=72,rise=(low-high)/count,run=length/count;
  for(let i=0;i<count;i++){
   const h=rise*i,z=run*(i+.5);

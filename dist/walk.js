@@ -175,7 +175,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   const soil=surface(x,z);
   if(soil.blocked||!Number.isFinite(soil.height))return null;
   if(Number.isFinite(soil.water)&&soil.height<soil.water){
-   if(soil.frozen??site().frozen)return {y:ground+soil.water,wet:false};
+   if(soil.frozen??site().frozen)return {y:ground+soil.water,wet:false,ice:true};
    // In a walkable reef, the lake bed continues below the normal swim depth.
    const floor=soil.dive?soil.height:Math.max(soil.height,soil.water-1.04);
    return {y:ground+floor,wet:true,line:ground+soil.water};
@@ -502,7 +502,11 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   const side=Number(keys.has('d'))-Number(keys.has('a'))+(stick?.side||0);
   const sprint=keys.has('shift')||stick?.sprint;
   const speed=(water?2.34:sprint?runSpeed:walkSpeed)/Math.max(1,Math.hypot(side,forward));
-  const response=1-Math.exp(-dt*(grounded?(forward||side?10:14):3.5));
+  // Reduced traction on the frozen surface. A dry pier or crossing
+  // restores normal grip immediately, even over an iced lake.
+  const ice=grounded&&!onDeck&&level(x,z)?.ice;
+  const grip=ice?(forward||side?2.28:1.46):(forward||side?10:14);
+  const response=1-Math.exp(-dt*(grounded?grip:3.5));
   vx+=((side*Math.cos(yaw)-forward*Math.sin(yaw))*speed-vx)*response;
   vz+=((-forward*Math.cos(yaw)-side*Math.sin(yaw))*speed-vz)*response;
   if(grounded){grace=.09;launchY=feet;}

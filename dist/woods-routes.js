@@ -228,11 +228,15 @@ function funeraryHall(group,build,volumes,enclosed){
   for(let k=0;k<9;k++){
    const y=2.52+.61*k;
    b('box',k%2?ash:slate,sign*4.94,y,0,.29,.597,10.07);
-   b('box',k%2?ash:slate,0,y,-4.94,9.93,.597,.29);
+   if(sign===1)b('box',k%2?ash:slate,0,y,-4.94,9.93,.597,.29);
    if(k===1||k===7)b('box',brass,sign*4.736,y,0,.112,.061,9.86);
   }
   b('box',beam,sign*3.62,7.65,0,.596,.38,9.71);
-  if(enclosed)b('box',ash,sign*2.48,5.58,4.94,5.03,5.3,.24);
+  // Back the gaps between masonry courses and return the front wall
+  // into the jambs. Only the height of the passage is open.
+  b('box',slate,sign*5.087,4.04,0,.17,8.15,10.32);
+  b('box',ash,sign*3.04,4.04,5.053,3.91,8.15,.18);
+  b('box',bronze,sign*1.203,1.33,4.89,.254,2.72,.51);
   for(const dz of [1.72,2.93,-2.71]){
    const u=sign*(dz>0?1.73:2.47);
    b('round',bronze,u,.155,dz,.37,.236,.37);
@@ -245,6 +249,9 @@ function funeraryHall(group,build,volumes,enclosed){
  }
  const chains=new T.InstancedMesh(link,chain,chainPieces.length);
  chainPieces.forEach((m,i)=>chains.setMatrixAt(i,m));chains.castShadow=true;group.add(chains);
+ b('box',slate,0,4.04,-5.087,10.32,8.15,.17);
+ b('box',ash,0,5.328,5.053,2.26,5.6,.18);
+ b('box',brass,0,2.59,4.77,2.62,.089,.25);
  if(enclosed){
   b('box','#311f1c',0,7.99,0,10.25,.31,10.21);
   for(let i=-3;i<=3;i++){
@@ -330,6 +337,12 @@ function liftCore(station,stop,b){
  const {high,low,seat}=stop,dark='#20303b',stone='#94a0a5',cap='#c7c2b8';
  const steel='#597080',gold='#cb9c59',glass='#354f63',lit='#ffe7b5';
  const volumes=station.userData.walkVolumes;
+ // Only the two landings are walkable. Keep the rear doors solid on
+ // each floor, with room to stand and turn inside the stationary car.
+ volumes.push([0,low,3.627,1.93,2.39,.106,'box'],[0,high,5.32,1.93,2.39,.11,'box']);
+ for(const sign of [-1,1])for(const y of [low,high])
+  volumes.push([sign*.842,y,4.47,.14,2.37,1.86,'box']);
+ volumes.push([0,low-.13,4.61,1.7,.13,2.1,'platform']);
  for(const s of [-1,1]){
   const x=s*2.32;
   volumes.push([x,-.21,4.43,2.39,high+.21,2.34,'box']);
@@ -362,7 +375,9 @@ function liftCore(station,stop,b){
   }
  }
  // Shaft walls beyond the openings, headhouse, canopy and sill lights.
- b('box',steel,0,(high+3.32)/2,5.39,2.27,high-3.32,.14);
+ const lintel=low+2.37;
+ b('box',steel,0,(high+lintel)/2,5.39,2.27,high-lintel,.14);
+ b('box',dark,0,lintel+.139,5.42,2.14,.29,.37);
  b('box',stone,0,high+1.418,5.39,2.33,3.03,.198);
  b('box',glass,0,high+2.682,3.28,2.36,.588,.181);
  b('box',cap,0,high+2.998,4.31,2.56,.172,2.52);
@@ -388,7 +403,7 @@ function liftCore(station,stop,b){
  for(const [z,h] of [[5.331,low],[3.238,high]])for(const sign of [-1,1]){
   const leaf=new T.Group(),kit=builder(leaf);
   const face=z>4?1:-1;
-  kit.piece('box',steel,sign*.48,1.19,0,.956,2.403,.055);
+  kit.piece('box',steel,sign*.48,1.19,0,.96,2.403,.055);
   for(const side of [-1,1]){
    kit.piece('box','#a6b3b8',sign*.465,1.264,side*.033,.831,2.144,.018);
    kit.piece('box',gold,sign*.089,1.19,side*.047,.031,2.33,.024);
@@ -758,7 +773,7 @@ export function transit(seats,cables=[]){
     stop.flames.scale.y=.93+.17*sin(u*164);
    }
    return {x:start.x+(x-start.x)*enter,y:start.y+(y-start.y)*enter,
-    z:start.z+(z-start.z)*enter+offset+(down?(stop.open?1.69:.78):stop.open?-1.85:-.71)*leave};
+    z:start.z+(z-start.z)*enter+offset+(kind==='elevator'?0:down?.78:-.71)*leave};
   },()=>{upper=down?null:stop;});
  }
  function reset(){
