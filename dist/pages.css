@@ -30,6 +30,8 @@ input::placeholder{color:var(--ink-2);opacity:.78}
 .intro{align-items:flex-end;padding:35px 0 24px;flex-wrap:wrap}
 .eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--brand);font-weight:600}
 .actions{flex-wrap:wrap;margin:8px 0}
+.woods-page .actions{justify-content:flex-start;gap:8px}
+.woods-page .intro>div:first-child{max-width:100%}
 .surface{background:var(--surface);border:1px solid var(--line);border-radius:25px;box-shadow:0 14px 38px -29px #05131055}
 .woods-layout,.card-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(306px,29%);align-items:start;gap:22px;animation:reveal-panel .36s}
 .controls{padding:23px}
@@ -56,11 +58,62 @@ input::placeholder{color:var(--ink-2);opacity:.78}
  radial-gradient(100% 32% at 75% 117%,var(--hover) 98%,transparent 99%),
  radial-gradient(100% 40% at 10% 123%,var(--well) 98%,transparent 99%)
 }
+.grove-totals,.grove-tabs,.grove-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grove-totals{column-gap:14px;row-gap:0}
+.grove-tabs,.grove-tools{padding:4px;gap:3px;background:var(--well);border:1px solid var(--line);border-radius:22px;flex-wrap:nowrap}
+.grove-tabs button,.grove-tools button{font-size:13px;border:0;background:transparent;color:var(--ink);padding:6px 14px;border-radius:18px}
+.grove-tabs button[aria-pressed=true],.grove-tools button:hover:not(:disabled){color:var(--paper);background:var(--brand)}
+#woodsWorld{height:clamp(420px,60vh,675px);position:relative;overflow:hidden;isolation:isolate;touch-action:none;background:var(--well)}
+#woodsWorld:fullscreen{height:100dvh;width:100vw}
+#woodsWorld.expanded{position:fixed;inset:0;height:100dvh;z-index:80}
+body:has(#woodsWorld.expanded){overflow:hidden}
+#stage3d,#grovePins,#woodsLoading{position:absolute;inset:0}
+#stage3d canvas{width:100%;height:100%;display:block;cursor:grab}
+#stage3d canvas:active{cursor:grabbing}
+#grovePins{pointer-events:none}
+#grovePins button{
+ position:absolute;top:0;left:0;pointer-events:auto;width:27px;height:27px;padding:0;border-radius:50%;
+ display:grid;place-items:center;font-size:12px;font-variant-numeric:tabular-nums;
+ color:var(--ink);background:var(--glass-solid);border:1.5px solid var(--paper);box-shadow:0 2px 8px #0004
+}
+#grovePins button:is(:hover,[aria-pressed=true]),#trees .tree-pick b{background:var(--brand);color:var(--paper)}
+#grovePins button.sounding{box-shadow:0 0 0 5px #ffffff8c,0 0 25px 8px #ffcd6a;background:#fbd585;color:#412b10}
+.grove-tools{position:absolute;right:12px;top:12px;background:var(--glass-solid);box-shadow:var(--float)}
+.grove-tools button{padding:7px;display:grid;place-items:center}
+.woods-page .grove-tools #walk{padding:6px 12px}
+.woods-page.walking #woodsWorld{position:fixed;inset:0;z-index:90;height:100dvh}
+.woods-page.walking{overflow:hidden}
+.woods-page.walking :is(#grovePins,#groveExpand,#groveFit),.woods-page.mouse-locked .grove-tools{display:none}
+.woods-page.walking #stage3d{touch-action:none}
+.woods-page #walkHints{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);max-width:90%;padding:9px 14px;border-radius:20px;text-align:center;background:var(--glass-solid);font-size:12px;pointer-events:none}
+.woods-page.walking .grove-legend{bottom:auto;top:14px;max-width:min(64%,370px)}
+.woods-page #exitWalk{grid-column:1/-1}
+.woods-page #pauseMenu{box-shadow:var(--float)}
+.woods-page #pauseMenu button{justify-content:center}
+#woodsWorld.submerged .grove-legend{background:#0b3243cf}
+#woodsWorld.submerged .grove-legend :is(strong,span){color:#edffff}
+.grove-tools svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round}
+#groveExpand[aria-pressed=true] svg{transform:rotate(180deg)}
+.grove-legend{
+ position:absolute;inset:auto auto 14px 14px;padding:10px 16px;display:grid;max-width:calc(100% - 28px);
+ background:var(--glass-solid);border-radius:15px;box-shadow:var(--float);pointer-events:none
+}
+.grove-legend strong,.grove-legend span{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grove-legend span{font-size:12px;font-weight:400;color:var(--ink-2)}
+#woodsWorld #ride{position:absolute;bottom:17%;left:50%;transform:translateX(-50%);z-index:4;box-shadow:var(--float);font-size:15px;width:max-content;max-width:94%;padding:12px 22px;border-radius:28px}
+#woodsWorld #ride[hidden]{display:none}
+#woodsLoading{z-index:5;display:grid;place-items:center;pointer-events:none;background:var(--well);font-size:14px;padding:20px;text-align:center}
+#trees .tree-pick{display:flex;align-items:center;gap:9px;background:none;text-align:left;padding:4px 0;flex:1;color:var(--ink)}
+#trees .tree-pick b{min-width:23px;line-height:23px;border-radius:50%;font-weight:500;text-align:center}
+.tree-row:has([aria-pressed=true]){border-color:var(--brand);background:var(--hover)}
+#trees .tree-pick:hover span{text-decoration:underline}
+@media(max-width:530px){#woodsWorld{height:420px}.woods-page #grove{height:415px}}
 #grove{display:block;width:100%;height:clamp(340px,50vh,590px)}
-#empty{position:absolute;inset:0;display:grid;justify-items:center;align-content:center;gap:12px;padding:20px;text-align:center}
+#groveView:has(#empty:not([hidden])) #grove{display:none!important}
+#empty{position:relative;min-height:clamp(355px,50vh,590px);display:grid;justify-items:center;align-content:center;gap:12px;padding:20px;text-align:center}
 #empty p{max-width:39ch;font-size:14px}
 #empty .or{margin-top:6px;color:var(--ink-2)}
-#exampleGroves{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#exampleGroves{max-width:540px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 #exampleGroves button{font-size:13px;padding:9px 14px}
 #exampleWoods{font-size:13px;max-width:190px}
 .woods-tree{cursor:pointer;outline:none}

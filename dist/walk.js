@@ -172,10 +172,12 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  function level(x,z){
   if(blocked(x,z))return null;
   const soil=surface(x,z);
-  if(!Number.isFinite(soil.height))return null;
+  if(soil.blocked||!Number.isFinite(soil.height))return null;
   if(Number.isFinite(soil.water)&&soil.height<soil.water){
-   if(site().frozen)return {y:ground+soil.water,wet:false};
-   return {y:ground+Math.max(soil.height,soil.water-1.04),wet:true,line:ground+soil.water};
+   if(soil.frozen??site().frozen)return {y:ground+soil.water,wet:false};
+   // In a walkable reef, the lake bed continues below the normal swim depth.
+   const floor=soil.dive?soil.height:Math.max(soil.height,soil.water-1.04);
+   return {y:ground+floor,wet:true,line:ground+soil.water};
   }
   // Plant placement leaves a narrow dry margin at the water's edge.
   // Cross that margin continuously even when the ground is too wet for plants.
@@ -227,8 +229,9 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  // that click on a centered control, both on entry and after a pause.
  function walkMenu(ready){
   menu.setAttribute('data-walk',ready?'ready':'paused');
-  get('pauseTitle').textContent=ready?'Walk around your tree':'Walk paused';
+  get('pauseTitle').textContent=ready?(site().entry?'Walk the woods':'Walk around your tree'):'Walk paused';
   get('pauseHint').textContent=window.matchMedia?.('(pointer: coarse)').matches?mobile:controlsHint.join('\n');
+  if(ready&&site().entry?.hint)get('pauseHint').textContent=site().entry.hint+'\n'+get('pauseHint').textContent;
   get('resumeWalk').textContent='Resume walk';get('exitWalk').hidden=false;
   if(!menu.open)menu.showModal();
   menu.scrollTop=0;
@@ -267,7 +270,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   clearTimeout(timer);reset();unlock();hadLock=false;hints.hidden=true;
   camera.position.copy(orbit.position);controls.target.copy(orbit.target);
   camera.fov=orbit.fov;camera.near=orbit.near;controls.enabled=true;
-  orbit=null;shapes.clear();controls.update();deactivate();camera.updateProjectionMatrix();
+  orbit=null;ride=null;shapes.clear();controls.update();deactivate();camera.updateProjectionMatrix();
   document.body.classList.remove('walking');
   button.setAttribute('aria-pressed','false');button.textContent='Walk';
  }
@@ -444,24 +447,25 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  // well as the standing spot so a fence or steep bank isn't between them.
  function findEntry(){
   let nearest,wet;
-  const edge=limit();
+  const edge=limit(),origin=site().entry||{x:0,z:0};
   for(const r of [2,1.65,1.3,2.25,2.5,3,4.5,6.2]){
    if(r>edge)continue;
    if(r>2.5&&(nearest||wet))break;
    for(let i=0;i<32;i++){
-    const angle=.24+i*Math.PI/16,x=Math.sin(angle),z=Math.cos(angle);
+    const angle=(origin.angle??.24)+i*Math.PI/16,x=Math.sin(angle),z=Math.cos(angle);
     const sample=d=>{
-     const spot=probe(x*d,z*d,true);
+     const spot=probe(origin.x+x*d,origin.z+z*d,true);
      return spot.y===undefined?null:spot;
     };
     let floor=sample(r);
     if(!floor)continue;
-    const spot={x:x*r,z:z*r,...floor,angle};
+    const spot={x:origin.x+x*r,z:origin.z+z*r,...floor,angle};
     if(floor.wet){wet??=spot;continue;}
     nearest??=spot;
-    const steps=Math.ceil((r-trunkRadius)/.15),step=(r-trunkRadius)/steps;
+    const approach=origin.radius??trunkRadius;
+    const steps=Math.ceil((r-approach)/.15),step=(r-approach)/steps;
     for(let j=1;j<=steps;j++){
-     const next=sample(j===steps?trunkRadius:r-step*j);
+     const next=sample(j===steps?approach:r-step*j);
      if(!next||next.wet||Math.abs(next.y-floor.y)>step*maxSlope)break;
      if(j===steps)return spot;
      floor=next;
@@ -557,10 +561,31 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   }
   p.y=feet+standing+stepLag-bob*Math.cos(phase*2-.32-1.4*run)-dip;
  }
+ // Ride a world-space platform with the same camera and pointer lock.
+ // The caller owns the vehicle and changes the walkable floor on arrival.
+ let ride=null;
+ function board(duration,position,arrive){
+  if(!orbit||paused||ride||!grounded)return false;
+  const start={x:camera.position.x,y:feet,z:camera.position.z};
+  vx=vz=vy=jump=bob=stepLag=landing=depth=0;
+  onDeck=true;water=false;
+  let time=0;
+  ride=dt=>{
+   time=Math.min(duration,time+dt);
+   const p=position(time/duration,start);
+   feet=supportY=p.y;camera.position.set(p.x,p.y+standing,p.z);
+   if(time>=duration){
+    ride=null;onDeck=false;arrive();
+   }
+   look();animate(dt,0,0);
+  };
+  return true;
+ }
  function move(dt){
   if(!orbit||paused||dt<=0)return;
   const {x,z}=camera.position;
   const elapsed=Math.min(dt,.12),steps=Math.ceil(elapsed*90);
+  if(ride){turnBudget=.36;ride(elapsed);return;}
   for(let i=0;i<steps;i++)advance(elapsed/steps);
   look();animate(elapsed,camera.position.x-x,camera.position.z-z);
   turnBudget=clamp(elapsed*15,.095,.42);
@@ -640,5 +665,5 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   if(e.pointerId===drag?.id)drag=null;
   if(e.pointerId===stick?.id)stick=null;
  });
- return {get active(){return !!orbit;},get paused(){return paused;},move,pause,resume,exit};
+ return {get active(){return !!orbit;},get paused(){return paused;},get riding(){return !!ride;},board,move,pause,resume,exit};
 }

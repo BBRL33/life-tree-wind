@@ -17,13 +17,13 @@ import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=93';
 import {createArchitecture} from './architecture.js?v=93';
 
 import {initGraphics} from './graphics.js?v=93';
-window.LifeTree.graphics=await initGraphics(THREE);
+if(window.LifeTree)window.LifeTree.graphics=await initGraphics(THREE);
 
-const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
+const app=window.LifeTree||{woods:true},M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
 const MM=.01,BASE_Y=-.22,GROUND_Y=-.8,LEAF=1.5;
 let calm=window.DodonaUI?.reduced()??matchMedia('(prefers-reduced-motion: reduce)').matches;
 window.addEventListener?.('dodona-preferences',()=>{calm=window.DodonaUI.reduced();});
-const compact=matchMedia('(max-width: 820px)').matches;
+const compact=app.woods||matchMedia('(max-width: 820px)').matches;
 const nature=createNature(THREE,compact);
 const C={sky:'#d9e2dc',horizon:'#ebe7da',sun:'#fbf0da',ground:'#8a9872',stone:'#e4dfd2',inset:'#d6d0c0',cream:'#ede7d7',ink:'#284c42',glow:'#f2c27a',leaf:'#7fa665',rib:'#3f6a45',streak:'#6f8a78',bark:'#6f5a48',root:'#665241',petal:'#eaa3ad',fruit:'#c4553a',bud:'#9cc47c'};
 
@@ -348,7 +348,7 @@ function start(){
     dodonaFill*=1.-.90*shadowIntensity*shadowIntensity*(1.-shadow)*coverage;
     return mix(1.,shadow,min(1.,shadowIntensity/.75)*coverage);`;
  const chunks=THREE.ShaderChunk;
- if(!chunks.shadowmap_pars_fragment.includes('dodonaNDC')){
+ if(!app.woods&&!chunks.shadowmap_pars_fragment.includes('dodonaNDC')){
   chunks.shadowmap_pars_fragment='float dodonaFill=1.;\n'+chunks.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );',shadowFade);
   chunks.lights_fragment_end+='\nreflectedLight.indirectDiffuse*=dodonaFill;\nreflectedLight.indirectSpecular*=dodonaFill;\n';
  }
@@ -2100,7 +2100,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
     if(i<segs){const k=i*4;I.push(k,k+1,k+4,k+1,k+5,k+4,k+2,k+3,k+6,k+3,k+7,k+6);}}
    const f=new THREE.BufferGeometry();f.setAttribute('position',new THREE.Float32BufferAttribute(P,3));f.setAttribute('color',new THREE.Float32BufferAttribute(C,3));f.setAttribute('aS',new THREE.Float32BufferAttribute(A,1));f.setIndex(I);f.computeVertexNormals();add(f,face,id,depth).userData.kit=h?'b':'a';});}
  function rebuild(st){
-  tree.traverse(o=>{if(o.isMesh||o.isSprite){if(!isShared(o.geometry))o.geometry?.dispose();for(const m of [o.material,o.customDepthMaterial])if(m&&!isShared(m))m.dispose();if(o.isInstancedMesh)o.dispose();}});tree.clear();labels.replaceChildren();ends=[];leaves=[];pickables=[];pickPoints=[];items=[];boughs=[];clipRings=[];kitParts=new Map();if(!st.guide){frameBox=null;kitView='';}
+  tree.traverse(o=>{if(o.isMesh||o.isSprite){if(!isShared(o.geometry))o.geometry?.dispose();for(const m of [o.material,o.customDepthMaterial])if(m&&!isShared(m))m.dispose();if(o.isInstancedMesh)o.dispose();}});tree.clear();if(!app.woods)labels.replaceChildren();ends=[];leaves=[];pickables=[];pickPoints=[];items=[];boughs=[];clipRings=[];kitParts=new Map();if(!st.guide){frameBox=null;kitView='';}
   const d=st.design,P=d.print;let span=3,reach=0,total=.1,top=.3;for(const it of st.layout.values()){for(const path of it.paths)for(const v of path){reach=Math.max(reach,Math.abs(v.x)*MM);top=Math.max(top,v.y*MM);}for(const o of it.outputs)total=Math.max(total,o.distance*MM);}
   const stage=M.growthStage(d),form=M.growthForm(d,env.place,top,stage);
   const height=Math.max(.5,form.point(0,top)[1]),sockets=new Map();
@@ -2158,7 +2158,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   const crownH=Math.max(1.3,top*1.1+.4),crownR=y=>CROWN[sp.crown](Math.min(1.06,Math.max(0,y/crownH)))*crownH*sp.reach,leafSize=Math.min(.23,Math.max(.13,.125+.016*total))*sp.size,dense=(compact?.6:1)*sp.dens*Math.min(1,Math.sqrt(22/Math.max(1,st.layout.size))),foliage=[],tipLeaves=[],naturalTips=[],blossom=[],apples=[],leafCol=new THREE.Color();
   // Reservoir sampling keeps the same instance budget on every rebuild
   // without storing hundreds of thousands of surplus needle transforms.
-  const leafBudget=compact?11000:26000,sampleLeaf=seeded(storyKey+' foliage');
+  const leafBudget=st.leafBudget||(compact?11000:26000),sampleLeaf=seeded(storyKey+' foliage');
   let seenLeaves=0;
   // Keep the printed plinth separate. Living trees, grass, and scattered
   // leaves all sit directly on the surface sampled by setGroundAt.
@@ -2283,7 +2283,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    rec.ends.push({id:rec.id,mesh:group,bees,tip:pt.p.clone(),s:pt.s,phase:0,sv:new THREE.Vector3(scale,scale,scale),kind:'fruit'});
   }
   for(const item of st.layout.values()){const n=item.node,traits=M.crownTraits(n),meta=M.TYPES[n.type],L=app.look(item),first=tree.children.length,split=kit&&M.printPlan(n,L.gi)==='split',grow={value:1e9},s0=n.parent?st.layout.get(n.parent).outputs[n.port].distance:0,depth=bendable(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}),grow);
-   const mat=bendable(new THREE.MeshStandardMaterial({color:barkOf(L.bark),vertexColors:!bare,map:skin,...relief(skin),roughness:sp.barkTex==='band'?.6:.9,side:THREE.DoubleSide}),grow),rec={id:n.id,parent:n.parent,rate:traits.rate,beat:n.beat,grow,mat,base:new THREE.Color(meta.color),glow:0,s0:s0*MM,s1:Math.max(...item.outputs.map(o=>o.distance))*MM,depth:st.score?.notes.get(n.id)?.depth??-2,ends:[]};if(!bare)weather(mat,'wood');items.push(rec);{const tag=document.createElement('div'),path=clean(item.paths[0]),mid=path[Math.floor(path.length*.55)];tag.className='kind-tag';tag.appendChild(Object.assign(document.createElement('span'),{textContent:meta.label}));tag.style.setProperty('--block-color',meta.color);labels.appendChild(tag);Object.assign(rec,{tag,at:v3(mid),sAt:(s0+L.tb[0].L*.55)*MM,order:items.length});}
+   const mat=bendable(new THREE.MeshStandardMaterial({color:barkOf(L.bark),vertexColors:!bare,map:skin,...relief(skin),roughness:sp.barkTex==='band'?.6:.9,side:THREE.DoubleSide}),grow),rec={id:n.id,parent:n.parent,rate:traits.rate,beat:n.beat,grow,mat,base:new THREE.Color(meta.color),glow:0,s0:s0*MM,s1:Math.max(...item.outputs.map(o=>o.distance))*MM,depth:st.score?.notes.get(n.id)?.depth??-2,ends:[]};if(!bare)weather(mat,'wood');items.push(rec);if(!app.woods){const tag=document.createElement('div'),path=clean(item.paths[0]),mid=path[Math.floor(path.length*.55)];tag.className='kind-tag';tag.appendChild(Object.assign(document.createElement('span'),{textContent:meta.label}));tag.style.setProperty('--block-color',meta.color);labels.appendChild(tag);Object.assign(rec,{tag,at:v3(mid),sAt:(s0+L.tb[0].L*.55)*MM,order:items.length});}
    const hash=(k,m=1)=>{let h=2166136261;for(const c of n.id+':'+k)h=Math.imul(h^c.charCodeAt(0),16777619);return ((h>>>0)%1000)/1000*m;};
    L.tb.forEach((t,k)=>{const path=item.paths[k],rawPath=clean(path),pts=bare?rawPath.map(v3):rawPath.flatMap((p,j)=>{
      if(!j)return [v3(p)];
@@ -2498,6 +2498,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
      }
     }
     const end=pts[pts.length-1],dir=end.clone().sub(pts[pts.length-2]).normalize(),re=radiusAt(1),open=k<M.outputCount(n),cap=()=>add(withS(align(new THREE.SphereGeometry(re,22,8,0,Math.PI*2,0,Math.PI/2),end,dir),s1*MM),mat,n.id,depth);
+    if(app.woods){if(!open||!M.occupied(d,n.id,k))cap();return;}
     if(n.type==='pause'){const cut=bendable(new THREE.MeshStandardMaterial({color:'#f1e4cc',map:cutTex,roughness:.85}),grow);add(withS(align(new THREE.CircleGeometry(re,32).rotateX(-Math.PI/2),end,dir),s1*MM),cut,n.id,depth);}
     else if(open&&!M.occupied(d,n.id,k)){cap();const bud=new THREE.Mesh(budGeo,budMat.clone()),tip=end.clone().addScaledVector(dir,re*.55),sc=Math.max(re*1.2,.1);bud.castShadow=true;tree.add(bud);pickPoints.push({id:n.id,port:k,p:tip.clone().addScaledVector(dir,re*1.2),s:s1*MM,r:re*1.6});
      rec.ends.push({id:n.id,port:k,mesh:bud,tip,s:s1*MM,base:new THREE.Quaternion().setFromUnitVectors(UP,dir),sv:new THREE.Vector3(sc,sc,sc),phase:hash('b'+k,6.28),kind:'bud'});}
@@ -2507,6 +2508,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
      blade.castShadow=rib.castShadow=true;blade.userData.id=n.id;group.add(blade,rib);const pivot=new THREE.Group(),paddle=new THREE.Mesh(flapGeo,flapMat),servo=new THREE.Mesh(servoGeo,servoMat);paddle.castShadow=servo.castShadow=true;pivot.position.set(-.15,.17,.045);pivot.add(paddle);servo.position.set(-.15,.17,.02);pivot.visible=servo.visible=false;group.add(pivot,servo);tree.add(group,halo);pickables.push(blade);halo.scale.setScalar(.85*n.size);halo.renderOrder=1;
      const V={id:n.id,mesh:group,halo,material:lm,tip:end,s:s1*MM,base:new THREE.Quaternion().setFromUnitVectors(UP,dir),dir,sv:new THREE.Vector3(n.size,n.size,n.size),size:n.size,phase:hash('v',6.28),level:0,kind:'voice',pivot,servo};leaves.push(V);rec.ends.push(V);
      box.expandByPoint(end.clone().addScaledVector(dir,.4*n.size));pickPoints.push({id:n.id,p:end.clone().addScaledVector(dir,.18*n.size),s:s1*MM,r:.12*n.size});}});
+   if(app.woods)continue;
    // Adornments, placed where the plan view draws them and spread a little in depth around the limb.
    L.deco.forEach((a,i)=>{if(!bare&&stage!=='adult'&&(a.kind==='fruit'||stage==='dying'&&['leaf','flower'].includes(a.kind)))return;const t=L.tb[a.arm],w=t.radius(a.s)*MM*fat((s0+a.s)*MM),side=hash('z'+i)<.5?-1:1,at=v3({x:a.x,y:-a.y}).addScaledVector(Zax,side*w*(.25+hash('d'+i,.5))),s=(s0+a.s)*MM,E={id:n.id,tip:at,s,phase:hash('p'+i,6.28)};
     /* the plan view's leaves, flowers and fruit take the colours of this kind of tree; fruit of another shape (a cone, an acorn, a catkin) is left to the canopy */if(a.kind==='leaf'){const m=new THREE.Mesh(bare?foliageGeo:leafGeo(tree0.leaf),leafMat('#'+mix(a.fill,sp.tints[i%sp.tints.length],.8).getHexString()));m.castShadow=true;tree.add(m);rec.ends.push({...E,mesh:m,kind:'leaf',sv:new THREE.Vector3(a.size*.75,a.size*a.stretch,a.size*.75).multiplyScalar(MM),
@@ -2532,14 +2534,14 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   // How far each part moves in the exploded view: one gap per joint, added up along the way from the root.
   {const far=q=>q.ex||(q.ex=kitParts.has(q.parent)?far(kitParts.get(q.parent)).clone().addScaledVector(q.dir,GAP):new THREE.Vector3());for(const q of kitParts.values())far(q);}
   U.uSpan.value=span;built={layout:st.layout,bore:P.bore,wall:P.wall,bare,kit,ids,naturalTips};
-  const growing=calm||bare||!fresh.length?null:new Set(all?ids:fresh);
+  const growing=app.woods||calm||bare||!fresh.length?null:new Set(all?ids:fresh);
   const list=items.filter(r=>growing?.has(r.id));
   const {finish,budTime}=scheduleGrowth(list,ends,[foliage,tipLeaves,blossom,apples]);
   reveal=list.length?{ids:growing,to:finish,t:0,dur:all?Math.min(6,2+list.length*.16):1.35}:null;
   const sprout=(geo,material,list)=>{if(!list.length)return;const g=geo.clone(),mesh=new THREE.InstancedMesh(g,material,list.length),aS=new Float32Array(list.length),aLeaf=new Float32Array(list.length*4);
    list.forEach((q,i)=>{mesh.setMatrixAt(i,q.m);mesh.setColorAt(i,q.c);aS[i]=q.s;aLeaf.set([budTime(q),q.phase,q.depth,q.w],i*4);});
    g.setAttribute('aS',new THREE.InstancedBufferAttribute(aS,1));g.setAttribute('aLeaf',new THREE.InstancedBufferAttribute(aLeaf,4));mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=canopyDepth;mesh.frustumCulled=false;tree.add(mesh);return mesh;};
-  const thin=(list,most)=>{if(list.length<=most)return list;const keep=most/list.length;let acc=0;return list.filter(()=>(acc+=keep)>=1&&(acc-=1,true));},most=compact?11000:26000;
+  const thin=(list,most)=>{if(list.length<=most)return list;const keep=most/list.length;let acc=0;return list.filter(()=>(acc+=keep)>=1&&(acc-=1,true));},most=leafBudget;
   {const veins=leafMap(tree0.leaf);if(canopyMat.map!==veins){canopyMat.map=veins;canopyMat.bumpMap=veins;canopyMat.color.setScalar(veins?1.12:1);canopyMat.needsUpdate=true;}}
   const drawnLeaves=thin(foliage,most),drawnFlowers=thin(blossom,most*.6);
   sprout(leafGeo(tree0.leaf),canopyMat,drawnLeaves);sprout(blossomGeo,blossomMat,drawnFlowers);sprout(FRUITS[sp.fruitShape]||FRUITS.round,appleMat,thin(apples,needle?Math.round(15+st.layout.size*1.9):sp.fruitSize>1.5?Math.round(24+st.layout.size*2.5):400));
@@ -2557,6 +2559,21 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
     }
     return null;
    };
+  }
+  if(app.woods){
+   // Move the actual living model out of the work groups before the next
+   // rebuild. Each tree keeps its own seasonal colours and vein textures.
+   const model=new THREE.Group();
+   model.add(...roots.children.slice(),...tree.children.slice());
+   for(const m of model.children){
+    if(m.material===rootMat)m.material=rootMat.clone();
+    if(m.isInstancedMesh){
+     m.material=swaying(m.material.clone());
+     m.frustumCulled=true;
+     m.customDepthMaterial=canopyDepth;
+    }
+   }
+   return {model,base:GROUND_Y+lift,span,trunkRadius:env.trunkRadius};
   }
   const first=!bounds;bounds=box;fit(!first);
   const size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),r=env.rolling&&!built.bare?18:env.pl&&env.pl.built||env.set&&env.set.length&&!env.painted?15:Math.max(size.x,size.y)/2+2.5,back=r>14?34:20;
@@ -2612,6 +2629,32 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   const pos=c.clone().addScaledVector(dir,dist);if(!animate){camera.position.copy(pos);controls.target.copy(c);goal.pos=pos;goal.target=c;goal.t=1;return;}
   goal.from={pos:camera.position.clone(),target:controls.target.clone()};goal.pos=pos;goal.target=c;goal.t=0;}
  let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;hideHint();});
+ if(app.woods){
+  // Woods owns one camera, shadow pass and animation loop. The editor
+  // controls, weather, player and single-tree backdrop stay out of it.
+  scene.clear();scene.environment=null;
+  canvas.setAttribute('aria-label','All trees in this wood. Drag to orbit, scroll to zoom and select a tree to follow its story.');
+  function growTree(design,leafBudget){
+   const layout=M.layout(design),s=M.sceneOf(design);
+   storyKey=identityOf(design);
+   env.place=s.place;env.season=s.season;env.pl={};env.set=[];
+   app.look=({node})=>{
+    const gi=M.girth(design,node,design.print,layout);
+    const bark=mix(node.parent?'#64503d':'#4b3c30',M.TYPES[node.type].bark,.22);
+    return {gi,tb:M.tubes(node,design.print,gi),bark,deco:[]};
+   };
+   const tree=rebuild({design,layout,score:window.TreeMusic.score(design),leafBudget});
+   return {...tree,site:siteFor(s),climate:climateFor(s),setting:s};
+  }
+  function breeze(t,span){
+   U.uTime.value=t;U.uTurb.value=.19;U.uSpan.value=span;
+   U.uBend.value.set(.088+.046*Math.sin(t*.93),0,.043*Math.cos(t*.45));
+   F.uSunV.value.copy(sun.position).normalize().transformDirection(camera.matrixWorldInverse);
+   F.uThru.value=.38;
+  }
+  return {scene,camera,renderer,controls,sun,canvas,growTree,breeze,seeded,glowTex,nature,GT,skyFor,
+   ripples:W.tRip,groundNoise:fbm,shared:o=>o===canopyDepth||isShared(o),loaded:()=>texturesIn};
+ }
  const walk=app.walker=createWalker({
   camera,controls,host,ground:GROUND_Y,site:()=>env,
   splash:(...v)=>{if(!env.frozen)wake.splash(...v);},
@@ -3286,6 +3329,11 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   if(running&&old!==next)renderer.setAnimationLoop(tick);
  });
  new MutationObserver(sync).observe(host,{attributes:true,attributeFilter:['hidden']});sync();
+}
+
+export function createWoodsStudio(){
+ if(!app.woods)throw Error('The editor already owns this render surface.');
+ return start();
 }
 
 if(await app.ready){

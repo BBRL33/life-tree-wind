@@ -1,6 +1,6 @@
 // Local scenery shares the root's ground transform. Keep material and
 // geometry ownership here so switching scenes also releases GPU resources.
-export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature,contacts}){
+export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature,contacts,pondDepth=0}){
  const root=new T.Group(),obstacles=[],animate=[];
  const eye=new T.Vector3(),ray=new T.Ray(),hit=new T.Vector3();
  const targets=[new T.Vector3(0,.4,0),new T.Vector3(0,6,0),new T.Vector3(2,3,1),new T.Vector3(-2,3,-1)];
@@ -218,11 +218,11 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   const material=solid('#ffffff',{vertexColors:true,side:T.DoubleSide,roughness:.62});
   const limit=compact?102:190;
   for(let i=0;i<limit;i++){
-   const a=i*2.4,r=4+rand()**1.43*70,x=Math.sin(a)*r,z=Math.cos(a)*r;
+   const a=i*2.4,r=pondDepth?1.6+rand()*3.3:4+rand()**1.43*70,x=Math.sin(a)*r,z=Math.cos(a)*r;
    if(!clearance(x,z))continue;
-   const floor=soil(x,z).height,h=1.62+rand()*Math.min(r*.63,6),w=.41+rand()*.064*r;
+   const floor=soil(x,z).height,h=pondDepth?.54+rand()*1.08:1.62+rand()*Math.min(r*.63,6),w=.41+rand()*.064*r;
    kelp.push([x,floor-.17,z,h*.84,h,h*.84,i%2?'#389786':'#88ad55',0,a]);
-   rock.push([x+.45,soil(x+.45,z).height-.35*w,z,w,.54*w,w*.84,i%2?'#42686a':'#69676b',.19,a]);
+   if(!pondDepth||clearance(x+.45,z))rock.push([x+.45,soil(x+.45,z).height-.35*w,z,w,.54*w,w*.84,i%2?'#42686a':'#69676b',.19,a]);
    if(r>15){
     for(let j=0;j<6;j++){
      const u=x+rand()*w,v=z+rand()*w;
@@ -231,9 +231,10 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
    for(let j=0;j<3;j++){
     const u=x+rand()*3-1.5,v=z+rand()*2-1,b=.09+rand()*.26;
+    if(pondDepth&&!clearance(u,v))continue;
     rock.push([u,soil(u,v).height,v,b,.66*b,1.52*b,j%2?'#c7c1a8':'#81866f',rand(),rand()*tau]);
    }
-   if(i%4===0)wreck.push([x,floor+.01,z,.31,.21,1.5+rand()*2.9,'#715a43',.24,a,.18]);
+   if(i%4===0)wreck.push([x,floor+.01,z,.31,.21,pondDepth?.41+rand()*.72:1.5+rand()*2.9,'#715a43',.24,a,.18]);
   }
   const stone=solid('#ffffff');stone.userData.mineral=true;
   if(rock.length)batch(nature.rock(12,4),stone,rock).name='Reef scree';
@@ -251,7 +252,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
    vertices.needsUpdate=true;
   });
-  if(variant==='detail'){
+  if(variant==='detail'&&!pondDepth){
    const drums=[],plinths=[];
    for(const s of [-1,1])for(let j=0;j<4;j++){
     const x=s*5.75,z=-4-j*3.3,y=soil(x,z).height;
@@ -267,18 +268,18 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   // its own moving lane. The path and tail beat never depend on the eye.
   const pose=new T.Object3D(),here=new T.Vector3(),ahead=new T.Vector3();
   for(let j=0;j<(compact?4:7);j++){
-   const school=add(new T.Group()),radius=5.6+j*3.2,dir=j%2?-1:1;
+   const school=add(new T.Group()),radius=pondDepth?2.03+.32*j:5.6+j*3.2,dir=j%2?-1:1;
    school.name='Reef shoal';
    const {geo,skin,name}=types[j%3],speed=1.04+j*.075;
-   const swimmers=Array.from({length:j>3?5:8},(_,k)=>({
+   const swimmers=Array.from({length:pondDepth?4:j>3?5:8},(_,k)=>({
     lead:(k%4-1.5)*1.39+rand()*.44,lane:(k%2?1:-1)*.51+(rand()-.5)*.72,
-    height:Math.floor(k/4)*1.02+rand()*.42,size:(.48+rand()*.41)*(j===2?.8:1),
+    height:Math.floor(k/4)*1.02+rand()*.42,size:(.48+rand()*.41)*(j===2?.8:1)*(pondDepth?.58:1),
     phase:rand()*tau,pace:.58+rand()*.49,turn:.32+rand()*.29
    }));
    for(const f of swimmers){
     const r=f.size*.24;
     f.body=contacts?.add(types[j%3].name,r,.32*f.size,-r,r,2,
-     (x,z)=>Math.hypot(x,z)>1.4&&soil(x,z).height+r<f.body.y);
+     (x,z)=>Math.hypot(x,z)>1.4&&(!pondDepth||Math.hypot(x,z)<4.1)&&soil(x,z).height+r<f.body.y);
    }
    const mesh=batch(geo,skin,swimmers.map(()=>[0,0,0,1,1,1,'#ffffff']),school);
    mesh.name=name;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -286,12 +287,13 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     const beat=t*f.pace+f.phase,sweep=t*f.turn+f.phase*2.7;
     const drift=.4*Math.sin(beat)+.27*Math.sin(sweep*.83);
     const a=j*2.41+dir*(speed*t+f.lead+drift)/radius;
-    const r=radius+f.lane+.52*Math.sin(sweep)+.17*Math.sin(beat*1.71);
+    const r=radius+(pondDepth?.42:1)*(f.lane+.52*Math.sin(sweep)+.17*Math.sin(beat*1.71));
     const x=Math.sin(a)*r,z=Math.cos(a)*r;
     const y=1.14+.61*j+f.height+.29*Math.sin(.67*t+j)+.26*Math.sin(beat*1.21)+.12*Math.cos(sweep);
     // Smoothly rise over the reef lip even on the steep side of the shelf.
     const floor=soil(x,z).height+.83+f.size*.43;
-    return out.set(x,.5*(floor+y+Math.hypot(floor-y,.52)),z);
+    const level=.5*(floor+y+Math.hypot(floor-y,.52));
+    return out.set(x,pondDepth?Math.min(level,pondDepth-.64):level,z);
    }
    function swim(t){
     swimmers.forEach((f,i)=>{
@@ -547,9 +549,9 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    const names=['Staghorn','Sea fan','Plate coral','Tube sponge'];
    const spots=[];
    for(let i=0;i<colonies*4&&spots.length<colonies;i++){
-    const a=rand()*tau,r=2.6+rand()**1.3*15,x=r*Math.sin(a),z=r*Math.cos(a);
+    const a=rand()*tau,r=pondDepth?1.4+rand()*3.25:2.6+rand()**1.3*15,x=r*Math.sin(a),z=r*Math.cos(a);
     if(!clearance(x,z)||spots.some(p=>Math.hypot(p.x-x,p.z-z)<1.1))continue;
-    const size=.42+rand()**1.35*1.27;
+    const size=(.42+rand()**1.35*1.27)*(pondDepth?.69:1);
     const y=soil(x,z).height;
     spots.push({x,y,z,size});
    }
@@ -575,7 +577,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    for(let i=0;i<(compact?40:84)&&spots.length;i++){
     const q=spots[i%(compact?6:11)%spots.length],r=.011+.036*rand()**2;
     streams.push({x:q.x+rand()*.29,y:q.y+q.size*.71,z:q.z+rand()*.29,r,
-     phase:rand(),speed:.41+5.8*r+rand()*.18,span:5.4+rand()*5});
+     phase:rand(),speed:.41+5.8*r+rand()*.18,span:pondDepth?Math.max(.15,pondDepth-q.y-q.size*.71-.12):5.4+rand()*5});
    }
    if(streams.length){
     const film=solid('#b9efff',{transparent:true,opacity:.47,roughness:.12,metalness:.24,depthWrite:false});

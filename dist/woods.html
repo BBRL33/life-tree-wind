@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/dodona.svg">
 <script src="appearance.js?v=93"></script>
 <link rel="stylesheet" href="pages.css?v=93">
-<link rel="stylesheet" href="appearance.css?v=93">
+<link rel="stylesheet" href="appearance.css?v=93"><link rel="stylesheet" href="walk-menu.css?v=93">
 </head>
 <body class="woods-page">
 <header class="page-nav">
@@ -19,10 +19,11 @@
  <section class="intro">
   <div><span class="eyebrow">Woods</span>
    <h1><input id="title" maxlength="90" aria-label="Woods name"></h1>
-   <p>Bring trees together and hear their stories take turns in the same key.</p>
+   <p>Walk between your trees as one landscape turns into the next.</p>
   </div>
   <div class="actions">
    <input id="files" type="file" accept=".json,application/json" multiple hidden>
+   <button id="addLocal" hidden>Add my trees</button>
    <button id="importTrees" class="primary-action">＋ Import trees</button>
    <button id="exportWoods">Save woods file</button>
    <select id="exampleWoods" aria-label="Example woods"><option value="">Example woods…</option></select>
@@ -31,15 +32,34 @@
  <div class="woods-layout">
   <div class="collection">
    <section class="surface map">
-    <header><h2 id="count">Your grove</h2><span id="connections"></span></header>
-    <div class="landscape">
+    <header>
+     <div class="grove-totals"><h2 id="count">Your grove</h2><span id="connections"></span></div>
+     <div class="grove-tabs" id="groveTabs" role="group" aria-label="Woods view" hidden>
+      <button id="showWorld" aria-pressed="true">3D</button>
+      <button id="showMap" aria-pressed="false">Map</button>
+     </div>
+    </header>
+    <div class="landscape" id="groveView">
+     <div id="woodsWorld" hidden>
+      <div id="stage3d"></div>
+      <div id="grovePins"></div>
+      <div id="woodsLoading" role="status">Growing the woods…</div>
+      <div class="grove-tools">
+       <button id="walk" disabled aria-pressed="false">Walk</button>
+       <button id="groveFit" title="Show all trees" aria-label="Show all trees"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+       <button id="groveExpand" aria-label="Expand view" aria-pressed="false" title="Expand view"><svg viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></button>
+      </div>
+      <div id="walkHints" hidden></div>
+      <button id="ride" hidden class="primary-action"></button>
+      <div class="grove-legend"><strong id="groveTitle"></strong><span id="grovePlace"></span></div>
+     </div>
      <svg id="grove" xmlns="http://www.w3.org/2000/svg" aria-label="Trees and their connections"></svg>
      <div id="empty">
       <img src="/dodona.svg" alt="" width="58" height="58">
       <h2>Plant the first tree</h2>
-      <p>Import a saved design, or choose “＋ Woods” on a tree in My trees.</p>
+      <p>Import designs or use “＋ Woods” on a saved tree.</p>
       <a href="/home" class="text-link">Go to My trees →</a>
-      <p class="or">Or open example woods to see and hear how it works:</p>
+      <p class="or">Explore an example wood</p>
       <div id="exampleGroves"></div>
      </div>
     </div>
@@ -75,6 +95,19 @@
   </aside>
  </div>
 </main>
+<dialog id="pauseMenu" aria-labelledby="pauseTitle" aria-describedby="pauseHint">
+ <div class="walk-info"><h2 id="pauseTitle">Walk the woods</h2><p id="pauseHint"></p></div>
+ <button class="btn primary-action" id="startWalk">Start walk</button>
+ <button class="btn primary-action" id="resumeWalk">Resume walk</button>
+ <button class="btn" id="walkBack">Back to pause menu</button>
+ <div class="walk-cancel"><button id="walkCancel">Cancel</button></div>
+ <div class="pause-actions">
+  <button id="walkListen">Play stories</button>
+  <button id="walkSettings">Settings</button>
+  <button id="exitWalk">Exit walk</button>
+ </div>
+ <div id="pauseSettings"></div>
+</dialog>
 <script src="music.js?v=93"></script>
 <script src="narrative.js?v=93"></script>
 <script src="model.js?v=93"></script>
@@ -82,6 +115,8 @@
 <script src="mesh.js?v=93"></script>
 <script src="fabrication.js?v=93"></script>
 <script src="woods.js?v=93"></script>
+<script src="library.js?v=93"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <script type="module" src="player.js?v=93"></script>
 <script src="woods-app.js?v=93"></script>
 </body>

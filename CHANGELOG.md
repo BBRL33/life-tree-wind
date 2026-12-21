@@ -2,6 +2,11 @@
 
 ## V4 · Wildlife and expanded locations
 
+- Woods brings up to 12 saved trees into one walkable 3D landscape. Select a tree to choose a starting point, or switch to Map for the story connections and shared music.
+- Joined the 54 locations with blended terrain, shorelines, paths and entrances. A coral shelf sits beneath a lake you can walk into and out of. Follow an open passage into caves, tombs and the Backrooms.
+- Added a rooftop elevator, a sky lift and spacecraft for lunar and alien trees. Press E or tap the ride button near a landing to travel in either direction.
+- Added three example woods to explore the new routes. Try Two sides of the water, From roofs to stars and Below the streets.
+
 - Added animated visitors matched to location, season, weather and time. Deer, camels and six-wheel rovers follow ground routes. Birds bank and flap, while ducks disturb the water.
 - Added two-way Walk contact for mobile visitors and individual reef fish. A heavier animal or vehicle displaces the player more than a small swimmer does.
 - Expanded location variations beyond the editable prop list. Examples include a working fjord waterfront, an expedition base, cable crossings, gardens and a greenhouse library. Paths reserve space in nearby vegetation.

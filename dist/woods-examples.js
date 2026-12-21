@@ -6,6 +6,12 @@
 'use strict';
 // Each grove names its example stories in playing order, then what connects one to the next.
 const GROVES=[
+ {id:'shores',title:'Two sides of the water',about:'A climb from the coral shelf into the woods and up the mountain.',key:'D',tempo:86,
+  trees:['canopy','field-reef','field-mountain'],links:['Trust in the quiet','The long way home']},
+ {id:'heights',title:'From roofs to stars',about:'An elevator to a rooftop garden, a sky lift and two flights beyond Earth.',key:'A',tempo:94,
+  trees:['skyline','ink','signal','gravity'],links:['A view above the street','Further than we thought','A familiar light']},
+ {id:'depths',title:'Below the streets',about:'Three passages into hidden places.',key:'F',tempo:80,
+  trees:['echo','liminal-backrooms','ruins-tomb'],links:['The last light','Voices through stone']},
  {id:'table',title:'Around one table',about:'Four stories about food and who it is made for.',key:'F',tempo:84,
   trees:['peel','kitchens','courtyard-detail','tea-detail'],links:['A recipe nobody wrote down','Cooking for someone at home','A place kept at the table']},
  {id:'generations',title:'Grandparents and grandchildren',about:'Four families, and what one generation hands to the next.',key:'G',tempo:76,
