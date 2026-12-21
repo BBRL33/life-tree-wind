@@ -51,7 +51,11 @@ export function mount(selectTree){
   surface:(x,z)=>field.walkSurface(x,z),
   splash:studio.wake.splash,
   blocked:(x,z)=>field.blocked(x,z),
-  colliders:range=>collectWalkShapes(T,world,range),
+  colliders:range=>{
+   // Capture both floors once. Walk resolves only contacts at foot height.
+   for(const g of world.children)g.visible=true;
+   return collectWalkShapes(T,world,range);
+  },
   contact(p,feet,h,dt,push){
    for(const s of seats)if(s.contacts&&Math.hypot(s.x-p.x,s.z-p.z)<13){
     s.contacts.resolve({get x(){return p.x-s.x;},get z(){return p.z-s.z;}},feet,h,dt,push);
@@ -67,7 +71,7 @@ export function mount(selectTree){
   pose:s=>body.pose(s),
   deactivate(){
    body.exit();links.visible=!portrait;area=null;ride.hidden=true;
-   field.transport.reset();host.classList.remove('submerged');
+   host.style.removeProperty('--descent');field.transport.reset();host.classList.remove('submerged');
    if(settingsHome){settingsHome.append(settings);settings.setAttribute('popover','auto');}
    caption();invalidate();
   }
@@ -86,11 +90,20 @@ export function mount(selectTree){
  });
  function surroundings(dt){
   const {x,y,z}=camera.position,{transport}=field;
-  const seat=walker.active?field.walkSurface(x,z).seat:null;
-  const dive=seat?.palette.reef?T.MathUtils.smoothstep(-y,0,.84):0;
+  const surface=walker.active?field.walkSurface(x,z):null;
+  const seat=surface?.seat||null;
+  const dive=surface?.dive?T.MathUtils.smoothstep(-y,0,.84):0;
   const stop=walker.active?transport.near(camera.position):null;
   const focused=walker.active?null:portrait;
   field.walking=walker.active;
+  const entering=walker.active&&stop?.below&&!transport.upper&&!walker.riding&&!walker.paused;
+  if(entering&&Math.hypot(x-stop.x,z-stop.z)<(stop.kind==='noclip'?1.13:.79))board();
+  const inside=walker.active?(transport.upper?.below?transport.upper.seat:stop?.below?stop.seat:seat):focused;
+  const below=inside?.room&&y< -5?inside:null;
+  field.below=below;field.surface.visible=!below;
+  for(const s of seats)if(s.room)s.room.visible=s===below;
+  const cover=walker.active?transport.blackout:focused?.room&&flight?1-T.MathUtils.smoothstep(Math.abs(y+5),0,4.5):0;
+  host.style.setProperty('--descent',String(cover));
   const space=(seat||focused)?.stop?.kind==='ship'?T.MathUtils.smoothstep(y,5,14):0;
   field.space.value=space;field.waterDepth.value=dive;
   if(area!==seat||host.classList.contains('submerged')!==(dive>0)){
@@ -98,7 +111,7 @@ export function mount(selectTree){
   }
   ride.hidden=!stop||walker.riding||walker.paused;
   if(!ride.hidden){
-   const action=transport.upper?'Return to the ground':stop.kind==='ship'?'Fly to '+window.TreeModel.PLACES[stop.seat.setting.place].name:'Take the '+stop.name+' up';
+   const action=transport.upper?stop.below?'Return to the surface':'Return to the ground':stop.below?stop.kind==='noclip'?'Noclip through floor':'Enter '+stop.name:stop.kind==='ship'?'Fly to '+window.TreeModel.PLACES[stop.seat.setting.place].name:'Take the '+stop.name+' up';
    const hint=matchMedia('(pointer: coarse)').matches?action:'E · '+action;
    if(ride.textContent!==hint)ride.textContent=hint;
   }
@@ -110,7 +123,7 @@ export function mount(selectTree){
   const r=canvas.getBoundingClientRect();
   pointer.set(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height);
   ray.setFromCamera(pointer,camera);
-  const hit=ray.intersectObjects(seats.map(s=>s.model),true)[0];
+  const hit=ray.intersectObjects(seats.filter(s=>field.below?s===field.below:!s.room).map(s=>s.model),true)[0];
   if(!hit)return;
   const root=seats.find(s=>s.model.getObjectById(hit.object.id));
   if(root)selectTree(root.id);
@@ -201,8 +214,11 @@ export function mount(selectTree){
   portrait=flight=null;links.visible=true;camera.fov=39;camera.updateProjectionMatrix();
   const box=new T.Box3();
   for(const t of seats){
-   box.union(t.bounds.clone().applyMatrix4(t.model.matrixWorld));
-   if(t.stop){
+   if(t.room){
+    box.expandByPoint(new V(t.x-4,0,t.z-3));
+    box.expandByPoint(new V(t.x+4,4,t.z+4));
+   }else box.union(t.bounds.clone().applyMatrix4(t.model.matrixWorld));
+   if(t.stop&&!t.room){
     box.expandByPoint(new V(t.x-3.8,0,t.stop.z+1));
     box.expandByPoint(new V(t.x+3.8,t.stop.high,t.z-3.8));
    }
@@ -210,6 +226,7 @@ export function mount(selectTree){
   box.getCenter(center);box.getSize(size);
   const half=Math.tan(T.MathUtils.degToRad(camera.fov*.5)),tilt=seats.some(t=>t.palette.inside)?1.42:seats.some(t=>t.palette.reef)||size.z>11?.91:.44;
   range=Math.max(6,Math.max(size.x/camera.aspect,size.y+.65*size.z)/(half*2)*1.13+.47*size.z);
+  camera.far=Math.max(360,range*1.7+160);camera.updateProjectionMatrix();
   controls.maxDistance=Math.max(45,range*1.5);controls.target.copy(center);
   camera.position.set(.045,tilt,1).normalize().multiplyScalar(range).add(center);
   controls.update();
@@ -236,10 +253,11 @@ export function mount(selectTree){
   cancelAnimationFrame(raf);raf=0;
  }
  async function update(woods){
-  const key=JSON.stringify(woods.trees);
+  const scale=window.TreeWoods.sizes[woods.size]||1,theme=window.TreeWoods.background(woods);
+  const key=JSON.stringify([woods.trees,theme,scale]);
   if(previousKey===key){connect(woods);return;}
   clear();
-  const ticket=serial,plans=arrange(woods.trees.map(t=>({...window.TreeModel.sceneOf(t.design),x:t.x,y:t.y})));
+  const ticket=serial,plans=arrange(woods.trees.map(t=>({...window.TreeModel.sceneOf(t.design),x:t.x,y:t.y})),scale);
   const budget=Math.min(26000,Math.floor((matchMedia('(max-width: 820px)').matches?52000:112000)/woods.trees.length));
   loading.textContent='Growing the woods…';
   // Give bark, leaf veins and ground tiles time to arrive on a cold load.
@@ -262,7 +280,7 @@ export function mount(selectTree){
    await turn();
   }
   if(ticket!==serial)return;
-  field=buildWorld(studio,world,seats,ticks);
+  field=buildWorld(studio,world,seats,ticks,theme,scale);
   loading.textContent='Planting the forest floor…';
   await field.ready;
   if(ticket!==serial)return;
@@ -289,6 +307,7 @@ export function mount(selectTree){
   if(walker.active){
    walker.move(dt);body.show(window.DodonaUI.walkBody());
   }else advanceCamera(dt);
+  if(portrait?.room&&!flight&&!walker.active&&camera.position.y> -5.1){fit();}
   if(portrait&&!flight&&!walker.active&&camera.position.distanceTo(controls.target)>portraitRange){
    portrait=null;links.visible=true;camera.fov=39;camera.updateProjectionMatrix();
   }
@@ -305,7 +324,7 @@ export function mount(selectTree){
     m.count=Math.min(m.instanceMatrix.count,Math.round(limit));
    }
   }
-  if(field.water)studio.reflect(field.water,field,elapsed,motion?dt:0);
+  if(field.water&&!field.below)studio.reflect(field.water,field,elapsed,motion?dt:0);
   studio.draw(effects);
   loading.hidden=true;
   if(!raf&&(motion||walker.active||dirty||!studio.loaded()))raf=requestAnimationFrame(frame);

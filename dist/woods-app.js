@@ -7,22 +7,21 @@ function save(){stop();try{localStorage.setItem(KEY,JSON.stringify(woods));}catc
 function element(tag,attrs,parent){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);parent.append(e);return e;}
 $('importTrees').onclick=()=>$('files').click();
 // Example woods. The example stories are large, so they are fetched only when a grove is asked for.
-const GROVES=[['shores','Two sides of the water'],['heights','From roofs to stars'],['depths','Below the streets'],['table','Around one table'],['generations','Grandparents and grandchildren'],['players','People who play together']];
+
 const script=src=>new Promise((done,fail)=>{const s=document.createElement('script');s.src=src;s.onload=done;s.onerror=()=>fail(Error('Couldn’t load the example woods. Check your connection and try again.'));document.head.append(s);});
 async function openGrove(id){
  if(woods.trees.length&&!confirm('Replace these woods with the example? Choose Save woods file first to keep them.'))return;
  try{
   say('Planting the example woods…');
-  if(!window.TreeWoodsExamples){const v=new URL(document.querySelector('script[src*="woods-app.js"]').src).search.slice(1);if(!window.TreeDiary)await script('diary.js?'+v);if(!window.TreeExamples)await script('examples.js?'+v);await script('woods-examples.js?'+v);}
-  woods=window.TreeWoodsExamples.build(id);save();
+  {const v=new URL(document.querySelector('script[src*="woods-app.js"]').src).search.slice(1);if(!window.TreeDiary)await script('diary.js?'+v);if(!window.TreeExamples)await script('examples.js?'+v);}
+  woods=window.TreeWoodsExamples.build(id);worldView=true;save();
   say('Select a tree and choose Walk to explore from there. Play conversation follows the connections.');
  }catch(e){say(e.message);}
 }
-for(const [id,title] of GROVES){
- $('exampleWoods').add(new Option(title,id));
- const b=document.createElement('button');b.textContent=title;b.onclick=()=>openGrove(id);$('exampleGroves').append(b);
-}
-$('exampleWoods').onchange=()=>{const id=$('exampleWoods').value;$('exampleWoods').value='';if(id)openGrove(id);};
+const layoutUI=setupWoodsLayout(()=>woods,next=>{
+ woods=next;worldView=true;save();
+ say('Landscape updated. Select a tree to explore its habitat.');
+},openGrove);
 // Keep the portable connection map usable on devices without WebGL.
 let worldView=true,stagePromise,renderId=0;
 function changeView(show){
@@ -91,6 +90,7 @@ function selectTree(id,zoom=true){
 }
 $('from').onchange=()=>selectTree($('from').value);
 function render(){
+ layoutUI.refresh();
  const n=woods.trees.length;
  $('count').textContent=n===1?'1 tree':n+' trees';
  $('connections').textContent=woods.links.length===1?'1 connection':woods.links.length+' connections';
@@ -98,9 +98,9 @@ function render(){
  $('from').disabled=$('dockKit').disabled=$('exportWoods').disabled=!n;
  $('to').disabled=$('meaning').disabled=n<2;
  const oldFrom=$('from').value,oldTo=$('to').value;$('title').value=woods.title;$('key').value=woods.key;$('tempo').value=woods.tempo;$('trees').replaceChildren();$('links').replaceChildren();$('from').replaceChildren();$('to').replaceChildren();$('grove').replaceChildren();if(woods.trees.length){const xs=woods.trees.map(t=>t.x),ys=woods.trees.map(t=>t.y),x=Math.min(...xs)-170,y=Math.min(...ys)-210;$('grove').setAttribute('viewBox',`${x} ${y} ${Math.max(...xs)-x+170} ${Math.max(...ys)-y+95}`);}$('empty').hidden=!!woods.trees.length;$('play').disabled=!woods.trees.length;$('connect').disabled=woods.trees.length<2;
- for(const l of woods.links){const a=woods.trees.find(t=>t.id===l.from),b=woods.trees.find(t=>t.id===l.to);element('line',{x1:a.x,y1:a.y+15,x2:b.x,y2:b.y+15,class:'connection'},$('grove'));element('text',{x:(a.x+b.x)/2,y:(a.y+b.y)/2+8,'text-anchor':'middle',class:'connection-label'},$('grove')).textContent=l.meaning.slice(0,30);const row=document.createElement('div');row.className='link-row';const text=document.createElement('span');text.textContent=a.design.title+' ↔ '+b.design.title+(l.meaning?' · '+l.meaning:'');const btt=document.createElement('button');btt.textContent='Disconnect';btt.onclick=()=>{woods.links=woods.links.filter(x=>x!==l);save();};row.append(text,btt);$('links').append(row);}
+ for(const l of woods.links){const a=woods.trees.find(t=>t.id===l.from),b=woods.trees.find(t=>t.id===l.to);element('line',{x1:a.x,y1:a.y+15,x2:b.x,y2:b.y+15,class:'connection'},$('grove'));element('text',{x:(a.x+b.x)/2,y:(a.y+b.y)/2+8,'text-anchor':'middle',class:'connection-label'},$('grove')).textContent=l.meaning.slice(0,30);const row=document.createElement('div');row.className='link-row';const text=document.createElement('span');text.textContent=a.design.title+' ↔ '+b.design.title+(l.meaning?' · '+l.meaning:'');const btt=document.createElement('button');btt.textContent='Disconnect';btt.onclick=()=>{woods=W.validate({...woods,links:woods.links.filter(x=>x!==l)});save();};row.append(text,btt);$('links').append(row);}
  for(const tree of woods.trees){
-  const group=element('g',{class:'woods-tree','data-id':tree.id,tabindex:0,role:'button','aria-label':'Start with '+tree.design.title,transform:`translate(${tree.x} ${tree.y})`},$('grove'));
+  const group=element('g',{class:'woods-tree','data-id':tree.id,tabindex:0,role:'button','aria-label':'Start with '+tree.design.title,transform:`translate(${tree.x} ${tree.y}) scale(.74)`},$('grove'));
   element('rect',{x:-124,y:-179,width:248,height:221,rx:24,class:'tree-seat'},group);
   window.DodonaArt(group,tree.design);
   const title=tree.design.title;

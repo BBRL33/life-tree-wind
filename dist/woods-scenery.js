@@ -1,0 +1,249 @@
+import * as T from 'three';
+const {sin,cos,abs,min,max,hypot,PI}=Math;
+const {lerp,smoothstep:ss}=T.MathUtils;
+// The outer landscape takes over after the last local planting ring.
+// Colours are linear. Cover channels select snow, sand, rock and paving.
+const regions={
+ woodland:[0x637546,-1],valley:[0x7e826b,2],fields:[0xb8a957,-1],
+ coast:[0xc6ab7b,1],city:[0x838483,3],ice:[0xc4d6df,0],
+ dunes:[0xc68051,1],basalt:[0x56464b,2],space:[0x746192,2]
+};
+for(const k of Object.keys(regions))regions[k][0]=new T.Color(regions[k][0]).toArray();
+export function outerTerrain(theme,x,z,y,color,cover,mix,broad,grain,noise){
+ if(!mix)return y;
+ const [rgb,layer]=regions[theme];
+ const hill=noise(x*.052,z*.042,5),ridge=1-abs(2*hill-1);
+ let height=.61+hill*3.3+broad*1.27,tone=.62+.54*grain+.33*broad;
+ switch(theme){
+  case 'valley':case 'ice':
+   height=.72+max(0,hill-.17)*15+ridge*ridge*3.6+broad*2;
+   tone*=.61+broad*.67;break;
+  case 'fields':{
+   const u=x*.78+z*.63,v=z*.78-x*.63;
+   const crop=sin(Math.floor(u/8)*7+Math.floor(v/14)*2.3);
+   tone*=.87+.24*crop+.08*sin(8*u+sin(v*.8));
+   height=.52+hill*1.6+.064*sin(3*u);break;
+  }
+  case 'coast':
+   height=-2.68+3.65*hill+.78*broad+.13*grain;
+   tone*=height<0?.52:1;break;
+  case 'city':height=.57+.32*hill;break;
+  case 'dunes':
+   height=.73+1.7*hill+1.45*(.5+.5*sin(x*.45+z*.26+hill*9))**1.9+ss(broad,.5,.68)*3.2;
+   tone+=.09*cos(8*height);break;
+  case 'space':case 'basalt':{
+   const r=hypot(sin(.131*x+.7*hill),sin(.125*z+.6*broad));
+   height=.56+hill*4.41+2.7*Math.exp(-((r-.76)**2)*39)+.61*broad;
+   tone*=.6+grain*.83;break;
+  }
+ }
+ for(let i=0;i<3;i++)color[i]=lerp(color[i],rgb[i]*tone,mix);
+ for(let i=0;i<4;i++)cover[i]=lerp(cover[i],+(layer===i),mix);
+ if(theme==='valley')cover[0]=max(cover[0],mix*ss(height,8,11));
+ return lerp(y,height,mix);
+}
+
+// Join approach points in a short spanning network. The pathfinder works
+// in metre cells and steers around the occupied core of each habitat.
+export function trails(seats,scale){
+ const starts=seats.map(s=>({x:s.x,z:s.z+(s.palette.reef?8.7:s.palette.route==='street'?4.8:s.palette.raised?6.4:s.palette.inside?4.6:4.1)}));
+ const paths=[],connected=[starts[0]],todo=starts.slice(1);
+ const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+ const x0=Math.floor(min(...starts.map(s=>s.x)))-11,z0=Math.floor(min(...starts.map(s=>s.z)))-18;
+ const width=Math.ceil(max(...starts.map(s=>s.x))-x0)+12,depth=Math.ceil(max(...starts.map(s=>s.z))-z0)+6;
+ const map=new Float32Array(width*depth);
+ const point=i=>({x:x0+i%width,z:z0+Math.floor(i/width)});
+ const index=p=>Math.round(p.x-x0)+Math.round(p.z-z0)*width;
+ for(let i=0;i<map.length;i++){
+  const p=point(i);
+  for(const s of seats){
+   const dx=abs(p.x-s.x),dz=p.z-s.z,r=hypot(dx,dz);
+   if(r>12*scale)continue;
+   const margin=s.palette.reef?8.2:s.palette.route==='street'?8.5:s.palette.raised?6.3:s.palette.inside?4.7:5.86;
+   if(s.setting.place==='volcano'&&p.x>s.x-.52&&p.x<s.x+4.55&&dz> -10.5&&dz<8.11){
+    map[i]=180;continue;
+   }
+   const lane=dz>0&&dx<1.72;
+   const penalty=lane?.2:1-ss(r,margin,margin+1.55);
+   map[i]=max(map[i],penalty*(r<margin-1?60:6));
+  }
+ }
+ function route(a,b){
+  const from=index(a),to=index(b),cost=new Float32Array(map.length).fill(Infinity);
+  const prior=new Int32Array(map.length).fill(-1),queue=[from],closed=new Set();
+  cost[from]=0;
+  while(queue.length){
+   let best=0,low=Infinity;
+   for(let i=0;i<queue.length;i++){
+    const k=queue[i],score=cost[k]+distance(point(k),b);
+    if(score<low){low=score;best=i;}
+   }
+   const k=queue[best];queue[best]=queue.at(-1);queue.pop();
+   if(k===to)break;
+   if(closed.has(k))continue;
+   closed.add(k);
+   for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
+    const n=k+x+z*width;
+    if(k%width+x<0||k%width+x>=width||n<0||n>=map.length||closed.has(n))continue;
+    const d=cost[k]+(x&&z?1.414:1)+map[n];
+    if(d>=cost[n])continue;
+    cost[n]=d;prior[n]=k;queue.push(n);
+   }
+  }
+  const line=[b];
+  for(let i=prior[to];i>=0&&i!==from;i=prior[i])line.push(point(i));
+  line.push(a);
+  for(let i=1;i<line.length-1;i++){
+   const p=line[i];
+   p.x=.5*p.x+.25*(line[i-1].x+line[i+1].x);
+   p.z=.5*p.z+.25*(line[i-1].z+line[i+1].z);
+  }
+  paths.push(line);
+ }
+ while(todo.length){
+  let best=Infinity,a,b;
+  for(const u of connected)for(const v of todo)if(distance(u,v)<best){
+   best=distance(u,v);a=u;b=v;
+  }
+  route(a,b);connected.push(b);todo.splice(todo.indexOf(b),1);
+ }
+ // Index short path sections locally, instead of checking every section
+ // of every trail for every terrain vertex.
+ const cells=new Map(),key=(x,z)=>Math.floor(x/3)*1000+Math.floor(z/3);
+ for(const line of paths)for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i],dx=b.x-a.x,dz=b.z-a.z;
+  const part={a,dx,dz,len:dx*dx+dz*dz||1};
+  for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+   const k=key(a.x,a.z)+u*1000+v;
+   if(!cells.has(k))cells.set(k,[]);
+   cells.get(k).push(part);
+  }
+ }
+ return (x,z)=>{
+  const near=cells.get(key(x,z));if(!near)return 5;
+  let best=25;
+  for(const {a,dx,dz,len} of near){
+   const u=x-a.x,v=z-a.z,t=max(0,min(1,(u*dx+v*dz)/len));
+   best=min(best,(u-dx*t)**2+(v-dz*t)**2);
+  }
+  return Math.sqrt(best);
+ };
+}
+
+// Batch the skyline and clustered, uneven tree line across the entire wood.
+export function backdrop(studio,world,seats,field){
+ const {theme,scale}=field,rand=studio.seeded('outer '+theme),bins=new Map();
+ const X=max(...seats.map(s=>abs(s.x))),Z=max(...seats.map(s=>abs(s.z)));
+ const nearest=(x,z)=>min(...seats.map(s=>hypot(x-s.x,z-s.z)));
+ function add(kind,x,y,z,w,h,d,colour){
+  if(!bins.has(kind))bins.set(kind,[]);
+  bins.get(kind).push([x,y,z,w,h,d,colour,rand()*6.28]);
+ }
+ const city=theme==='city',dry=['dunes','basalt','space'].includes(theme);
+ const pine=['ice','valley'].includes(theme);
+ const rocky=dry||pine||theme==='coast';
+ if(city){
+  // Use the same glazed facades and rooftop equipment as the local city.
+  const blocks=studio.buildSettlement('city','plain',{hazed:m=>m,compact:true,seeded:studio.seeded,
+   skylineOnly:true,groundTextures:studio.GT,glowTex:studio.glowTex,woodsFloor(x,z){
+    const a=x*.55,b=z*.55;
+    if(abs(a)>X+53||abs(b)>Z+53||nearest(a,b)<21*scale||abs(a)<X+6&&abs(b)<Z+6||field.pathAt(a,b)<4.98)return null;
+    if(['city','town','rooftop'].includes(field.nearest(a,b).setting.place))return null;
+    return field.heightAt(a,b)/.55-.44;
+   }});
+  blocks.g.scale.setScalar(.55);blocks.dress(seats[0].climate,0);world.add(blocks.g);
+  (field.cleanup??=[]).push(()=>{blocks.g.removeFromParent();blocks.dispose();});
+ }
+ const n=min(1740,Math.round((X+39)*(Z+39)*(dry?.22:.49)));
+ for(let i=0;i<n;i++){
+  const x=(rand()*2-1)*(X+44),z=(rand()*2-1)*(Z+44);
+  const d=nearest(x,z);
+  if(field.pathAt(x,z)<2.3||d<8.2*scale||d>51||abs(x)<X+4&&z>Z&&z<Z+10)continue;
+  const y=field.heightAt(x,z);
+  if(y<.03)continue;
+  const front=z>Z&&x>-X-6&&x<X+6,far=ss(d,12,32);
+  const size=(.61+rand()**1.6*3.17+far*1.24)*(front?.31:1);
+  if(seats.some(s=>abs(x-s.x)<2.28&&z>s.z&&z<s.z+11*scale))continue;
+  if(rocky&&(dry||rand()<.45)){
+   const monolith=dry&&d>14&&rand()<.12;
+   const width=size*(.41+.4*far);
+   if(field.pathAt(x,z)<width+1.35)continue;
+   const h=monolith?size*2.07:width*(theme==='coast'?.97:.51);
+   const tint=theme==='dunes'?'#b7704f':theme==='ice'?'#abbcca':theme==='space'?'#786297':theme==='basalt'?'#504346':'#887f70';
+   add('rock',x,y+h*.12,z,width,h,width*.76,tint);
+   if(theme==='space'&&monolith)add('prism',x,y+h,z,.42,h*.7,.36,'#ae8cf1');
+  }else{
+   if(city&&d>21||theme==='fields'&&abs(sin((x*.78+z*.63)*PI/8))>.31)continue;
+   if(theme==='ice'&&rand()<.6)continue;
+   const tint=theme==='ice'?'#c5d7dc':pine?'#72937c':theme==='fields'?'#d1c66a':'#88a45a';
+   const breadth=size*(city?.47:.68);
+   add(pine?'pine':'tree',x,y-.19,z,breadth,size*(pine?1.25:1),breadth,tint);
+  }
+ }
+ const m=new T.Object3D();
+ for(const [k,rows] of bins){
+  const stone=k==='rock',prism=k==='prism';
+  const g=stone?studio.nature.rock(9,4):prism?new T.OctahedronGeometry(1,1):studio.nature.plant(k,1,true);
+  const material=stone?new T.MeshStandardMaterial({roughness:.94}):prism?
+   new T.MeshStandardMaterial({roughness:.38,metalness:.35,emissive:'#3e2158'}):studio.nature.leaves();
+  if(stone)material.userData.mineral=true;
+  const mesh=new T.InstancedMesh(g,material,rows.length);
+  rows.forEach(([x,y,z,w,h,d,c,a],i)=>{
+   m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.set(0,a,prism?.19:0);
+   m.updateMatrix();mesh.setMatrixAt(i,m.matrix);mesh.setColorAt(i,new T.Color(c).multiplyScalar(.68+.58*rand()));
+  });
+  mesh.name='Outer '+theme+' '+k;mesh.receiveShadow=mesh.castShadow=true;
+  if(stone)mesh.userData.walkRock=true;
+  else mesh.userData.walkKind=prism?'post':'trunk';
+  world.add(mesh);
+ }
+}
+
+// A station sits at a double-ended terminus in a small habitat. Hide the
+// saw-cut rail ends behind working-height buffer stops, lamps and sleepers.
+export function finishRoutes(studio,world,seat,field){
+ const place=seat.setting.place;
+ if(place!=='town'&&place!=='city')return;
+ const group=new T.Group(),pieces=[],lights=[];
+ const box=(x,y,z,w,h,d,c,a=0)=>pieces.push([x,y,z,w,h,d,c,a]);
+ group.position.set(seat.x,seat.floor-.031,seat.z);group.scale.setScalar(.39);world.add(group);
+ group.name=place==='town'?'Railway buffers and end signals':'Street approaches';
+ const volumes=group.userData.walkVolumes=[];
+ for(const side of [-1,1]){
+  if(place==='town'){
+   const z=-10.25;
+   for(const row of [-1,1]){
+    const k=z+row*.72;
+    box(19.23*side,.69,k,.2,1.18,.18,'#464548');
+    box(19.44*side,.61,k,.16,1.35,.14,'#756454',-.59*side);
+    box(19.14*side,.91,k,.32,.24,.22,'#bfc4c4');
+    box(18.91*side,.91,k,.11,.38,.4,'#242829');
+   }
+   box(19.22*side,1.16,z,.32,.34,2.4,'#a1362a');
+   for(let j=-2;j<=2;j++)box(19.02*side,1.16,z+j*.46,.08,.21,.27,'#ece4cb');
+   box(19.44*side,1.57,z,.16,.58,.16,'#444945');
+   lights.push([19.44*side,1.9,z,.25,.23,.22,'#ff2c20',0]);
+   volumes.push([19.28*side,0,z,.57,1.41,2.41,'box']);
+  }else{
+   // Bollards and a paved turning apron at the end of each short street.
+   for(const [x,z,horizontal] of [[side*19.7,-10,true],[side*10.9,8.68,false]]){
+    for(let i=-2;i<=2;i++){
+     const u=x+(horizontal?0:i*1.22),v=z+(horizontal?i*1.22:0);
+     box(u,.49,v,.18,.83,.18,'#4b5451');
+     box(u,.82,v,.19,.11,.19,'#ebc785');
+     volumes.push([u,0,v,.18,.9,.18,'box']);
+    }
+   }
+  }
+ }
+ for(const rows of [pieces,lights]){
+  if(!rows.length)continue;
+  const m=new T.Object3D(),geo=new T.BoxGeometry(),mat=rows===lights?new T.MeshBasicMaterial():new T.MeshStandardMaterial({roughness:.75});
+  const mesh=new T.InstancedMesh(geo,mat,rows.length);
+  rows.forEach(([x,y,z,w,h,d,c,a],i)=>{
+   m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.z=a;
+   m.updateMatrix();mesh.setMatrixAt(i,m.matrix);mesh.setColorAt(i,new T.Color(c));
+  });
+  mesh.castShadow=mesh.receiveShadow=rows!==lights;group.add(mesh);
+ }
+}

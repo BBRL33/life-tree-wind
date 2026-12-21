@@ -20,6 +20,9 @@ export function routeFor(s){
 }
 export function entryFor(seat){
  const {x,z,palette:p,stop}=seat;
+ if(stop?.below)return {x,z:stop.z,angle:0,hint:stop.kind==='noclip'?
+  'Walk onto the flickering yellow patch to slip through the ground. Press E there to return.':
+  'Step into the entrance or press E to descend. Return by the same passage.'};
  if(stop)return {x,z:stop.z,angle:0,hint:'Walk up to the '+stop.name+' and press E or tap the ride button. Use it again to return.'};
  if(p.reef)return {x,z:z+7.18,angle:0,hint:'Walk forward down the shore to reach the tree below the surface.'};
  if(p.inside)return {x,z:z+4.5,angle:0,hint:'Follow the passage down to the tree.'};
@@ -56,8 +59,72 @@ function builder(group){
  return {piece,finish};
 }
 
-// A cutaway court lets the tree reach the light. The surrounding rooms
-// stay below the uneven ridge, leaving an open ramp on the approach side.
+// Surface portals and the room below share the same horizontal position.
+// Keep the threshold clear for entering from any direction.
+export function passage(studio,surface,room,seat){
+ const {x,z,setting:s}=seat,slip=s.variant==='backrooms',ruin=s.variant==='tomb',mine=s.variant==='mine';
+ const group=new T.Group(),build=builder(group),b=build.piece;
+ const low=.46,high=-13;
+ const stop=seat.stop={seat,x,z:z+2.65,low,high,below:true,kind:slip?'noclip':'passage',
+  name:slip?'noclip zone':ruin?'tomb entrance':mine?'mine entrance':'cave entrance'};
+ group.position.set(x,low,z);group.name=stop.name;surface.add(group);
+ const volumes=group.userData.walkVolumes=[];
+ if(slip){
+  // A piece of carpet intrudes into the surface. Skewed seams and a failing
+  // strip of fluorescent light point to the break in the floor.
+  for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
+   const r=Math.sin(j*57+i*4);
+   b('box',r<0?'#b59338':'#c4a34f',i*.57,.022+.01*r,2.65+j*.57,.563,.036,.566);
+   for(let k=0;k<6;k++)b('box','#998238',i*.57+.082*(k-2.5),.043+.01*r,2.65+j*.57,.012,.005,.54);
+  }
+  for(const sign of [-1,1]){
+   b('box','#7d7448',sign*1.5,1.29,1.37,.11,2.58,.13);
+   volumes.push([sign*1.5,0,1.37,.11,2.58,.13,'box']);
+   b('box','#fff3a7',sign*1.45,.06,2.65,.052,.04,2.88,0,0,true);
+  }
+  b('box','#827d60',0,2.62,1.38,3.28,.19,.36);
+  b('box','#fffddd',0,2.51,1.38,2.71,.04,.24,0,0,true);
+  const lamp=stop.lamp=new T.PointLight('#ffe58c',6,5);lamp.position.set(0,2.41,1.44);group.add(lamp);
+ }else{
+  const lintel=ruin||mine,stone=ruin?'#938170':'#665542';
+  for(const side of [-1,1]){
+   volumes.push([side*1.53,0,2.25,.72,2.93,1.72,'box']);
+   for(let k=0;k<7;k++)b('box',stone,side*1.51,.22+k*.42,2.27,.61+.04*cos(k),.41,1.26);
+   b('box','#ffbf68',side*1.46,1.53,2.97,.16,.33,.15,0,0,true);
+   for(const h of [1.32,1.73])b('box','#483c2a',side*1.46,h,2.97,.23,.09,.23);
+   if(mine)b('box','#745537',side*1.27,1.41,2.99,.22,2.92,.23);
+   const light=new T.PointLight('#ffbd6b',2.4,3.2);light.position.set(side*1.4,1.5,3.13);group.add(light);
+  }
+  b('box',stone,0,2.99,2.31,3.96,.43,1.57);
+  if(ruin)for(let i=-8;i<=8;i++)b('box','#c49b60',i*.2,2.98,3.11,.108,.18,.05,0,i*.52);
+  for(let j=0;j<5;j++)b('box',mine?'#4c3328':'#726b61',0,.02+j*.035,3.35-j*.36,2.32,.09,.36);
+  b('box','#110f15',0,1.46,1.34,2.54,2.96,.15);
+  volumes.push([0,0,1.34,2.54,2.96,.15,'box']);
+  const mat=new T.MeshStandardMaterial({color:s.variant==='ice'?'#99bcd3':'#817b70',roughness:.95});
+  mat.userData.mineral=true;
+  const rand=studio.seeded('portal '+seat.id);
+  for(let i=0;i<22;i++){
+   const a=2*PI*i/22,w=1.02+rand()*.66,h=(lintel?1.41:2.46)+rand()*.91;
+   const rock=new T.Mesh(studio.nature.rock(i%3,4),mat);
+   const front=cos(a)>.52;
+   rock.position.set(2.58*sin(a),front?3.24:h*.39,cos(a)*2.29);
+   rock.scale.set(w,front?.71:h*.74,1.23);rock.rotation.y=a;
+   rock.castShadow=rock.receiveShadow=true;group.add(rock);
+  }
+  volumes.push([0,0,-.38,5.12,3.1,3.12,'box']);
+ }
+ build.finish();
+ // A closed underground floor prevents the daylight terrain being visible
+ // through gaps in the walls. The visible room is selected at the crossing.
+ const ground=new T.MeshStandardMaterial({color:slip?'#a6883f':'#695f57',roughness:.96});
+ if(studio.GT.rock&&!slip){ground.map=studio.GT.rock.map;ground.normalMap=studio.GT.rock.nor;}
+ const floor=new T.Mesh(new T.PlaneGeometry(22,22).rotateX(-PI/2),ground);
+ const uv=floor.geometry.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*7,uv.getY(i)*7);
+ floor.position.set(x,high-.012,z);floor.receiveShadow=true;room.add(floor);
+ const dark=new T.Mesh(new T.SphereGeometry(17,32,18),new T.MeshBasicMaterial({side:T.BackSide,color:slip?'#665021':'#15101b',fog:false}));
+ dark.position.set(x,high,z);room.add(dark);
+ return high;
+}
 export function tomb(world,seat){
  const group=new T.Group();
  group.name='Sunken tomb';group.position.set(seat.x,seat.floor,seat.z);world.add(group);
@@ -239,21 +306,32 @@ export function elevated(studio,world,seat){
 
 export function onLanding(stop,x,z){
  const dx=abs(x-stop.x),dz=abs(z-stop.seat.z);
+ if(stop.below)return stop.kind==='noclip'?max(dx,dz)<7.26:
+  stop.seat.setting.variant==='tomb'?max(dx,dz)<4.59:hypot(dx,dz)<3.56||dx<1.02&&dz<4.3;
  return (stop.kind==='elevator'?max(dx,dz)<3.22:hypot(dx,dz)<3.69)||
   (dx<.92&&abs(z-stop.z)<1.12);
 }
 
 export function transit(seats){
  const stops=seats.map(s=>s.stop).filter(Boolean);
- let upper=null;
+ let upper=null,blackout=0;
  function near(p){
-  return stops.find(s=>(!upper||upper===s)&&hypot(s.x-p.x,s.z-p.z)<2.33&&abs(p.y-(upper?s.high:s.low)-1.62)<1.05);
+  return stops.find(s=>(!upper||upper===s)&&hypot(s.x-p.x,s.z-p.z)<(s.below?2.18:2.33)&&abs(p.y-(upper?s.high:s.low)-1.62)<1.05);
  }
  function ride(walker,p){
   const stop=near(p);
   if(!stop)return false;
   const down=!!upper,{x,z,high,low,car,kind}=stop;
   const from=down?high:low,to=down?low:high;
+  if(stop.below){
+   const noclip=kind==='noclip';
+   return walker.board(noclip?1.32:2.12,(u,start)=>{
+    const enter=smooth(u,0,.36),travel=smooth(u,.23,.77),leave=smooth(u,.7,1);
+    blackout=smooth(u,.19,.38)*(1-smooth(u,.62,.84));
+    return {x:start.x+(x-start.x)*enter,y:start.y+(to-start.y)*travel,
+     z:start.z+(z-start.z)*enter+(down?1.44:-.42)*leave};
+   },()=>{upper=down?null:stop;blackout=0;});
+  }
   return walker.board(kind==='ship'?4.3:3.2,(u,start)=>{
    const enter=smooth(u,0,.18),flight=smooth(u,.18,.83),leave=smooth(u,.83,1);
    const offset=(kind==='ship'?1.7:0)*sin(PI*flight);
@@ -268,11 +346,12 @@ export function transit(seats){
   },()=>{upper=down?null:stop;});
  }
  function reset(){
-  upper=null;
+  upper=null;blackout=0;
   for(const s of stops){
+   if(s.below)continue;
    s.car.position.set(s.x,s.low,s.z);
    if(s.flames)s.flames.visible=false;
   }
  }
- return {get upper(){return upper;},near,ride,reset};
+ return {get upper(){return upper;},get blackout(){return blackout;},near,ride,reset};
 }

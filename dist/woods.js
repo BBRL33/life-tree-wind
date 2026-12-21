@@ -2,15 +2,115 @@
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./model.js'):root.TreeModel,typeof module==='object'&&module.exports?require('./music.js'):root.TreeMusic);if(typeof module==='object'&&module.exports)module.exports=api;else root.TreeWoods=api;})(typeof self!=='undefined'?self:this,function(M,Mu){
 'use strict';
 const ID=/^[a-zA-Z0-9_-]{1,60}$/;
-function empty(){return {format:'life-tree-woods',version:1,title:'Our woods',key:'C',tempo:84,trees:[],links:[]};}
+// Map units are habitat diameters. Keep the original file's x/y units
+// for compatibility with the printable connection diagram.
+const sizes={standard:1,spacious:1.22,expansive:1.46};
+const themes={
+ woodland:['Wooded foothills','forest hill meadow bamboo orchard skyland ruins'],
+ coast:['Island coast','reef lake river waterfall shore atoll islands stacks gorge aqueduct'],
+ valley:['Alpine valley','mountain valley karst cliff scree quarry cave'],
+ fields:['Patchwork farmland','sunflowers tea vineyard paddies greenhouse zen courtyard'],
+ city:['City outskirts','city town rooftop liminal apocalypse'],
+ dunes:['Red rock desert','desert dunes canyon arch mesa badlands salt west hoodoos'],
+ ice:['Frozen north','fjord cornice crevasse aurora'],
+ basalt:['Volcanic basin','volcano waste crater'],
+ space:['Otherworld','moon orbit']
+};
+function region(s){
+ if(s.variant==='tomb'||s.variant==='mine')return 'valley';
+ if(s.variant==='desert')return 'dunes';
+ if(s.variant==='ice')return 'ice';
+ return Object.keys(themes).find(k=>themes[k][1].split(' ').includes(s.place))||'woodland';
+}
+function background(w){
+ if(Object.hasOwn(themes,w.theme))return w.theme;
+ const totals=new Map();
+ for(const t of w.trees){
+  const k=region(M.sceneOf(t.design));
+  totals.set(k,(totals.get(k)||0)+1);
+ }
+ return [...totals.keys()].sort((a,b)=>totals.get(b)-totals.get(a))[0]||'woodland';
+}
+const point=t=>({x:(t.x-600)/280,y:(t.y-455)/220});
+const store=(tree,p)=>{tree.x=600+280*p.x;tree.y=455+220*p.y;};
+function fits(points,p,id=-1){
+ return Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<=2.6&&Math.abs(p.y)<=2.2&&
+  points.every((q,i)=>i===id||!q||Math.hypot(p.x-q.x,p.y-q.y)>=.999999);
+}
+function position(w,points){
+ if(points.length!==w.trees.length||points.some((p,i)=>!fits(points,p,i)))throw Error('Keep each habitat inside the map and clear of its neighbours.');
+ const trees=w.trees.map((t,i)=>{const copy={...t};store(copy,points[i]);return copy;});
+ return {...w,trees,layout:'manual'};
+}
+// Place a cycle in link order. For open graphs, extend out from junctions
+// on a triangular lattice, favouring neighbours with shared links.
+function auto(w){
+ const count=w.trees.length;
+ if(!count)return w;
+ const indices=new Map(w.trees.map((t,i)=>[t.id,i]));
+ const adj=w.trees.map(()=>[]);
+ for(const l of w.links){
+  const i=indices.get(l.from),j=indices.get(l.to);
+  adj[i].push(j);adj[j].push(i);
+ }
+ const points=Array(count).fill(null);
+ if(adj.every(a=>a.length===2)){
+  const r=.545/Math.sin(Math.PI/count);
+  let n=0;
+  for(let i=0;i<count&&n!=null;i++){
+   const a=i*2*Math.PI/count;
+   points[n]={x:r*Math.sin(a),y:-r*Math.cos(a)};
+   n=adj[n].find(j=>!points[j]);
+  }
+ }
+ const slots=[];
+ for(let row=-2;row<=2;row++)for(let col=-2;col<=2;col++){
+  slots.push({x:(col+.5*(Math.abs(row)%2))*1.04,y:row*.91});
+ }
+ while(points.includes(null)){
+  const weight=i=>adj[i].filter(j=>points[j]).length*20+adj[i].length;
+  const i=adj.map((_,k)=>k).filter(k=>!points[k]).sort((a,b)=>weight(b)-weight(a))[0];
+  const cost=p=>{
+   let c=.59*Math.hypot(p.x,p.y)+.025*p.y;
+   for(let j=0;j<count;j++)if(points[j]){
+    const d=Math.hypot(p.x-points[j].x,p.y-points[j].y);
+    c+=adj[i].includes(j)?6*(d-1)**2:.26/d;
+   }
+   return c;
+  };
+  const best=slots.filter(p=>fits(points,p)).sort((a,b)=>cost(a)-cost(b))[0];
+  if(!best){points.fill(null);break;}
+  points[i]=best;
+ }
+ if(points.includes(null))points.forEach((_,i)=>{points[i]={x:(i%4-1.5)*1.05,y:(Math.floor(i/4)-1)*1.05};});
+ points.forEach((p,i)=>store(w.trees[i],p));
+ w.layout='auto';return w;
+}
+function empty(){return {format:'life-tree-woods',version:1,title:'Our woods',key:'C',tempo:84,size:'standard',theme:'auto',layout:'auto',trees:[],links:[]};}
 function validate(v){if(v?.format!=='life-tree-woods'||v.version!==1||!Array.isArray(v.trees)||v.trees.length>12||!Array.isArray(v.links)||v.links.length>66)throw Error('Choose a Woods v1 file with up to 12 trees.');const w=empty(),ids=new Set();w.title=typeof v.title==='string'?v.title.slice(0,90):w.title;w.key=Object.hasOwn(Mu.KEYS,v.key)?v.key:'C';w.tempo=Number.isFinite(v.tempo)?Math.max(50,Math.min(140,Math.round(v.tempo))):84;
- w.trees=v.trees.map((t,i)=>{if(!ID.test(t?.id)||ids.has(t.id))throw Error('Every tree needs a unique ID.');ids.add(t.id);return {id:t.id,design:M.validate(t.design),x:Number.isFinite(t.x)?Math.max(100,Math.min(1100,t.x)):180+(i%4)*280,y:Number.isFinite(t.y)?Math.max(140,Math.min(700,t.y)):220+Math.floor(i/4)*220};});
- const edges=new Set();w.links=v.links.map(l=>{if(!ids.has(l?.from)||!ids.has(l.to)||l.from===l.to)throw Error('A connection needs two different trees in these woods.');const key=[l.from,l.to].sort().join(':');if(edges.has(key))throw Error('These trees are already connected.');edges.add(key);return {from:l.from,to:l.to,meaning:typeof l.meaning==='string'?l.meaning.slice(0,160):''};});return w;}
-function add(w,design){const out=validate(w);if(out.trees.length>=12)throw Error('These woods hold up to 12 trees.');let k=1;while(out.trees.some(t=>t.id==='tree-'+k))k++;let i=0;while(out.trees.some(t=>t.x===180+(i%4)*280&&t.y===220+Math.floor(i/4)*220))i++;out.trees.push({id:'tree-'+k,design:M.validate(design),x:180+(i%4)*280,y:220+Math.floor(i/4)*220});return out;}
+ w.trees=v.trees.map((t,i)=>{if(!ID.test(t?.id)||ids.has(t.id))throw Error('Every tree needs a unique ID.');ids.add(t.id);return {id:t.id,design:M.validate(t.design),x:Number.isFinite(t.x)?t.x:180+(i%4)*280,y:Number.isFinite(t.y)?t.y:220+Math.floor(i/4)*220};});
+ const edges=new Set();w.links=v.links.map(l=>{if(!ids.has(l?.from)||!ids.has(l.to)||l.from===l.to)throw Error('A connection needs two different trees in these woods.');const key=[l.from,l.to].sort().join(':');if(edges.has(key))throw Error('These trees are already connected.');edges.add(key);return {from:l.from,to:l.to,meaning:typeof l.meaning==='string'?l.meaning.slice(0,160):''};});
+ w.theme=Object.hasOwn(themes,v.theme)?v.theme:'auto';
+ w.size=Object.hasOwn(sizes,v.size)?v.size:'standard';
+ if(v.layout==='manual')return position(w,w.trees.map(point));
+ return auto(w);
+}
+function add(w,design){const out=validate(w);if(out.trees.length>=12)throw Error('These woods hold up to 12 trees.');let k=1;while(out.trees.some(t=>t.id==='tree-'+k))k++;const tree={id:'tree-'+k,design:M.validate(design)};
+ if(out.layout==='manual'){
+  const points=out.trees.map(point),options=[];
+  for(let i=-25;i<=25;i++)for(let j=-22;j<=22;j++){
+   const p={x:i/10,y:j/10};
+   if(fits(points,p))options.push(p);
+  }
+  if(!options.length)throw Error('Make room in Layout before adding another tree.');
+  store(tree,options.sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y))[0]);
+  out.trees.push(tree);return out;
+ }
+ out.trees.push(tree);return auto(out);}
 function connect(w,from,to,meaning){return validate({...w,links:[...w.links,{from,to,meaning}]});}
 function remove(w,id){return validate({...w,trees:w.trees.filter(t=>t.id!==id),links:w.links.filter(l=>l.from!==id&&l.to!==id)});}
 function order(w,start){w=validate(w);if(!w.trees.length)return [];if(!w.trees.some(t=>t.id===start))start=w.trees[0].id;const seen=new Set(),out=[],visit=id=>{if(seen.has(id))return;seen.add(id);out.push(id);for(const l of w.links){if(l.from===id)visit(l.to);else if(l.to===id)visit(l.from);}};visit(start);return out;}
 // Digital transposition deliberately leaves every saved tree and printed pipe tuning intact.
 function conversation(w,start){w=validate(w);return order(w,start).map(id=>{const tree=w.trees.find(t=>t.id===id),design=M.validate(tree.design);design.music={...design.music,ensemble:Mu.settings(tree.design).ensemble,key:w.key,tempo:w.tempo};const score=Mu.score(design);return {id,title:design.title,score,seconds:Mu.seconds(score),midi:Mu.midiFile(score)};});}
-return {empty,validate,add,connect,remove,order,conversation};
+return {themes,region,background,sizes,point,fits,position,empty,validate,add,connect,remove,order,conversation};
 });

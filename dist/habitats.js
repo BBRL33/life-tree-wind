@@ -2109,9 +2109,13 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
      void main(){float a=v.x*6.283185;
       float ray=.53+.26*sin(90.*a+time)+.18*cos(a*57.-time);
       float edge=smoothstep(0.,.13,v.y)*(1.-smoothstep(.08,.94,v.y));
-      gl_FragColor=vec4(tint,ray*edge*(.44+.2*sin(7.*a+time)));}`
+      ${woods?'edge*=smoothstep(0.,.16,v.x)*(1.-smoothstep(.82,1.,v.x));':''}
+     gl_FragColor=vec4(tint,ray*edge*(.44+.2*sin(7.*a+time)));}`
    });
-   add(new T.Mesh(new T.CylinderGeometry(73+i*6,68+i*6,22,160,1,true),material),0,12+i*2,0);
+   // In a wood, keep the aurora over its own northern horizon.
+   const veil=woods?new T.CylinderGeometry(11+i,10+i,12,80,1,true,Math.PI-1.26,2.52):
+    new T.CylinderGeometry(73+i*6,68+i*6,22,160,1,true);
+   add(new T.Mesh(veil,material),0,12+i*2,0);
    animate.push(t=>material.uniforms.time.value=t*.17+2*i);
   }
   const ice=[];

@@ -1,0 +1,60 @@
+.woods-page:has(.wood-dialog[open]){overflow:hidden}
+.wood-dialog{width:min(980px,94vw);max-width:none;max-height:92dvh;border:1px solid var(--line);border-radius:24px;color:var(--ink);background:var(--paper);box-shadow:var(--float);padding:clamp(14px,3vw,28px);scrollbar-color:var(--line) transparent;scrollbar-width:thin}
+.wood-dialog::backdrop{background:#10151799;backdrop-filter:blur(5px)}
+.wood-dialog header,.wood-dialog footer,.wood-search{display:flex;align-items:center;gap:10px}
+.wood-dialog header{justify-content:space-between;margin-bottom:14px}
+.wood-dialog h2{font-size:clamp(20px,3vw,29px)}
+.wood-dialog header button{width:38px;height:38px;padding:0;border-radius:50%;font-size:24px}
+.wood-dialog footer{flex-wrap:wrap;margin-top:14px;justify-content:flex-end}
+#autoPlan{margin-right:auto}
+.wood-search{margin-bottom:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,24%)}
+#exampleDialog .wood-search>*{width:100%;max-width:100%;margin:0}
+.wood-dialog select{background-color:var(--field);border:1px solid var(--line);border-radius:11px;color:var(--ink);padding:10px 28px 10px 12px;max-width:100%;font:inherit}
+.wood-search select{width:auto;flex-shrink:0}
+.wood-dialog #exampleGroves{max-width:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:14px}
+.wood-dialog #exampleGroves .wood-card{display:flex;flex-direction:column;gap:5px;text-align:left;padding:0 15px 16px;overflow:hidden;max-width:430px;line-height:1.45;font-weight:400}
+.wood-card strong{font-size:17px;font-weight:550;letter-spacing:-.02em}
+.wood-card small,.wood-card span:last-child,#planKey small,#planStatus,#planScale,#areaSummary{color:var(--ink-2);font-size:12px}
+.wood-card small{font-weight:500}
+.wood-stills{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:2px;width:calc(100% + 30px);margin:0 -15px 8px;aspect-ratio:2;background:var(--well);overflow:hidden}
+.wood-stills img{width:100%;height:100%;min-height:0;object-fit:cover}
+.wood-stills img:first-child{grid-row:span 2}
+.wood-card:hover{border-color:var(--brand)}
+.plan-body{margin:14px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,30%);gap:18px}
+.plan-side{display:flex;flex-direction:column;gap:8px;min-height:0}
+.plan-side label{font-size:12px}
+.plan-side select{display:block;margin-top:4px;width:100%;font-size:14px}
+#planKey{overflow:auto;flex:1 1 0;min-height:96px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#planKey button{display:flex;align-items:center;text-align:left;gap:10px;padding:8px;width:100%;border:0;background:transparent;font-size:13px}
+#planKey button[aria-pressed=true],#planKey button:hover{background:var(--well)}
+#planKey b{color:white;display:grid;place-items:center;width:26px;height:26px;flex:none;border-radius:50%;font-weight:500}
+#planKey span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#planKey small{display:block;font-weight:400}
+#habitatMap{display:block;width:100%;max-height:52dvh;align-self:center;border:1px solid var(--line);border-radius:18px;background:radial-gradient(circle,var(--line) 1px,transparent 1.2px) center/21px 21px,var(--field);touch-action:none;user-select:none}
+#habitatMap line{stroke:var(--ink-2);stroke-width:2.4;stroke-dasharray:6 5}
+#habitatMap g{cursor:grab;outline:none}
+#habitatMap g:active{cursor:grabbing}
+#habitatMap circle{fill:color-mix(in srgb,var(--biome) 22%,var(--paper));stroke:var(--biome);stroke-width:1.5}
+#habitatMap .picked circle:first-of-type{stroke:var(--ink);stroke-width:3}
+#habitatMap circle:nth-of-type(2){fill:var(--biome)}
+#habitatMap text{text-anchor:middle;fill:var(--ink);font-size:12px;pointer-events:none}
+#habitatMap text:first-of-type{font-size:16px;fill:white}
+.woods-page .map header{flex-wrap:wrap}
+#editLayout{width:100%;margin:6px 0 12px}
+#woodsWorld::after{content:'';position:absolute;inset:0;pointer-events:none;background:#0e0d13;opacity:var(--descent,0);z-index:2}
+@media(max-width:680px){
+ .plan-body{grid-template-columns:1fr;gap:10px}
+ .plan-side{display:grid;grid-template-columns:1fr 1fr}
+ .plan-side label{min-width:0}
+ #planKey,#planScale{grid-column:span 2}
+ #planKey{max-height:105px}
+ .wood-dialog footer button{font-size:12px;padding:9px}
+ .wood-dialog footer{gap:4px}
+ .wood-search{grid-template-columns:1fr}
+ .wood-search select{width:100%}
+ .woods-page .map header{padding:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .wood-dialog[open]{animation:showWood .21s ease-out}
+ @keyframes showWood{from{opacity:.1;transform:translateY(12px)}}
+}

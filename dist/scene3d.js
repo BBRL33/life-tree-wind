@@ -76,7 +76,7 @@ const glsl=(body)=>body+'\n#include <tonemapping_fragment>\n#include <colorspace
 
 // A settlement is a continuous place, not a skyline prop on a meadow. Street
 // blocks face the public space; roads and rails continue beyond the camera.
-function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures={},compact=false,variant,woodsFloor=null}){
+function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures={},compact=false,variant,woodsFloor=null,skylineOnly=false}){
  const motorCourt=kind==='city'&&(variant==='parking'||variant==='roadside');
  const g=new THREE.Group(),factory=createArchitecture({hazed,seeded}),blocks=[],ownedMeshes=[],batches=new Map(),materials=new Map(),geos={box:new THREE.BoxGeometry(1,1,1),round:new THREE.CylinderGeometry(1,1,1,12)},lights=[],roadPlan=[],buildingBounds=[],town=kind==='town';
  g.name=town?'Railway town':'City district';
@@ -85,6 +85,7 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  const woods=!!woodsFloor;
  let districtBase=null;
  function part(shape,id,size,pos,rotation=[0,0,0]){
+  if(skylineOnly&&districtBase==null)return;
   if(districtBase!=null){
    pos=[pos[0],pos[1]+districtBase,pos[2]];
   }else if(woods){
@@ -154,7 +155,7 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  function bench(x,z,turn){const s=Math.sin(turn),c=Math.cos(turn),point=(u,y,v)=>[x+u*c+v*s,y,z-u*s+v*c];for(const side of [-1,1]){box('metal',.055,.43,.45,...point(side*.66,.36,0),[0,turn,0]);box('metal',.055,.88,.055,...point(side*.66,.57,-.19),[0,turn,0]);}for(let i=0;i<4;i++)box('wood',1.65,.055,.095,...point(0,.6,-.15+i*.105),[0,turn,0]);for(let i=0;i<3;i++)box('wood',1.65,.09,.055,...point(0,.8+i*.115,-.24),[0,turn,0]);}
  if(!motorCourt){bench(-4.2,2.9,Math.PI/2);bench(4.2,2.9,-Math.PI/2);}
  const verge=motorCourt?6.95:6;
- for(const [x,z]of [[-verge,-4.7],[verge,-4.7],[-verge,5.2],[verge,5.2]]){
+ if(!skylineOnly)for(const [x,z]of [[-verge,-4.7],[verge,-4.7],[-verge,5.2],[verge,5.2]]){
   round('metal',.06,2.96,x,1.68,z);round('stone',.18,.16,x,.22,z);
   round('metal',.105,.58,x,.55,z);
   for(const [y,r,h] of [[.33,.15,.09],[.84,.125,.066],[.912,.087,.065],[2.93,.089,.046],[3.04,.119,.12],[3.14,.222,.074],[3.57,.248,.065],[3.63,.193,.074],[3.69,.122,.051],[3.765,.053,.126]])round('metal',r,h,x,y,z);
@@ -166,9 +167,10 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  }
  if(!motorCourt)for(const x of [-5.8,5.8]){round('metal',.2,.68,x,.5,1.2);round('stone',.24,.065,x,.87,1.2);}
  const locations=town?[[0,-16.5,0],[0,15.5,Math.PI],...(!compact?[[-36,-38,0],[36,-38,0]]:[])]:[[0,-15.5,0],[16,11,-Math.PI/2],[-16,11,Math.PI/2],[0,38,Math.PI],...(!compact?[[-49,-36,0],[0,-36,0],[49,-36,0]]:[])];
- for(const [i,[x,z,turn]]of locations.entries()){if(woods&&i>0)continue;const block=factory.city('plain',{settlement:kind,architecture,architectureSeed:kind+':block:'+i});block.g.position.set(x,0,z);block.g.rotation.y=turn;g.add(block.g);block.g.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(block.g);blocks.push(block);buildingBounds.push({g:block.g,bounds});}
+ for(const [i,[x,z,turn]]of locations.entries()){if(skylineOnly||woods&&i>0)continue;const block=factory.city('plain',{settlement:kind,architecture,architectureSeed:kind+':block:'+i});block.g.position.set(x,0,z);block.g.rotation.y=turn;g.add(block.g);block.g.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(block.g);blocks.push(block);buildingBounds.push({g:block.g,bounds});}
  if(town)for(const side of [-1,1]){const b=factory.house('plain',{architecture,architectureSeed:'town:cottage:'+side});b.g.position.set(side*14,0,1);g.add(b.g);b.g.updateMatrixWorld(true);blocks.push(b);buildingBounds.push({g:b.g,bounds:new THREE.Box3().setFromObject(b.g)});paved(2.1,2.4,side*14,5.1);}
  // Beyond the close shopfronts, batch the outer floors and cornices.
+ if(skylineOnly)pit.removeFromParent();
  const districts=[],windows=[];
  if(!town||woods){
   let state=143;
@@ -2681,7 +2683,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   controls.maxDistance=inside?7.12:Math.max(34,dist*1.2);const dir=toward?toward.clone():goal.pos?camera.position.clone().sub(controls.target).normalize():defaultDir.clone();if(dir.y<.08)dir.y=.08;dir.normalize();
   const pos=c.clone().addScaledVector(dir,dist);if(!animate){camera.position.copy(pos);controls.target.copy(c);goal.pos=pos;goal.target=c;goal.t=1;return;}
   goal.from={pos:camera.position.clone(),target:controls.target.clone()};goal.pos=pos;goal.target=c;goal.t=0;}
- const {post,setHand,measureFixtures,fixtures}=createPost();
+ const {post,setHand,blendHands,measureFixtures,fixtures}=createPost();
  let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;hideHint();});
  if(app.woods){
   // Woods owns one camera, shadow pass and animation loop. The editor
@@ -2739,8 +2741,9 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    }
    mirror.setSize(quality.mirror,quality.mirror);sizeSurface();
   }
-  function draw({style,rays,night,base,shaft,origin,dive,time,motion}){
-   if(post.name!==style)setHand(style);
+  function draw({style,styles,rays,night,base,shaft,origin,dive,time,motion}){
+   if(styles)blendHands(styles);
+   else if(post.name!==style)setHand(style);
    post.u.uReef.value.set(dive,motion?time:-1,motion?dive:0);
    post.u.uShaftCenter.value.set(origin.x,origin.z);
    sunDir.subVectors(sun.position,sun.target.position).normalize();
@@ -3105,7 +3108,7 @@ vec3 localScatter(vec3 ray,float d){
  }
  return sum;
 }
-vec3 seen(vec2 uv){return uPaint>0.?texture2D(tPaint,uv).rgb:texture2D(tColor,uv).rgb;}
+vec3 seen(vec2 uv){vec3 c=texture2D(tColor,uv).rgb;return uPaint>0.?mix(c,texture2D(tPaint,uv).rgb,uMap):c;}
 vec3 hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.),p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)),q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x);}
 // Refract all scene samples together so silhouettes, hands, and depth
 // cues stay registered. Screen controls and the camera pose stay still.
@@ -3166,7 +3169,7 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
  if(uShaft>0.)c+=skylight(uv,d)*uShaft;
  if(uLampCount>0)c+=localScatter(mat3(uEye)*normalize(pos),length(pos));
  // The line: drawn where depth breaks and where the painted tones break, thicker and thinner as a brush is.
- if(uEdge>0.){float wv=uPoster>0.?.79:.9+1.3*vn(uv/uPx/46.);vec2 ax=ex*wv*1.5,ay=ey*wv*1.5;float gx=lin(uv+ax)-lin(uv-ax),gy=lin(uv+ay)-lin(uv-ay);e=smoothstep(.02,.09,length(vec2(gx,gy))/d);
+ if(uEdge>0.){float wv=mix(.9+1.3*vn(uv/uPx/46.),.79,uPoster/6.);vec2 ax=ex*wv*1.5,ay=ey*wv*1.5;float gx=lin(uv+ax)-lin(uv-ax),gy=lin(uv+ay)-lin(uv-ay);e=smoothstep(.02,.09,length(vec2(gx,gy))/d);
   float lx=lum(seen(uv+ax))-lum(seen(uv-ax)),ly=lum(seen(uv+ay))-lum(seen(uv-ay));e=max(e,smoothstep(.3,.7,length(vec2(lx,ly))/(l0+.12))*.4);}
  // Impasto: the paint stands up where one stroke meets the next, and the canvas shows through it.
  float relief=0.;if(uRelief>0.){vec2 g=vec2(lum(seen(uv+ex*2.5))-lum(seen(uv-ex*2.5)),lum(seen(uv+ey*2.5))-lum(seen(uv-ey*2.5)))/(l0+.2);
@@ -3178,18 +3181,20 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
  c=max((c-.18)*contrast+.18,0.);c*=mix(uShadow,uLight,smoothstep(0.,.55,l))*uGain;
  // Flat tones: the value is set in steps, the colour is kept.
  if(uPoster>0.){
+  vec3 ungraded=c;
   c*=1.+1.45*uNight;
-  float v=sqrt(clamp(lum(c),0.,4.)),b=v*uPoster;
-  float q=(floor(b)+smoothstep(.46,.54,fract(b)))/uPoster;
+  float v=sqrt(clamp(lum(c),0.,4.)),b=v*6.;
+  float q=(floor(b)+smoothstep(.46,.54,fract(b)))/6.;
   c*=mix(1.,(q*q+.014)/(v*v+.014),.84*(1.-sky));
   c+=vec3(.024,.035,.065)*(1.-smoothstep(.0,.32,v));
   if(sky>.5)c=mix(c,vec3(.11,.52,1.03)*(.66+v),.54*smoothstep(.25,.72,v)*(1.-smoothstep(.9,1.28,v)));
+  c=mix(ungraded,c,uPoster/6.);
  }
- if(uMap>.5){vec3 h=hsv(min(c,vec3(1.)));float v=sqrt(clamp(lum(c)*1.7,0.,1.)),b=v*4.,t=(floor(b)+smoothstep(.3,.7,fract(b)))/4.,hue=h.x*360.,wg=smoothstep(30.,52.,hue)*(1.-smoothstep(160.,190.,hue)),wb=smoothstep(160.,190.,hue)*(1.-smoothstep(265.,300.,hue)),ww=1.-wg-wb,sat=smoothstep(.07,.28,h.y);
+ if(uMap>0.){vec3 ungraded=c;vec3 h=hsv(min(c,vec3(1.)));float v=sqrt(clamp(lum(c)*1.7,0.,1.)),b=v*4.,t=(floor(b)+smoothstep(.3,.7,fract(b)))/4.,hue=h.x*360.,wg=smoothstep(30.,52.,hue)*(1.-smoothstep(160.,190.,hue)),wb=smoothstep(160.,190.,hue)*(1.-smoothstep(265.,300.,hue)),ww=1.-wg-wb,sat=smoothstep(.07,.28,h.y);
   vec3 green=mix(vec3(.035,.13,.2),vec3(.17,.5,.36),t),blue=mix(vec3(.03,.075,.2),vec3(.13,.34,.6),t),warm=mix(vec3(.17,.1,.07),vec3(.74,.52,.3),t);
   warm=mix(warm,mix(vec3(.3,.06,.04),vec3(.72,.17,.1),t),smoothstep(.55,.85,h.y)*(1.-smoothstep(18.,42.,min(hue,360.-hue))));green=mix(green,vec3(.62,.6,.3),smoothstep(.8,1.,t)*.5);
   vec3 pal=mix(mix(vec3(.07,.08,.09),uPaperCol,t*t),green*wg+blue*wb+warm*ww,sat);c=mix(c,pal,.88);
-  vec3 silk=uPaperCol*(.82+.1*vn(uv*vec2(3.,8.)+2.))*mix(1.,.88,uv.y);c=mix(c,silk,sky*.95);c=mix(c,silk,(1.-sky)*smoothstep(40.,150.,d)*.6);}
+  vec3 silk=uPaperCol*(.82+.1*vn(uv*vec2(3.,8.)+2.))*mix(1.,.88,uv.y);c=mix(c,silk,sky*.95);c=mix(c,silk,(1.-sky)*smoothstep(40.,150.,d)*.6);c=mix(ungraded,c,uMap);}
  c*=1.+uRelief*relief;
  c=mix(c,mix(uEdgeCol,uFarEdge,smoothstep(18.,60.,d)),e*uEdge*(1.-sky)*(1.-.35*uNight));
  if(uPaper>0.){float fib=vn(uv/uPx/vec2(2.,9.))*.5+vn(uv/uPx/vec2(11.,3.))*.5;c*=1.+(fib-.5)*.3*uPaper;c=mix(c,c*uPaperCol*1.3,uPaper*.55);}
@@ -3197,7 +3202,32 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   const stage=new THREE.Scene(),easel=new THREE.Scene();const scattering=new THREE.Scene();stage.add(quad);easel.add(brush);scattering.add(air);return {rt,paint,volume,u,stage,easel,scattering,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),name:'',on:false};})();
  function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;if(!h)return;u.uAO.value=h.ao||0;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uRelief.value=h.relief||0;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
   u.uEdgeCol.value.set(h.edgeCol||'#000000');u.uFarEdge.value.set(h.farEdge||h.edgeCol||'#000000');u.uPaperCol.value.set(h.paperCol||'#ffffff');u.uShadow.value.copy(h.shadow||V3(1,1,1));u.uLight.value.copy(h.light||V3(1,1,1));}
- return {post,setHand,measureFixtures,fixtures};
+ // Blend the same grading controls used by individual trees. Paint and
+ // posterisation retain their stroke width and number of tonal bands.
+ const looks=new Map();
+ const fields=['AO','Paint','Poster','Edge','Paper','Sat','Con','Vig','Grain','Relief','Bloom','Sharp','Map','Gain','EdgeCol','FarEdge','PaperCol','Shadow','Light'].map(k=>'u'+k);
+ function blendHands(weights){
+  if(!looks.size)for(const name of Object.keys(HANDS)){
+   setHand(name);
+   looks.set(name,Object.fromEntries(fields.map(k=>{
+    const v=post.u[k].value;return [k,typeof v==='number'?v:v.clone()];
+   })));
+  }
+  post.on=true;post.name='woods';
+  let sum=0;
+  for(const [name,w] of Object.entries(weights)){
+   if(w<=0)continue;
+   const h=looks.get(name)||looks.get('real');
+   sum+=w;
+   for(const key of fields){
+    const dst=post.u[key],v=h[key];
+    if(typeof v==='number')dst.value+=(v-dst.value)*w/sum;
+    else dst.value.lerp(v,w/sum);
+   }
+  }
+  post.u.uPaint.value=post.u.uMap.value>.001?HANDS.qinglu.paint:0;
+ }
+ return {post,setHand,blendHands,measureFixtures,fixtures};
  }
  // Frame loop: runs only while the stage is visible.
  const clock=new THREE.Clock(),tmp=new THREE.Vector3(),q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0);

@@ -42,6 +42,7 @@ export function atmosphere(studio,field,seats,hemi){
    damp:c.fall==='rain'?1:s.setting.weather==='mist'?.4:0};
  });
  const uniformStyle=seats.every(t=>t.setting.style===seats[0].setting.style);
+ const styles={real:1};
  let first=true,night=0,cloud=0;
  function update({walking,dt,motion,time,dive,space,area,range,focused}){
   const dist=walking?0:camera.position.distanceTo(controls.target);
@@ -50,22 +51,33 @@ export function atmosphere(studio,field,seats,hemi){
   eye.copy(walking?camera.position:controls.target);
   air.setScalar(0);light.setScalar(0);sky.setScalar(0);fill.setScalar(0);dir.setScalar(0);
   let total=0,weight=0,key=0,bounce=0,shade=0,dark=0,haze=0;
-  let subject=seats[0];
+  const wanted=Object.create(null);
+  let subject=seats[0],wooded=0,frost=0;
   for(const c of local){
    const s=c.seat,d2=(eye.x-s.x)**2+(eye.z-s.z)**2;
-   const w=lerp(1/seats.length,1/(1+d2/52)**2,near);
+   const w=field.below?+(s===field.below):lerp(1/seats.length,1/(1+d2/(52*(field.scale||1)**2))**2,near);
+   const name=s.setting.style||'real';
+   wanted[name]=(wanted[name]||0)+w;
+   if(s.palette.trees)wooded+=w;
+   if(s.palette.ice)frost+=w;
    if(w>weight){weight=w;subject=s;}
    total+=w;dir.addScaledVector(c.dir,w);
    for(const [out,col] of [[air,c.air],[light,c.light],[sky,c.sky],[fill,c.fill]]){out.r+=col.r*w;out.g+=col.g*w;out.b+=col.b*w;}
    shade+=w*c.cloud;dark+=w*c.night;key+=w*c.sun;bounce+=w*c.hemi;haze+=w*c.damp;
   }
   subject=area||focused||subject;
+  const amount=uniformStyle?1:smoothstep(near,.15,.97);
+  wanted.real??=0;
+  for(const [k,w] of Object.entries(wanted)){
+   const value=w/total*amount+(k==='real'?1-amount:0);
+   styles[k]=lerp(styles[k]||0,value,mix);
+  }
   for(const c of [air,light,sky,fill])c.multiplyScalar(1/total);
   dir.y=Math.max(.52*total,dir.y);dir.normalize();
-  const p=subject.palette,indoor=p.inside?near*(1-smoothstep(Math.hypot(eye.x-subject.x,eye.z-subject.z),3.4,6.4)):0;
+  const p=subject.palette,indoor=p.inside&&field.below?near*(1-smoothstep(Math.hypot(eye.x-subject.x,eye.z-subject.z),3.4,6.4)):0;
   night=lerp(night,Math.max(dark/total,space),mix);
   cloud=lerp(cloud,shade/total,mix);
-  const chamber=subject.setting.variant==='backrooms';
+  const chamber=!!field.below&&subject.setting.variant==='backrooms';
   if(indoor){
    air.lerp(new C(chamber?'#c4ac68':'#575771'),indoor);
    fill.lerp(new C(chamber?'#fff4cc':'#b7b9ed'),indoor);
@@ -77,7 +89,7 @@ export function atmosphere(studio,field,seats,hemi){
   scene.fog.density=lerp(fog,.128,dive)+space*.054;
   scene.environmentIntensity=lerp(.32,.11,night);
   hemi.color.lerp(fill.lerp(blue,dive*.51).lerp(spaceTint,space*.61),mix);
-  hemi.groundColor.set('#859075').lerp(snow,p.ice?near*.69:0).lerp(spaceTint,night*.78);
+  hemi.groundColor.set('#859075').lerp(snow,frost/total*near*.69).lerp(spaceTint,night*.78);
   hemi.intensity=lerp(hemi.intensity,lerp(Math.max(.86,bounce/total),chamber?1.9:.93,indoor),mix);
   rim.intensity=night*1.13+dive*.41;
   sun.color.lerp(light.lerp(snow,dive*.8),mix);
@@ -98,8 +110,8 @@ export function atmosphere(studio,field,seats,hemi){
   sc.updateProjectionMatrix();
   first=false;
   const style=uniformStyle||near>.76?subject.setting.style:'real';
-  const strength=(p.trees?1.37:1.02)*(1-.74*cloud)*(1-.88*night)*(1-indoor);
-  return {style:style||'real',rays:lerp(strength,dive>0?1.05:0,Math.max(dive,space)),night,shaft:chamber?0:indoor*(subject.setting.variant==='mine'?.21:.92),
+  const strength=(1.02+.35*wooded/total)*(1-.74*cloud)*(1-.88*night)*(1-indoor);
+  return {style:style||'real',styles,rays:lerp(strength,dive>0?1.05:0,Math.max(dive,space)),night,shaft:chamber?0:indoor*(subject.setting.variant==='mine'?.21:.92),
    base:dive>0?-14:subject.floor,origin:subject,dive,time,motion};
  }
  return update;

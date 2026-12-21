@@ -55,10 +55,11 @@ function street(studio,group,seat,field){
   let low=Infinity,high=-Infinity;
   for(const a of [-.5,.5])for(const b of [-.5,.5]){
    const u=seat.x+scale*(x+a*w),v=seat.z+scale*(z+b*d);
-   if(field.nearest(u,v)!==seat)return null;
+   if(field.nearest(u,v)!==seat||field.pathAt(u,v)<1.3)return null;
    const y=field.heightAt(u,v);
    low=min(low,y);high=max(high,y);
   }
+  if(field.pathAt(seat.x+x*scale,seat.z+z*scale)<3.9)return null;
   if(low<0||high-low>.72)return null;
   return (low-seat.floor)/scale-.18;
  }
@@ -92,17 +93,18 @@ export function sceneryFor(studio,world,seat,field,ticks){
  const high=roof?.29:atrium?.93:cave?.58:id==='greenhouse'?.78:scale;
  const floor=volcano?.46:seat.floor;
  const soil=(x,z)=>{
-  const y=p.raised?seat.floor:field.heightAt(seat.x+x*scale,seat.z+z*scale);
-  return {height:(y-floor)/high,land:y>.04,water:p.liquid?-floor/high:null};
+  const y=p.raised||p.inside?seat.floor:field.heightAt(seat.x+x*scale,seat.z+z*scale);
+  return {height:(y-floor)/high,land:p.inside||y>.04,water:p.liquid?-floor/high:null};
  };
  const clear=(x,z)=>{
   const u=x*scale,v=z*scale,r=hypot(u,v);
-  return r<(p.raised?3.54:8.13)&&available(seat,u,v)&&field.nearest(seat.x+u,seat.z+v)===seat;
+  return r<(p.raised?3.54:8.13*field.scale)&&available(seat,u,v)&&field.nearest(seat.x+u,seat.z+v)===seat;
  };
  // The elevator supplies the accessible roof. Keep the viewer's surrounding
  // tower facades, including the windows, mechanical floors and rooftop plant.
  function skyline(x,z,w,d,y){
   const dx=x*scale,dz=z*scale;
+  if(field.pathAt(seat.x+dx,seat.z+dz)<3.15)return null;
   if(hypot(dx,dz)<9||dz>1&&abs(dx)<11||hypot(dx,dz)>48)return null;
   for(const a of [-.5,.5])for(const b of [-.5,.5]){
    if(field.nearest(seat.x+dx+w*scale*a,seat.z+dz+d*scale*b)!==seat)return null;
@@ -117,7 +119,7 @@ export function sceneryFor(studio,world,seat,field,ticks){
  const g=kit.root;
  g.position.y=floor-seat.floor;
  g.scale.set(scale,high,scale);
- if(!volcano&&!atrium&&!cave&&!roof)contain(g,(p.raised?4.6:8.1)/scale);
+ if(!volcano&&!atrium&&!cave&&!roof)contain(g,(p.raised?4.6:8.1*field.scale)/scale);
  studio.dressSurfaces(root,seat.finish);
  if(cave||atrium)(field.cleanup??=[]).push(()=>root.traverse(clearFade));
  let walking=false;
@@ -143,11 +145,11 @@ function animate(studio,seat,field,ticks,shapes,crowded){
  const obstacles=()=>shapes.filter(o=>abs(o.x-seat.x)<14&&abs(o.z-seat.z)<14)
   .map(o=>({...o,x:o.x-seat.x,z:o.z-seat.z}));
  const soil=(x,z)=>{
-  if(p.raised)return {land:hypot(x,z)<3.49,height:0};
+  if(p.raised||p.inside)return {land:hypot(x,z)<3.49,height:0};
   const y=field.heightAt(seat.x+x,seat.z+z);
   return {land:y>.05,height:y};
  };
- const clearance=(x,z)=>hypot(x,z)<(p.raised?3.48:8.3)&&available(seat,x,z)
+ const clearance=(x,z)=>hypot(x,z)<(p.raised||p.inside?3.48:8.3*field.scale)&&available(seat,x,z)
   &&field.nearest(seat.x+x,seat.z+z)===seat;
  animals.build(s,s.picture||seat.id,soil,clearance,obstacles,p.ice);
  ticks.push((t,dt)=>{
@@ -185,18 +187,19 @@ export function groundLife(studio,world,seats,field,ticks){
   animate(studio,seat,field,ticks,shapes,seats.length>1);
   const {setting:s,palette:p}=seat;
   if(p.route==='vault'||p.raised&&s.place!=='skyland'&&s.place!=='moon')continue;
-  const parent=new T.Group();parent.position.set(seat.x,0,seat.z);world.add(parent);
+  const parent=new T.Group();parent.position.set(seat.x,0,seat.z);(seat.room||field.surface).add(parent);
   const bed=createUnderstory(T,parent,studio.nature,seat.altitude||0,studio.seeded,
    group=>studio.dressSurfaces(group,seat.finish),patches);
   cleanups.push(()=>bed.cancel());
   const soil=(x,z)=>{
-   if(p.raised)return {height:0,land:hypot(x,z)<3.5};
+   if(p.raised||p.inside)return {height:0,land:hypot(x,z)<3.5};
    const height=field.heightAt(seat.x+x,seat.z+z);
    return {height,land:height>.02};
   };
   const clearance=(x,z)=>{
-   if((p.raised&&hypot(x,z)>3.47)||!available(seat,x,z))return false;
-   return field.nearest(seat.x+x,seat.z+z)===seat&&(!p.reef||hypot(x,z)>5.55);
+   if(field.pathAt(seat.x+x,seat.z+z)<.93)return false;
+   if(((p.raised||p.inside)&&hypot(x,z)>3.47)||!available(seat,x,z))return false;
+   return hypot(x,z)<8.2*field.scale&&field.nearest(seat.x+x,seat.z+z)===seat&&(!p.reef||hypot(x,z)>5.55);
   };
   pending.push(bed.build({place:p.reef?'lake':s.place,variant:s.variant,season:s.season,soil,clearance,
    key:s.picture||seat.id,quality:studio.quality,snow:+p.ice,

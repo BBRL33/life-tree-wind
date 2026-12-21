@@ -9,6 +9,7 @@
 <script src="appearance.js?v=93"></script>
 <link rel="stylesheet" href="pages.css?v=93">
 <link rel="stylesheet" href="appearance.css?v=93"><link rel="stylesheet" href="walk-menu.css?v=93">
+<link rel="stylesheet" href="woods-layout.css?v=93">
 </head>
 <body class="woods-page">
 <header class="page-nav">
@@ -26,7 +27,7 @@
    <button id="addLocal" hidden>Add my trees</button>
    <button id="importTrees" class="primary-action">＋ Import trees</button>
    <button id="exportWoods">Save woods file</button>
-   <select id="exampleWoods" aria-label="Example woods"><option value="">Example woods…</option></select>
+   <button id="exampleWoods" aria-haspopup="dialog">Browse examples</button>
   </div>
  </section>
  <div class="woods-layout">
@@ -36,6 +37,7 @@
      <div class="grove-totals"><h2 id="count">Your grove</h2><span id="connections"></span></div>
      <div class="grove-tabs" id="groveTabs" role="group" aria-label="Woods view" hidden>
       <button id="showWorld" aria-pressed="true">3D</button>
+      <button id="openLayout" aria-haspopup="dialog">Layout</button>
       <button id="showMap" aria-pressed="false">Map</button>
      </div>
     </header>
@@ -59,8 +61,7 @@
       <h2>Plant the first tree</h2>
       <p>Import designs or use “＋ Woods” on a saved tree.</p>
       <a href="/home" class="text-link">Go to My trees →</a>
-      <p class="or">Explore an example wood</p>
-      <div id="exampleGroves"></div>
+      <button id="browseEmpty" aria-haspopup="dialog">Browse example woods</button>
      </div>
     </div>
     <p id="status" role="status">Your woods are saved in this browser.</p>
@@ -71,6 +72,10 @@
    <section>
     <h2>Connect stories</h2>
     <p id="guide">Add two or more trees to make a connection.</p>
+    <label>Woods scenery<select id="woodsTheme"></select></label>
+    <label>Habitat size<select id="habitatSize"></select></label>
+    <p id="areaSummary"></p>
+    <button id="editLayout" aria-haspopup="dialog">Open layout map</button>
     <label>Start with<select id="from"></select></label>
     <label>Connect to<select id="to"></select></label>
     <label>What connects them?<input id="meaning" maxlength="160" placeholder="A place, a friendship, a promise…"></label>
@@ -95,6 +100,27 @@
   </aside>
  </div>
 </main>
+<dialog id="exampleDialog" class="wood-dialog" aria-labelledby="examplesHeading">
+ <header><div><span class="eyebrow">Woods</span><h2 id="examplesHeading">Explore example woods</h2></div>
+  <button class="close-wood" aria-label="Close examples">×</button></header>
+ <div class="wood-search"><input id="findGrove" type="search" placeholder="Search stories or places…" aria-label="Search example woods"><select id="exampleSize" aria-label="Filter by habitat size"><option value="">All sizes</option></select></div>
+ <div id="exampleGroves"></div><p id="exampleFeedback" role="status"></p>
+</dialog>
+<dialog id="layoutDialog" class="wood-dialog" aria-labelledby="planHeading">
+ <header><div><span class="eyebrow">Woods</span><h2 id="planHeading">Layout map</h2></div>
+ <button class="close-wood" aria-label="Cancel layout">×</button></header>
+ <p>Drag a habitat or select it and use the arrow keys. Each circle reserves space for one habitat.</p>
+ <div class="plan-body">
+  <svg id="habitatMap" viewBox="-320 -280 640 560" aria-label="Habitat positions" role="group"></svg>
+  <div class="plan-side">
+   <label>Woods scenery<select id="planTheme"></select></label>
+   <label>Habitat size<select id="planSize"></select></label>
+   <p id="planScale"></p><div id="planKey"></div>
+  </div>
+ </div>
+ <p id="planStatus" role="status"></p>
+ <footer><button id="autoPlan">Auto arrange</button><button class="close-wood">Cancel</button><button id="applyPlan" class="primary-action">Connect trees</button></footer>
+</dialog>
 <dialog id="pauseMenu" aria-labelledby="pauseTitle" aria-describedby="pauseHint">
  <div class="walk-info"><h2 id="pauseTitle">Walk the woods</h2><p id="pauseHint"></p></div>
  <button class="btn primary-action" id="startWalk">Start walk</button>
@@ -118,6 +144,8 @@
 <script src="library.js?v=93"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <script type="module" src="player.js?v=93"></script>
+<script src="woods-examples.js?v=93"></script>
+<script src="woods-layout.js?v=93"></script>
 <script src="woods-app.js?v=93"></script>
 </body>
 </html>

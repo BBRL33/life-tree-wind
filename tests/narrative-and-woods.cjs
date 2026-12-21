@@ -21,10 +21,31 @@ assert.throws(()=>W.validate({...w,trees:[w.trees[0],w.trees[0]]}),/unique/);ass
 const p={...design.print,bedZ:100},node={...M.newNode('growth'),size:1.5};assert.equal(M.printPlan(node,null,p),'split','a tall upright part can become accessible halves');
 // Example woods: every grove builds from the example stories, stays portable and plays each tree once.
 {const X=require('../dist/woods-examples.js'),fs=require('node:fs'),path=require('node:path');
- assert(X.list.length>=3);
- for(const g of X.list){const grove=X.build(g.id);assert.deepEqual(W.validate(JSON.parse(JSON.stringify(grove))),grove);assert.equal(grove.title,g.title);assert(grove.trees.length>=3&&grove.links.length===grove.trees.length-1);assert.equal(W.conversation(grove).length,grove.trees.length,g.title+' plays every tree');assert.equal(new Set(grove.trees.map(t=>t.design.title)).size,grove.trees.length);}
+ assert(X.list.length>=12);
+ for(const g of X.list){const grove=X.build(g.id);assert.deepEqual(W.validate(JSON.parse(JSON.stringify(grove))),grove);assert.equal(grove.title,g.title);assert(grove.trees.length>=3&&W.order(grove).length===grove.trees.length);assert.equal(W.conversation(grove).length,grove.trees.length,g.title+' plays every tree');assert.equal(new Set(grove.trees.map(t=>t.design.title)).size,grove.trees.length);}
  assert.throws(()=>X.build('nowhere'),/unavailable/);
  const page=fs.readFileSync(path.join(__dirname,'../dist/woods.html'),'utf8'),app=fs.readFileSync(path.join(__dirname,'../dist/woods-app.js'),'utf8');
- assert(page.includes('id="exampleGroves"')&&page.includes('id="exampleWoods"'));for(const g of X.list)assert(app.includes("'"+g.id+"','"+g.title+"'"),g.title+' is offered on the Woods page');
+ assert(page.includes('id="exampleGroves"')&&page.includes('id="exampleWoods"'));
+ const ui=fs.readFileSync(path.join(__dirname,'../dist/woods-layout.js'),'utf8');
+ assert(page.includes('woods-layout.js')&&ui.includes('TreeWoodsExamples.list.map')&&app.includes('setupWoodsLayout'));
+ for(const g of X.list)for(const id of g.trees)assert(fs.existsSync(path.join(__dirname,'../dist/previews',id+'.webp')));
+ assert.equal(new Set(X.list.map(g=>g.size)).size,3);
+ const triangle=w.trees.map(W.point);
+ const sides=triangle.map((p,i)=>Math.hypot(p.x-triangle[(i+1)%3].x,p.y-triangle[(i+1)%3].y));
+ assert(Math.min(...sides)>=1&&Math.max(...sides)-Math.min(...sides)<1e-6);
+ assert.throws(()=>W.position(w,[triangle[0],triangle[0],triangle[2]]),/neighbours/);
+ const placed=W.position(w,[{x:-2,y:0},{x:0,y:-1},{x:2,y:1}]);
+ assert.deepEqual(W.validate(JSON.parse(JSON.stringify(placed))),placed);
+ assert.equal(W.validate({...w,size:-2,theme:'constructor'}).size,'standard');
+ assert.equal(W.background(X.build('redrock')),'dunes');
+ assert.equal(W.background({...w,theme:'city'}),'city');
+ assert.deepEqual(Object.values(W.themes).flatMap(t=>t[1].split(' ')).sort(),Object.keys(M.PLACES).sort());
+ let dense=W.empty();
+ for(let i=0;i<12;i++){
+  dense=W.add(dense,M.sample());
+  if(i)dense=W.connect(dense,dense.trees[0].id,dense.trees[i].id,'branch');
+  const p=dense.trees.map(W.point);
+  assert(p.every((q,i)=>W.fits(p,q,i)));
+ }
 }
 console.log('PASS narrative evidence, uncertainty, persistence, story-driven composition, woods connections, portability and non-mutating conversation');
