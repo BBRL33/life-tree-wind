@@ -192,16 +192,56 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  const bed=field.walkSurface(lake.x,lake.z);
  assert(bed.dive&&bed.water===0&&!bed.frozen&&bed.height===-lakeDepth);
  for(const s of grove)assert.equal(field.sample(s.x,s.z).seat,s);
+ const sceneryNature=Function('T',source('nature.js')+'\nreturn createNature(T,true);')(T);
  for(const g of examples.list){
   const w=examples.build(g.id),group=seats(w),scale=W.sizes[w.size];
   const wider=arrange(w.trees.map(t=>({...t,...model.sceneOf(t.design)})),scale);
   group.forEach((p,i)=>assert(Math.hypot(p.x*scale-wider[i].x,p.z*scale-wider[i].z)<.001));
   // Exercise every example's entrances with its links on a shared surface.
-  const field=landscape(group,noise,null,W.background(w),scale,{pairs:W.setting(w).pairs});
+  group.forEach(s=>{s.x*=scale;s.z*=scale;});
+  const field=landscape(group,noise,sceneryNature.vent,W.background(w),scale,{pairs:W.setting(w).pairs});
+  assert.equal(field.pathAt.lines.length,w.links.length);
+  if(g.id==='players')assert.equal(field.routes.crossings.length,1,'use one crossing for the waterfall');
+  if(g.id==='caldera')assert.equal(field.routes.decks.size,2,'refinery and lava decks');
+  const spans=new Set([...field.routes.decks.values(),...field.routes.crossings]);
+  for(const b of spans){
+   for(let k=-1;k<=1;k+=.25){
+    const x=b.x+k*b.axis.x*b.length/2,z=b.z+k*b.axis.z*b.length/2;
+    assert(field.pathAt(x,z)<.001,g.id+' trail stays on the '+b.kind+' centreline');
+    if(Math.abs(k)===1)assert(field.heightAt(x,z)>0,g.id+' has two dry landings');
+   }
+  }
+  if(g.id==='players'||g.id==='caldera')for(const line of field.pathAt.lines){
+   for(const p of line){
+    if([...spans].some(b=>Math.hypot(b.x-p.x,b.z-p.z)<b.length/2+.3))continue;
+    const q=field.walkSurface(p.x,p.z);
+    assert(!q.blocked&&q.water==null,g.id+' path avoids unbridged liquid');
+   }
+  }
   for(const t of group){
+   if(field.routes.decks.has(t))continue;
    const z=t.z+(t.palette.reef?8.7:t.palette.route==='street'?4.8:t.palette.raised?6.4:t.palette.inside?4.6:4.1);
    assert(field.pathAt(t.x,z)<.001,g.id+' approach is connected');
    assert(Number.isFinite(field.sample(t.x-26,t.z-33).height));
+  }
+ }
+ // Moving the other tree around the crossing must not strand either
+ // landing. Sample between route nodes as well as at them.
+ for(const place of ['river','waterfall','volcano','waste'])for(let i=0;i<12;i++){
+  const angle=i*Math.PI/6;
+  const group=[{setting:{place,variant:place==='waste'?'refinery':'original'},x:0,z:0,phase:i*.92},
+   {setting:{place:'forest'},x:22*Math.sin(angle),z:22*Math.cos(angle),phase:1.4}];
+  group.forEach((s,k)=>{s.id='t'+k;s.site=model.PLACES[s.setting.place].land||{};s.palette=palette(s);});
+  const f=landscape(group,noise,sceneryNature.vent,'woodland',1,{pairs:[[0,1]]});
+  const spans=new Set([...f.routes.decks.values(),...f.routes.crossings]);
+  assert(spans.size>0);
+  for(const b of spans)assert(f.pathAt(b.x,b.z)<.001,'no unused crossing after moving a tree');
+  const line=f.pathAt.lines[0];
+  for(let j=1;j<line.length;j++)for(let k=0;k<10;k++){
+   const a=line[j-1],b=line[j],x=a.x+(b.x-a.x)*k/10,z=a.z+(b.z-a.z)*k/10;
+   if([...spans].some(d=>Math.hypot(x-d.x,z-d.z)<d.length/2+.3))continue;
+   const q=f.walkSurface(x,z);
+   assert(!q.blocked&&q.water==null,place+' route reaches the bridge on dry land at angle '+i);
   }
  }
  // Use actual terrain triangles and collision volumes, including the
@@ -296,7 +336,7 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    step(63,'w');
    assert((p.x-span.x)*a.x+(p.z-span.z)*a.z< -1.6&&p.y>1.81,kind+' reaches the opposite bank');
   }
-  const nature=Function('T',source('nature.js')+'\nreturn createNature(T,true);')(T);
+  const nature=sceneryNature;
   const habitat=Function(source('habitats.js')+'\nreturn createHabitats;')();
   const scenery=Function('T','createHabitats','clearFade',source('woods-places.js')+'\nreturn sceneryFor;')(T,habitat,()=>{});
   for(const [place,variant] of [['volcano','original'],['waste','refinery'],['waste','lagoon']]){
@@ -307,7 +347,11 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    scenery({...studio,nature,dressSurfaces(){}},parent,h,plot,[]);
    const hot=place==='volcano',z=hot?6.45*.315:0;
    const center=hot?.315*nature.vent.path(6.45):3.1;
+   const deck=plot.routes.decks.get(h);
+   for(const k of [-.49,0,.49])assert(h.crossingAt(deck.x+k*deck.length,deck.z)!=null);
    assert(h.crossingAt(center,z)!=null&&!plot.walkSurface(center,z).blocked);
+   if(!hot)assert(plot.walkSurface(0,3.9).blocked,'no old land bridge through acid');
+   else assert.equal(plot.walkSurface(.315*5,.315*19).water,null,'no water plane in the basin');
    assert(plot.walkSurface(hot?.315*nature.vent.path(-5):3,hot?-5*.315:-1.14).blocked,'exposed liquid remains blocked');
    const entry={x:hot?.98:2.35,z,angle:-Math.PI/2,radius:1.97};
    const rider=walkIn(plot,entry,parent);
@@ -342,7 +386,17 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
   dress.updateMatrixWorld(true);room.updateMatrixWorld(true);
   const shell=room.getObjectByName('Cavern lining'),face=dress.getObjectByName('Tunnel arch');
   const inside=room.getObjectsByProperty('name','Tunnel arch');
+  const eye=seat.floor+1.62;
   assert.equal(inside.length,2);
+  if(variant==='mine'){
+   const cable=room.getObjectByName('Suspended mine cable').geometry.parameters.path;
+   assert(cable.getPoint(0).z>0&&cable.getPoint(1).z<s.length);
+   assert.equal(rayHit(shell,0,eye,s.center,-1,0,0),Infinity,'ore tunnel cuts through west lining');
+   for(let i=0;i<=90;i++){
+    const p=cable.getPoint(i/90),clearance=p.y-p.z*(s.low-s.high)/s.length;
+    assert(clearance>1.9&&clearance<2.24,'conduit hangs below the crown and above heads');
+   }
+  }
   for(const arch of [face,...inside]){
    const p=arch.getWorldPosition(new T.Vector3());
    for(const x of [-1.13,-.86,0,.86,1.13]){
@@ -350,7 +404,6 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    }
    assert.equal(rayHit(arch,p.x,p.y+1.62,p.z+1,0,0,-1),Infinity,'arch leaves the stairs open');
   }
-  const eye=seat.floor+1.62;
   for(const x of [-2,0,2])for(let y=3.1;y<=11;y+=.46){
    assert(rayHit(shell,0,eye,s.center,x,y-1.62,4.6)<11,variant+' lining hides stairs above the doorway');
   }
@@ -381,6 +434,20 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
   crossing(-.02,-1);assert.equal(draws,3,'skip the reverse pass behind the player');
   crossing(-.02,1);assert.equal(draws,4);
   crossing(.02,1);assert.equal(draws,4,'no extra room render on exit');
+  for(const sign of [1,-1])for(const d of [.29,.041,.001,0]){
+   if(!d&&sign<0)continue;
+   const eye=door.z+d*sign;
+   camera.position.set(.15,door.low+1.62,eye);
+   camera.lookAt(.78,door.low+1.04,eye-sign);camera.updateMatrixWorld();
+   test.below=sign<0?seat:null;world.visible=sign>0;room.visible=sign<0;
+   test.preview();
+   const face=sign>0?door.face:door.inner;
+   assert.equal(face.material.uniforms.lit.value,1);
+   const ray=new T.Raycaster(camera.position,camera.getWorldDirection(new T.Vector3()));
+   face.updateWorldMatrix(true,false);
+   assert(ray.intersectObject(face).length,'view projected even at the crossing plane');
+   assert.match(face.material.fragmentShader,/gl_FragDepth/,'restore near depth after clipping tilted faces');
+  }
   test.cleanup.forEach(fn=>fn());
  }
  const depths=seats(examples.build('depths')),below=landscape(depths,noise);

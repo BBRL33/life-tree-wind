@@ -143,7 +143,7 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
   wp+=width/max(.001,length(width))*v.p.y*span;
   opacity*=(.3+.7*seed.w)*sqrt(thin/span);
  }
- if((mode>=20&&mode<=27)||mode==34){
+ if(mode>=20&&mode<=27){
   wp=m[3].xyz;
   var radius=obj.extra.x;
   if(mode==20){radius=length(obj.world[0].xyz)*.5;}
@@ -163,14 +163,6 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
    opacity*=sin(life*3.14159)*select(.94,select(.17,.085,mode==22),mist);
    color=select(obj.tint.rgb,obj.emit.rgb,mist);
    if(mode==22){color*=f.horizon.w;}
-  }
-  if(mode==34){
-   let life=fract(seed.y+t*.081*(.78+.41*seed.w));
-   let a=seed.z*6.28;
-   wp+=vec3f(5.*life*life+life*sin(a)*4.,life*15.,life*cos(a)*3.);
-   radius=(1.35+4.2*life)*(.6+seed.z);
-   opacity*=sin(life*3.14159)*.49;
-   color=mix(obj.tint.rgb,obj.emit.rgb,smoothstep(.02,.32,life));
   }
   if(mode==25){
    color=select(select(f.petalC.rgb,f.petalB.rgb,seed.x<.67),color,seed.x<.34);
@@ -264,6 +256,53 @@ fn iceSeam(st:vec2f)->f32{
  }}
  return 1.-smoothstep(.001,.014,b-a);
 }
+// Match the local noise atlas, volume bounds and advection in nature.js.
+fn ashNoise(p:vec3f)->f32{
+ let cell=floor(p);let u=smoothstep(vec3f(0.),vec3f(1.),fract(p));
+ let v=textureSampleLevel(baseTex,repeatSampler,(cell.xy+vec2f(37.,17.)*cell.z+u.xy+.5)/256.,0.).rg;
+ return mix(v.r,v.g,u.z);
+}
+fn ashDensity(p:vec3f,t:f32)->f32{
+ let h=p.y/22.;
+ let axis=vec2f(7.6*h*h,.69*sin(h*8.-t*.48)*h);
+ let radial=p.xz-axis;
+ let r=length(radial)/(1.82+4.74*h);
+ if(r>1.46){return 0.;}
+ var q=vec3f(radial.x,p.y-t*1.92,radial.y)*.356;
+ q+=vec3f(1.57*(ashNoise(q*.57+vec3f(t*.12,0.,7.))-.5));
+ let billow=.58*ashNoise(q)+.28*ashNoise(q.yzx*2.16+t*.13)+.14*ashNoise(q.zxy*4.79);
+ return smoothstep(.1,.71,billow+.34-.64*r-.13*h)*(1.-smoothstep(.62,1.,h));
+}
+fn eruption(v:Fragment,front:bool)->vec4f{
+ let world=objects[v.id].world;
+ let off=f.eye.xyz-world[3].xyz;
+ let origin=vec3f(dot(world[0].xyz,off),dot(world[1].xyz,off),dot(world[2].xyz,off))/
+  vec3f(dot(world[0].xyz,world[0].xyz),dot(world[1].xyz,world[1].xyz),dot(world[2].xyz,world[2].xyz));
+ let lo=vec3f(-7.,0.,-8.);let hi=vec3f(16.,22.,8.);
+ let within=all(origin>=lo)&&all(origin<=hi);
+ if(within==front){discard;}
+ let ray=normalize(v.rest-origin);let start=select(v.rest,origin,within);
+ let stop=max((hi-start)/ray,(lo-start)/ray);
+ let stepSize=min(stop.x,min(stop.y,stop.z))/32.;
+ let jitter=fract(52.9829189*fract(dot(floor(v.pos.xy),vec2f(.06711056,.00583715))));
+ var p=start+ray*(stepSize*jitter);
+ var col=vec3f(0.);var trans=1.;
+ for(var i=0;i<32;i++){
+  let ash=ashDensity(p,f.eye.w);
+  if(ash>.004){
+   let extinction=1.-exp(-ash*stepSize*.87);
+   let edge=sat(.48+1.5*(ash-ashDensity(p+vec3f(-.86,1.21,.48),f.eye.w)));
+   var lit=mix(vec3f(.028,.025,.033),vec3f(.31,.29,.285),edge*edge);
+   lit+=vec3f(1.64,.21,.022)*exp(-p.y*.61)*(1.1-.64*ash);
+   col+=trans*extinction*lit;
+   trans*=1.-extinction;
+   if(trans<.017){break;}
+  }
+  p+=stepSize*ray;
+ }
+ if(trans>.998){discard;}
+ return vec4f(col/(1.-trans),1.-trans);
+}
 fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  let o=objects[v.id];let mode=i32(o.flags.x);
  let p=v.world;let t=f.eye.w;
@@ -288,8 +327,9 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   if(rank>=o.tint.a){discard;}
  }
  var c=tex.rgb*v.color.rgb;var alpha=tex.a*v.color.a;
+ if(mode==34){return eruption(v,front);}
  if(mode==29){return vec4f(c,alpha*pow(sat(sin(3.14159*uv.x)),1.6)*(1.-smoothstep(10.,30.,dist)));}
- if((mode>=20&&mode<=27)||mode==34){
+ if(mode>=20&&mode<=27){
   if(mode!=20){
    let r=length(uv*2.-1.);
    if(mode==25&&f.weather.z==0.){
@@ -393,7 +433,14 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   let shell=smoothstep(.44,.63,.71*crust+.29*flow.y+.145*side);
   let heat=(1.-smoothstep(.54,1.08,side))*(.41+flow.z*.78)*(1.-.98*shell);
   c=mix(vec3f(.038,.014,.012),vec3f(2.63,.15,.004),smoothstep(.03,.58,heat));
-  return vec4f(c+vec3f(.66,1.1,.14)*smoothstep(.44,.89,heat),1.);
+  c+=vec3f(.66,1.1,.14)*smoothstep(.44,.89,heat);
+  let bed=v.rest.xz;
+  let rock=textureSampleLevel(baseTex,repeatSampler,bed*.132,0.);
+  let chill=smoothstep(12.,21.7,bed.y+1.24*abs(bed.x-5.)+2.5*(rock.b-.5));
+  let fault=abs(rock.r+.34*textureSampleLevel(baseTex,repeatSampler,bed*.41,0.).g-.66);
+  let seam=(1.-smoothstep(.004,.047,fault))*(1.-chill);
+  let cooled=vec3f(.032,.028,.033)*(.48+.87*rock.a)+vec3f(2.3,.28,.022)*seam;
+  return vec4f(mix(c,cooled,smoothstep(.08,.78,chill)),1.);
  }
  if(mode==12||mode==13){
   let ray=current(vec2f(uv.x*12.,uv.y-t*.24));

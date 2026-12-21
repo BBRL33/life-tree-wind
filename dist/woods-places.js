@@ -101,7 +101,7 @@ export function sceneryFor(studio,world,seat,field,ticks){
  };
  const clear=(x,z)=>{
   const u=x*scale,v=z*scale,r=hypot(u,v);
-  return !field.reserved?.(seat.x+u,seat.z+v,.18)&&r<(p.raised?3.54:8.13*field.scale)&&available(seat,u,v)&&field.nearest(seat.x+u,seat.z+v)===seat;
+  return !(field.pathAt?.(seat.x+u,seat.z+v)<1.08)&&!field.reserved?.(seat.x+u,seat.z+v,.18)&&r<(p.raised?3.54:8.13*field.scale)&&available(seat,u,v)&&field.nearest(seat.x+u,seat.z+v)===seat;
  };
  function skyline(x,z,w,d,y){
   const u=x*scale,v=z*scale,hw=w*scale/2,hd=d*scale/2;
@@ -145,7 +145,9 @@ export function sceneryFor(studio,world,seat,field,ticks){
   fadeObstruction:(o,blocked,dt,min)=>{
    if(o.userData.wall)fadeObstruction(o,blocked,dt,min,!dt);
   },clearFade,woods:true});
- kit.build(id,roof?'Woods skyline':s.picture||seat.id,lamps,soil,clear,roof?{...s,architecture:'plain',skyline}:s);
+ const deck=field.routes?.decks?.get(seat);
+ const crossing=deck&&{a:(deck.x-seat.x-deck.length/2)/scale,b:(deck.x-seat.x+deck.length/2)/scale,z:(deck.z-seat.z)/scale};
+ kit.build(id,roof?'Woods skyline':s.picture||seat.id,lamps,soil,clear,roof?{...s,architecture:'plain',skyline}:crossing?{...s,crossing}:s);
  if(volcano||id==='waste')seat.crossingAt=(x,z)=>{
   const deck=kit.crossingAt((x-seat.x)/scale,(z-seat.z)/scale);
   return deck===null?null:floor+high*deck;
@@ -235,6 +237,7 @@ export function groundLife(studio,world,seats,field,ticks){
    return {height,land:height>.02};
   };
   const clearance=(x,z)=>{
+   if(s.variant==='mine'&&studio.nature.mineReserve(x/.47,z/.47,.54))return false;
    if(field.reserved(seat.x+x,seat.z+z,.27)||field.pathAt(seat.x+x,seat.z+z)<.93||seat.docks?.some(d=>abs(x*d.v-z*d.u)<1.21&&x*d.u+z*d.v>0))return false;
    if(((p.raised||p.inside)&&hypot(x,z)>3.47)||!available(seat,x,z))return false;
    return hypot(x,z)<8.2*field.scale&&field.nearest(seat.x+x,seat.z+z)===seat&&(!p.reef||hypot(x,z)>5.55);

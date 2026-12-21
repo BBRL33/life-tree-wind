@@ -226,8 +226,8 @@ async function makeStage(T,d,failed){
    if(o===streaks)return 29;
    if(o===falling)return 25;
    if(o.isSprite)return 20;
+   if(m.userData.plume==='ash')return 34;
    if(o.isPoints){
-    if(m.userData.plume==='ash')return 34;
     if(m.uniforms?.smoke)return m.userData.plume==='falls'?22:m.userData.plume==='lava'?23:24;
     return m.uniforms?.time?21:27;
    }
@@ -313,7 +313,7 @@ async function makeStage(T,d,failed){
    const {o,m,g,mode,num}=rec;
    const u=m.uniforms;
    // Static flow texture for frozen surfaces. The compute field evolves every frame.
-   const map=mode===6?BD.tMap.value:mode===8?W.drift.value:m.map;
+   const map=mode===6?BD.tMap.value:mode===8?W.drift.value:mode===10?u.drift.value:m.map;
    const normal=mode===8?W.tRip.value:m.normalMap;
    rec.bind=materialGroup(map,normal);
    rec.mesh=geometry(g);rec.inst=instances(o,num);rec.offset=i*256;

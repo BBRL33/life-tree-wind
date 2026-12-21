@@ -125,6 +125,8 @@ body:has(#woodsWorld.expanded){overflow:hidden}
 .woods-tree.active{filter:drop-shadow(0 0 8px var(--well-2))}
 .connection{stroke:var(--brand);stroke-width:1.8;stroke-dasharray:5 5}
 .connection-label{font-size:12px}
+.map-bridge{fill:var(--surface);stroke:var(--brand);stroke-width:1.6;stroke-linecap:round;cursor:help}
+.map-bridge:hover{fill:var(--well)}
 .map #status{padding:15px 20px;border-top:1px solid var(--line);font-size:13px}
 #trees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px;margin-top:12px}
 .tree-row,.link-row{font-size:13px;padding:9px 12px;background:var(--field);border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}

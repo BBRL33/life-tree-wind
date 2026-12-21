@@ -68,9 +68,10 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
  const indoor=['tomb','backrooms','cave'].includes(realm);
  const xs=seats.map(s=>s.x),zs=seats.map(s=>s.z);
  const left=min(...xs)-10,right=max(...xs)+10,back=min(...zs)-10,front=max(...zs)+10;
- const routes=corridors(seats,{left,right,back,front});
- const pathAt=theme&&!indoor&&!['skyland','rooftop'].includes(realm)?trails(seats,scale,plan.pairs,routes):()=>5;
- if(routes.rivers.length)crossings(routes,pathAt,theme);
+ const routes=corridors(seats,{left,right,back,front},vent);
+ if(routes.rivers.length)crossings(routes,null,theme);
+ const pathAt=theme&&!indoor&&!['skyland','rooftop'].includes(realm)?
+  trails(seats,scale,plan.pairs,routes,paths=>crossings(routes,paths,theme)):()=>5;
  const lakes=seats.filter(s=>s.palette.reef);
  const facilities=seats.filter(s=>s.palette.raised);
  const courts=seats.filter(s=>s.palette.inside);
@@ -126,16 +127,17 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
     h+=rim*(1-ss(d,6.48,9.1))*(.72+3.07*broad)*ss(abs(dx)+max(0,-dz),1.34,2.03);
     h+=ss(dz,3.02,6.5)*(1-ss(dz,6.58,10))*.66;
    }
-   if(p.liquid&&!p.reef&&p.route!=='stream'&&!seat.site.cliffFalls){
+   if(p.liquid&&!p.reef&&p.route!=='stream'&&!seat.site.cliffFalls&&!(vent&&id==='volcano')){
     const ribbon=abs(dx-2.48-.53*sin(.82*dz+seat.phase)-.55*(grain-.4));
     const delta=p.route==='shore'?
      hypot(dx*.86,dz-1.1)-2.66+.8*(broad-.5)+.44*(grain-.5):.99-ribbon;
-    const approach=dz>0&&p.route==='shore'?ss(abs(dx+.36*sin(dz)),.73,1.62):
+    const approach=dz>0&&p.route==='shore'&&!(vent&&id==='waste')?ss(abs(dx+.36*sin(dz)),.73,1.62):
      id==='volcano'?ss(abs(dz-2.38),.61,1.28):1;
     // Keep an irregular opposite bank inside the refinery, even on
     // expansive layouts where the rest of the lagoon extends much farther.
     const quay=id==='waste'?1-ss(dx+.29*(grain-.48)+.18*sin(dz*2.2),4.03,5.06)*(1-ss(abs(dz),1.1,2.54)):1;
-    const channel=ss(delta,-.56,.49)*ss(d,1.38,2.45)*(1-ss(d,6*scale,12*scale))*approach*quay;
+    const extent=id==='waste'&&vent?1-ss(d+.42*(grain-.4),5.02,6.16):1-ss(d,6*scale,12*scale);
+    const channel=ss(delta,-.56,.49)*ss(d,1.38,2.45)*extent*approach*quay;
     h+=(min(-.56,h-1.14)-h)*channel;
    }
    const tone=p.ground;
@@ -213,7 +215,8 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
   const path=pathAt(x,z);
   if(path<2.6){
    const edge=path+.21*(grain-.45)+.2*(broad-.45);
-   const strip=(1-ss(edge,.32,.91))*ss(nearestDistance,3.15,4.55)*ss(height,-.03,.21);
+   const nearDeck=routes.decks.has(dominant);
+   const strip=(1-ss(edge,.32,.91))*(nearDeck?ss(nearestDistance,.64,1.43):ss(nearestDistance,3.15,4.55))*ss(height,-.03,.21);
    const hard=theme==='city',base=realm==='space'?lunar?[.43,.42,.42]:[.38,.3,.44]:hard?[.39,.39,.37]:theme==='ice'?[.45,.48,.5]:[.38,.262,.152];
    for(let k=0;k<3;k++)color[k]+=(base[k]*(.8+.34*grain)-color[k])*strip*.77;
    if(hard)cover[3]=max(cover[3],strip);
@@ -251,6 +254,7 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
    hot=lake(vent.summit)||lake(vent.basin)||
     v>vent.summit.z&&v<vent.basin.z&&abs(u-vent.path(v))<vent.width(v);
   }
+  if(vent&&p.liquid==='lava'&&!sea)return {height,seat,land:true,blocked:hot,water:null};
   const hazard=hot||!sea&&height<0&&(p.liquid==='acid'||p.liquid==='lava');
   const ice=height<0&&!hazard&&!p.reef?field.ice?.surface(x,z):null;
   return {height,seat,land:true,blocked:hazard,water:height<0?ice??0:null,
@@ -333,6 +337,15 @@ function landmarks(studio,seat,world,sample,ticks,seats,field){
   if(compact){
    const a=(i%2?1:-1)*(.73+.56*(Math.floor(i/2)%4)),r=p.raised?2.04:1.83;
    x=seat.x+r*sin(a);z=seat.z-r*cos(a);
+   // Keep furniture off the rails, entrance aisles and other furniture.
+   if(p.inside){
+    for(let n=0;n<32;n++){
+     const angle=a+n*2.4,u=r*sin(angle),v=-r*cos(angle);
+     if(v>0&&abs(u)<1.12+radius||s.variant==='mine'&&studio.nature.mineReserve(u/.47,v/.47,radius/.47))continue;
+     if(occupied.some(q=>hypot(u-q.dx,v-q.dz)<radius+q.radius+.1))continue;
+     x=seat.x+u;z=seat.z+v;occupied.push({dx:u,dz:v,radius});break;
+    }
+   }
    h=seat.altitude??sample(x,z).height;
   }else for(let n=0;n<22;n++){
    const a=(i%2===0?-1:1)*(1.22+.47*i)+n*2.4;
@@ -340,7 +353,7 @@ function landmarks(studio,seat,world,sample,ticks,seats,field){
    const dz=boat?-1.8+i*.61:tall?-3.32-radius:-cos(a)*2.6;
    x=seat.x+dx;z=seat.z+dz;
    const spot=sample(x,z);h=spot.height;
-   if((h>.07||boat)&&(boat||!field.reserved(x,z,radius))&&(dz<0||abs(dx)>radius+.79)&&occupied.every(q=>hypot(dx-q.dx,dz-q.dz)>radius+q.radius)){
+   if((h>.07||boat)&&(boat||!field.reserved(x,z,radius)&&field.pathAt(x,z)>.76+radius)&&(dz<0||abs(dx)>radius+.79)&&occupied.every(q=>hypot(dx-q.dx,dz-q.dz)>radius+q.radius)){
     occupied.push({dx,dz,radius});break;
    }
   }
@@ -466,7 +479,9 @@ function ground(studio,seats,world,field,ticks){
    for(const box of bounds.values())if(frustum.intersectsBox(box))return true;
    return false;
   };
-  const depth=k=>Math.max(0,-pos[k*3+1]);
+  // The volcanic basin has its own descending molten mesh below sea level.
+  // Do not float an extra, flat lake across it or over the cooling front.
+  const depth=k=>water[k*4+3]===-1?0:Math.max(0,-pos[k*3+1]);
   for(let k=0;k<pos.length/3;k++){
    const x=depth(k-1)-depth(k+1),z=depth(k-L)-depth(k+L);
    const n=Math.hypot(x,z)||1;
@@ -566,7 +581,9 @@ function dress(studio,seats,world,field,ticks,scale){
    continue;
   }
   if(seat.direct==='reef')continue;
-  if(!p.inside&&!p.reef&&!seat.offworld&&['camp','pines','roadside','detail'].includes(s.variant)){
+  // The standalone river and gorge landmarks contain their own bridge.
+  // In Woods only the route planner owns the crossing and its approaches.
+  if(p.route!=='stream'&&!p.inside&&!p.reef&&!seat.offworld&&['camp','pines','roadside','detail'].includes(s.variant)){
    const district=createLandmarks(T,world,0,()=>{},()=>{}),scale=.48;
    district.root.scale.setScalar(scale);district.root.position.set(seat.x,0,seat.z);
    district.build(s,(x,z)=>{
@@ -627,7 +644,7 @@ function dress(studio,seats,world,field,ticks,scale){
    if(nearest(x,z)!==seat||seats.some(q=>hypot(x-q.x,z-q.z)<10))continue;
    const h=sample(x,z).height;
    if(h<.01||pathAt(x,z)<1.48||field.reserved(x,z,.87))continue;
-   if((!p.urban&&!p.dry&&!pl.barren&&i%4!==0)||(density>.48&&i%3===0)){
+   if((!p.urban&&!p.dry&&!p.exposed&&!pl.barren&&i%4!==0)||(density>.48&&i%3===0)){
     const size=(1.58+rand()*3.7)*(z>seat.z?.46:1);
     add('distant'+kind,x,h-.34,z,size,size,size,a,new C(p.ice?'#c9d2d1':pine?'#608474':'#80985e'),i%2);
    }else if(!p.urban&&i%3===0){

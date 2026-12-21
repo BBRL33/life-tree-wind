@@ -249,6 +249,78 @@ export function createNature(T,compact){
    vec4 b=texture2D(drift,uv-phase.y*velocity+vec2(.41,.27));
    return mix(a,b,abs(phase.x*2.-1.));
   }`;
+ // Noise in adjacent z slices shares a texel (RG). Hardware filtering
+ // handles x and y, so one texture read interpolates a volume sample.
+ function eruption(clock){
+  const randomByte=random(7823),bytes=new Uint8Array(256*256*4);
+  for(let i=0;i<bytes.length;i+=4){bytes[i]=Math.floor(256*randomByte());bytes[i+3]=255;}
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++)
+   bytes[(y*256+x)*4+1]=bytes[(((y+17)&255)*256+((x+37)&255))*4];
+  const atlas=new T.DataTexture(bytes,256,256);
+  atlas.wrapS=atlas.wrapT=T.RepeatWrapping;atlas.minFilter=atlas.magFilter=T.LinearFilter;
+  atlas.userData.habitat=true;atlas.needsUpdate=true;
+  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,
+   uniforms:{clock,volumeNoise:{value:atlas}},
+   vertexShader:`varying vec3 origin,wall;
+    void main(){
+     origin=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;
+     wall=position;
+     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+   fragmentShader:`varying vec3 origin,wall;
+    uniform sampler2D volumeNoise;
+    uniform float clock;
+    float n3(vec3 p){
+     vec3 cell=floor(p),u=smoothstep(vec3(0.),vec3(1.),fract(p));
+     vec2 v=texture2D(volumeNoise,(cell.xy+vec2(37.,17.)*cell.z+u.xy+.5)/256.).rg;
+     return mix(v.r,v.g,u.z);
+    }
+    // Move the turbulent field upward through a widening, wind-bent core.
+    float density(vec3 p){
+     float h=p.y/22.;
+     vec2 axis=vec2(7.6*h*h,.69*sin(h*8.-clock*.48)*h);
+     vec2 radial=p.xz-axis;
+     float r=length(radial)/(1.82+4.74*h);
+     if(r>1.46)return 0.;
+     vec3 q=vec3(radial.x,p.y-clock*1.92,radial.y)*.356;
+     float curl=n3(q*.57+vec3(clock*.12,0.,7.));
+     q+=1.57*(curl-.5);
+     float billow=.58*n3(q)+.28*n3(q.yzx*2.16+clock*.13)+.14*n3(q.zxy*4.79);
+     return smoothstep(.1,.71,billow+.34-.64*r-.13*h)*(1.-smoothstep(.62,1.,h));
+    }
+    void main(){
+     vec3 lo=vec3(-7.,0.,-8.),hi=vec3(16.,22.,8.);
+     bool within=all(greaterThanEqual(origin,lo))&&all(lessThanEqual(origin,hi));
+     if(within==gl_FrontFacing)discard;
+     vec3 ray=normalize(wall-origin),start=within?origin:wall;
+     vec3 stop=max((hi-start)/ray,(lo-start)/ray);
+     float stride=min(stop.x,min(stop.y,stop.z))/${compact?'22.':'32.'};
+     float jitter=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+     vec3 p=start+ray*(stride*jitter),col=vec3(0.);
+     float trans=1.;
+     for(int i=0;i<${compact?22:32};i++){
+      float ash=density(p);
+      if(ash>.004){
+       float extinction=1.-exp(-ash*stride*.87);
+       float edge=clamp(.48+1.5*(ash-density(p+vec3(-.86,1.21,.48))),0.,1.);
+       vec3 lit=mix(vec3(.028,.025,.033),vec3(.31,.29,.285),edge*edge);
+       lit+=vec3(1.64,.21,.022)*exp(-p.y*.61)*(1.1-.64*ash);
+       col+=trans*extinction*lit;
+       trans*=1.-extinction;
+       if(trans<.017)break;
+      }
+      p+=stride*ray;
+     }
+     if(trans>.998)discard;
+     gl_FragColor=vec4(col/(1.-trans),1.-trans);
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+    }`});
+  material.map=atlas;material.userData.plume='ash';material.forceSinglePass=true;
+  const volume=new T.Mesh(new T.BoxGeometry(23,22,16).translate(4.5,11,0),material);
+  volume.userData.walkVolumes=[];volume.userData.skipFinish=true;
+  return volume;
+ }
  function plume(type,origins,time){
   const p=[],a=[],rand=random(1717);
   for(const [x,y,z] of origins){
@@ -256,9 +328,9 @@ export function createNature(T,compact){
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('seed',new T.Float32BufferAttribute(a,4));
-  const wet=type==='falls',hot=type==='lava',ash=type==='ash';
+  const wet=type==='falls',hot=type==='lava';
   const m=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:hot?T.AdditiveBlending:T.NormalBlending,
-   uniforms:{clock:time,smoke:{value:new T.Color(ash?'#352f38':wet?'#e2f8ff':hot?'#ac5336':'#c0de98')},spark:{value:new T.Color(ash?'#f07634':wet?'#ffffff':hot?'#ff973a':'#e0ff67')}},
+   uniforms:{clock:time,smoke:{value:new T.Color(wet?'#e2f8ff':hot?'#ac5336':'#c0de98')},spark:{value:new T.Color(wet?'#ffffff':hot?'#ff973a':'#e0ff67')}},
    vertexShader:`attribute vec4 seed;uniform float clock;varying float fade,haze;
     void main(){
      haze=step(.57,seed.x);
@@ -268,18 +340,14 @@ export function createNature(T,compact){
      p.xz+=vec2(sin(a),cos(a))*t*(${wet?'1.85':'.51'}+seed.w);
      p.x+=haze*t*t*(.5+sin(clock+seed.y*13.));
      p.y+=mix(${wet?'4.9*t*(1.-t)':hot?'t*2.9':'1.5*t*(1.-t)'},t*2.45,haze)*(.35+seed.w);
-     ${ash?`t=fract(seed.y+clock*.081*(.78+.41*seed.w));
-     p=position+vec3(5.*t*t+t*sin(a)*4.,t*15.,t*cos(a)*3.);
-     haze=smoothstep(.02,.32,t);`:''}
      vec4 view=modelViewMatrix*vec4(p,1.);
      gl_Position=projectionMatrix*view;
      fade=sin(t*3.14159)*mix(.91,${wet?'.09':hot?'.14':'.22'},haze);
      gl_PointSize=clamp(mix(${wet?'39.':hot?'67.':'52.'},590.+850.*t,haze)*(.5+seed.z)/max(.2,-view.z),1.,180.);
-     ${ash?`fade=sin(t*3.14159)*.49;gl_PointSize=clamp((2200.+6400.*t)*(.6+seed.z)/max(.2,-view.z),1.,256.);`:''}
     }`,
    fragmentShader:`uniform vec3 spark,smoke;varying float fade,haze;
     void main(){float d=length(gl_PointCoord*2.-1.);
-     float a=mix(${!hot&&!wet&&!ash?'1.-smoothstep(.07,.34,abs(d-.62))':'1.-smoothstep(.25,1.,d)'},pow(max(0.,1.-d*d),3.),haze);
+     float a=mix(${!hot&&!wet?'1.-smoothstep(.07,.34,abs(d-.62))':'1.-smoothstep(.25,1.,d)'},pow(max(0.,1.-d*d),3.),haze);
      gl_FragColor=vec4(mix(spark,smoke,haze),fade*a);}`});
   m.userData.plume=type;
   const obj=new T.Points(g,m);obj.frustumCulled=false;return obj;
@@ -312,5 +380,12 @@ export function createNature(T,compact){
    return h+(bank-h)*reach*(1-ease(u,1.16,2.1));
   }
  };
- return {plant,leaves,rock,masonry,contact,fitsContact,flow,advect,plume,displace,vent};
+ // Swept footprint of the mine siding and its timber bents in cave units.
+ function mineReserve(x,z,pad=0){
+  const distance=x< -6.8?Math.abs(z):z>3.3?Math.abs(x+3.48):
+   Math.abs(Math.hypot(x+6.8,z-3.3)-3.32);
+  return (z<=6.14+pad&&distance<1.13+pad)||
+   Math.abs(Math.abs(x)-5.34)<.39+pad&&(Math.abs(Math.abs(z)-4.65)<.39+pad||x>0&&Math.abs(z)<.39+pad);
+ }
+ return {mineReserve,plant,leaves,rock,masonry,contact,fitsContact,flow,advect,plume,eruption,displace,vent};
 }

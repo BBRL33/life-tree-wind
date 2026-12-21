@@ -98,25 +98,64 @@ export function gridSearch(map,width){
  };
 }
 
-export function trails(seats,scale,pairs,routes){
+export function trails(seats,scale,pairs,routes,fitSpans){
  if(!pairs?.length)return ()=>5;
- const starts=seats.map(s=>({x:s.x,z:s.z+(s.direct?0:s.palette.reef?8.7:s.palette.route==='street'?4.8:s.palette.raised?6.4:s.palette.inside?4.6:4.1)}));
+ // Plan from the outer landing, then carry each link straight over the
+ // deck to the tree. Never bend, grid-snap or smooth a bridge itself.
+ const approaches=seats.map(s=>{
+  const deck=routes?.decks?.get(s);
+  if(!deck)return [{x:s.x,z:s.z+(s.direct?0:s.palette.reef?8.7:s.palette.route==='street'?4.8:s.palette.raised?6.4:s.palette.inside?4.6:4.1)}];
+  const step=deck.length/2+.29;
+  const bank=k=>({x:deck.x+k*step*deck.axis.x,z:deck.z+k*step*deck.axis.z});
+  const near=bank(-1),far=bank(1);
+  const start={x:s.x,z:s.z+(deck.kind==='catwalk'?.65:1.14)};
+  const path=[start,near,deck,far];
+  if(deck.kind==='catwalk'){
+   // Pass between the east vessels, then skirt the acid lagoon on the
+   // open south side, clear of the refinery buildings to the north.
+   for(const [x,z] of [[6.58,0],[7.07,.36],[7.22,1.14],[7.22,2.63],[7.17,3.88],[7.03,4.77]])
+    path.push({x:s.x+x,z:s.z+z});
+  }
+  return path;
+ });
+ const starts=approaches.map(line=>line.at(-1));
+ // A link coming from the tree bank should not cross the same water
+ // twice. Keep at least one link over each local bridge.
+ const eastern=seats.map(()=>-Infinity);
+ for(const [a,b] of pairs){
+  eastern[a]=max(eastern[a],seats[b].x);
+  eastern[b]=max(eastern[b],seats[a].x);
+ }
+ function entrance(i,other){
+  const line=approaches[i],deck=routes?.decks?.get(seats[i]);
+  if(!deck||deck.kind==='catwalk'||seats[other].x>deck.x||seats[other].x===eastern[i])return line;
+  return line.slice(0,2);
+ }
  const paths=[];
  const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
- const x0=Math.floor(min(...starts.map(s=>s.x)))-11,z0=Math.floor(min(...starts.map(s=>s.z)))-18;
+ const x0=Math.floor(min(...seats.map(s=>s.x)))-11,z0=Math.floor(min(...starts.map(s=>s.z)))-18;
  const width=Math.ceil(max(...starts.map(s=>s.x))-x0)+12,depth=Math.ceil(max(...starts.map(s=>s.z))-z0)+6;
  const map=new Float32Array(width*depth);
  const point=i=>({x:x0+i%width,z:z0+Math.floor(i/width)});
  const index=p=>Math.round(p.x-x0)+Math.round(p.z-z0)*width;
  for(let i=0;i<map.length;i++){
   const p=point(i);
-  if(routes?.water(p.x,p.z)?.edge<.5)map[i]=2.15;
+  const wet=routes?.water(p.x,p.z);
+  if(wet?.edge<.56)map[i]=distance(wet.route.seat,p)<7.8?130:3.9;
   for(const s of seats){
    const dx=abs(p.x-s.x),dz=p.z-s.z,r=hypot(dx,dz);
    if(r>12*scale||s.direct)continue;
    const margin=s.palette.reef?8.2:s.palette.route==='street'?8.5:s.palette.raised?6.3:s.palette.inside?4.7:5.86;
-   if(s.setting.place==='volcano'&&p.x>s.x-.52&&p.x<s.x+4.55&&dz> -10.5&&dz<8.11){
-    map[i]=180;continue;
+   const deck=routes?.decks?.get(s);
+   if(deck){
+    const u=p.x-s.x;
+    if(hypot(p.x-deck.x,p.z-deck.z)<deck.length/2-.1||
+       deck.kind==='catwalk'&&r<8.33||
+       deck.kind==='obsidian'&&u>-.62&&u<3.62&&dz> -10.5&&dz<8.11&&
+        !(u>1.86&&abs(p.z-deck.z)<.83)){
+     map[i]=180;continue;
+    }
+    if(u>deck.x-s.x&&abs(p.z-deck.z)<1.11)continue;
    }
    const lane=dz>0&&dx<1.72;
    const penalty=lane?.2:1-ss(r,margin,margin+1.55);
@@ -166,20 +205,24 @@ export function trails(seats,scale,pairs,routes){
    return .032*abs((p.x-a.x)*dz-(p.z-a.z)*dx);
   });
   const line=[b,...steps.slice(1,-1).reverse().map(point),a];
-  paths.push(curve(line,phase));
+  return curve(line,phase);
  }
  // Give each undirected link a repeatable shape, independent of link order.
  for(const [i,j] of pairs){
   const a=min(i,j),b=max(i,j);
-  route(starts[a],starts[b],a*2.4+b*1.41+.79);
+  const left=entrance(a,b),right=entrance(b,a);
+  const link=route(left.at(-1),right.at(-1),a*2.4+b*1.41+.79);
+  paths.push([...right.slice(0,-1),...link,...left.slice(0,-1).reverse()]);
  }
+ fitSpans?.({lines:paths});
  // Index short path sections locally, instead of checking every section
  // of every trail for every terrain vertex.
  const cells=new Map(),key=(x,z)=>Math.floor(x/3)*1000+Math.floor(z/3);
  for(const line of paths)for(let i=1;i<line.length;i++){
   const a=line[i-1],b=line[i],dx=b.x-a.x,dz=b.z-a.z;
   const part={a,dx,dz,len:dx*dx+dz*dz||1};
-  for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+  const reach=Math.max(1,Math.ceil((Math.max(abs(dx),abs(dz))+1.6)/3));
+  for(let u=-reach;u<=reach;u++)for(let v=-reach;v<=reach;v++){
    const k=key(a.x,a.z)+u*1000+v;
    if(!cells.has(k))cells.set(k,[]);
    cells.get(k).push(part);

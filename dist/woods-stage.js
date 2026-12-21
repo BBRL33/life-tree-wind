@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {createWoodsStudio} from './scene3d.js?v=93';
-import {arrange,buildWorld} from './woods-world.js?v=93';
+import {arrange,buildWorld,landscape,palette} from './woods-world.js?v=93';
 
 import {createWalker,collectWalkShapes} from './walk.js?v=93';
 import {createWalkBody} from './walk-body.js?v=93';
@@ -169,12 +169,21 @@ export function mount(selectTree){
  }
  function connect(woods){
   dispose(links,studio.shared);scene.add(links);
-  for(const edge of woods.links){
+  for(const [i,edge] of woods.links.entries()){
    const a=seats.find(t=>t.id===edge.from),b=seats.find(t=>t.id===edge.to);
    if(!a||!b)continue;
    const mid=a.anchor.clone().lerp(b.anchor,.5);mid.y+=Math.min(3,a.anchor.distanceTo(b.anchor)*.16);
-   const curve=new T.QuadraticBezierCurve3(a.anchor,mid,b.anchor);
-   const line=new T.Mesh(new T.TubeGeometry(curve,32,.021,5,false),new T.MeshBasicMaterial({transparent:true,depthWrite:false,depthTest:false,fog:false}));
+   const path=field.pathAt.lines?.[i];
+   let curve=new T.QuadraticBezierCurve3(a.anchor,mid,b.anchor);
+   if(path){
+    const [u,v]=field.pairs[i];
+    const points=path.map(({x,z})=>new V(x,Math.max(.74,field.heightAt(x,z)+.19),z));
+    const ends=[seats[Math.max(u,v)].anchor,seats[Math.min(u,v)].anchor];
+    if(points[0].distanceTo(ends[0])>.04)points.unshift(ends[0]);
+    if(points.at(-1).distanceTo(ends[1])>.04)points.push(ends[1]);
+    curve=new T.CatmullRomCurve3(points);
+   }
+   const line=new T.Mesh(new T.TubeGeometry(curve,Math.max(32,(path?.length||0)*2),.021,5,false),new T.MeshBasicMaterial({transparent:true,depthWrite:false,depthTest:false,fog:false}));
    // The overview connector remains legible across tall city blocks.
    line.renderOrder=100;
    line.userData.ids=[a.id,b.id];line.name=edge.meaning;links.add(line);
@@ -376,6 +385,26 @@ export function mount(selectTree){
  document.addEventListener('visibilitychange',invalidate);
  window.addEventListener('dodona-preferences',()=>{motion=!window.DodonaUI.reduced();invalidate();});
  resize();
- return {update,clear,fit,walker,get walking(){return walker.active;},select(id,zoom=false){selection=id;caption();if(zoom)frameTree(selected());},playing(id){sounding=id;caption();},
+ // Project the same world geometry into the portable SVG map. Leave
+ // its plain connection lines available if the 3D stage cannot load.
+ function routeMap(woods){
+  const plan=window.TreeWoods.setting(woods),scale=window.TreeWoods.sizes[woods.size]||1;
+  let plots=seats,terrain=field;
+  if(previousKey!==JSON.stringify([woods.trees,plan,scale])){
+   // Editing connections in Map should not require rebuilding the scene.
+   if(plan.realm!=='surface')return;
+   const settings=woods.trees.map(t=>({...window.TreeModel.sceneOf(t.design),x:t.x,y:t.y}));
+   plots=arrange(settings,scale).map((p,i)=>{
+    const setting=settings[i],site=window.TreeModel.PLACES[setting.place].land||{};
+    const s={...p,setting,site,id:woods.trees[i].id,phase:i*2.4};
+    s.palette=palette(s);return s;
+   });
+   terrain=landscape(plots,studio.groundNoise,studio.nature.vent,plan.theme,scale,plan);
+  }
+  if(!terrain?.pathAt.lines)return;
+  const {decks,crossings}=terrain.routes;
+  return {seats:plots,lines:terrain.pathAt.lines,pairs:plan.pairs,spans:new Set([...decks.values(),...crossings])};
+ }
+ return {update,clear,fit,walker,routeMap,get walking(){return walker.active;},select(id,zoom=false){selection=id;caption();if(zoom)frameTree(selected());},playing(id){sounding=id;caption();},
   visible(show){if(shown===show)return;shown=show;if(show)resize();}};
 }

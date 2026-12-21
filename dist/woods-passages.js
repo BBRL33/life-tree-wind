@@ -29,6 +29,8 @@ export function cavernShell(studio,layer,seat){
    uv.push(angle*2.8,y*.57);
    cols.push(color.r*shade,color.g*shade,color.b*shade);
    if(!i||!j||i<=lintel&&j<=doorCols)continue;
+   // The ore siding continues into its own lined adit on the west wall.
+   if(variant==='mine'&&x<-.9&&abs(z)<.245&&y<2.36)continue;
    const n=i*(colsAround+1)+j;
    index.push(n-colsAround-2,n-1,n,n-colsAround-2,n,n-colsAround-1);
   }
@@ -114,12 +116,26 @@ function rockBore(studio,group,s,rand,ice,mine,b){
   }
  }
  if(mine){
-  // A sagging conduit with iron ties follows the line of timber frames.
-  const curve=new T.CatmullRomCurve3(Array.from({length:74},(_,j)=>{
-   const z=j/73*s.length;
-   return new T.Vector3(.562,1.96+z*Math.tan(angle)-.093*abs(sin(PI*z/2)),z);
-  }));
-  group.add(new T.Mesh(new T.TubeGeometry(curve,135,.023,7,false),new T.MeshStandardMaterial({color:'#2b2523'})));
+  // Suspend each span from the actual bent, including both terminals.
+  // End the run in metal junction boxes rather than at the portal plane.
+  const points=[],x=.49;
+  for(let i=0;i<9;i++){
+   const z=(i*8+.5)*s.length/72,y=z*Math.tan(angle)+2.045;
+   b('box','#493930',x,y+.21,z,.066,.47,.077);
+   b('box','#947353',x,y+.33,z,.155,.094,.148);
+   b('round','#584538',x,y,z,.105,.103,.114);
+   if(!i||i===8){
+    b('box','#474345',x,y,z,.24,.235,.238);
+    b('box','#997456',x-.125,y,z,.025,.173,.18);
+   }
+   for(let k=0;k<(i===8?1:10);k++){
+    const t=k/10,v=z+t*s.length/9;
+    points.push(new T.Vector3(x,2.045+v*Math.tan(angle)-.36*t*(1-t),v));
+   }
+  }
+  const curve=new T.CatmullRomCurve3(points);
+  const conduit=new T.Mesh(new T.TubeGeometry(curve,160,.022,10,false),new T.MeshStandardMaterial({color:'#2b2523'}));
+  conduit.name='Suspended mine cable';group.add(conduit);
  }
 }
 
@@ -184,7 +200,7 @@ function adornEntrance(studio,group,s,b){
     b('pod',metal,side*1.352,y,3.571,.061,.061,.038);
    }
    if(mine){
-    b('box','#68412b',0,2.768,3.302,3.54,.262,.412);
+    if(side===1)b('box','#68412b',0,2.768,3.302,3.54,.262,.412);
     b('box','#855835',side*1.041,2.484,3.375,.134,1.041,.193,0,side*.81);
    }
   }else{
@@ -252,14 +268,16 @@ function stair(studio,s){
      b('quartz',light,side*.88,h+1.573,z,.135,.292,.124,0,side*.21,true);
      continue;
     }
-    b('box',wood,side*1.09,h+1.14,z,.189,2.98,.17);
-    b('box','#433f35',side*.99,h+1.79,z,.288,.14,.32);
-    b('round',light,side*.995,h+2,z,.134,.32,.134,0,0,true);
-    b('box',wood,side*.87,h+2.39,z,.61,.12,.18,0,-side*.67);
+    // Keep the posts and lamps on the inside of the irregular bore.
+    const post=mine?.891:1.09;
+    b('box',wood,side*post,h+1.14,z,.189,2.98,.17);
+    b('box','#433f35',side*(post-.1),h+1.79,z,.288,.14,.32);
+    b('round',light,side*(post-.095),h+2,z,.134,.32,.134,0,0,true);
+    b('box',wood,side*(post-.22),h+2.32,z,.61,.12,.18,0,-side*.67);
     if(tomb)for(let j=0;j<3;j++)b('box','#d1a959',side*1.09,h+.49+j*.57,z,.22,.064,.19);
    }
   }
-  if((mine||tomb)&&i%8===0)b('box',wood,0,h+2.57,z,2.48,.182,.21);
+  if((mine||tomb)&&i%8===0)b('box',wood,0,h+(mine?2.41:2.57),z,2.48,.182,.21);
  }
  for(const side of [-1,1]){
   b('box',stone,side*1.21,1.34,-1.19,.25,3.02,2.45);
@@ -272,8 +290,8 @@ function stair(studio,s){
  group.add(lamp);
  return camera=>{
   const t=T.MathUtils.clamp((camera.position.z-s.center-gate)/length,0,1);
-  lamp.position.set(.54,(low-high)*t+1.2,t*length-1.05);
-  lamp.intensity=(tomb?5.7:11.4)*T.MathUtils.smoothstep(camera.position.z-s.center,2.9,7);
+  lamp.position.set(.38,(low-high)*t+1.2,t*length-1.05);
+  lamp.intensity=(tomb?5.7:mine?5.4:9.2)*T.MathUtils.smoothstep(camera.position.z-s.center,2.9,7);
  };
 }
 
@@ -305,7 +323,7 @@ function panels(s){
 export function doorViews(studio,world,field,ticks){
  const {portals}=field.transport;
  if(!portals.length)return;
- const {renderer,camera,scene}=studio;
+ const {renderer,camera,scene}=studio,margin=.001;
  const view=new T.PerspectiveCamera(),projection=new T.Matrix4();
  const target=new T.WebGLRenderTarget(512,384,{depthBuffer:true,type:T.HalfFloatType});
  const plane=new T.Plane(),clip=new T.Vector4(),corner=new T.Vector4();
@@ -316,19 +334,26 @@ export function doorViews(studio,world,field,ticks){
   const dress=new T.Group(),kit=builder(dress);
   dress.position.set(s.x,s.low,seat.z);dress.userData.walkVolumes=[];
   adornEntrance(studio,dress,s,kit.piece);kit.finish();world.add(dress);
+  // The eye can lie exactly in the doorway for a frame. Offset each
+  // view a millimetre into its destination so it still has a projection.
   const width=s.kind==='door'?2.23:2.41;
   const face=new T.Mesh(new T.PlaneGeometry(width,2.68),new T.ShaderMaterial({
-   side:T.DoubleSide,uniforms:{preview:{value:null},lit:{value:0}},toneMapped:false,
+   uniforms:{preview:{value:null},lit:{value:0}},toneMapped:false,
+   // With a tilted camera some corners lie behind the eye. Clamping
+   // their depth before interpolation clips even the visible half of
+   // the door against the far plane. Keep XY/W and restore depth per pixel.
    vertexShader:`varying vec4 here;void main(){
-    here=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=here;
-    gl_Position.z=max(gl_Position.z,-gl_Position.w*.9999);}`,
+    here=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    gl_Position=vec4(here.xy,0.,here.w);}`,
    fragmentShader:`varying vec4 here;uniform sampler2D preview;uniform float lit;
     void main(){vec2 q=here.xy/here.w*.5+.5;
+    gl_FragDepth=clamp(here.z/here.w*.5+.5,0.,1.);
     gl_FragColor=vec4(mix(vec3(.01,.009,.007),texture2D(preview,q).rgb,lit),1.);}`
   }));
-  face.position.set(s.x,s.low+1.337,s.z);face.name='Open threshold';face.userData.skipFinish=true;
+  face.position.set(s.x,s.low+1.337,s.z-margin);face.name='Open threshold';face.userData.skipFinish=true;
   world.add(face);s.face=face;
-  const inner=face.clone();inner.position.z-=seat.room.position.z;seat.room.add(inner);s.inner=inner;
+  const inner=face.clone();inner.rotation.y=PI;
+  inner.position.z=s.z+margin-seat.room.position.z;seat.room.add(inner);s.inner=inner;
   if(s.length){
    const lamp=stair(studio,s);
    ticks.push(()=>lamp(camera));
@@ -381,11 +406,11 @@ export function doorViews(studio,world,field,ticks){
  // Project the actual doorway, including the camera's vertical aim.
  // A portal behind the walker needs no second scene pass. Off-axis
  // openings need only the pixels that can be seen through the frame.
- function aperture(s){
+ function aperture(s,z){
   const w=s.kind==='door'?1.115:1.205;
   let left=1,bottom=1,right=-1,top=-1,front=0;
   for(const sign of [-1,1])for(const y of [0,2.68]){
-   point.set(s.x+sign*w,s.low+y,s.z,1).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+   point.set(s.x+sign*w,s.low+y,z,1).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
    if(point.w<=0)continue;
    front++;
    const x=point.x/point.w,v=point.y/point.w;
@@ -401,7 +426,7 @@ export function doorViews(studio,world,field,ticks){
  }
  field.preview=()=>{
   let selected=null,best=Infinity;
-  const inside=field.below?.stop;
+  const inside=field.below?.stop,sign=inside?1:-1;
   camera.getWorldDirection(direction);
   for(const s of portals){
    const dx=s.x-camera.position.x,dz=s.z-camera.position.z,d=hypot(dx,dz);
@@ -420,7 +445,7 @@ export function doorViews(studio,world,field,ticks){
    }
    if(inside&&s!==inside||!inside&&dz>.075)continue;
    if(d>1.61&&dx*direction.x+dz*direction.z<-.15*d)continue;
-   if(d<best&&d<(inside?36:field.walking?15:11)&&aperture(s)){selected=s;best=d;windowRect.copy(bounds);}
+   if(d<best&&d<(inside?36:field.walking?15:11)&&aperture(s,s.z+sign*margin)){selected=s;best=d;windowRect.copy(bounds);}
   }
   if(!selected)return;
   const s=selected,room=s.seat.room;
@@ -434,8 +459,7 @@ export function doorViews(studio,world,field,ticks){
   target.scissorTest=true;
   view.copy(camera,false);view.updateMatrixWorld();
   // Replace the near plane with the threshold in eye space.
-  const sign=inside?1:-1;
-  plane.normal.set(0,0,sign);plane.constant=-sign*s.z;
+  plane.normal.set(0,0,sign);plane.constant=-sign*s.z-margin;
   plane.applyMatrix4(view.matrixWorldInverse);
   clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
   projection.copy(view.projectionMatrix);

@@ -142,6 +142,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(!entryRay(0,1.62).length,'ground floor doorway is open');
  for(const [x,y] of [[1.15,1.4],[-1.15,1.4],[0,2.54],[0,5.68]])assert(entryRay(x,y).length,'backing meets the doorframe');
  assert.equal(cutaway.size,0,'walking through a room keeps its walls solid');
+ woodsGallery.build('cave','ore',false,flat,()=>true,{variant:'mine'});
+ const rails=woodsGallery.root.getObjectByName('Steel rail heads').geometry.attributes.position;
+ const gallery=woodsGallery.root.getObjectByName('Ore tunnel arch');
+ assert(gallery&&rails.count>1000);
+ // At the head of the siding the tracks run north, then turn west and
+ // pass through the actual opening. Check the gauge around the bend.
+ const half=rails.count/2;
+ assert(rails.getZ(0)>5&&rails.getX(half-1)<-14);
+ for(let i=0;i<half;i+=12){
+  const x=(rails.getX(i)+rails.getX(i+half))/2,z=(rails.getZ(i)+rails.getZ(i+half))/2;
+  assert(nature.mineReserve(x,z),'siding reserved along its entire length');
+  assert(Math.abs(Math.hypot(rails.getX(i)-rails.getX(i+half),rails.getZ(i)-rails.getZ(i+half))-.98)<.001);
+ }
+ for(const z of [-.55,0,.55]){
+  const start=woodsGallery.root.localToWorld(new THREE.Vector3(-6,1.14,z));
+  assert.equal(new THREE.Raycaster(start,new THREE.Vector3(-1,0,0)).intersectObject(gallery).length,0);
+ }
  woodsGallery.build('meadow','clear',false);
  const places=createHabitats(THREE,new THREE.Group(),{seeded,compact:true,nature,fadeObstruction:S.fadeObstruction,clearFade:S.clearFade});
  for(const name of ['cave','rooftop','orbit','aurora']){
@@ -583,6 +600,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(live.habitat.root.getObjectByName('Rising embers').isPoints);
  for(const label of ['Caldera','Lava lake','Eruption column','Columnar basalt','Cooled flows'])
   assert(live.habitat.root.getObjectByName(label),label);
+ const column=live.habitat.root.getObjectByName('Eruption column');
+ assert(column.isMesh&&column.material.transparent&&!column.material.depthWrite);
+ assert.deepEqual(column.userData.walkVolumes,[],'smoke cannot block the walker');
+ assert.equal(column.material.uniforms.clock,lava.material.uniforms.clock);
+ const atlas=column.material.uniforms.volumeNoise.value.image.data;
+ for(let y=0;y<256;y+=7)for(let x=0;x<256;x+=11)
+  assert.equal(atlas[(y*256+x)*4+1],atlas[(((y+17)&255)*256+((x+37)&255))*4]);
  const {vent}=nature,stream=lava.geometry.attributes.position;
  assert(live.setGroundAt(vent.summit.x+4.5,vent.summit.z).height>vent.summit.y);
  let lastHeight=Infinity;

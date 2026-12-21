@@ -50,17 +50,62 @@ function changeView(show){
  $('woodsWorld').hidden=!visible;
  window.woodsStage?.visible(!!visible);
 }
+function showRoutes(plan){
+ if(!plan||!plan.lines.length)return;
+ const {seats,lines,spans}=plan;
+ const svg=$('grove'),links=[...svg.querySelectorAll('.connection')];
+ svg.querySelectorAll('.map-bridge').forEach(g=>g.remove());
+ const trees=svg.querySelectorAll('.woods-tree');
+ // Keep each title above the departure point, clear of bridge symbols.
+ for(const [i,t] of woods.trees.entries())
+  trees[i].setAttribute('transform',`translate(${t.x} ${t.y-34}) scale(.74)`);
+ const labels=svg.querySelectorAll('.connection-label');
+ const span=(list,key)=>Math.max(...list.map(s=>s[key]))-Math.min(...list.map(s=>s[key]));
+ const sx=span(seats,'x'),sz=span(seats,'z');
+ const scaleX=sx?span(woods.trees,'x')/sx:span(woods.trees,'y')/sz*280/220;
+ const scaleZ=sz?span(woods.trees,'y')/sz:scaleX*220/280;
+ const x=u=>woods.trees[0].x+(u-seats[0].x)*scaleX;
+ const y=v=>woods.trees[0].y+(v-seats[0].z)*scaleZ;
+ const box=svg.viewBox.baseVal;
+ let left=box.x,top=box.y,right=box.x+box.width,bottom=box.y+box.height;
+ lines.forEach((path,i)=>{
+  const a=seats[Math.max(...plan.pairs[i])],b=seats[Math.min(...plan.pairs[i])];
+  const coords=[a,...path,b].map(p=>{
+   const u=x(p.x),v=y(p.z)-(p===a||p===b?12:0);
+   left=Math.min(left,u-24);right=Math.max(right,u+24);
+   top=Math.min(top,v-24);bottom=Math.max(bottom,v+24);
+   return u.toFixed(1)+','+v.toFixed(1);
+  });
+  const link=element('polyline',{points:coords.join(' '),class:'connection',fill:'none'},svg);
+  links[i].replaceWith(link);
+  const mid=link.getPointAtLength(.5*link.getTotalLength());
+  labels[i].setAttribute('x',mid.x);labels[i].setAttribute('y',mid.y-8);
+ });
+ svg.setAttribute('viewBox',[left,top,right-left,bottom-top].join(' '));
+ for(const b of spans){
+  if(!lines.some(line=>line.includes(b)))continue;
+  const dx=b.axis.x*scaleX,dy=b.axis.z*scaleZ;
+  const length=Math.max(17,b.length*Math.hypot(dx,dy));
+  const mark=element('g',{class:'map-bridge',transform:`translate(${x(b.x)} ${y(b.z)}) rotate(${Math.atan2(dy,dx)*180/Math.PI})`},svg);
+  element('title',{},mark).textContent=({catwalk:'Refinery catwalk',obsidian:'Obsidian causeway',rocks:'Stepping stones'})[b.kind]||b.kind+' bridge';
+  element('rect',{x:-length/2,y:-5,width:length,height:10,rx:2},mark);
+  for(let u=3;u<length-1;u+=5)element('line',{x1:u-length/2,x2:u-length/2,y1:-5,y2:5},mark);
+ }
+}
 async function drawWorld(){
  const revision=++renderId;
  changeView(worldView);
  if(!woods.trees.length){window.woodsStage?.clear();return;}
- if(!worldView)return;
+ if(!worldView){showRoutes(window.woodsStage?.routeMap(woods));return;}
  try{
   stagePromise??=import('./woods-stage.js?v=93').then(m=>window.woodsStage=m.mount(selectTree));
   const stage=await stagePromise;
   if(revision!==renderId)return;
   await stage.update(woods);
-  if(revision===renderId)stage.select($('from').value);
+  if(revision===renderId){
+   stage.select($('from').value);
+   showRoutes(stage.routeMap(woods));
+  }
  }catch(error){
   if(revision!==renderId)return;
   console.error(error);

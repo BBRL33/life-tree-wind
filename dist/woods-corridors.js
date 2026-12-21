@@ -40,7 +40,7 @@ export function fallsCenter(s,z){
  return s.x+2.75+.37*sin(.82*max(-4,z)+s.phase)+.37*sin(.72*(z+4))*ss(-z,4,7);
 }
 export const lipHeight=z=>3.02+.083*max(0,-z-4);
-export function corridors(seats,{left,right,back,front}){
+export function corridors(seats,{left,right,back,front},vent){
  const rivers=[],roads=[],sources=[],hazards=seats.filter(s=>['acid','lava'].includes(s.palette.liquid));
  const x0=floor(left)-4,z0=floor(back)-4,w=ceil(right)-x0+5,h=ceil(front)-z0+5;
  const point=k=>({x:x0+k%w,z:z0+floor(k/w)});
@@ -136,7 +136,19 @@ export function corridors(seats,{left,right,back,front}){
   }
  }
  const water=index(rivers),road=index(roads);
- return {rivers,roads,sources,water,road,hazards,crossings:[]};
+ // These are also the coordinates used to construct the actual decks.
+ // The refinery's east quay is graded at the outer foot of its catwalk.
+ const decks=new Map();
+ for(const s of hazards){
+  const hot=s.palette.liquid==='lava';
+  if(hot&&!vent)continue;
+  const scale=hot?.315:.43,z=hot?6.45:0;
+  const x=hot?vent.path(z)*scale:3.15;
+  const reach=hot?max(vent.width(z)*1.65,1.34)*scale+.53:1.99;
+  decks.set(s,{seat:s,kind:hot?'obsidian':'catwalk',x:s.x+x,z:s.z+z*scale,
+   axis:{x:1,z:0},length:2*reach,scale});
+ }
+ return {rivers,roads,sources,water,road,hazards,decks,crossings:[]};
 }
 
 // Carve last, after road grading and biome blending. Never let a trail
@@ -176,7 +188,9 @@ export function shapeCorridors(routes,x,z,height,color,cover,grain,broad){
 export function crossings(routes,pathAt,theme){
  const list=routes.crossings;
  function place(wet,dir,main){
-  if(!wet||list.some(b=>distance(wet,b)<2.58))return;
+  if(!wet)return;
+  const existing=list.find(b=>b.seat===wet.route.seat&&distance(wet,b)<3.6);
+  if(existing)return existing;
   const {x,z,d,route}=wet,s=route.seat;
   if(z<s.z-2.15&&distance(s,wet)<6)return;
   let axis=normal(d);
@@ -198,29 +212,44 @@ export function crossings(routes,pathAt,theme){
    theme==='valley'||s.setting.place==='gorge'?['rocks','stone','log']:['log','timber','rocks','log'];
   const seed=String(s.id||s.setting.place)+':'+Math.round(x*4)+','+Math.round(z*4);
   let n=17;for(const c of seed)n=(Math.imul(n,31)+c.charCodeAt(0))>>>0;
-  list.push({...center,axis,length:lo+hi,kind:kinds[n%kinds.length],seat:s});
+  const span={...center,axis,length:lo+hi,kind:kinds[n%kinds.length],seat:s};
+  list.push(span);return span;
+ }
+ // Reserve the local crossing before routing links. Only add an extra
+ // span for a trail that actually needs to cross farther downstream.
+ if(!pathAt){
+  for(const river of routes.rivers){
+   const s=river.seat;
+   const deck=place(routes.water(fallsCenter(s,2.6),s.z+2.6),null,false);
+   if(deck)routes.decks.set(s,deck);
+  }
+  return;
  }
  for(const line of pathAt.lines||[]){
   for(let i=1;i<line.length;i++){
-   const a=line[i-1],b=line[i],dir=unit(a,b);
-   const near=routes.water(a.x,a.z);
-   if(!near)continue;
+   const a=line[i-1],b=line[i],near=routes.water(a.x,a.z);
+   if(!near||distance(near,a)>1.6)continue;
    const across=normal(near.d),u=(a.x-near.x)*across.x+(a.z-near.z)*across.z;
    const v=(b.x-near.x)*across.x+(b.z-near.z)*across.z;
-   if(u*v<=0&&abs(u-v)>.02&&distance(near,a)<1.6)place(near,dir,true);
+   if(u*v>0||abs(u-v)<=.02)continue;
+   const bridge=place(near,unit(a,b),true);
+   if(!bridge||line.includes(bridge))continue;
+   // The two landings, the path mask and the collider share one axis.
+   const side=u<0?-1:1,half=bridge.length/2+.24;
+   let lo=i-1,hi=i;
+   while(lo>0&&distance(line[lo],near)<half+.61)lo--;
+   while(hi<line.length-1&&distance(line[hi],near)<half+.61)hi++;
+   line.splice(lo+1,hi-lo-1,at(bridge,bridge.axis,half*side),bridge,at(bridge,bridge.axis,-half*side));
+   i=lo+3;
   }
- }
- for(const river of routes.rivers){
-  const s=river.seat;
-  if(list.some(b=>b.seat===s&&distance(s,b)<5.4))continue;
-  place(routes.water(fallsCenter(s,1.5),s.z+1.5),null,false);
  }
 }
 export function reserved(routes,x,z,r=0){
  if(!routes)return false;
- if(routes.hazards.some(s=>s.palette.liquid==='acid'?
-  abs(z-s.z)<.95+r&&abs(x-s.x-3.15)<2.46+r:
-  abs(z-s.z-2.03)<.89+r&&abs(x-s.x-.82)<1.57+r))return true;
+ for(const s of routes.hazards){
+  const deck=routes.decks.get(s);
+  if(deck&&abs(z-deck.z)<.95+r&&abs(x-deck.x)<deck.length/2+.67+r)return true;
+ }
  if(routes.road(x,z)?.edge<r+.2)return true;
  if(routes.water(x,z)?.edge<r+.12)return true;
  if(routes.sources.some(s=>abs(x-s.x-2.75)<2.3+r&&z<s.z-2.66+r&&z>s.z-8.37-r))return true;

@@ -331,12 +331,13 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   if(!span||Math.abs(z-span.z)>span.width/2+margin||x<span.a-margin||x>span.b+margin)return null;
   return span.top(x);
  }
- function hazardBridge(place,soil,rand){
+ function hazardBridge(place,soil,rand,crossing){
   const hot=place==='volcano',scale=woods?(hot?.315:.43):1;
-  const z=hot?6.45:0,width=(hot?1.33:1.57)/scale;
+  const z=crossing?.z??(hot?6.45:0),width=(hot?1.33:1.57)/scale;
   const unit=1/scale,vent=nature.vent;
   let a,b;
-  if(hot){
+  if(crossing)({a,b}=crossing);
+  else if(hot){
    const center=vent.path(z),reach=Math.max(vent.width(z)*1.65,1.34)+.53*unit;
    a=center-reach;b=center+reach;
   }else{
@@ -720,7 +721,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
   }else if(id==='volcano'){
    const {vent}=nature,{summit,basin}=vent;
-   const clock={value:0},p=[],uv=[],index=[],vents=[],ash=[];
+   const clock={value:0},p=[],uv=[],index=[],vents=[];
    // Both ends continue inside a lava lake, underneath its surface.
    for(let j=0;j<=350;j++){
     const z=summit.z+(basin.z-summit.z)*j/350,x=vent.path(z),w=vent.width(z);
@@ -732,14 +733,14 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
      if(i&&j)index.push(k-14,k-1,k,k-14,k,k-13);
     }
     const v=x+(rand()-.5)*w;
-    if(!compact||j%2===0)vents.push([v,level+.05,z]);
+    if(z<15&&(!compact||j%2===0))vents.push([v,level+.05,z]);
    }
    const g=new T.BufferGeometry();
    g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(index);
    const molten=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{clock,drift:{value:nature.flow}},
-    vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    vertexShader:`varying vec2 v,bed;void main(){v=uv;bed=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:nature.advect+`
-     uniform float clock;varying vec2 v;
+     uniform float clock;varying vec2 v,bed;
      void main(){
       vec2 uv=v*vec2(.46,.32)-vec2(0.,clock*.14);
       vec4 hot=turbulence(uv,clock*.27,vec2(0.,.32));
@@ -747,7 +748,14 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
       float heat=(1.-smoothstep(.38,1.18,abs(v.x)))*(.31+hot.b*.83);
       heat*=1.-.89*smoothstep(.48,.79,.71*crust+.29*hot.g+.136*abs(v.x));
       vec3 c=mix(vec3(.046,.014,.009),vec3(2.5,.14,.003),smoothstep(.05,.57,heat));
-      gl_FragColor=vec4(c+vec3(.56,1.2,.2)*smoothstep(.4,.98,heat),1.);
+      c+=vec3(.56,1.2,.2)*smoothstep(.4,.98,heat);
+      // Keep the fractured skin stationary while hot lava moves underneath.
+      vec4 rock=texture2D(drift,bed*.132);
+      float chill=smoothstep(12.,21.7,bed.y+1.24*abs(bed.x-5.)+2.5*(rock.b-.5));
+      float fault=abs(rock.r+.34*texture2D(drift,bed*.41).g-.66);
+      float seam=(1.-smoothstep(.004,.047,fault))*(1.-chill);
+      vec3 cooled=vec3(.032,.028,.033)*(.48+.87*rock.a)+vec3(2.3,.28,.022)*seam;
+      gl_FragColor=vec4(mix(c,cooled,smoothstep(.08,.78,chill)),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
      }`});
@@ -765,19 +773,27 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     bed.setAttribute('position',new T.Float32BufferAttribute(vertices,3));bed.setAttribute('uv',new T.Float32BufferAttribute(coords,2));bed.setIndex(faces);
     add(new T.Mesh(bed,molten)).name=lake===summit?'Caldera':'Lava lake';
     const glow=add(new T.PointLight('#ff5315',86,14),x,y+.94,z);
-    animate.push(t=>{glow.intensity=85+12*Math.sin(t*2.5+x)+5*Math.sin(t*6.7);});
+    const power=lake===summit?1:.14;
+    if(lake===basin)glow.position.z-=3.6;
+    animate.push(t=>{glow.intensity=power*(85+12*Math.sin(t*2.5+x)+5*Math.sin(t*6.7));});
     for(let j=0;j<134;j++){
      const a=tau*rand(),d=r*rand()*.81,pt=[x+d*Math.cos(a),y+.1,z+d*Math.sin(a)];
-     vents.push(pt);
-     if(lake===summit)ash.push(pt);
+     if(lake===summit||pt[2]<16.3)vents.push(pt);
     }
    }
    add(nature.plume('lava',vents,clock)).name='Rising embers';
-   add(nature.plume('ash',ash,clock)).name='Eruption column';
+   add(nature.eruption(clock),summit.x,summit.y+.04,summit.z).name='Eruption column';
    animate.push(t=>clock.value=t);
    add(new T.PointLight('#ff6826',29,11),4,.82,-1);
    // Old lava fronts solidify into jointed basalt and ragged clinker.
    const pillars=[],plates=[];
+   // Overlapping lobes at the flow front merge into the bank.
+   for(let j=0;j<108;j++){
+    const a=.14+2.86*((j*.618034)%1),r=basin.r*vent.shore(a)*(.33+.69*rand());
+    const x=basin.x+Math.cos(a)*r,z=basin.z+Math.sin(a)*r;
+    const h=.17+.45*rand(),y=Math.max(basin.y,soil(x,z).height);
+    plates.push([x,y-.46*h,z,.45+rand()*.61,h,.32+rand()*.43,pick(['#242126','#312d32','#393338']),.18*rand(),-a]);
+   }
    for(let i=0;i<66;i++){
     const a=i*2.4,r=8+rand()**1.18*58,cx=Math.sin(a)*r,cz=Math.cos(a)*r;
     const height=.94+rand()*Math.min(5,r*.15);
@@ -1624,9 +1640,10 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     section(side*12,0,1.5,4);
     for(const y of [1.42,1.93,2.55])member([side*10,y,-10.84],[side*10,y,-6.2],.15,rust);
     if(large){
-     section(side*18.7,5.2,4.5,11);
-     piece('cooler',side*18.7,-.37,5.2,4.27,11.4,4.27,'#927e6c');
-     ring(side*18.7,11.03,5.2,2.92,.22,concrete);
+     const towerX=side*(woods?23.1:18.7);
+     section(towerX,5.2,4.5,11);
+     piece('cooler',towerX,-.37,5.2,4.27,11.4,4.27,'#927e6c');
+     ring(towerX,11.03,5.2,2.92,.22,concrete);
     }
    }
    section(0,-11.1,3,6);
@@ -1781,18 +1798,106 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
   }
   if(place==='cave'&&variant==='mine'){
-   for(let i=-4;i<=4;i++){
-    const z=i*4;section(0,z,6,8,true);
+   // Keep the gallery clear of the tree, main stairs and ore line.
+   for(const z of [-4.65,0,4.65]){
+    section(0,z,6,8,true);
     for(const side of [-1,1]){
-     box(5*side,3.6,z,.44,7.3,.49,wood);
-     box(4.3*side,6.45,z,.38,2.1,.4,wood,-side*.78);
+     const x=side*5.34;
+     if(!z&&side<0)continue;
+     box(x,3.6,z,.44,7.3,.49,wood);
+     box(x-side*.71,6.45,z,.38,2.1,.4,wood,-side*.78);
+     for(const y of [.32,5.96,7])box(x,y,z,.476,.145,.527,iron);
     }
-    box(0,7.4,z,11,.54,.52,wood);
-    glow(-3,6.82,z,.47,.48,.48,'#ffe4ac');
+    box(z?0:-.74,7.4,z,z?11.5:12.9,.54,.52,wood);
+    box(-3,6.99,z,.11,.46,.115,iron);
+    glow(-3,6.69,z,.29,.42,.29,'#ffe4ac');
+    for(const y of [6.48,6.91])box(-3,y,z,.39,.063,.39,iron);
    }
+   section(-9.7,0,3,6,true);parent.name='Ore gallery';
+   // Recessed stone returns meet the cavern lining at the west opening.
+   // The rails run through the opening, around a bend and into darkness.
+   const rim=new T.Shape();
+   rim.moveTo(-6.6,-.2);rim.lineTo(-6.6,7.6);rim.lineTo(6.6,7.6);
+   rim.lineTo(6.6,-.2);rim.lineTo(1.39,-.2);rim.lineTo(1.39,2.28);
+   rim.bezierCurveTo(1.39,3.66,-1.39,3.66,-1.39,2.28);
+   rim.lineTo(-1.39,-.2);rim.closePath();
+   const shell=new T.ExtrudeGeometry(rim,{depth:4.32,curveSegments:22,bevelSize:.085,bevelThickness:.09,bevelSegments:4});
+   shell.rotateY(-Math.PI/2);
+   const slate=solid('#615042');slate.userData.mineral=true;
+   const arch=add(new T.Mesh(shell,slate),2.57,0,0,parent);
+   arch.name='Ore tunnel arch';arch.castShadow=arch.receiveShadow=true;
+   arch.userData.walkVolumes=[-1,1].map(sign=>[.4,0,sign*3.97,4.38,6,5.24,'box']);
+   for(const side of [-1,1]){
+    for(let i=0;i<36;i++){
+     const y=i%6,z=(i/6|0),ledge=random()*.54;
+     rock(-7.23+ledge,y*1.13+.43,side*(2.23+z*.87+random()*.3),
+      .32+random()*.39,.65+random()*.53,.66+random()*.21,i%3?'#6a5643':'#483c35',random()-.5,random());
+    }
+    box(-13.24,1.48,side*1.49,4.1,3.61,.4,'#302725');
+   }
+   box(-13.22,3.31,0,4.3,.37,3.4,'#302725');
+   box(-15.12,1.49,0,.35,3.62,3.35,'#1b1618');
+   box(-10.61,-.12,0,9.1,.225,3.1,'#392d27');
+   for(let i=0;i<5;i++){
+    const x=-6.91-i*1.89;
+    for(const side of [-1,1]){
+     box(x,1.38,side*1.197,.29,2.84,.26,wood);
+     box(x,2.48,side*.946,.25,.85,.173,wood,0,0,-side*.748);
+     for(const y of [.27,2.32,2.68])box(x,y,side*1.197,.32,.139,.294,iron);
+    }
+    box(x,2.92,0,.33,.3,2.96,wood);
+    box(x,2.72,0,.2,.097,.31,iron);
+    glow(x,2.57,0,.15,.23,.16,'#ffc671');
+   }
+   add(new T.PointLight('#ff9a43',4.6,5.8),1.32,2.28,.05,parent);
+   // A gated working tunnel, with the last timbers receding behind it.
+   for(let i=-5;i<=5;i++)box(-7.26,1.35,i*.198,.06,2.17,.049,iron);
+   for(const y of [.32,1.18,2.41])box(-7.26,y,0,.108,.11,2.23,iron);
    parent=root;
-   for(const x of [-3.6,-2.6])box(x,.15,0,.12,.22,35,iron);
-   for(let j=-18;j<18;j++)box(-3.1,.07,j,1.94,.15,.23,wood);
+   const curve=new T.CatmullRomCurve3([[-3.48,5.84],[-3.48,3.35],[-3.72,2.05],[-4.72,.74],[-6.08,.09],
+    [-7.44,0],[-10.42,0],[-12.52,0],[-14.59,-.19]].map(([x,z])=>new T.Vector3(x,0,z)));
+   const length=curve.getLength(),pieces=Math.ceil(length/.165);
+   function railPoint(t,side){
+    const p=curve.getPointAt(t),d=curve.getTangentAt(t);
+    return {x:p.x-d.z*side,z:p.z+d.x*side,yaw:Math.atan2(d.x,d.z)};
+   }
+   const track=add(new T.Group());track.name='Curved ore siding';
+   track.userData.walkVolumes=[[-3.48,0,5.58,1.96,.84,.32,'box']];
+   // Sweep a continuous steel section. Both rails follow the same normals,
+   // so the gauge stays fixed even on the tight inside of the curve.
+   const vertices=[],indices=[],colors=[],grey=new T.Color();
+   for(const side of [-.49,.49]){
+    const profile=[[-.104,.105],[.104,.105],[.104,.142],[.035,.155],[.035,.218],[.077,.221],[.077,.262],[-.077,.262],[-.077,.221],[-.035,.218],[-.035,.155],[-.104,.142]];
+    for(let i=0;i<=pieces;i++){
+     for(const [j,[offset,y]] of profile.entries()){
+      const q=railPoint(i/pieces,side+offset),n=vertices.length/3;
+      vertices.push(q.x,y,q.z);
+      grey.set(y>.25?'#b3acab':y>.2?'#66524a':'#49362d');
+      colors.push(grey.r,grey.g,grey.b);
+      if(i&&j)indices.push(n-13,n-1,n,n-13,n,n-12);
+     }
+    }
+   }
+   const rails=new T.BufferGeometry();
+   rails.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+   rails.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+   rails.setIndex(indices);rails.computeVertexNormals();
+   const steelRail=add(new T.Mesh(rails,solid('#ffffff',{metalness:.6,roughness:.46,side:T.DoubleSide,vertexColors:true})),0,0,0,track);
+   steelRail.name='Steel rail heads';steelRail.castShadow=steelRail.receiveShadow=true;
+   parent=track;
+   const count=Math.ceil(length/.69);
+   for(let j=0;j<count;j++){
+    const t=(j+.5)/count,q=railPoint(t,0);
+    box(q.x,.047,q.z,1.83,.137,.216,j%3?wood:'#684331',0,q.yaw);
+    for(const side of [-1,1]){
+     const p=railPoint(t,.66*side);
+     box(p.x,.137,p.z,.096,.069,.108,iron,0,q.yaw);
+    }
+   }
+   for(const side of [-1,1])box(-3.48+side*.5,.42,5.6,.18,.96,.22,iron);
+   box(-3.48,.72,5.55,1.96,.31,.23,wood);
+   for(let i=-3;i<=3;i++)box(-3.48+i*.231,.72,5.425,.112,.253,.035,i%2?rust:'#e1b34c',.34);
+   parent=root;
   }
   const sweep=(path,r,sides=10)=>new T.TubeGeometry(new T.CatmullRomCurve3(path.map(p=>new T.Vector3(...p))),24,r,sides,false);
   // Elliptical sections with broad, almost flat sides soften the sill, hood
@@ -2109,7 +2214,8 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    // Only the lower stones need to make way for the entrance.
    const entrance=woods&&z>.78;
    const g=group(12*x,12*z,3.8,18,true),rows=[];
-   for(let j=entrance?3:0;j<6;j++){
+   const siding=mine&&x<-.81;
+   for(let j=entrance||siding?3:0;j<6;j++){
     const inset=j<3?random():1+(j-3)*2.1;
     const size=3.2+random();
     rows.push([-inset*x,j*3.15,-inset*z,size,3.45,size,
@@ -2296,7 +2402,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   build(place,key,night,sample=()=>({height:0,land:true}),clearance=()=>true,options={}){
    clear();span=null;const random=seeded(key+' '+place);
    if(place==='volcano'||place==='waste'){
-    hazardBridge(place,sample,seeded('crossing '+key));
+    hazardBridge(place,sample,seeded('crossing '+key),woods?options.crossing:null);
     const free=clearance;
     clearance=(x,z)=>crossingAt(x,z,woods?1.95:.79)===null&&free(x,z);
    }

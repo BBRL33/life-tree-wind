@@ -1350,7 +1350,8 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   const previousHeight=env.nearHeight;env.nearHeight=null;
   setKit().set(list,{frozen:env.frozen,isle:pl.isle?pl.isle*SHORE:0,sea:!!pl.sea,built:!!pl.built,industrial:!!pl.acid,reach:env.reach||2.5,
    terrainKey:[env.place,env.variant,storyKey].join(':'),enclosed:!!(pl.roof||pl.cave),canGrade:env.rolling,openWater:!!pl.water,
-   channel:pl.stream?channel:null,bank,architecture:env.architecture,architectureSeed:env.picture,groundAt:setGroundAt});
+   channel:pl.stream?channel:null,bank,architecture:env.architecture,architectureSeed:env.picture,
+   groundAt:env.variant==='mine'?(x,z)=>nature.mineReserve(x,z,.12)?{height:0,land:false}:setGroundAt(x,z):setGroundAt});
   env.nearHeight=previousHeight;
   stageSet.dress(env.sc);app.reportPlacement?.(stageSet.omitted);
   const pads=stageSet.placement.filter(p=>p.grade);
@@ -1899,6 +1900,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   const districtKey=pl.urban?pl.urban+':'+env.architecture+':'+env.variant:'';if(districtKey!==settlementKey){if(settlement){land.remove(settlement.g);settlement.dispose();settlement=null;}settlementKey=districtKey;if(districtKey){settlement=buildSettlement(pl.urban,env.architecture,{hazed,seeded,glowTex,groundTextures:GT,compact,variant:env.variant});settlement.g.position.y=GROUND_Y;land.add(settlement.g);}}
   env.mapRadius=80;env.nearHeight=env.outerHeight=null;
   if(!painted&&pl.far)horizonLine(pl.far,pl.farCol,sc,season,sea,!!isle,groundCol);else terrainHeight=()=>0;env.originalHeight=terrainHeight;env.terrainColor=groundCol.clone().multiplyScalar(1.12);placeSet();const clear=(x,z)=>{
+   if(s.variant==='mine'&&nature.mineReserve(x,z,.54))return false;
    if(s.place==='waste'&&Math.abs(z)<1.6&&x< -2&&x> -9||
     s.place==='volcano'&&Math.abs(z-6.45)<1.6&&Math.abs(x-nature.vent.path(6.45))<3.7)return false;
    if(s.place==='liminal'&&s.variant==='highway'&&Math.abs(x+6)<3.28)return false;
