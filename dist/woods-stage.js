@@ -5,6 +5,7 @@ import {arrange,buildWorld} from './woods-world.js?v=93';
 import {createWalker,collectWalkShapes} from './walk.js?v=93';
 import {createWalkBody} from './walk-body.js?v=93';
 import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=93';
+import {sharedLayout} from './woods-links.js?v=93';
 import {entryFor} from './woods-routes.js?v=93';
 
 const $=id=>document.getElementById(id),V=T.Vector3;
@@ -42,23 +43,30 @@ export function mount(selectTree){
  Object.assign(controls,{minDistance:2,maxPolarAngle:Math.PI*.48,enablePan:true,enableDamping:true,zoomSpeed:.95});
  const pointer=new T.Vector2(),ray=new T.Raycaster();
  let press,field,area,body,settingsHome;
- const settings=$('settingsMenu'),ride=$('ride');
+ const settings=$('settingsMenu'),ride=$('ride'),legend=host.querySelector('.grove-legend');
  qualityControl(settings,studio,invalidate);
  const selected=()=>seats.find(s=>s.id===selection)||seats[0];
  const walker=createWalker({
   camera,controls,host:$('stage3d'),ground:0,
-  site:()=>({pl:{},entry:entryFor(selected()),trunkRadius:0,mapRadius:250}),
+  site:()=>({pl:{},entry:entryFor(selected()),trunkRadius:0,mapRadius:field.walkDiameter||250}),
   surface:(x,z)=>field.walkSurface(x,z),
   splash:studio.wake.splash,
   blocked:(x,z)=>field.blocked(x,z),
+  collisionLayer:p=>field.transport.follow(p),
+  gradeAt:(x,z)=>field.transport.gradeAt(x,z),
   colliders:range=>{
-   // Capture both floors once. Walk resolves only contacts at foot height.
-   for(const g of world.children)g.visible=true;
-   return collectWalkShapes(T,world,range);
+   const shown=field.surface.visible;field.surface.visible=true;
+   const shapes=collectWalkShapes(T,field.surface,range);field.surface.visible=shown;
+   for(const s of seats)if(s.room){
+    const visible=s.room.visible;s.room.visible=true;
+    for(const shape of collectWalkShapes(T,s.room,range)){shape.layer=s;shapes.push(shape);}
+    s.room.visible=visible;
+   }
+   return shapes;
   },
   contact(p,feet,h,dt,push){
-   for(const s of seats)if(s.contacts&&Math.hypot(s.x-p.x,s.z-p.z)<13){
-    s.contacts.resolve({get x(){return p.x-s.x;},get z(){return p.z-s.z;}},feet,h,dt,push);
+   for(const s of seats)if(s.contacts&&(s.room?field.transport.inside?.seat===s:!field.transport.inside)&&Math.hypot(s.x-p.x,(s.room?s.stop.center:s.z)-p.z)<13){
+    s.contacts.resolve({get x(){return p.x-s.x;},get z(){return p.z-(s.room?s.stop.center:s.z);}},feet,h,dt,push);
    }
   },
   activate(){
@@ -70,7 +78,7 @@ export function mount(selectTree){
   },
   pose:s=>body.pose(s),
   deactivate(){
-   body.exit();links.visible=!portrait;area=null;ride.hidden=true;
+   body.exit();links.visible=!portrait;area=null;ride.hidden=true;legend.hidden=false;
    host.style.removeProperty('--descent');field.transport.reset();host.classList.remove('submerged');
    if(settingsHome){settingsHome.append(settings);settings.setAttribute('popover','auto');}
    caption();invalidate();
@@ -92,26 +100,25 @@ export function mount(selectTree){
   const {x,y,z}=camera.position,{transport}=field;
   const surface=walker.active?field.walkSurface(x,z):null;
   const seat=surface?.seat||null;
-  const dive=surface?.dive?T.MathUtils.smoothstep(-y,0,.84):0;
+  const dive=field.realm==='reef'?1:surface?.dive?T.MathUtils.smoothstep(-y,0,.84):0;
   const stop=walker.active?transport.near(camera.position):null;
   const focused=walker.active?null:portrait;
   field.walking=walker.active;
-  const entering=walker.active&&stop?.below&&!transport.upper&&!walker.riding&&!walker.paused;
-  if(entering&&Math.hypot(x-stop.x,z-stop.z)<(stop.kind==='noclip'?1.13:.79))board();
-  const inside=walker.active?(transport.upper?.below?transport.upper.seat:stop?.below?stop.seat:seat):focused;
-  const below=inside?.room&&y< -5?inside:null;
+  const below=walker.active?transport.inside?.seat:focused?.room&&(!flight||flight.k>.5)?focused:null;
   field.below=below;field.surface.visible=!below;
   for(const s of seats)if(s.room)s.room.visible=s===below;
-  const cover=walker.active?transport.blackout:focused?.room&&flight?1-T.MathUtils.smoothstep(Math.abs(y+5),0,4.5):0;
+  const cover=!walker.active&&focused?.room&&flight?1-T.MathUtils.smoothstep(Math.abs(flight.k-.5),0,.23):0;
   host.style.setProperty('--descent',String(cover));
-  const space=(seat||focused)?.stop?.kind==='ship'?T.MathUtils.smoothstep(y,5,14):0;
+  const space=field.realm==='space'?1:(seat||focused)?.stop?.kind==='ship'?T.MathUtils.smoothstep(y,5,14):0;
   field.space.value=space;field.waterDepth.value=dive;
   if(area!==seat||host.classList.contains('submerged')!==(dive>0)){
    area=seat;host.classList.toggle('submerged',dive>0);caption();
   }
+  // The floor display is at eye level above the moving cab doors.
+  if(legend.hidden!==walker.riding)legend.hidden=walker.riding;
   ride.hidden=!stop||walker.riding||walker.paused;
   if(!ride.hidden){
-   const action=transport.upper?stop.below?'Return to the surface':'Return to the ground':stop.below?stop.kind==='noclip'?'Noclip through floor':'Enter '+stop.name:stop.kind==='ship'?'Fly to '+window.TreeModel.PLACES[stop.seat.setting.place].name:'Take the '+stop.name+' up';
+   const action=stop.kind==='cable'?'Gondola to '+stop.other.title:transport.upper?'Return to the ground':stop.kind==='ship'?'Fly to '+window.TreeModel.PLACES[stop.seat.setting.place].name:'Take the '+stop.name+' up';
    const hint=matchMedia('(pointer: coarse)').matches?action:'E · '+action;
    if(ride.textContent!==hint)ride.textContent=hint;
   }
@@ -135,8 +142,8 @@ export function mount(selectTree){
   const s=seat.setting,m=window.TreeModel;
   const variant=!['original','detail'].includes(s.variant)&&m.VARIANTS[s.place]?.[s.variant];
   $('groveTitle').textContent=(sounding===seat.id?'Playing · ':'')+seat.title;
-  const where=seat.stop?seat.stop.name:seat.palette?.reef?'lake shore':seat.palette?.inside?'passage':null;
-  const context=host.classList.contains('submerged')?'Underwater':where&&!area?'Walk from the '+where:m.SEASONS?.[s.season]?.name||s.season;
+  const where=seat.direct?null:seat.stop?seat.stop.name:seat.palette?.reef?'lake shore':seat.palette?.inside?'passage':null;
+  const context=host.classList.contains('submerged')?'Underwater':seat.direct&&field.label!==(variant||m.PLACES[s.place]?.name)?field.label:where&&!area?'Walk from the '+where:m.SEASONS?.[s.season]?.name||s.season;
   $('grovePlace').textContent=[m.TREES[seat.kind]?.name,variant||m.PLACES[s.place]?.name,context].join(' · ');
   for(const t of seats){
    t.pin.setAttribute('aria-pressed',String(t.id===selection));
@@ -180,18 +187,20 @@ export function mount(selectTree){
   const target=box.getCenter(new V());
   const inside=s.palette.inside,reef=s.palette.reef;
   const reach=Math.max(5,Math.max(extent.y+1.13,extent.x/camera.aspect+1.4)*1.61+extent.z*.28);
-  const bearing=s.stop?-.43:s.site.falls||s.site.cliffFalls?-.32:.19;
-  const direction=new V(inside?0:bearing,inside?.08:reef?1.23:.21,1).normalize();
+  const bearing=s.setting.place==='rooftop'?-1.56:s.stop?-.43:s.site.falls||s.site.cliffFalls?-.32:.19;
+  const direction=new V(inside?0:bearing,inside?.08:reef?1.23:s.setting.place==='rooftop'?.72:.21,1).normalize();
   // Look out from the entrance rather than down through a cave roof.
-  const distance=inside?Math.min(reach,Math.max(3.8,extent.y*.72+extent.z*.25)):reef?Math.max(reach,11):reach;
+  const distance=s.setting.variant==='tomb'?3.04:inside?Math.min(reach,Math.max(3.8,extent.y*.72+extent.z*.25)):reef?Math.max(reach,11):reach;
   let fov=39;
   if(inside){
-   target.x=s.x;target.z=s.z;
+   target.x=s.x;target.z=s.room?s.stop.center:s.z;
+   if(s.setting.variant==='tomb')target.y=s.floor+2.48;
    const span=Math.max(extent.y+.65,extent.x/camera.aspect+.45);
    fov=T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(span*.55/(distance-.24*extent.z))),62,99);
   }
   const end=target.clone().addScaledVector(direction,distance);
-  end.y=Math.max(end.y,s.floor+2);
+  end.y=s.setting.variant==='tomb'?s.floor+1.88:Math.max(end.y,s.floor+2);
+  if(s.setting.variant==='tomb')fov=Math.max(fov,99);
   portrait=s;portraitRange=Math.max(20,end.distanceTo(target)*1.4);links.visible=false;
   flight={start:camera.position.clone(),look:controls.target.clone(),end,target,from:camera.fov,fov,k:animate&&motion?0:1};
   invalidate();
@@ -223,8 +232,18 @@ export function mount(selectTree){
     box.expandByPoint(new V(t.x+3.8,t.stop.high,t.z-3.8));
    }
   }
+  if(field.network){
+   for(const t of seats){
+    const r=field.indoor?8:5;
+    box.expandByPoint(new V(t.x-r,t.floor-.24,t.z-r));
+    box.expandByPoint(new V(t.x+r,t.floor+.22,t.z+r));
+   }
+   for(const c of field.network.cells?.values()||[]){
+    box.expandByPoint(new V(c.x*field.network.pitch,field.network.height,c.z*field.network.pitch));
+   }
+  }
   box.getCenter(center);box.getSize(size);
-  const half=Math.tan(T.MathUtils.degToRad(camera.fov*.5)),tilt=seats.some(t=>t.palette.inside)?1.42:seats.some(t=>t.palette.reef)||size.z>11?.91:.44;
+  const half=Math.tan(T.MathUtils.degToRad(camera.fov*.5)),tilt=field.indoor?2.31:seats.some(t=>t.palette.inside)?1.42:seats.some(t=>t.palette.reef)||size.z>11?.91:.44;
   range=Math.max(6,Math.max(size.x/camera.aspect,size.y+.65*size.z)/(half*2)*1.13+.47*size.z);
   camera.far=Math.max(360,range*1.7+160);camera.updateProjectionMatrix();
   controls.maxDistance=Math.max(45,range*1.5);controls.target.copy(center);
@@ -253,11 +272,11 @@ export function mount(selectTree){
   cancelAnimationFrame(raf);raf=0;
  }
  async function update(woods){
-  const scale=window.TreeWoods.sizes[woods.size]||1,theme=window.TreeWoods.background(woods);
-  const key=JSON.stringify([woods.trees,theme,scale]);
+  const scale=window.TreeWoods.sizes[woods.size]||1,plan=window.TreeWoods.setting(woods);
+  const key=JSON.stringify([woods.trees,plan,scale]);
   if(previousKey===key){connect(woods);return;}
   clear();
-  const ticket=serial,plans=arrange(woods.trees.map(t=>({...window.TreeModel.sceneOf(t.design),x:t.x,y:t.y})),scale);
+  const ticket=serial,plans=sharedLayout(arrange(woods.trees.map(t=>({...window.TreeModel.sceneOf(t.design),x:t.x,y:t.y})),scale),plan.realm);
   const budget=Math.min(26000,Math.floor((matchMedia('(max-width: 820px)').matches?52000:112000)/woods.trees.length));
   loading.textContent='Growing the woods…';
   // Give bark, leaf veins and ground tiles time to arrive on a cold load.
@@ -267,7 +286,7 @@ export function mount(selectTree){
    loading.textContent='Growing tree '+(i+1)+' of '+plans.length+'…';
    const tree=studio.growTree(t.design,budget);
    const bounds=new T.Box3().setFromObject(tree.model),extent=bounds.getSize(new V());
-   const interior=tree.setting.variant==='backrooms'||tree.setting.place==='cave';
+   const interior=tree.setting.variant==='tomb'||tree.setting.variant==='backrooms'||tree.setting.place==='cave';
    const height=tree.setting.place==='reef'?4.77:interior?6.55:8.3;
    const scale=Math.min(1.55,height/Math.max(1,extent.y),(interior?5.25:7.55)/Math.max(1,extent.x,extent.z));
    tree.model.scale.setScalar(scale);tree.model.name=t.design.title;
@@ -280,7 +299,7 @@ export function mount(selectTree){
    await turn();
   }
   if(ticket!==serial)return;
-  field=buildWorld(studio,world,seats,ticks,theme,scale);
+  field=buildWorld(studio,world,seats,ticks,plan.theme,scale,plan);
   loading.textContent='Planting the forest floor…';
   await field.ready;
   if(ticket!==serial)return;
@@ -307,7 +326,6 @@ export function mount(selectTree){
   if(walker.active){
    walker.move(dt);body.show(window.DodonaUI.walkBody());
   }else advanceCamera(dt);
-  if(portrait?.room&&!flight&&!walker.active&&camera.position.y> -5.1){fit();}
   if(portrait&&!flight&&!walker.active&&camera.position.distanceTo(controls.target)>portraitRange){
    portrait=null;links.visible=true;camera.fov=39;camera.updateProjectionMatrix();
   }
@@ -324,7 +342,8 @@ export function mount(selectTree){
     m.count=Math.min(m.instanceMatrix.count,Math.round(limit));
    }
   }
-  if(field.water&&!field.below)studio.reflect(field.water,field,elapsed,motion?dt:0);
+  if(field.water&&!field.below&&field.realm!=='reef')studio.reflect(field.water,field,elapsed,motion?dt:0);
+  field.preview?.();
   studio.draw(effects);
   loading.hidden=true;
   if(!raf&&(motion||walker.active||dirty||!studio.loaded()))raf=requestAnimationFrame(frame);

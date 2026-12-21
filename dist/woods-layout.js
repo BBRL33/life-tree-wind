@@ -17,7 +17,7 @@ function setupWoodsLayout(current,apply,openGrove){
   for(const [key,label] of Object.entries(sizeNames))$(id).add(new Option(label,key));
  }
  function summary(w){
-  return (w.trees.length?W.themes[W.background(w)][0]+' · ':'')+Math.round(W.sizes[w.size]*100)+'% spacing';
+  return (w.trees.length?W.setting(w).label+' · ':'')+Math.round(W.sizes[w.size]*100)+'% spacing';
  }
  function refresh(){
   const w=current();

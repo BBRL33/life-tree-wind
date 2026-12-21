@@ -4,8 +4,11 @@
 
 - Added a Layout map to Woods. Connected loops form rings. Drag habitats or use the arrow keys, choose a habitat size and select Connect trees to rebuild the landscape.
 - Added nine Woods backgrounds with automatic matching, walking paths, railway stops and gradual blends between story filters.
-- Moved caves, mines, tombs and the Backrooms underground. Walk through the entrance or across the yellow carpet. Use E or tap the return button at the entrance to come back up.
-- Browse 13 example woods with preview images, search and a habitat size filter.
+- Choose for me now checks the entire collection before choosing a specialized background. From roofs to stars starts in the city.
+- Matching habitats share rooftop footbridges, island gondolas, underground galleries, a seabed or a planetary landscape. In a mixed wood, walk down the stairs to caves, mines and tombs. Approach the yellow doors to see and enter the Backrooms.
+- Added carved gateways, crystal and ice tunnels, and a burial hall with bronze coffins, jade seals and suspended chains.
+- Rooftop gardens now share one skyline with consistent windows and lighting. Mixed woods use an enclosed lift with a floor display, moving doors and a two-sided cabin.
+- Browse 17 example woods with preview images, search and a habitat size filter. Try Above the avenue, The last gondola, Beyond the lanterns and Between the reefs.
 
 - Woods now shares the viewer’s WebGL lighting, shadows, water reflections and story filters. Select a tree or its number to move closer. Use Show all trees to return to the whole landscape.
 - Added local weather, animated wildlife, detailed planting, waterfalls, city blocks and rooftop skylines. Cave walls and atrium galleries clear the orbit camera and stay solid in Walk.

@@ -18,7 +18,8 @@
 .wood-card small{font-weight:500}
 .wood-stills{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:2px;width:calc(100% + 30px);margin:0 -15px 8px;aspect-ratio:2;background:var(--well);overflow:hidden}
 .wood-stills img{width:100%;height:100%;min-height:0;object-fit:cover}
-.wood-stills img:first-child{grid-row:span 2}
+.wood-stills img:first-child,.wood-stills img:nth-child(2):last-child{grid-row:span 2}
+.wood-stills:has(img:nth-child(2):last-child){grid-template-columns:1fr 1fr}
 .wood-card:hover{border-color:var(--brand)}
 .plan-body{margin:14px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,30%);gap:18px}
 .plan-side{display:flex;flex-direction:column;gap:8px;min-height:0}

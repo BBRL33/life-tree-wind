@@ -10,7 +10,7 @@ const GROVES=[
   trees:['canopy','field-reef','field-mountain'],links:['Trust in the quiet','The long way home']},
  {id:'heights',size:'expansive',shape:'arc',title:'From roofs to stars',about:'An elevator to a rooftop garden, a sky lift and two flights beyond Earth.',key:'A',tempo:94,
   trees:['skyline','ink','signal','gravity'],links:['A view above the street','Further than we thought','A familiar light']},
- {id:'depths',shape:'bend',title:'Below the streets',about:'Enter a crystal cave, slip through a yellow floor and descend into a buried tomb.',key:'F',tempo:80,
+ {id:'depths',shape:'bend',title:'Below the streets',about:'Descend a crystal stair, open a door into the Backrooms and explore a buried tomb.',key:'F',tempo:80,
   trees:['echo','liminal-backrooms','ruins-tomb'],links:['The last light','Voices through stone']},
  {id:'table',size:'spacious',loop:'Pass it on',title:'Around one table',about:'Four stories about food and who it is made for.',key:'F',tempo:84,
   trees:['peel','kitchens','courtyard-detail','tea-detail'],links:['A recipe nobody wrote down','Cooking for someone at home','A place kept at the table']},
@@ -30,10 +30,19 @@ const GROVES=[
   trees:['press','kites','cups','wire'],links:['Autumn hands','Making time','Under glass'],shape:'ridge'},
  {id:'coast',title:'Lights along the shore',about:'Find the lighthouse across the sea stacks, atoll and coral shelf.',key:'A',tempo:88,
   trees:['lighthouse','field-stacks','drift','reef-original'],links:['A light in fog','Safe anchorage','Below the waves'],loop:'The beacon',size:'expansive'},
- {id:'launch',title:'A second sky',about:'Take a spacecraft from a lunar outpost to a pair of distant worlds.',key:'D',tempo:92,
-  trees:['moon-detail','signal','orbit-detail'],links:['Lift-off','Unfamiliar constellations'],size:'spacious',shape:'bend'}
+ {id:'launch',title:'A second sky',about:'Walk from a lunar basin into a field of floating crystals under one sky.',key:'D',tempo:92,
+  trees:['moon-detail','signal','orbit-detail'],links:['Across the basin','Unfamiliar constellations'],size:'spacious',shape:'bend'},
+ {id:'skyline-path',title:'Above the avenue',about:'Cross a lit footbridge from a high garden to a rooftop table for one.',key:'F',tempo:88,
+  trees:['skyline','rooftop-detail'],links:['An evening invitation'],shape:'pair'},
+ {id:'cableway',title:'The last gondola',about:'Ride a cable car between two islands above the clouds. Press E or tap at the platform.',key:'C',tempo:98,
+  trees:['ink','skyland-detail'],links:['Room for one more'],size:'expansive',shape:'pair'},
+ {id:'galleries',title:'Beyond the lanterns',about:'Follow the lamps through crystal, limestone and ice to an old mine.',key:'D',tempo:74,
+  trees:['echo','cave-limestone','cave-ice','cave-mine'],links:['Resonance','Stillness','The last shift'],shape:'arc'},
+ {id:'shoal',title:'Between the reefs',about:'Follow the fish across the seabed between two coral gardens.',key:'G',tempo:69,
+  trees:['field-reef','reef-original'],links:['Two quiet voices'],size:'spacious',shape:'pair'}
 ];
 const shapes={
+ pair:[[-.61,0],[.61,0]],
  bend:[[-1.08,.55],[0,-.48],[1.18,.12]],
  arc:[[-1.65,.62],[-.62,-.47],[.62,-.55],[1.49,.48]],
  ridge:[[-1.65,-.65],[-.6,.26],[.57,-.48],[1.28,.67]]

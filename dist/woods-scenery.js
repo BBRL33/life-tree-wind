@@ -46,7 +46,7 @@ export function outerTerrain(theme,x,z,y,color,cover,mix,broad,grain,noise){
 // Join approach points in a short spanning network. The pathfinder works
 // in metre cells and steers around the occupied core of each habitat.
 export function trails(seats,scale){
- const starts=seats.map(s=>({x:s.x,z:s.z+(s.palette.reef?8.7:s.palette.route==='street'?4.8:s.palette.raised?6.4:s.palette.inside?4.6:4.1)}));
+ const starts=seats.map(s=>({x:s.x,z:s.z+(s.direct?0:s.palette.reef?8.7:s.palette.route==='street'?4.8:s.palette.raised?6.4:s.palette.inside?4.6:4.1)}));
  const paths=[],connected=[starts[0]],todo=starts.slice(1);
  const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
  const x0=Math.floor(min(...starts.map(s=>s.x)))-11,z0=Math.floor(min(...starts.map(s=>s.z)))-18;
@@ -59,7 +59,7 @@ export function trails(seats,scale){
   for(const s of seats){
    const dx=abs(p.x-s.x),dz=p.z-s.z,r=hypot(dx,dz);
    if(r>12*scale)continue;
-   const margin=s.palette.reef?8.2:s.palette.route==='street'?8.5:s.palette.raised?6.3:s.palette.inside?4.7:5.86;
+   const margin=s.direct?0:s.palette.reef?8.2:s.palette.route==='street'?8.5:s.palette.raised?6.3:s.palette.inside?4.7:5.86;
    if(s.setting.place==='volcano'&&p.x>s.x-.52&&p.x<s.x+4.55&&dz> -10.5&&dz<8.11){
     map[i]=180;continue;
    }
@@ -142,7 +142,7 @@ export function backdrop(studio,world,seats,field){
  const city=theme==='city',dry=['dunes','basalt','space'].includes(theme);
  const pine=['ice','valley'].includes(theme);
  const rocky=dry||pine||theme==='coast';
- if(city){
+ if(city&&!field.roofs?.length){
   // Use the same glazed facades and rooftop equipment as the local city.
   const blocks=studio.buildSettlement('city','plain',{hazed:m=>m,compact:true,seeded:studio.seeded,
    skylineOnly:true,groundTextures:studio.GT,glowTex:studio.glowTex,woodsFloor(x,z){
@@ -169,9 +169,9 @@ export function backdrop(studio,world,seats,field){
    const width=size*(.41+.4*far);
    if(field.pathAt(x,z)<width+1.35)continue;
    const h=monolith?size*2.07:width*(theme==='coast'?.97:.51);
-   const tint=theme==='dunes'?'#b7704f':theme==='ice'?'#abbcca':theme==='space'?'#786297':theme==='basalt'?'#504346':'#887f70';
+   const tint=theme==='dunes'?'#b7704f':theme==='ice'?'#abbcca':theme==='space'?field.lunar?'#888796':'#786297':theme==='basalt'?'#504346':'#887f70';
    add('rock',x,y+h*.12,z,width,h,width*.76,tint);
-   if(theme==='space'&&monolith)add('prism',x,y+h,z,.42,h*.7,.36,'#ae8cf1');
+   if(theme==='space'&&!field.lunar&&monolith)add('prism',x,y+h,z,.42,h*.7,.36,'#ae8cf1');
   }else{
    if(city&&d>21||theme==='fields'&&abs(sin((x*.78+z*.63)*PI/8))>.31)continue;
    if(theme==='ice'&&rand()<.6)continue;

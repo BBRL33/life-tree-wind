@@ -1,0 +1,327 @@
+import * as T from 'three';
+import {builder} from './woods-routes.js?v=93';
+
+const {abs,max,min,hypot,PI,sin}=Math;
+
+// Continuous hewn bore, with longitudinal seams rather than repeated
+// panels. The end ring sits flush against the outside rock face.
+function rockBore(studio,group,s,rand,ice,mine,b){
+ const geo=new T.BufferGeometry(),pos=[],uv=[],cols=[],index=[];
+ const width=44,rows=172,angle=Math.atan2(s.low-s.high,s.length);
+ const noise=studio.groundNoise;
+ const crystal=s.seat.setting.variant==='crystal',c=new T.Color();
+ const stone=ice?'#8aafcb':mine?'#806951':crystal?'#635774':'#988776';
+ for(let i=0;i<=rows;i++){
+  const z=i*s.length/rows,base=z*Math.tan(angle);
+  for(let j=0;j<=width;j++){
+   const a=j*PI/width,x=Math.cos(a),rise=Math.sin(a);
+   const long=noise(z*.43,j*.12,4),short=noise(z*3,j*.24,3);
+   const seam=abs(sin(z*2.21+3.74*a+long*3.2));
+   const d=.148*long+.075*short-.087*(1-seam)**3;
+   // Turn the lower part of the arch into nearly vertical side walls.
+   const r=Math.sign(x)*(1-(1-abs(x))**2.6);
+   pos.push(r*(.984+d),base-.23+rise*(2.58+d),z);
+   uv.push(a*1.3,z*.62);
+   c.set(stone).multiplyScalar(.38+.73*long+.41*short+.23*seam);
+   if(seam<.18)c.lerp(new T.Color(ice?'#d1e7ee':'#c7935f'),.26);
+   cols.push(c.r,c.g,c.b);
+   const n=i*(width+1)+j;
+   if(i&&j)index.push(n-width-2,n-1,n,n-width-2,n,n-width-1);
+  }
+ }
+ for(const [name,values,stride] of [['position',pos,3],['uv',uv,2],['color',cols,3]])
+  geo.setAttribute(name,new T.Float32BufferAttribute(values,stride));
+ geo.setIndex(index);geo.computeVertexNormals();
+ const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:ice?.38:.96,side:T.DoubleSide,
+  emissive:ice?'#184866':crystal?'#30253f':'#3d3021'});
+ if(studio.GT.rock){mat.map=studio.GT.rock.map;mat.normalMap=studio.GT.rock.nor;mat.normalScale.setScalar(.85);}
+ mat.userData.mineral=true;
+ const lining=new T.Mesh(geo,mat);lining.name='Stratified tunnel';lining.receiveShadow=true;
+ group.add(lining);
+ for(let i=0;i<186;i++){
+  const z=rand()*s.length,y=z*Math.tan(angle),sign=rand()<.5?1:-1;
+  const w=.019+rand()**2*.147;
+  b('pod',i%3?stone:'#686060',sign*(.835+.22*rand()),y+.022,z,w,.67*w,w*1.36,rand()*PI);
+  if((crystal||ice)&&i%8===0)for(let j=0;j<4;j++){
+   const h=.096+rand()*.42;
+   b('quartz',ice?'#81cee4':j%2?'#7acac3':'#b18dd9',sign*(.997-.056*j),y+h*.31,z,h*.254,h,h*.21,rand(),sign*rand()*.84);
+  }
+  if(i%3===0&&!mine){
+   const t=(rand()-.5)*1.21;
+   b('quartz',stone,t,y+2.421-.2*abs(t),z,.1,.13+rand()*.36,.113,0,PI);
+  }
+ }
+ if(mine){
+  // A sagging conduit with iron ties follows the line of timber frames.
+  const curve=new T.CatmullRomCurve3(Array.from({length:74},(_,j)=>{
+   const z=j/73*s.length;
+   return new T.Vector3(.562,1.96+z*Math.tan(angle)-.093*abs(sin(PI*z/2)),z);
+  }));
+  group.add(new T.Mesh(new T.TubeGeometry(curve,135,.023,7,false),new T.MeshStandardMaterial({color:'#2b2523'})));
+ }
+}
+
+function adornEntrance(studio,group,s,b){
+ const type=s.seat.setting.variant,ruin=type==='tomb',mine=type==='mine',cold=type==='ice';
+ const rand=studio.seeded('mouth '+s.seat.id);
+ const metal='#5b4939',gold='#b9904a',brick='#5b4541',red='#883e31';
+ if(s.kind==='door'){
+  for(const sign of [-1,1]){
+   for(const y of [.23,1.37,2.45])b('round',metal,sign*1.109,y,3.57,.063,.18,.063);
+   for(let i=-3;i<=3;i++)b('box',i%2?'#e4bd59':'#483824',sign*1.191,.181+i*.036,3.529,.134,.022,.028,0,.22);
+  }
+  b('box','#1e453c',0,3.113,3.28,.859,.279,.171);
+  for(const t of [-1,1])b('box','#bff7c9',.181,3.119+.044*t,3.375,.15,.029,.027,0,t*-.648,true);
+  b('box','#bff7c9',.071,3.119,3.375,.331,.024,.027,0,0,true);
+  for(let k=-3;k<=3;k++)b('box',metal,k*.28,.028,3.335,.178,.013,.062);
+  return;
+ }
+ const stone=new T.MeshStandardMaterial({color:cold?'#a4cada':ruin?'#a2937c':'#8a8071',roughness:.94});
+ if(studio.GT.rock){stone.map=studio.GT.rock.map;stone.normalMap=studio.GT.rock.nor;}
+ stone.userData.mineral=true;
+ const variants=[0,1,2].map(j=>studio.nature.rock(j+7,4));
+ const lumps=new Map(variants.map(g=>[g,[]])),m=new T.Object3D();
+ for(let i=0;i<108;i++){
+  const side=i%2?1:-1,edge=i<74,top=i>=74&&i<94;
+  const x=edge?side*(1.99+rand()*1.86):top?(rand()-.5)*4.61:side*(1.1+rand()*.96);
+  const z=edge?-.49+rand()*4.15:top?1.96+rand()*.83:3.82+.67*rand();
+  const r=edge?.146+rand()**1.75*.97:top?.252+rand()*.47:.021+rand()*.142;
+  const y=top?3.52+rand()*.34:edge?rand()*(.46+max(0,3.21-abs(x))):.025;
+  m.position.set(x,y,z);m.rotation.set(rand(),rand()*PI,rand()*.46);
+  m.scale.set(r,r*(.61+rand()*.53),r*(.76+rand()*.25));m.updateMatrix();
+  lumps.get(variants[i%3]).push(m.matrix.clone());
+  if(!cold&&edge&&r>.27)for(let n=0;n<3;n++){
+   b('pod',n%2?'#657243':'#71794a',x+.134*n,y+r*.6,z,.79*r,.257*r,.73*r);
+  }
+ }
+ for(const [geo,pieces] of lumps){
+  const out=new T.InstancedMesh(geo,stone,pieces.length);
+  pieces.forEach((t,i)=>out.setMatrixAt(i,t));out.castShadow=out.receiveShadow=true;group.add(out);
+ }
+ if(ruin){
+  // A stepped lintel with a bronze key pattern, a central jade seal,
+  // and two receding carved posts mark the processional stair.
+  for(let j=0;j<4;j++)b('box',j%2?brick:metal,0,3.104+j*.128,3.058,3.98+j*.263,.14,.924+j*.096);
+  b('box',red,0,2.924,3.399,3.551,.428,.211);
+  for(let j=-6;j<=6;j++){
+   const x=j*.255;
+   for(let k=0;k<3;k++){
+    b('box',gold,x-.082+k*.072,2.915,3.526,.027,.217-k*.052,.038);
+    b('box',gold,x-.033+k*.049,2.822+k*.069,3.521,.129,.025,.033);
+   }
+  }
+  b('box',gold,0,2.962,3.584,.398,.398,.088,0,PI/4);
+  b('box','#3a7b67',0,2.962,3.639,.281,.281,.061,0,PI/4);
+ }
+ for(const side of [-1,1]){
+  if(ruin||mine){
+   b('box',ruin?red:'#69452d',side*1.352,1.406,3.353,.317,2.809,.334);
+   for(const y of [.194,.374,2.298,2.528,2.707]){
+    b('box',ruin?gold:metal,side*1.352,y,3.353,.41,.093,.391);
+    b('pod',metal,side*1.352,y,3.571,.061,.061,.038);
+   }
+   if(mine){
+    b('box','#68412b',0,2.768,3.302,3.54,.262,.412);
+    b('box','#855835',side*1.041,2.484,3.375,.134,1.041,.193,0,side*.81);
+   }
+  }else{
+   for(let k=0;k<16;k++){
+    const x=side*(1.59+rand()*.65),z=3.13+rand()*.44;
+    const h=.164+rand()*.671;
+    b('quartz',cold?'#afd7ec':type==='crystal'?'#78aea9':'#847064',x,.31*h,z,h*.283,h,h*.298,rand(),side*rand()*.67);
+   }
+   for(let k=0;k<29;k++){
+    const x=side*rand()*2.12,z=3.04+rand()*.22,h=.127+rand()**2*(abs(x)<1.08?.48:1.24);
+    b('quartz',cold?'#94dcee':'#857564',x,3.376-h*.5,z,.114,h,.116,0,PI);
+   }
+  }
+  for(const h of [1.261,1.377,1.651])b('box',metal,side*1.47,h,3.596,.256,.051,.247);
+  b('round','#ffce73',side*1.47,1.513,3.617,.141,.301,.141,0,0,true);
+ }
+}
+
+function stair(studio,s){
+ const {seat,gate,length,high,low}=s;
+ const group=new T.Group(),build=builder(group),b=build.piece;
+ const tomb=seat.setting.variant==='tomb',mine=seat.setting.variant==='mine',ice=seat.setting.variant==='ice';
+ const stone=tomb?'#69564a':ice?'#7497a8':'#584f48',wood=mine?'#7a5036':tomb?'#873d2a':stone;
+ const light=ice?'#9cecff':'#ffb257',rand=studio.seeded(seat.id+' passage');
+ group.position.set(seat.x,high,seat.z+gate);
+ group.name='Descending passage';group.userData.walkVolumes=[];
+ seat.room.add(group);
+ // Keep the walking surface continuous half a riser below the nosing.
+ if(!tomb)rockBore(studio,group,s,rand,ice,mine,b);
+ const count=72,rise=(low-high)/count,run=length/count;
+ for(let i=0;i<count;i++){
+  const h=rise*i,z=run*(i+.5);
+  b('box',i%2?stone:ice?'#83a8b6':'#71685d',0,h-rise*.36,z,2.51,rise*1.72,run+.004);
+  b('box',tomb?'#bb995d':'#b1a595',0,h+rise*.49,z+.101,2.28,.013,.039);
+  b('box',stone,0,h+2.94,z,2.83,.36,run+.01);
+  if(!tomb&&i%2===0)for(const sign of [-1,1]){
+   const c=ice?'#98eeff':mine?'#d6a966':'#8fb9c6';
+   b('box',c,sign*.738,h+rise*.54,z+.083,.263,.016,.044,0,0,true);
+  }
+  if(tomb){
+   for(const sign of [-1,1]){
+    b('box','#b9985c',sign*.861,h+rise*.49,z,.044,.013,.218);
+    b('box','#523f32',sign*.967,h+.128,z,.18,.309,.251);
+    if(i%4===0){
+     b('box','#b99e68',sign*.97,h+.328,z,.14,.16,.147);
+     b('pod','#708575',sign*.97,h+.459,z,.155,.175,.155);
+    }
+   }
+  }
+  for(const side of [-1,1]){
+   b('box',stone,side*1.31,h+1.32,z,.24,3.32,run+.023);
+   if(i%4===0){
+    for(let j=0;j<6;j++){
+     const c=rand()<.45?stone:ice?'#92abc1':tomb?'#857460':'#6a6259';
+     b('box',c,side*1.246,h+.49*j,z+.37,.215+.046*rand(),.478,.992);
+    }
+   }
+   if(i%8===0){
+    if(!mine&&!tomb){
+     b('box','#4e4231',side*.91,h+1.39,z,.241,.082,.21);
+     b('quartz',light,side*.88,h+1.573,z,.135,.292,.124,0,side*.21,true);
+     continue;
+    }
+    b('box',wood,side*1.09,h+1.14,z,.189,2.98,.17);
+    b('box','#433f35',side*.99,h+1.79,z,.288,.14,.32);
+    b('round',light,side*.995,h+2,z,.134,.32,.134,0,0,true);
+    b('box',wood,side*.87,h+2.39,z,.61,.12,.18,0,-side*.67);
+    if(tomb)for(let j=0;j<3;j++)b('box','#d1a959',side*1.09,h+.49+j*.57,z,.22,.064,.19);
+   }
+  }
+  if((mine||tomb)&&i%8===0)b('box',wood,0,h+2.57,z,2.48,.182,.21);
+ }
+ for(const side of [-1,1]){
+  b('box',stone,side*1.21,1.34,-1.19,.25,3.02,2.45);
+  if(!tomb)b('box',stone,side*2.17,1.55,-1.28,1.81,3.22,.31);
+ }
+ b('box',stone,0,-.077,-1.21,2.46,.15,2.46);
+ b('box',stone,0,2.77,-1.21,2.52,.18,2.46);
+ build.finish();
+ const lamp=new T.PointLight(light,tomb?5.7:11.4,7.1);
+ group.add(lamp);
+ return camera=>{
+  const t=T.MathUtils.clamp((camera.position.z-s.center-gate)/length,0,1);
+  lamp.position.set(.54,(low-high)*t+1.2,t*length-1.05);
+  lamp.intensity=(tomb?5.7:11.4)*T.MathUtils.smoothstep(camera.position.z-s.center,2.9,7);
+ };
+}
+
+function panels(s){
+ const leaves=[];
+ for(const side of [-1,1]){
+  const g=new T.Group(),m=builder(g),b=m.piece;
+  b('box','#c2a14d',side*.555,1.34,0,1.11,2.68,.074);
+  for(const y of [.58,1.734]){
+   b('box','#957039',side*.555,y,.049,.91,y<1?.86:1.29,.021);
+   b('box','#cdb062',side*.555,y,.067,.824,y<1?.78:1.21,.021);
+  }
+  b('box','#543a26',side*.143,1.07,.105,.105,.284,.045);
+  b('round','#d4bb77',side*.245,1.08,.154,.064,.269,.064,0,PI/2);
+  for(const z of [-1,1]){
+   b('box','#524329',side*.555,1.814,z*.081,.401,.618,.054);
+   b('box','#bcba99',side*.555,1.814,z*.114,.324,.526,.027);
+   for(let i=-3;i<=3;i++)b('box','#968b6b',side*.555,1.812+i*.073,z*.131,.332,.016,.016);
+   b('box','#9e8046',side*.565,.179,z*.079,1.01,.273,.029);
+  }
+  m.finish();g.userData.walkVolumes=[];leaves.push([g,side]);
+ }
+ return leaves;
+}
+
+// Project the view on the other side into the open frame. Only one nearby
+// opening needs a second pass. Clip at the door so terrain, other rooms
+// and the back of the door cannot appear in the view through it.
+export function doorViews(studio,world,field,ticks){
+ const {portals}=field.transport;
+ if(!portals.length)return;
+ const {renderer,camera,scene}=studio;
+ const view=new T.PerspectiveCamera(),projection=new T.Matrix4();
+ const target=new T.WebGLRenderTarget(512,384,{depthBuffer:true});
+ const plane=new T.Plane(),clip=new T.Vector4(),corner=new T.Vector4();
+ const size=new T.Vector2(),direction=new T.Vector3();
+ (field.cleanup??=[]).push(()=>target.dispose());
+ for(const s of portals){
+  const {seat}=s;
+  const dress=new T.Group(),kit=builder(dress);
+  dress.position.set(s.x,s.low,seat.z);dress.userData.walkVolumes=[];
+  adornEntrance(studio,dress,s,kit.piece);kit.finish();world.add(dress);
+  const width=s.kind==='door'?2.23:2.41;
+  const face=new T.Mesh(new T.PlaneGeometry(width,2.68),new T.ShaderMaterial({
+   side:T.DoubleSide,uniforms:{preview:{value:null},lit:{value:0}},toneMapped:false,
+   vertexShader:`varying vec4 here;void main(){
+    here=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=here;}`,
+   fragmentShader:`varying vec4 here;uniform sampler2D preview;uniform float lit;
+    void main(){vec2 q=here.xy/here.w*.5+.5;
+    gl_FragColor=vec4(mix(vec3(.01,.009,.007),texture2D(preview,q).rgb,lit),1.);}`
+  }));
+  face.position.set(s.x,s.low+1.337,s.z);face.name='Open threshold';face.userData.skipFinish=true;
+  world.add(face);s.face=face;
+  const inner=face.clone();inner.position.z-=seat.room.position.z;seat.room.add(inner);s.inner=inner;
+  if(s.length){
+   const lamp=stair(studio,s);
+   ticks.push(()=>lamp(camera));
+  }else{
+   s.panels=panels(s);
+   for(const [g] of s.panels)world.add(g);
+   ticks.push(t=>{s.lamp.intensity=5.6+.43*Math.sin(5*t)-3.6*Math.pow(Math.max(0,Math.cos(t*3.8)),62);});
+  }
+ }
+ field.preview=()=>{
+  let selected=null,best=Infinity;
+  const inside=field.below?.stop;
+  camera.getWorldDirection(direction);
+  for(const s of portals){
+   const dx=s.x-camera.position.x,dz=s.z-camera.position.z,d=hypot(dx,dz);
+   s.face.material.uniforms.lit.value=0;
+   s.face.material.uniforms.preview.value=null;
+   if(s.panels){
+    const open=field.walking?1-T.MathUtils.smoothstep(d,1.89,4.38):0;
+    for(const [g,side] of s.panels){
+     const a=side*open*1.53;
+     g.rotation.y=a;
+     g.position.set(s.x+side*1.11*(1-Math.cos(a)),s.low,s.z+.056+side*1.11*Math.sin(a));
+    }
+    if(!open&&!inside)continue;
+   }
+   if(inside&&s!==inside||!inside&&dz>.075)continue;
+   if(d>1.61&&dx*direction.x+dz*direction.z<-.15*d)continue;
+   if(d<best&&d<(inside?36:field.walking?15:11)){selected=s;best=d;}
+  }
+  if(!selected)return;
+  const s=selected,room=s.seat.room;
+  const previous=renderer.getRenderTarget(),update=renderer.shadowMap.autoUpdate;
+  renderer.getDrawingBufferSize(size);
+  const scale=min(1,960/max(size.x,size.y));
+  target.setSize(max(1,Math.round(size.x*scale)),max(1,Math.round(size.y*scale)));
+  view.copy(camera,false);view.updateMatrixWorld();
+  // Replace the near plane with the threshold in eye space.
+  const sign=inside?1:-1;
+  plane.normal.set(0,0,sign);plane.constant=-sign*s.z;
+  plane.applyMatrix4(view.matrixWorldInverse);
+  clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
+  projection.copy(view.projectionMatrix);
+  corner.set(Math.sign(clip.x)||1,Math.sign(clip.y)||1,1,1).applyMatrix4(view.projectionMatrixInverse);
+  if(clip.dot(corner)<.001)return;
+  clip.multiplyScalar(2/clip.dot(corner));
+  const e=projection.elements;
+  e[2]=clip.x-e[3];e[6]=clip.y-e[7];e[10]=clip.z-e[11];e[14]=clip.w-e[15];
+  view.projectionMatrix.copy(projection);view.projectionMatrixInverse.copy(projection).invert();
+  try{
+   renderer.shadowMap.autoUpdate=false;
+   s.face.visible=s.inner.visible=false;
+   world.visible=!!inside;room.visible=!inside;
+   renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,view);
+  }finally{
+   renderer.setRenderTarget(previous);renderer.shadowMap.autoUpdate=update;
+   s.face.visible=s.inner.visible=true;
+   room.visible=!!inside;world.visible=!inside;
+  }
+  const uniforms=s.face.material.uniforms;
+  uniforms.preview.value=target.texture;
+  uniforms.lit.value=inside?1:1-T.MathUtils.smoothstep(best,6,field.walking?15:11);
+ };
+}

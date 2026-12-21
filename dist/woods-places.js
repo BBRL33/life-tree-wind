@@ -87,6 +87,9 @@ export function sceneryFor(studio,world,seat,field,ticks){
  if(!existing.has(id))return;
  const atrium=s.variant==='backrooms',cave=id==='cave',volcano=id==='volcano';
  const roof=id==='rooftop';
+ // A roof is a garden on a building in the shared city. Generate one
+ // grid, window atlas and set of street elevations for the entire view.
+ if(roof&&field.roofs[0]!==seat)return;
  const scale=roof?.33:atrium?.42:cave?.47:volcano?.315:id==='orbit'?.27:
   id==='town'?.39:id==='city'?.75:id==='greenhouse'?.64:
   ['waste','liminal','west','apocalypse','ruins','arch','aqueduct'].includes(id)?.43:green.has(id)?.68:.78;
@@ -100,24 +103,51 @@ export function sceneryFor(studio,world,seat,field,ticks){
   const u=x*scale,v=z*scale,r=hypot(u,v);
   return r<(p.raised?3.54:8.13*field.scale)&&available(seat,u,v)&&field.nearest(seat.x+u,seat.z+v)===seat;
  };
- // The elevator supplies the accessible roof. Keep the viewer's surrounding
- // tower facades, including the windows, mechanical floors and rooftop plant.
  function skyline(x,z,w,d,y){
-  const dx=x*scale,dz=z*scale;
-  if(field.pathAt(seat.x+dx,seat.z+dz)<3.15)return null;
-  if(hypot(dx,dz)<9||dz>1&&abs(dx)<11||hypot(dx,dz)>48)return null;
-  for(const a of [-.5,.5])for(const b of [-.5,.5]){
-   if(field.nearest(seat.x+dx+w*scale*a,seat.z+dz+d*scale*b)!==seat)return null;
+  const u=x*scale,v=z*scale,hw=w*scale/2,hd=d*scale/2;
+  if(field.realm==='rooftop'){
+   for(const c of field.network.cells.values()){
+    const pitch=field.network.pitch;
+    if(abs(u-c.x*pitch)<hw+pitch&&abs(v-c.z*pitch)<hd+pitch)return null;
+   }
+  }else if(field.pathAt(u,v)<3.15)return null;
+  let dist=Infinity,front=false;
+  for(const s of field.plots){
+   const dx=abs(u-s.x),dz=v-s.z,r=hypot(dx,dz);
+   const own=s.setting.place==='rooftop';
+   if(own)dist=min(dist,r);
+   if(r<(own?8.85:13.6)||dx<hw+3.4&&dz>0&&dz<17)return null;
+   if(dz>0&&dx<hw+8)front=true;
   }
-  return max(-16,min(19,y*.62));
+  // Outside rooftop territory continue the same streets only on a
+  // city backdrop. Leave the local buildings of other towns untouched.
+  if(field.nearest(u,v).setting.place!=='rooftop'){
+   if(field.theme!=='city'||field.plots.some(s=>hypot(s.x-u,s.z-v)<21*field.scale))return null;
+  }
+  if(dist>56&&field.theme!=='city')return null;
+  if(dist>83&&field.plots.every(s=>hypot(s.x-u,s.z-v)>53))return null;
+  if(front&&dist<25)return null;
+  return max(-17,min(front?5:24,y*.63));
+ }
+ let lamps=p.night;
+ if(roof){
+  const lots=field.theme==='city'?field.plots:field.roofs;
+  skyline.width=Math.ceil((max(...lots.map(s=>abs(s.x)))+58)/(16*scale));
+  skyline.depth=Math.ceil((max(...lots.map(s=>abs(s.z)))+58)/(15*scale));
+  skyline.gardens=field.roofs.map(s=>[s.x/scale,s.z/scale]);
+  skyline.range=(x,z)=>min(...field.roofs.map(s=>hypot(x-s.x/scale,z-s.z/scale)));
+  const fraction=field.roofs.filter(s=>s.palette.night).length/field.roofs.length;
+  lamps=fraction>.5;
+  skyline.litFraction=.055+.3*fraction;
  }
  const kit=createHabitats(T,root,{compact:true,nature:studio.nature,seeded:studio.seeded,
   fadeObstruction:(o,blocked,dt,min)=>{
    if(o.userData.wall)fadeObstruction(o,blocked,dt,min,!dt);
   },clearFade,woods:true});
- kit.build(id,s.picture||seat.id,p.night,soil,clear,roof?{...s,skyline}:s);
+ kit.build(id,roof?'Woods skyline':s.picture||seat.id,lamps,soil,clear,roof?{...s,architecture:'plain',skyline}:s);
  const g=kit.root;
- g.position.y=floor-seat.floor;
+ if(roof)g.position.set(-seat.x,0,-seat.z);
+ else g.position.y=floor-seat.floor;
  g.scale.set(scale,high,scale);
  if(!volcano&&!atrium&&!cave&&!roof)contain(g,(p.raised?4.6:8.1*field.scale)/scale);
  studio.dressSurfaces(root,seat.finish);
@@ -186,7 +216,7 @@ export function groundLife(studio,world,seats,field,ticks){
  for(const seat of seats){
   animate(studio,seat,field,ticks,shapes,seats.length>1);
   const {setting:s,palette:p}=seat;
-  if(p.route==='vault'||p.raised&&s.place!=='skyland'&&s.place!=='moon')continue;
+  if(seat.direct==='reef'||seat.offworld||p.route==='vault'||p.raised&&s.place!=='skyland'&&s.place!=='moon')continue;
   const parent=new T.Group();parent.position.set(seat.x,0,seat.z);(seat.room||field.surface).add(parent);
   const bed=createUnderstory(T,parent,studio.nature,seat.altitude||0,studio.seeded,
    group=>studio.dressSurfaces(group,seat.finish),patches);
@@ -197,7 +227,7 @@ export function groundLife(studio,world,seats,field,ticks){
    return {height,land:height>.02};
   };
   const clearance=(x,z)=>{
-   if(field.pathAt(seat.x+x,seat.z+z)<.93)return false;
+   if(field.pathAt(seat.x+x,seat.z+z)<.93||seat.docks?.some(d=>abs(x*d.v-z*d.u)<1.21&&x*d.u+z*d.v>0))return false;
    if(((p.raised||p.inside)&&hypot(x,z)>3.47)||!available(seat,x,z))return false;
    return hypot(x,z)<8.2*field.scale&&field.nearest(seat.x+x,seat.z+z)===seat&&(!p.reef||hypot(x,z)>5.55);
   };

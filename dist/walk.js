@@ -134,13 +134,14 @@ const maxSlope=Math.tan(80*Math.PI/180)+1e-6;
  // 1.16 m of clearance on land. Keep the boost from the water
  // sufficient to reach a pier from below the surface.
  const standing=1.62,walkSpeed=3.28,runSpeed=5.84,gravity=17.6,jumpSpeed=6.4,swimJumpSpeed=8.05;
-export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},pose=()=>{},contact,colliders=()=>[],splash=()=>{}}){
+export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},pose=()=>{},contact,collisionLayer,gradeAt,colliders=()=>[],splash=()=>{}}){
  const get=id=>document.getElementById(id);
  const button=get('walk'),hints=get('walkHints'),menu=get('pauseMenu'),keys=new Set();
  const controlsHint=['WASD to move · Shift to sprint','Space to jump · Esc to pause'];
  const keyboard=controlsHint.join(' · ');
  const mobile='Drag left to move, right to look · Double-tap to jump';
  let orbit=null,paused=false,shapes=new Map(),yaw=0,pitch=0,previousLock=false;
+ let activeLayer;
  let trunkRadius=1.15;
  let vx=0,vz=0,vy=0,feet=0,grounded=true,water=false,phase=0,bob=0,jump=0;
  let supportY=0,launchY=0,grace=0,launched=false,touchdown=0;
@@ -186,7 +187,8 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   return {y:ground+soil.height,wet:false};
  }
  function look(){
-  camera.rotation.set(pitch,yaw,0,'YXZ');
+  const grade=gradeAt?.(camera.position.x,camera.position.z)||0;
+  camera.rotation.set(clamp(pitch-grade*Math.cos(yaw),-1.35,1.35),yaw,0,'YXZ');
   controls.target.set(0,0,-4).applyQuaternion(camera.quaternion).add(camera.position);
  }
  // Pointer lock can report a viewport-sized cursor warp on acquisition,
@@ -284,6 +286,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   if(!soil)return boundary(x,z);
   let deck=-Infinity,ceiling=Infinity;
   for(const s of shapes.get(cellId(cell(x),cell(z)))||[]){
+   if(collisionLayer&&s.layer!==activeLayer)continue;
    const dx=x-s.x,dz=z-s.z;
    if(Math.abs(dx)>s.reach||Math.abs(dz)>s.reach)continue;
    const a=dx*s.cs+dz*s.sn,b=dz*s.cs-dx*s.sn;
@@ -478,6 +481,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  }
  function start(){
   trunkRadius=site().trunkRadius??1.15;
+  activeLayer=undefined;
   shapes=indexShapes(colliders(limit()));wakeDistance=0;
   const entry=findEntry();
   if(!entry){notify('No clear walking area here.');return;}
@@ -493,6 +497,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  }
  function advance(dt){
   const p=camera.position,x=p.x,z=p.z,wasWet=water;
+  if(collisionLayer)activeLayer=collisionLayer(p);
   const forward=Number(keys.has('w'))-Number(keys.has('s'))+(stick?.forward||0);
   const side=Number(keys.has('d'))-Number(keys.has('a'))+(stick?.side||0);
   const sprint=keys.has('shift')||stick?.sprint;

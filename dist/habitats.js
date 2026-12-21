@@ -1736,17 +1736,20 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    const add=(u,v,b,W,H,D,tint)=>equipment.push([x+u,y+v,z+b,W,H,D,tint]);
    for(const sign of [-1,1]){
     add(0,.28,sign*(d/2-.07),w,.58,.14,cap);add(sign*(w/2-.07),.28,0,.14,.58,d,cap);
-    if(r>62||style===2)continue;
+    // In the Woods miniature a player can see these buildings from the
+    // street and from the next terrace. Detail both exposed faces.
+    if(!skyline&&r>62||style===2)continue;
+    const opposite=!!skyline;
     for(let j=1;j<8;j++){
      const q=j/8-.5;
-     if(z*sign<0)add(w*q,-pitch*12,sign*d*.5,.082,pitch*24,.17,cap);
-     if(x*sign<0)add(sign*w*.5,-pitch*12,d*q,.17,pitch*24,.082,cap);
+     if(opposite||z*sign<0)add(w*q,-pitch*12,sign*d*.5,.082,pitch*24,.17,cap);
+     if(opposite||x*sign<0)add(sign*w*.5,-pitch*12,d*q,.17,pitch*24,.082,cap);
     }
-    const floors=Math.min(24,Math.ceil((y+52)/pitch));
+    const floors=Math.min(24,Math.ceil((y+(skyline?30:52))/pitch));
     for(let j=1;j<floors;j++){
      const belt=j%5===0?.23:.093,depth=j%5===0?.32:.15;
-     if(z*sign<0)add(0,-j*pitch,sign*d*.5,w+.15,belt,depth,cap);
-     if(x*sign<0)add(sign*w*.5,-j*pitch,0,depth,belt,d+.15,cap);
+     if(opposite||z*sign<0)add(0,-j*pitch,sign*d*.5,w+.15,belt,depth,cap);
+     if(opposite||x*sign<0)add(sign*w*.5,-j*pitch,0,depth,belt,d+.15,cap);
     }
    }
    if(style===2){
@@ -1763,11 +1766,11 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     add(u,2.17,0,1.13,.68,1.72,pale);
     for(const k of [-1,1]){
      cylinders.push([x+u,y+2.53,z+.4*k,.335,.058,.335,ink]);
-     if(r<52)for(let p=-2;p<=2;p++)louvres.push([x+u,y+2.575,z+.4*k+.108*p,.61,.024,.032,concrete]);
+     if(skyline||r<52)for(let p=-2;p<=2;p++)louvres.push([x+u,y+2.575,z+.4*k+.108*p,.61,.024,.032,concrete]);
     }
     for(let j=0;j<5;j++)add(0,.57+j*.176,side*(d*.31+.022),w*.42,.085,.065,ink);
    }
-   if(r<84){
+   if(skyline||r<84){
     add(w*.345,.41,0,.34,.28,d*.54,metal);
     for(const k of [-1,1])add(w*.312,.41,k*d*.27,w*.204,.28,.34,metal);
     if(facadeRandom()<.39){
@@ -1889,9 +1892,17 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     [x,y-r,z,rz?length:2*r,2*r,rz?2*r:length,'box']);
    batch(new T.CylinderGeometry(1,1,1,16),solid('#ffffff'),vents).name='Terrace fittings';
   }
-  for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
-   if(!i&&!j)continue;
-   const x=i*16+(random()-.5)*3,z=j*15+(random()-.5)*3,r=Math.hypot(x,z);
+  const cols=skyline?.width||8,rows=skyline?.depth||8;
+  // Split the two wider garden facades into eight-bay sections, with
+  // the same window pitch, shading and blinds as the surrounding blocks.
+  if(skyline?.gardens)for(const [x,z] of skyline.gardens){
+   const bay=3.425/.33;
+   for(const a of [-1,1])for(const b of [-1,1])
+    glazing[1].push([x+a*bay/2,-3.08*12,z+b*bay/2,bay,3.08*24,bay,new T.Color('#e0e8eb')]);
+  }
+  for(let i=-cols;i<=cols;i++)for(let j=-rows;j<=rows;j++){
+   if(!i&&!j&&!skyline)continue;
+   const x=i*16+(random()-.5)*3,z=j*15+(random()-.5)*3,r=skyline?.range?.(x,z)??Math.hypot(x,z);
    const w=6+random()*5,d=6+random()*5,top=(r<23?-5:r<42?13:33)-random()*58;
    const y=skyline?skyline(x,z,w,d,top):top;
    if(y==null)continue;
@@ -1913,7 +1924,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     towers.push([x,y+3,z,.18,6,.18,'#647680']);
     lights.push([x,y+6,z,.32,.32,.32,'#ff5c59']);
    }
-   if(!historic&&r<84){
+   if(!historic&&(skyline||r<84)){
     towers.push([x,y,z,w+.14,.36,d+.14,'#7a888c']);
     for(const s of [-1,1])for(const k of [-1,1]){
      towers.push([x+s*w*.498,(y-92)/2,z+k*d*.498,.19,y+92,.19,style?steel:'#8596a2']);
@@ -1934,7 +1945,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     }
     if(u===16||v===35||side===(wall?6:2)||v===sill||v===45)return night?[15,23,29]:[44,58,73];
     const reflected=9*Math.sin(y*.061+x*.013)+14*Math.sin(y*.012)+k.shade*15+(u<16?3:0);
-    if(k.lamp<(night?.46:.035)){
+    if(k.lamp<(skyline?.litFraction??(night?.46:.035))){
      const a=(v>45-k.blind?(v%3?.56:.68):1)*(.86+.14*k.shade);
      return k.lamp<.1?[173*a,221*a,240*a]:[251*a,(178+v)*a,(99+v)*a];
     }
@@ -1942,6 +1953,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     return night?[13+reflected*.25,24+reflected*.29,36+reflected*.4]:[54+reflected,87+reflected,112+reflected];
    });
    const skin=new T.BoxGeometry();
+   if(skyline)map.anisotropy=4;
    const mesh=batch(skin,new T.MeshBasicMaterial({map,fog:!!skyline}),rows);
    mesh.name='Curtain wall';mesh.castShadow=!!skyline;
    mesh.userData.walkVolumes=skyline?rows.map(([x,y,z,w,h,d])=>[x,y-h/2,z,w,h,d,'box']):[];

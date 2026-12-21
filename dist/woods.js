@@ -22,15 +22,53 @@ function region(s){
  if(s.variant==='ice')return 'ice';
  return Object.keys(themes).find(k=>themes[k][1].split(' ').includes(s.place))||'woodland';
 }
-function background(w){
- if(Object.hasOwn(themes,w.theme))return w.theme;
- const totals=new Map();
- for(const t of w.trees){
-  const k=region(M.sceneOf(t.design));
-  totals.set(k,(totals.get(k)||0)+1);
- }
- return [...totals.keys()].sort((a,b)=>totals.get(b)-totals.get(a))[0]||'woodland';
+// A habitat's surface approach and its destination can be in different
+// worlds. A launch pad, for example, is a poor vote for the surrounding soil.
+function layer(s){
+ if(s.variant==='backrooms'||s.variant==='tomb')return s.variant;
+ if(s.place==='orbit'||s.place==='moon')return 'space';
+ if(['rooftop','skyland','reef','cave'].includes(s.place))return s.place;
+ return 'surface';
 }
+const nativeNames={rooftop:'Rooftop walkways',skyland:'Floating islands',reef:'Coral sea',
+ backrooms:'Backrooms galleries',tomb:'Buried tombs',cave:'Linked caverns',space:'Otherworld'};
+function resolve(scenes,requested='auto'){
+ const first=scenes.length?layer(scenes[0]):'surface';
+ let realm=scenes.every(s=>layer(s)===first)?first:'surface';
+ const manual=Object.hasOwn(themes,requested);
+ const lunar=scenes.length>0&&scenes.every(s=>s.place==='moon');
+ // These landscapes transform the entire horizon, water level or climate.
+ // Require agreement across the collection, including any outlying stories.
+ const regions=scenes.map(region);
+ const unanimous=regions.length&&regions.every(k=>k===regions[0]);
+ let theme;
+ if(manual)theme=requested;
+ else if(unanimous)theme=regions[0];
+ else {
+  // Pick the setting of the actual surface. Remote destinations have
+  // their own sky, light and terrain once the visitor arrives.
+  const local=scenes.filter(s=>['surface','rooftop'].includes(layer(s)));
+  const votes=local.length?local:scenes.filter(s=>!['skyland','space','backrooms'].includes(layer(s)));
+  const counts={woodland:0,valley:0,fields:0,city:0};
+  for(const s of votes){
+   const k=region(s);
+   if(k==='ice'||k==='basalt'||k==='dunes')counts.valley++;
+   else if(k==='coast')counts.woodland++;
+   else if(Object.hasOwn(counts,k))counts[k]++;
+  }
+  // Skylines and planted fields need a coherent built or farm setting.
+  if(!votes.every(s=>region(s)==='city')){counts.woodland+=counts.city;counts.city=0;}
+  if(!votes.every(s=>['fields','woodland'].includes(region(s)))){counts.woodland+=counts.fields;counts.fields=0;}
+  theme=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
+ }
+ // A deliberate landscape selection is a request for a surface. Use the
+ // usual entrances from it when the native view has no visible ground.
+ if(manual&&(['reef','backrooms','cave','tomb','skyland'].includes(realm)||realm==='space'&&theme!=='space'))realm='surface';
+ const label=realm==='space'&&lunar?'Lunar basin':nativeNames[realm]||themes[theme][0];
+ return {theme,realm,lunar,label};
+}
+function setting(w){return resolve(w.trees.map(t=>M.sceneOf(t.design)),w.theme);}
+function background(w){return setting(w).theme;}
 const point=t=>({x:(t.x-600)/280,y:(t.y-455)/220});
 const store=(tree,p)=>{tree.x=600+280*p.x;tree.y=455+220*p.y;};
 function fits(points,p,id=-1){
@@ -112,5 +150,5 @@ function remove(w,id){return validate({...w,trees:w.trees.filter(t=>t.id!==id),l
 function order(w,start){w=validate(w);if(!w.trees.length)return [];if(!w.trees.some(t=>t.id===start))start=w.trees[0].id;const seen=new Set(),out=[],visit=id=>{if(seen.has(id))return;seen.add(id);out.push(id);for(const l of w.links){if(l.from===id)visit(l.to);else if(l.to===id)visit(l.from);}};visit(start);return out;}
 // Digital transposition deliberately leaves every saved tree and printed pipe tuning intact.
 function conversation(w,start){w=validate(w);return order(w,start).map(id=>{const tree=w.trees.find(t=>t.id===id),design=M.validate(tree.design);design.music={...design.music,ensemble:Mu.settings(tree.design).ensemble,key:w.key,tempo:w.tempo};const score=Mu.score(design);return {id,title:design.title,score,seconds:Mu.seconds(score),midi:Mu.midiFile(score)};});}
-return {themes,region,background,sizes,point,fits,position,empty,validate,add,connect,remove,order,conversation};
+return {themes,region,layer,resolve,setting,background,sizes,point,fits,position,empty,validate,add,connect,remove,order,conversation};
 });

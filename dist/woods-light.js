@@ -41,6 +41,7 @@ export function atmosphere(studio,field,seats,hemi){
    night:+p.night,dim:c.dim,cloud:c.cloud,hemi:c.hemi,sun:c.sunI,
    damp:c.fall==='rain'?1:s.setting.weather==='mist'?.4:0};
  });
+ const terrestrial=seats.some(s=>s.stop?.kind!=='ship'&&!s.room);
  const uniformStyle=seats.every(t=>t.setting.style===seats[0].setting.style);
  const styles={real:1};
  let first=true,night=0,cloud=0;
@@ -55,7 +56,9 @@ export function atmosphere(studio,field,seats,hemi){
   let subject=seats[0],wooded=0,frost=0;
   for(const c of local){
    const s=c.seat,d2=(eye.x-s.x)**2+(eye.z-s.z)**2;
-   const w=field.below?+(s===field.below):lerp(1/seats.length,1/(1+d2/(52*(field.scale||1)**2))**2,near);
+   const remote=s.stop?.kind==='ship'?space:s.room?0:1;
+   const share=terrestrial?remote:1;
+   const w=field.below?+(s===field.below):share*lerp(1/seats.length,1/(1+d2/(52*(field.scale||1)**2))**2,near);
    const name=s.setting.style||'real';
    wanted[name]=(wanted[name]||0)+w;
    if(s.palette.trees)wooded+=w;
@@ -65,7 +68,8 @@ export function atmosphere(studio,field,seats,hemi){
    for(const [out,col] of [[air,c.air],[light,c.light],[sky,c.sky],[fill,c.fill]]){out.r+=col.r*w;out.g+=col.g*w;out.b+=col.b*w;}
    shade+=w*c.cloud;dark+=w*c.night;key+=w*c.sun;bounce+=w*c.hemi;haze+=w*c.damp;
   }
-  subject=area||focused||subject;
+  const selected=area||focused;
+  if(selected&&(!terrestrial||selected.stop?.kind!=='ship'&& !selected.room||space>.5||field.below))subject=selected;
   const amount=uniformStyle?1:smoothstep(near,.15,.97);
   wanted.real??=0;
   for(const [k,w] of Object.entries(wanted)){
@@ -74,10 +78,10 @@ export function atmosphere(studio,field,seats,hemi){
   }
   for(const c of [air,light,sky,fill])c.multiplyScalar(1/total);
   dir.y=Math.max(.52*total,dir.y);dir.normalize();
-  const p=subject.palette,indoor=p.inside&&field.below?near*(1-smoothstep(Math.hypot(eye.x-subject.x,eye.z-subject.z),3.4,6.4)):0;
+  const p=subject.palette,indoor=field.indoor?1:p.inside&&field.below?near:0;
   night=lerp(night,Math.max(dark/total,space),mix);
   cloud=lerp(cloud,shade/total,mix);
-  const chamber=!!field.below&&subject.setting.variant==='backrooms';
+  const chamber=(field.indoor||!!field.below)&&subject.setting.variant==='backrooms';
   if(indoor){
    air.lerp(new C(chamber?'#c4ac68':'#575771'),indoor);
    fill.lerp(new C(chamber?'#fff4cc':'#b7b9ed'),indoor);
@@ -86,7 +90,7 @@ export function atmosphere(studio,field,seats,hemi){
   field.mist.lerp(air,mix);field.top.lerp(sky,mix);field.skyAt(near>.48?subject:null,mix);
   scene.fog.color.copy(field.mist);
   const fog=lerp(.55/(range+16),.019+.026*haze/total,near);
-  scene.fog.density=lerp(fog,.128,dive)+space*.054;
+  scene.fog.density=lerp(fog,field.realm==='reef'?lerp(.43/(range+16),.081,near):.128,dive)+space*(field.realm==='space'?lerp(.001,.014,near):.054);
   scene.environmentIntensity=lerp(.32,.11,night);
   hemi.color.lerp(fill.lerp(blue,dive*.51).lerp(spaceTint,space*.61),mix);
   hemi.groundColor.set('#859075').lerp(snow,frost/total*near*.69).lerp(spaceTint,night*.78);

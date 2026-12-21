@@ -21,8 +21,13 @@ assert.throws(()=>W.validate({...w,trees:[w.trees[0],w.trees[0]]}),/unique/);ass
 const p={...design.print,bedZ:100},node={...M.newNode('growth'),size:1.5};assert.equal(M.printPlan(node,null,p),'split','a tall upright part can become accessible halves');
 // Example woods: every grove builds from the example stories, stays portable and plays each tree once.
 {const X=require('../dist/woods-examples.js'),fs=require('node:fs'),path=require('node:path');
- assert(X.list.length>=12);
- for(const g of X.list){const grove=X.build(g.id);assert.deepEqual(W.validate(JSON.parse(JSON.stringify(grove))),grove);assert.equal(grove.title,g.title);assert(grove.trees.length>=3&&W.order(grove).length===grove.trees.length);assert.equal(W.conversation(grove).length,grove.trees.length,g.title+' plays every tree');assert.equal(new Set(grove.trees.map(t=>t.design.title)).size,grove.trees.length);}
+ assert(X.list.length>=17);
+ const pairs={'skyline-path':'rooftop',cableway:'skyland',shoal:'reef'};
+ for(const [id,realm] of Object.entries(pairs)){
+  const pair=X.build(id);assert.equal(pair.trees.length,2);assert.equal(W.setting(pair).realm,realm);
+ }
+ assert.equal(W.setting(X.build('galleries')).realm,'cave');
+ for(const g of X.list){const grove=X.build(g.id);assert.deepEqual(W.validate(JSON.parse(JSON.stringify(grove))),grove);assert.equal(grove.title,g.title);assert(grove.trees.length>=(pairs[g.id]?2:3)&&W.order(grove).length===grove.trees.length);assert.equal(W.conversation(grove).length,grove.trees.length,g.title+' plays every tree');assert.equal(new Set(grove.trees.map(t=>t.design.title)).size,grove.trees.length);}
  assert.throws(()=>X.build('nowhere'),/unavailable/);
  const page=fs.readFileSync(path.join(__dirname,'../dist/woods.html'),'utf8'),app=fs.readFileSync(path.join(__dirname,'../dist/woods-app.js'),'utf8');
  assert(page.includes('id="exampleGroves"')&&page.includes('id="exampleWoods"'));

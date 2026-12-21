@@ -9,7 +9,9 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  const T=await import('data:text/javascript;base64,'+Buffer.from(read('vendor/three/three.module.min.js')).toString('base64'));
  const {trails,outerTerrain}=Function('T',source('woods-scenery.js')+'\nreturn {trails,outerTerrain};')(T);
  const W=require('../dist/woods.js');
- const routes=Function('T',source('woods-routes.js')+'\nreturn {routeFor,routes,elevated,passage,entryFor,transit,onLanding};')(T);
+ const routes=Function('T',source('woods-routes.js')+'\nreturn {builder,routeFor,routes,elevated,passage,entryFor,transit,onLanding};')(T);
+ const links=Function('T','builder',source('woods-links.js')+
+  '\nreturn {sharedLayout,floorPlan,cableLayout,onIsland,joinHabitats};')(T,routes.builder);
  const {arrange,palette,landscape,lakeDepth}=Function('T','routeFor','transit','onLanding','trails','outerTerrain',source('woods-world.js')+
   '\nreturn {arrange,palette,landscape,lakeDepth};')(T,routes.routeFor,routes.transit,routes.onLanding,trails,outerTerrain);
  const studio={groundNoise:noise,seeded:()=>()=>.37,GT:{},nature:{rock:()=>new T.BoxGeometry()}};
@@ -41,6 +43,83 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
   }
   checked++;
  }
+ const catalogue=Object.entries(model.VARIANTS).flatMap(([place,v])=>Object.keys(v).map(variant=>({place,variant})));
+ for(const a of catalogue)for(const b of catalogue){
+  const pair=[a,b],chosen=W.resolve(pair);
+  assert.deepEqual(chosen,W.resolve([b,a]));
+  if(['ice','space','basalt','dunes','coast'].includes(chosen.theme))assert(pair.every(s=>W.region(s)===chosen.theme));
+  if(W.layer(a)!==W.layer(b))assert.equal(chosen.realm,'surface');
+  else assert.equal(chosen.realm,W.layer(a));
+  assert.equal(W.resolve(pair,'fields').theme,'fields');
+ }
+ assert.equal(W.setting(examples.build('heights')).theme,'city');
+ assert.equal(W.setting(examples.build('launch')).realm,'space');
+ assert.equal(W.resolve([{place:'moon'}]).lunar,true);
+ assert.equal(W.resolve([{place:'orbit'},{place:'moon'},{place:'forest'}]).theme,'woodland');
+ // A diagonal pair at minimum clearance must still leave an aisle.
+ for(const realm of ['tomb','cave','backrooms','rooftop']){
+  const step=realm==='rooftop'?15.8:18.8;
+  for(const scale of Object.values(W.sizes)){
+   const points=Array.from({length:12},(_,i)=>({
+    x:(i%4+Math.floor(i/4)-2)*step*scale/Math.SQRT2,
+    z:(i%4-Math.floor(i/4))*step*scale/Math.SQRT2
+   }));
+   const seats=links.sharedLayout(points,realm);
+   const {pitch,cells,half,contains}=links.floorPlan(seats,realm);
+   assert.equal([...cells.values()].filter(c=>c.door).length,seats.length);
+   for(const s of seats)for(let z=0;z<half+.5*pitch;z+=.06)assert(contains(s.x,s.z+z));
+   const todo=[[...cells.values()][0]],seen=new Set();
+   while(todo.length){
+    const c=todo.pop();
+    if(seen.has(c))continue;
+    seen.add(c);
+    assert(contains(c.x*pitch,c.z*pitch));
+    for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){
+     const next=cells.get((c.x+u)*10000+c.z+v);
+     if(next)todo.push(next);
+    }
+   }
+   assert.equal(seen.size,cells.size);
+   assert(!contains(1000,1000));
+  }
+ }
+ const reefs=[0,1].map(i=>({x:i*22,z:0,setting:{place:'reef'},palette:{reef:true}}));
+ const sharedSea=landscape(reefs,noise,null,'coast',1,{realm:'reef'});
+ for(let x=0;x<22;x+=.15){
+  const sample=sharedSea.walkSurface(x,0);assert(sample.dive&&sample.height<-5&&sample.water===0);
+ }
+ const islands=[{x:0,z:0},{x:15.8,z:0},{x:8,z:16}];
+ const cables=links.cableLayout(islands);
+ assert.equal(cables.length,2);
+ const aerial=landscape(islands.map(s=>({...s,setting:{},palette:{}})),noise,null,'woodland',1,{realm:'skyland'},cables);
+ links.joinHabitats({...studio,nature:{...studio.nature,plant:()=>new T.BoxGeometry(),leaves:()=>new T.MeshStandardMaterial()}},new T.Group(),islands,aerial,[],cables);
+ for(const edge of cables)for(const stop of edge.slice().reverse()){
+  const p={x:stop.x,y:stop.y+1.62,z:stop.z};
+  assert(aerial.transport.ride({board(time,move,done){
+   const start={...p,y:p.y-1.62};
+   for(let i=0;i<=250;i++){
+    const q=move(i/250,start);assert(Math.abs(p.y-q.y-1.62)<.1);Object.assign(p,q);p.y+=1.62;
+   }
+   done();return true;
+  }},p));
+  assert(links.onIsland(stop.other,p.x,p.z)&&!aerial.blocked(p.x,p.z));
+ }
+ // Two different times of day must not create a visible district seam.
+ const sharedCity=[];
+ const createHabitats=()=>({root:new T.Group(),build(id,key,night,soil,clear,options){sharedCity.push({id,night,options});}});
+ const places=Function('T','createHabitats','clearFade',source('woods-places.js')+'\nreturn {sceneryFor};')(T,createHabitats,()=>{});
+ const rooftops=[-1,1].map(n=>({x:n*9.52,z:0,floor:8.6,palette:{night:n<0,raised:true},
+  setting:{place:'rooftop',variant:'original',architecture:n<0?'european':'plain'}}));
+ const district={theme:'city',realm:'rooftop',network:links.floorPlan(rooftops,'rooftop'),roofs:rooftops,plots:rooftops,
+  nearest:(x,z)=>rooftops[+(x>0)]};
+ const sceneRoot=new T.Group();
+ for(const s of rooftops)places.sceneryFor({...studio,dressSurfaces(){}},sceneRoot,s,district,[]);
+ assert.equal(sharedCity.length,1);
+ const skyline=sharedCity[0].options.skyline;
+ assert.equal(skyline.gardens.length,2);
+ assert(skyline.litFraction>.1&&skyline.litFraction<.32);
+ assert.equal(skyline(0,4.76/.33,7,8,15),null,'the footbridge stays clear');
+ assert.equal(skyline(-66,-44,7,8,15),skyline(66,-44,7,8,15),'consistent skyline elevations');
  const dense=arrange(Array.from({length:12},()=>({x:180,y:220,place:'reef'})));
  dense.forEach((a,i)=>dense.slice(i+1).forEach(b=>assert(Math.hypot(a.x-b.x,a.z-b.z)>13.5)));
  const grove=seats(examples.build('shores')),field=landscape(grove,noise);
@@ -62,21 +141,30 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  }
  const depths=seats(examples.build('depths')),below=landscape(depths,noise);
  for(const s of depths){
-  const p={x:s.x,y:2.08,z:s.stop.z+2};
-  const walker={board(duration,sample,done){
-   const start={...p,y:p.y-1.62};
-   assert(duration>0);
-   for(let t=0;t<=100;t++){
-    const q=sample(t/100,start);Object.assign(p,q);p.y+=1.62;
-    if(t===50)assert.equal(below.transport.blackout,1);
+  const t=s.stop,p={x:s.x,y:2.08,z:t.z+.1};
+  assert(!below.transport.near(p)&&!below.transport.ride({},p));
+  assert.equal(below.transport.follow(p),undefined);
+  const door=s.setting.variant==='backrooms';
+  assert.equal(t.kind,door?'door':'passage');
+  // Walk both directions without a position jump or a ride animation.
+  for(const dir of [-1,1]){
+   for(let i=0;i<700;i++){
+    p.z+=dir*.04;
+    const before={...p},active=below.transport.follow(p);
+    assert.deepEqual(p,before);
+    const q=below.walkSurface(p.x,p.z);
+    assert(!below.blocked(p.x,p.z));
+    assert(Math.abs(p.y-1.62-q.height)<.045);
+    p.y=q.height+1.62;
+    if(dir===-1&&p.z<t.center+1.55)break;
+    if(dir===1&&p.z>=t.z+.1)break;
    }
-   done();return true;
-  }};
-  assert(below.transport.ride(walker,p));
-  assert(p.y< -8&&!below.blocked(p.x,p.z));
-  assert.equal(below.walkSurface(s.x,s.z).height,s.stop.high);
-  assert(below.transport.ride(walker,p));
-  assert(p.y>1.6&&p.z-s.stop.z>1.13&&below.transport.blackout===0);
+   if(dir===-1){
+    assert.equal(below.transport.inside,t);
+    assert(Math.abs(p.y-1.62-t.high)<.001);
+    assert(door?p.y>1.61:p.y< -8);
+   }else assert(!below.transport.inside&&p.y>1.61);
+  }
  }
  const heights=seats(examples.build('heights')),high=landscape(heights,noise),transport=high.transport;
  for(const s of heights){
@@ -91,6 +179,10 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    }
    done();return true;
   }};
+  if(s.setting.place==='rooftop'){
+   assert.equal(typeof stop.open,'function');
+   assert(stop.car.children.length>=5,'travelling door pairs and lights');
+  }
   assert.equal(transport.near(p),stop);
   assert(transport.ride(walker,p)&&transport.upper===stop);
   assert(!high.blocked(p.x,p.z)&&!high.blocked(s.x,s.z)&&high.blocked(s.x+6,s.z));
@@ -137,5 +229,5 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  assert.equal(dive.style,'photo');assert.equal(dive.rays,1.05);
  assert.equal(scene.fog.density,.128);
  assert(sun.shadow.camera.projectionMatrix.elements.every(Number.isFinite));
- console.log('Verified '+checked+' Woods approaches, a walkable lake and '+(heights.length+depths.length)+' round trips, scene blends and layout spacing.');
+ console.log('Verified '+catalogue.length**2+' ordered habitat pairs, shared routes, '+checked+' Woods approaches, a walkable lake and '+(heights.length+depths.length)+' round trips, scene blends and layout spacing.');
 })().catch(err=>{console.error(err.stack.slice(0,700));process.exitCode=1;});

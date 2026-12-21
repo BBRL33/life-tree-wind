@@ -5,6 +5,8 @@ import {createMovingBodies} from './wildlife.js?v=93';
 import {routeFor,elevated,passage,tomb,transit,onLanding} from './woods-routes.js?v=93';
 import {sceneryFor,groundLife} from './woods-places.js?v=93';
 import {backdrop,outerTerrain,finishRoutes,trails} from './woods-scenery.js?v=93';
+import {doorViews} from './woods-passages.js?v=93';
+import {joinHabitats,cableLayout} from './woods-links.js?v=93';
 import {makeSet} from './setkit.js?v=93';
 
 const {sin,cos,hypot,max,min,abs,PI}=Math,ss=T.MathUtils.smoothstep;
@@ -59,8 +61,10 @@ export function palette(tree){
 // A single continuous noisy field. Each tree owns the ground at its roots.
 // Away from them adjacent climates cross over a winding band, including
 // their elevation, paving, shorelines and colours.
-export function landscape(seats,noise,vent=null,theme=null,scale=1){
- const pathAt=theme?trails(seats,scale):()=>5;
+export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges=[]){
+ const {realm='surface',label,lunar}=plan;
+ const indoor=['tomb','backrooms','cave'].includes(realm);
+ const pathAt=theme&&!indoor&&realm!=='skyland'?trails(seats,scale):()=>5;
  const lakes=seats.filter(s=>s.palette.reef);
  const facilities=seats.filter(s=>s.palette.raised);
  const courts=seats.filter(s=>s.palette.inside);
@@ -80,6 +84,13 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1){
  }
  function sample(x,z){
   const broad=noise(x*.17+17,z*.19,4),grain=noise(x*1.4,z*1.4,3);
+  if(realm==='reef'){
+   // One seabed with shallow sand channels between the coral heads.
+   const seat=nearest(x,z),d=hypot(x-seat.x,z-seat.z);
+   const shelf=ss(d,2.61,6),sand=.71+grain*.29+.065*sin(z*6+sin(x)*4);
+   return {seat,height:-lakeDepth+shelf*(.65*(broad-.46)+.26*(grain-.5))-
+    1.67*ss(d,9,19)*broad,color:[.205*sand,.399*sand,.395*sand],cover:[0,.87,.13,0]};
+  }
   const [u,v]=warp(x,z);
   let nearestDistance=Infinity,total=0,y=0,r=0,g=0,b=0,dominant,high=-1;
   const cover=[0,0,0,0];
@@ -185,11 +196,15 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1){
    const trail=ss(dz,7.1,8)*(1-ss(dz,10,12.4))*(1-ss(abs(dx),.94,2.75));
    height+=(.46-height)*trail;
   }
+  if(lunar){
+   const gray=(color[0]+color[1]+color[2])/3;
+   color[0]=gray;color[1]=gray;color[2]=gray*1.12;
+  }
   const path=pathAt(x,z);
   if(path<2.6){
    const edge=path+.21*(grain-.45)+.2*(broad-.45);
    const strip=(1-ss(edge,.32,.91))*ss(nearestDistance,3.15,4.55)*ss(height,-.03,.21);
-   const hard=theme==='city',base=hard?[.39,.39,.37]:theme==='ice'?[.45,.48,.5]:[.38,.262,.152];
+   const hard=theme==='city',base=realm==='space'?lunar?[.43,.42,.42]:[.38,.3,.44]:hard?[.39,.39,.37]:theme==='ice'?[.45,.48,.5]:[.38,.262,.152];
    for(let k=0;k<3;k++)color[k]+=(base[k]*(.8+.34*grain)-color[k])*strip*.77;
    if(hard)cover[3]=max(cover[3],strip);
    const shoulder=(1-ss(edge,.79,2.44))*ss(nearestDistance,6.82,8.3);
@@ -199,21 +214,36 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1){
  }
  const xs=seats.map(s=>s.x),zs=seats.map(s=>s.z);
  const left=min(...xs)-10,right=max(...xs)+10,back=min(...zs)-10,front=max(...zs)+10;
- const transport=transit(seats);
+ const transport=transit(seats,edges.flat());
  function walkSurface(x,z){
+  const tunnel=transport.inside;
+  if(tunnel){
+   const t=tunnel.length?min(1,max(0,(tunnel.z-z)/tunnel.length)):1;
+   return {land:true,height:tunnel.low+(tunnel.high-tunnel.low)*t,seat:tunnel.seat};
+  }
   const stop=transport.upper;
   if(stop)return {land:true,height:stop.high,seat:stop.seat};
+  if(field.network)return {land:true,height:field.network.height,seat:nearest(x,z)};
   const seat=nearest(x,z),height=field.heightAt(x,z),p=seat.palette;
-  const sea=theme==='coast'&&hypot(x-seat.x,z-seat.z)>9*scale;
+  const sea=realm!=='reef'&&theme==='coast'&&hypot(x-seat.x,z-seat.z)>9*scale;
   const hazard=!sea&&height<0&&(p.liquid==='acid'||p.liquid==='lava');
   return {height,seat,land:true,blocked:hazard,water:height<0?0:null,frozen:!sea&&p.ice,dive:!sea&&p.reef};
  }
  function blocked(x,z){
+  const tunnel=transport.inside;
+  if(tunnel){
+   const dx=abs(x-tunnel.x),dz=z-tunnel.center;
+   if(dx<.94&&dz>0&&z<=tunnel.z+.26)return false;
+   if(tunnel.kind==='door')return max(dx,abs(dz))>7.31;
+   return tunnel.seat.setting.variant==='tomb'?max(dx,abs(dz))>4.59:hypot(dx,dz)>3.56;
+  }
   const stop=transport.upper;
   if(stop)return !onLanding(stop,x,z);
+  if(field.network)return !field.network.contains(x,z);
   return x<left||x>right||z<back||z>front;
  }
- const field={nearest,sample,pathAt,walkSurface,blocked,transport,scale,theme,heightAt:(x,z)=>sample(x,z).height};
+ const walkDiameter=max(250,2*hypot(max(abs(left),abs(right))+8,max(abs(back),abs(front))+32));
+ const field={nearest,sample,pathAt,walkSurface,blocked,transport,scale,theme,realm,indoor,label,lunar,walkDiameter,heightAt:(x,z)=>sample(x,z).height};
  return field;
 }
 
@@ -320,7 +350,7 @@ function ground(studio,seats,world,field,ticks){
  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
   const x=centerX+axis(i,nx,w),z=centerZ+axis(j,nz,d);
   const {height:h,color,seat,cover:weights}=sample(x,z),p=seat.palette;
-  const bay=field.theme==='coast'&&hypot(x-seat.x,z-seat.z)>9*field.scale;
+  const bay=field.realm!=='reef'&&field.theme==='coast'&&hypot(x-seat.x,z-seat.z)>9*field.scale;
   cover.push(...weights);
   const k=i+j*(nx+1);
   pos.push(x,h,z);uv.push(x/2.8,z/2.8);cols.push(...color);
@@ -392,6 +422,7 @@ function ground(studio,seats,world,field,ticks){
   if(mat&&!soil.normalMap){soil.normalMap=mat.nor;soil.normalScale.setScalar(.76);soil.needsUpdate=true;}
  }
  tile();ticks.push(tile);
+ if(field.realm==='reef')return;
  if(field.theme==='coast'||seats.some(t=>t.palette.liquid)){
   const shore=[],out=[],visible=[],L=nx+1;
   const depth=k=>Math.max(0,-pos[k*3+1]);
@@ -433,6 +464,7 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
  for(const seat of seats){
   const {setting:s,site:pl,palette:p}=seat,rand=seeded('edge'+seat.id+s.place+s.variant);
   const obstacles=seat.obstacles=landmarks(studio,seat,seat.room||world,sample,ticks,seats);
+  if(seat.direct&&p.inside)continue;
   if(seat.room){
    // Keep a continuous opening from the path to the underground threshold.
    for(let i=0;i<82;i++){
@@ -445,15 +477,8 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
    continue;
   }
   if(p.raised){
-   // Off-world landing pads stand on mineral ground.
-   if(seat.offworld){
-    for(let i=0;i<90;i++){
-     const r=4.86+rand()*4.63,a=rand()*PI*2,x=seat.x+r*sin(a),z=seat.z+r*cos(a);
-     if(nearest(x,z)!==seat||pathAt(x,z)<1.5||abs(x-seat.x)<1.81&&z>seat.z)continue;
-     const w=.06+rand()**2*.58;
-     add('rock',x,sample(x,z).height,z,w,w*.52,w*.82,a,new C('#85788f'),i%3);
-    }
-   }else for(let i=0;i<122;i++){
+   // Leave footbridges and the air between islands clear.
+   if(!seat.direct)for(let i=0;i<122;i++){
     const a=rand()*PI*2,r=5.72+rand()*21;
     const x=seat.x+r*sin(a),z=seat.z+r*cos(a);
     if(nearest(x,z)!==seat||seats.some(q=>hypot(x-q.x,z-q.z)<5.72||abs(x-q.x)<1.91&&z>q.z&&z<q.z+10))continue;
@@ -468,7 +493,7 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
     const roof=p.route==='elevator',sky=p.route==='gondola';
     const dx=roof?(i%2?-2.68:2.68)+.48*(rand()-.5):sin(a)*r;
     const dz=roof?-2.78+rand()*2.68:cos(a)*r;
-    if(abs(dx)<1.18&&dz>0)continue;
+    if(abs(dx)<1.18&&dz>0||seat.docks?.some(d=>abs(dx*d.v-dz*d.u)<1.22&&dx*d.u+dz*d.v>0))continue;
     const x=seat.x+dx,z=seat.z+dz,h=seat.altitude+(roof?.35:0);
     if(roof||sky){
      const size=roof?.18+rand()*.55:.16+rand()*.33;
@@ -480,7 +505,8 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
    }
    continue;
   }
-  if(!p.inside&&!p.reef&&['camp','pines','roadside','detail'].includes(s.variant)){
+  if(seat.direct==='reef')continue;
+  if(!p.inside&&!p.reef&&!seat.offworld&&['camp','pines','roadside','detail'].includes(s.variant)){
    const district=createLandmarks(T,world,0,()=>{},()=>{}),scale=.48;
    district.root.scale.setScalar(scale);district.root.position.set(seat.x,0,seat.z);
    district.build(s,(x,z)=>{
@@ -498,8 +524,8 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
     add('rock',x,h,z,r,.68*r,.84*r,a,new C('#988a6e').multiplyScalar(.64+rand()*.81),i%3);
    }
   }
-  const crystal=s.variant==='crystal'||s.variant==='ice'||s.place==='waste';
-  const rocks=pl.rocks||p.peak>4||p.dry||crystal;
+  const crystal=s.place==='orbit'||s.variant==='crystal'||s.variant==='ice'||s.place==='waste';
+  const rocks=seat.offworld||pl.rocks||p.peak>4||p.dry||crystal;
   const grassTint=p.ice?'#dce3d8':s.season==='autumn'?'#edac57':p.dry?'#c6ac73':'#97bd69';
   function plant(kind,x,z,size,tint,variant,stretch=1){
    if(pathAt(x,z)<(kind==='grass'||kind==='flower'?.45:1.38))return;
@@ -523,6 +549,7 @@ function dress(studio,seats,world,sample,nearest,ticks,scale,pathAt){
    const color=shard?(pl.acid?'#9ff536':i%2?'#75e5dc':'#b098ed'):p.ice?'#dbe0de':pl.rock||'#a2947f';
    add(shard?'crystal':'rock',x,at.height+size*(shard?.67:.1),z,size,size*(shard?2.6:.38+rand()),size*.81,a,new C(color).multiplyScalar(.68+.67*rand()),i%3);
   }
+  if(seat.offworld)continue;
   let density=pl.trees||p.trees||(!p.dry&&!p.exposed&&!p.inside&&!p.urban?.24:0);
   if(['orchard','tea','sunflowers','vineyard'].includes(s.place))density=.65;
   const bamboo=s.place==='bamboo',pine=pl.pines||['mountain','scree','aurora','fjord'].includes(s.place);
@@ -652,22 +679,33 @@ function reef(studio,world,seat,field,ticks){
  ticks.push(t=>{light.uniforms.time.value=t;});
 }
 
-export function buildWorld(studio,root,seats,ticks,theme='woodland',scale=1){
+export function buildWorld(studio,root,seats,ticks,theme='woodland',scale=1,plan={}){
+ const direct=plan.realm&&plan.realm!=='surface'?plan.realm:null;
+ const edges=direct==='skyland'?cableLayout(seats):[];
  const world=new T.Group();world.name='Surface';root.add(world);
  const top=new C(0),bottom=new C(0);
  for(const seat of seats){
   seat.palette=palette(seat);
-  seat.offworld=theme==='space'&&seat.palette.route==='ship';
-  if(seat.offworld)seat.palette.ground.set('#625277');
-  if(seat.palette.inside){
+  if(seat.setting.variant==='tomb'||seat.setting.variant==='backrooms')seat.palette.ice=false;
+  seat.direct=direct;seat.solo=seats.length===1;
+  seat.offworld=direct==='space';
+  if(seat.offworld){
+   // The planet is the ground itself. Suppress landing pads, lawn and frost.
+   Object.assign(seat.palette,{raised:false,ice:false,grass:0,trees:0,dry:false,exposed:true});
+   seat.palette.ground.set(seat.setting.place==='moon'?'#96949f':'#785c93');
+  }
+  if(direct&&seat.palette.inside)seat.altitude=-13;
+  else if(seat.palette.inside){
    seat.room=new T.Group();seat.room.name='Below · '+seat.title;root.add(seat.room);
    seat.altitude=passage(studio,world,seat.room,seat);
   }
   if(seat.palette.raised)seat.altitude=elevated(studio,world,seat);
   top.add(new C(seat.climate.top));bottom.add(new C(seat.climate.horizon));
  }
- const field=landscape(seats,studio.groundNoise,studio.nature.vent,theme,scale);
+ const field=landscape(seats,studio.groundNoise,studio.nature.vent,theme,scale,plan,edges);
  field.surface=world;
+ field.roofs=seats.filter(s=>s.setting.place==='rooftop');
+ field.plots=seats;
  top.multiplyScalar(1/seats.length);bottom.multiplyScalar(1/seats.length);
  const night=seats.filter(s=>s.palette.night).length>seats.length/2;
  if(night)bottom.lerp(new C('#203352'),.84);
@@ -711,10 +749,11 @@ export function buildWorld(studio,root,seats,ticks,theme='woodland',scale=1){
  sky.castShadow=sky.receiveShadow=false;
  const skyName=s=>s.time==='night'?'night':['dawn','golden'].includes(s.time)?'golden':
   ['snow','mist','overcast','storm','rain'].includes(s.weather)?s.weather:'clear';
- const initial=night?'night':skyName(seats[0].setting);
+ const surfaceSky=seats.filter(s=>!s.room&&s.stop?.kind!=='ship');
+ const initial=direct==='space'?'night':surfaceSky.length?skyName(surfaceSky[0].setting):'clear';
  const images=new Map();
  let active=initial,incoming=null;
- for(const name of new Set([initial,...seats.map(s=>skyName(s.setting)),...(seats.some(s=>s.stop?.kind==='ship')?['night']:[])])){
+ for(const name of new Set([initial,...seats.map(s=>skyName(s.setting)),...(direct==='space'||seats.some(s=>s.stop?.kind==='ship')?['night']:[])])){
   studio.skyFor(name,pic=>{
    if(!sky.parent)return;
    images.set(name,pic);
@@ -723,7 +762,7 @@ export function buildWorld(studio,root,seats,ticks,theme='woodland',scale=1){
   });
  }
  field.skyAt=(seat,k)=>{
-  const desired=seat?skyName(seat.setting):initial;
+  const desired=direct==='space'?'night':seat?skyName(seat.setting):initial;
   if(!incoming&&active!==desired&&images.has(desired)){
    incoming=desired;next.value=images.get(desired).tex;
   }
@@ -738,9 +777,11 @@ export function buildWorld(studio,root,seats,ticks,theme='woodland',scale=1){
  };
  ticks.push(()=>sky.position.copy(studio.camera.position));
  studio.scene.fog=new T.FogExp2(bottom,.011);
- ground(studio,seats,world,field,ticks);
+ if(field.indoor)sky.visible=false;
+ if(!field.indoor&&direct!=='skyland')ground(studio,seats,world,field,ticks);
+ joinHabitats(studio,world,seats,field,ticks,edges);
  dress(studio,seats,world,field.sample,field.nearest,ticks,scale,field.pathAt);
- backdrop(studio,world,seats,field);
+ if(!field.indoor&&direct!=='skyland'&&direct!=='reef')backdrop(studio,world,seats,field);
  for(const seat of seats){
   const y=seat.altitude??field.heightAt(seat.x,seat.z);
   seat.floor=y;
@@ -750,13 +791,14 @@ export function buildWorld(studio,root,seats,ticks,theme='woodland',scale=1){
   const width=max(.19,(seat.trunkRadius-.24)*2);
   seat.model.userData.walkVolumes=[[0,seat.base,0,width,seat.span,width,'trunk']];
   seat.model.position.set(seat.x,y-seat.base*seat.model.scale.y,seat.z);
-  seat.anchor=seat.room?new V(seat.x,2.21,seat.stop.z):new V(seat.x,max(.19,y+.38),seat.z);
+  seat.anchor=seat.room?new V(seat.x,2.21,seat.stop.z):new V(seat.x,direct?y+.38:max(.19,y+.38),seat.z);
   layer.add(seat.model);
   seat.finish={ground:{value:y},frost:{value:seat.palette.ice?1:0},moss:{value:seat.palette.grass*.82}};
   studio.dressSurfaces(seat.model,seat.finish);
   sceneryFor(studio,layer,seat,field,ticks);
   finishRoutes(studio,world,seat,field);
  }
+ doorViews(studio,world,field,ticks);
  field.ready=groundLife(studio,root,seats,field,ticks);
  studio.dressSurfaces(root);
  return field;
