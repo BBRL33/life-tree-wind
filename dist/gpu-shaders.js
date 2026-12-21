@@ -10,6 +10,7 @@ struct Frame {
  petalB:vec4f, petalC:vec4f, wake:array<vec4f,8>,
  waterState:vec4f, cones:array<vec4f,8>,
  shading:vec4f, // direct strength, sky reduction, depth bias, normal bias
+ lightingDistance:f32, // 0 preserves the automatic scatter and bloom ranges
 }
 @group(0) @binding(0) var<uniform> f:Frame;
 fn project(p:vec4f)->vec4f{return vec4f(p.xy,(p.z+p.w)*.5,p.w);}
@@ -553,6 +554,15 @@ fn caustic(p:vec2f)->f32{
  let a=abs(vec2f(noise(w),noise(w*1.65+.23*t))-.5);
  return exp(-22.*min(a.x,a.y))*(.32+.68*noise(w*.6));
 }
+fn rayRange()->f32{return select(38.,f.lightingDistance,f.lightingDistance>0.);}
+fn bloomAt(uv:vec2f)->vec3f{
+ var light=max(vec3f(0.),sampleColor(uv)-.77);
+ if(f.lightingDistance>0.&&any(light>vec3f(0.))){
+  let d=length(positionAt(uv)-f.eye.xyz);
+  light*=1.-smoothstep(.8*f.lightingDistance,f.lightingDistance,d);
+ }
+ return light;
+}
 // Match the WebGL light-space march. R stores scattered light, G stores
 // the distance the ray travelled before hitting the visible surface.
 @fragment fn scatterSun(@builtin(position) coord:vec4f)->@location(0) vec2f{
@@ -560,7 +570,7 @@ fn caustic(p:vec2f)->f32{
  let eye=f.eye.xyz;
  let rel=positionAt(uv)-eye;
  let dir=normalize(rel);
- let d=min(38.,length(rel));
+ let d=min(rayRange(),length(rel));
  let dy=select(dir.y,.0001,abs(dir.y)<.0001);
  let ends=(vec2f(select(-.4,-24.,f.waterState.z>0.),14.)+f.fog.z-eye.y)/dy;
  let begin=max(0.,min(ends.x,ends.y));
@@ -616,7 +626,7 @@ fn shaftLight(uv:vec2f,distanceToSurface:f32)->f32{
  let axis=projected*inverseSqrt(max(.00001,dot(projected,projected)));
  let along=1.75*axis/size;
  let across=1.16*vec2f(-axis.y,axis.x)/size;
- let d=min(38.,distanceToSurface);
+ let d=min(rayRange(),distanceToSurface);
  var sum=0.;var weights=.001;
  for(var j=-1;j<=1;j++){for(var i=-2;i<=2;i++){
   let a=textureSampleLevel(volume,linear,uv+f32(i)*along+f32(j)*across,0.).rg;
@@ -681,7 +691,7 @@ fn submerged(color:vec3f,p:vec3f,d:f32)->vec3f{
   sum+=tap;
   gradient+=vec2f(cos(a),sin(a))*(luminance(tap)-luminance(original));
   edge=max(edge,abs(luminance(original)-luminance(tap)));
-  if(styleId==1||styleId==2){halo+=max(vec3f(0.),sampleColor(uv+delta*(4.+f32(i)*1.7))-.77);}
+  if(styleId==1||styleId==2){halo+=bloomAt(uv+delta*(4.+f32(i)*1.7));}
   let pt=uv+delta*clamp(30./max(1.,d),1.3,6.)*(1.+.46*f32(i));
   let v=positionAt(pt)-p;
   if(styleId==2&&i%2==0){
@@ -712,7 +722,7 @@ fn submerged(color:vec3f,p:vec3f,d:f32)->vec3f{
   c+=shaftLight(uv,d)*f.effects.y*tint*vec3f(1.,.97,.85);
  }
  if(f.effects.z>0.){
-  var light=0.;let steps=f.size.w;let stride=min(38.,d)/steps;
+  var light=0.;let steps=f.size.w;let stride=min(rayRange(),d)/steps;
   for(var i=0.;i<steps;i+=1.){
    let at=eye+normalize(p-eye)*((i+(.5+(seed-.5)*.31))*stride);
    let y=at.y-f.fog.z;

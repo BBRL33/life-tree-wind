@@ -340,7 +340,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()}),insets:()=>({w:1100,h:800,l:0,r:0,t:60,b:80})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
-  'return {landmarks,contacts,wildlife,walk,scene,tree,frame,streaks,ground,islet,grass,litter,lawn,plinth,setCalm(v){calm=v},setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+  'return {landmarks,contacts,wildlife,walk,scene,tree,frame,measureFixtures,renderLit,renderer,camera,fixtures,streaks,ground,islet,grass,litter,lawn,plinth,setCalm(v){calm=v},setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
  // Height-aware contacts divide displacement by mass in both directions.
  function collision(mass,wall=false){
   const c=createMovingBodies(()=>-.8),b=c.add('test',.25,.4,0,1.3,mass);
@@ -719,6 +719,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const treeTarget=keyLight.target.position.clone(),treeRadius=keyLight.shadow.camera.right;
  stageArgs.window.DodonaUI={shadowDistance:()=>40};live.frame();
  assert.equal(keyLight.shadow.camera.right,40);
+ assert.equal(live.post.u.uLightingDistance.value,0);
+ const testLamp=new THREE.PointLight(0xff0000,10000,9);
+ testLamp.position.copy(live.camera.position);testLamp.position.x+=18;
+ testLamp.userData.beacon=true;live.scene.add(testLamp);
+ const renderScene=live.renderer.render;
+ for(const [range,intensity] of [[12,0],[20,5000],[80,10000],[0,10000]]){
+  stageArgs.window.DodonaUI.lightingDistance=()=>range;
+  const count=live.measureFixtures();
+  assert.equal(live.post.u.uLightingDistance.value,range);
+  if(intensity)assert(count>0&&Math.abs(live.fixtures[4]-intensity)<.1,'GPU lamp fade');
+  live.renderer.render=()=>assert(Math.abs(testLamp.intensity-intensity)<.1,'WebGL lamp fade');
+  live.renderLit(live.camera);
+  assert.equal(testLamp.intensity,10000,'distance changes preserve animation state');
+  assert.equal(testLamp.distance,9);
+ }
+ live.renderer.render=renderScene;live.scene.remove(testLamp);
+ assert.equal(keyLight.shadow.camera.right,40,'lighting range is independent of shadows');
  stageArgs.window.DodonaUI.shadowDistance=()=>0;live.frame();
  assert.equal(keyLight.shadow.camera.right,treeRadius);
  walkButton.onclick();live.frame();

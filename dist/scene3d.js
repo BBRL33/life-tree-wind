@@ -2683,7 +2683,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   controls.maxDistance=inside?7.12:Math.max(34,dist*1.2);const dir=toward?toward.clone():goal.pos?camera.position.clone().sub(controls.target).normalize():defaultDir.clone();if(dir.y<.08)dir.y=.08;dir.normalize();
   const pos=c.clone().addScaledVector(dir,dist);if(!animate){camera.position.copy(pos);controls.target.copy(c);goal.pos=pos;goal.target=c;goal.t=1;return;}
   goal.from={pos:camera.position.clone(),target:controls.target.clone()};goal.pos=pos;goal.target=c;goal.t=0;}
- const {post,setHand,blendHands,measureFixtures,fixtures}=createPost();
+ const {post,setHand,blendHands,measureFixtures,renderLit,fixtures}=createPost();
  let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;hideHint();});
  if(app.woods){
   // Woods owns one camera, shadow pass and animation loop. The editor
@@ -2727,7 +2727,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    const old=renderer.getRenderTarget(),planes=renderer.clippingPlanes,shadows=renderer.shadowMap.autoUpdate;
    clip.constant=-.014;
    sheet.visible=false;renderer.clippingPlanes=[clip];renderer.shadowMap.autoUpdate=false;
-   try{renderer.setRenderTarget(mirror);renderer.render(scene,mirrorCam);}
+   try{renderer.setRenderTarget(mirror);renderLit(mirrorCam);}
    finally{
     renderer.setRenderTarget(old);sheet.visible=true;
     renderer.clippingPlanes=planes;renderer.shadowMap.autoUpdate=shadows;
@@ -2849,7 +2849,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    post.u.uInkFog.value.set(fog?.near??0,fog?.far??camera.far,fog?.density??0);
    post.u.uBase.value=base;
    post.u.uShaft.value=shaft;
-   post.u.uNear.value=camera.near;post.u.uFar.value=camera.far;renderer.setRenderTarget(post.rt);renderer.render(scene,camera);
+   post.u.uNear.value=camera.near;post.u.uFar.value=camera.far;renderer.setRenderTarget(post.rt);renderLit(camera);
    post.u.uShadowDepth.value=sun.shadow.map?.texture||null;
    post.u.uRays.value=post.u.uShadowDepth.value?rays:0;
    post.u.uNight.value=night;
@@ -2858,7 +2858,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
     post.u.uRaySteps.value=12+Math.round((quality.steps||16)*1.5);
     renderer.setRenderTarget(post.volume);renderer.render(post.scattering,post.cam);
    }
-   if(post.u.uPaint.value>0){renderer.setRenderTarget(post.paint);renderer.render(post.easel,post.cam);}renderer.setRenderTarget(null);renderer.render(post.stage,post.cam);}else renderer.render(scene,camera);
+   if(post.u.uPaint.value>0){renderer.setRenderTarget(post.paint);renderer.render(post.easel,post.cam);}renderer.setRenderTarget(null);renderer.render(post.stage,post.cam);}else renderLit(camera);
  }
  function createPost(){
  // The post pass uses scene depth for contact shading, shafts of light and ink outlines.
@@ -2873,32 +2873,47 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  // strongest nearby lights. Both renderers consume this same list.
  const fixtures=new Float32Array(8*12),lightPos=new THREE.Vector3(),lightDir=new THREE.Vector3();
  const candidates=[];
+ const lightingDistance=()=>window.DodonaUI?.lightingDistance?.()||0;
+ // Fade the source over the last fifth of the camera range. The fixture's
+ // own falloff and physical reach stay the same.
  function measureFixtures(){
+  const range=post.u.uLightingDistance.value=lightingDistance();
   candidates.length=0;
   scene.traverseVisible(l=>{
    if(!(l.isSpotLight||l.isPointLight)||l.intensity<.01)return;
    const d=l.getWorldPosition(lightPos).distanceToSquared(camera.position);
-   candidates.push({l,weight:l.intensity/(1+d)+(l.userData.beacon?100:0)});
+   const intensity=l.intensity;
+   const power=range?intensity*(1-THREE.MathUtils.smoothstep(Math.sqrt(d),range*.8,range)):intensity;
+   candidates.push({l,intensity,power,weight:power/(1+d)+(power&&l.userData.beacon?100:0)});
   });
   candidates.sort((a,b)=>b.weight-a.weight);
-  const count=Math.min(8,candidates.length);
+  let count=Math.min(8,candidates.length);
+  while(count&&candidates[count-1].power===0)count--;
   for(let i=0;i<count;i++){
-   const l=candidates[i].l,spot=l.isSpotLight;
+   const {l,power}=candidates[i],spot=l.isSpotLight;
    l.getWorldPosition(lightPos);
    if(spot)l.target.getWorldPosition(lightDir).sub(lightPos).normalize();
    else lightDir.set(0,0,0);
    const j=i*12;
    lightPos.toArray(fixtures,j);fixtures[j+3]=l.distance||24;
-   fixtures[j+4]=l.color.r*l.intensity;fixtures[j+5]=l.color.g*l.intensity;fixtures[j+6]=l.color.b*l.intensity;
+   fixtures[j+4]=l.color.r*power;fixtures[j+5]=l.color.g*power;fixtures[j+6]=l.color.b*power;
    fixtures[j+7]=spot?Math.cos(l.angle):0;
    lightDir.toArray(fixtures,j+8);fixtures[j+11]=spot?Math.cos(l.angle*(1-l.penumbra)):l===bounce?-1:0;
   }
   return count;
  }
+ // Keep WebGL's light count stable and restore animation inputs.
+ function renderLit(view){
+  if(!lightingDistance())return renderer.render(scene,view);
+  if(view===mirrorCam)measureFixtures();
+  for(const {l,power} of candidates)l.intensity=power;
+  try{renderer.render(scene,view);}
+  finally{for(const {l,intensity} of candidates)l.intensity=intensity;}
+ }
  const post=(()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:compact?0:4,depthTexture:new THREE.DepthTexture(4,4)}),paint=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false}),
    volume=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,format:THREE.RGFormat,depthBuffer:false}),
    u={tVolume:{value:volume.texture},tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
-    uSunShadow:W.uSunShadow,uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uReef:{value:new THREE.Vector3()},uRays:{value:0},uRayTint:{value:sun.color},uRaySun:{value:sunDir},uLightWidth:{value:36},uRaySteps:{value:32},
+    uSunShadow:W.uSunShadow,uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uReef:{value:new THREE.Vector3()},uRays:{value:0},uRayTint:{value:sun.color},uRaySun:{value:sunDir},uLightingDistance:{value:0},uLightWidth:{value:36},uRaySteps:{value:32},
     uFixture:{value:fixtures},uLampCount:{value:0},uNight:{value:0},uAO:{value:0},uShaft:{value:0},uShaftCenter:{value:new THREE.Vector2()},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
     uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uInkFog:{value:new THREE.Vector3()},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
   const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',noise=`float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
@@ -2944,7 +2959,7 @@ uniform mat4 uEye,uProjectionInv,uSunSpace;
 uniform sampler2D tDepth,uShadowDepth;
 uniform vec3 uRaySun,uReef;
 uniform float uSunShadow;
-uniform float uBase,uLightWidth;
+uniform float uBase,uLightWidth,uLightingDistance;
 uniform int uRaySteps;
 varying vec2 vUv;
 ${noise}
@@ -2952,7 +2967,7 @@ ${seaLight}
 void main(){
  vec4 view=uProjectionInv*vec4(vUv*2.-1.,texture2D(tDepth,vUv).r*2.-1.,1.);
  vec3 rel=mat3(uEye)*(view.xyz/view.w);
- float distanceToSurface=length(rel),d=min(38.,distanceToSurface);
+ float distanceToSurface=length(rel),d=min(uLightingDistance>0.?uLightingDistance:38.,distanceToSurface);
  vec3 dir=rel/max(.0001,distanceToSurface),eye=uEye[3].xyz;
  float dy=abs(dir.y)<.0001?.0001:dir.y;
  vec2 ends=(vec2(uReef.x>0.?-24.:-.4,14.)+uBase-eye.y)/dy;
@@ -3009,7 +3024,7 @@ uniform float uSunShadow;
 uniform mat4 uSunSpace;
 uniform sampler2D uShadowDepth;
 uniform float uRays;
-uniform float uAO,uShaft,uBase,uNight;
+uniform float uAO,uShaft,uBase,uNight,uLightingDistance;
 uniform vec2 uShaftCenter;
 uniform vec4 uFixture[24];
 uniform int uLampCount;
@@ -3020,6 +3035,15 @@ float lin(vec2 uv){float z=texture2D(tDepth,uv).x*2.-1.;return 2.*uNear*uFar/(uF
 vec3 viewAt(vec2 uv,float z){
  vec3 p=(uProjectionInv*vec4(uv*2.-1.,1.,1.)).xyz;
  return p*(z/max(.001,-p.z));
+}
+// Fade the bright sample itself, so its halo can still cross a silhouette.
+vec3 bloomAt(vec2 uv){
+ vec3 light=max(texture2D(tColor,uv).rgb-.85,0.);
+ if(uLightingDistance>0.&&any(greaterThan(light,vec3(0.)))){
+  float d=length(viewAt(uv,lin(uv)));
+  light*=1.-smoothstep(.8*uLightingDistance,uLightingDistance,d);
+ }
+ return light;
 }
 // Gather a diffuse bounce from visible nearby surfaces while sampling AO.
 // Reject distant silhouettes and samples behind the receiving surface.
@@ -3048,7 +3072,7 @@ float shaftLight(vec2 uv,float distanceToSurface){
  axis*=inversesqrt(max(.00001,dot(axis,axis)));
  vec2 size=vec2(textureSize(tVolume,0));
  vec2 along=1.75*axis/size,across=1.16*vec2(-axis.y,axis.x)/size;
- float d=min(distanceToSurface,38.),sum=0.,weights=.001;
+ float d=min(distanceToSurface,uLightingDistance>0.?uLightingDistance:38.),sum=0.,weights=.001;
  for(int j=-1;j<=1;j++)for(int i=-2;i<=2;i++){
   vec2 a=texture2D(tVolume,uv+float(i)*along+float(j)*across).rg;
   float gap=(a.g-d)/(.13+.061*d);
@@ -3062,7 +3086,7 @@ vec3 skylight(vec2 uv,float depth){
  vec3 dir=(uProjectionInv*vec4(uv*2.-1.,1.,1.)).xyz;
  dir=mat3(uEye)*dir/max(.001,-dir.z);
  vec3 start=uEye[3].xyz-vec3(uShaftCenter.x,uBase,uShaftCenter.y);
- float distanceZ=min(depth,42.);
+ float distanceZ=min(depth,uLightingDistance>0.?uLightingDistance/length(dir):42.);
  float stride=distanceZ/22.;
  float energy=0.,jitter=h21(uv/uPx);
  for(int i=0;i<22;i++){
@@ -3159,7 +3183,7 @@ vec3 submerged(vec3 c,vec3 pos){
 }
 void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  if(uSharp>0.){vec3 b=(texture2D(tColor,uv+ex).rgb+texture2D(tColor,uv-ex).rgb+texture2D(tColor,uv+ey).rgb+texture2D(tColor,uv-ey).rgb)*.25;c=max(c+(c-b)*uSharp,0.);}
- if(uBloom>0.){vec3 g=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.785;vec2 o=vec2(cos(a),sin(a));g+=max(texture2D(tColor,uv+o*uPx*7.).rgb-.85,0.)+max(texture2D(tColor,uv+o*uPx*17.).rgb-.85,0.)*.6;}c+=g/8.*uBloom;}
+ if(uBloom>0.){vec3 g=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.785;vec2 o=vec2(cos(a),sin(a));g+=bloomAt(uv+o*uPx*7.)+bloomAt(uv+o*uPx*17.)*.6;}c+=g/8.*uBloom;}
  float d=lin(uv),sky=step(uFar*.55,d),e=0.,l0=lum(c);
  vec3 pos=viewAt(uv,d);
  vec3 face=cross(dFdx(pos),dFdy(pos));
@@ -3248,7 +3272,7 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   }
   post.u.uPaint.value=post.u.uMap.value>.001?HANDS.qinglu.paint:0;
  }
- return {post,setHand,blendHands,measureFixtures,fixtures};
+ return {post,setHand,blendHands,measureFixtures,renderLit,fixtures};
  }
  // Frame loop: runs only while the stage is visible.
  const clock=new THREE.Clock(),tmp=new THREE.Vector3(),q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0);
@@ -3388,7 +3412,7 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   if(water.visible&&mirror&&W.uMirror.value>0){const h=water.position.y;mirrorCam.fov=Math.min(110,camera.fov*2);mirrorCam.aspect=1;mirrorCam.near=.1;mirrorCam.far=300;mirrorCam.position.set(camera.position.x,2*h-camera.position.y,camera.position.z);tmp.copy(controls.target);tmp.y=2*h-tmp.y;mirrorCam.lookAt(tmp);mirrorCam.updateProjectionMatrix();mirrorCam.updateMatrixWorld();
    if(!renderer.draw){
    W.uTex.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);clip.constant=-h-.02;const hadParticles=falling.visible;water.visible=false;falling.visible=false;renderer.clippingPlanes=[clip];renderer.shadowMap.autoUpdate=false;
-   renderer.setRenderTarget(mirror);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);renderer.clippingPlanes=[];renderer.shadowMap.autoUpdate=true;water.visible=true;falling.visible=hadParticles;}
+   renderer.setRenderTarget(mirror);renderLit(mirrorCam);renderer.setRenderTarget(null);renderer.clippingPlanes=[];renderer.shadowMap.autoUpdate=true;water.visible=true;falling.visible=hadParticles;}
   }
   // Build shows the printed thing plainly; everywhere else the scene is painted in its hand.
   {const hand=document.body.dataset.mode==='print'?'print':st.scene?.style||'photo';if(hand!==post.name)setHand(hand);}
@@ -3411,7 +3435,7 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   const lampCount=measureFixtures();
   if(renderer.draw){
    try{
-    renderer.draw({reef,fixtures,lampCount,scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
+    renderer.draw({reef,fixtures,lampCount,lightingDistance:post.u.uLightingDistance.value,scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
      patina,grassMat,flameMat,streaks,falling,ground,islet,style:post.name,snow:frost.value,moss:moss.value,wet:wetSurface.value,base:GROUND_Y+land.position.y,quality,walking:walk.active,rayStrength:rays});
    }catch(error){graphics.failed(error);return;}
   }else drawWebGL(lampCount,rays,GROUND_Y+land.position.y,env.sc.stars?1:0,
