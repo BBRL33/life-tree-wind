@@ -40,13 +40,29 @@ footer button{font-size:12px;background:transparent;white-space:nowrap}
 .sheet-dialog::backdrop{background:#090b1670;backdrop-filter:blur(6px)}
 .dialog-actions{margin-top:20px;flex-wrap:wrap}
 #lessonImage{display:block;margin:16px 0;width:100%;aspect-ratio:2.2;object-fit:cover;border-radius:15px}
-#residentsDialog{width:min(640px,95vw)}
-#residentsDialog :is(form,details) .btn{margin-top:8px}
-#residentsDialog summary{min-height:44px;cursor:pointer}
-#residentList{max-height:none;display:grid;gap:9px;margin:12px 0}
-#residentList .resident{display:block;border:1px solid var(--line);padding:15px;border-radius:14px;overflow-wrap:anywhere}
-#residentList p{margin:3px 0 10px;font-size:13px}
-.resident-actions{display:flex;flex-wrap:wrap;gap:6px}
+#peopleDialog{width:min(640px,95vw)}
+#peopleDialog h3{margin:18px 0 6px;font-size:17px}
+#peopleDialog form .btn,#peopleDialog .for-helpers>.btn{margin-top:8px}
+#peopleDialog .for-helpers{margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}
+#peopleDialog .footnote{font-size:13px;color:var(--ink-2)}
+#codeInput{font:600 20px/1.2 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+#personNew{margin:6px 0 4px}
+#personList{display:grid;gap:9px;margin:12px 0}
+#personList .person{border:1px solid var(--line);padding:15px;border-radius:14px;overflow-wrap:anywhere}
+#personList .person[hidden]{display:none}
+#personList strong{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#personList code{font:400 12px ui-monospace,monospace;color:var(--ink-2);letter-spacing:.06em}
+#personList p{margin:3px 0 10px;font-size:13px}
+.person-actions{display:flex;flex-wrap:wrap;gap:6px}
+.person-dot{flex:none;display:inline-block;width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px #0003}
+.person-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.person-picks{display:flex;flex-wrap:wrap;gap:6px}
+.pick{position:relative}
+.pick input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.pick>span{display:flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);font-size:13px;color:var(--ink)}
+.pick input:checked+span{box-shadow:inset 0 0 0 2px var(--ink);font-weight:600}
+.pick input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+@media(max-width:560px){.person-grid{grid-template-columns:1fr}}
 .home-page .example-preview,.home-page .example-choice,.home-page .example-option,.home-page .example-trail button{border:0}
 .home-page .example-preview{padding:0}
 .home-page .example-trail button:not(.example-back){background:none}

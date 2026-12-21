@@ -33,7 +33,7 @@ function syncExit(){
  const label=saveDirty?'Save & exit':'Exit';
  $('exitLabel').textContent=$('pauseExit').textContent=label;
  $('saveExit').querySelector('svg').toggleAttribute('hidden',!saveDirty);
- $('saveExit').title=saveDirty?(resident?'Update resident’s tree and return to Home':'Save this tree and return to Home'):'Return to Home';
+ $('saveExit').title=saveDirty?(resident?'Update this person’s tree and return to Home':'Save this tree and return to Home'):'Return to Home';
 }
 function dirty(){
  if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}
@@ -410,15 +410,15 @@ function reportSaveIssue(message){
 async function saveTree(){
  if(saving)return;
  syncExit();
- const home=resident?'/home?residents=1':'/home';
+ const home=resident?'/home?people':'/home';
  if(!saveDirty){location.assign(home);return;}
  saving=true;
  $('editMode').disabled=$('pauseExit').disabled=$('viewMode').disabled=$('saveExit').disabled=true;
  const payload={design:structuredClone(design),story:$('storyText').value};
  try{
   if(resident){
-   const r=await fetch('/api/trees/'+encodeURIComponent(sharedId),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({...payload,...resident})});
-   if(!r.ok)throw Error((await r.json()).error||'Could not save the resident’s tree.');
+   const r=await fetch('/api/trees/'+encodeURIComponent(sharedId),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+   if(!r.ok)throw Error((await r.json()).error||'Could not save this person’s tree.');
    if(JSON.stringify(design)!==JSON.stringify(payload.design)||payload.story!==$('storyText').value){
     reportSaveIssue('You made more changes while saving. Save again before leaving.');return;
    }
@@ -898,7 +898,11 @@ function renderEntries(readonly=false){
  if(diaryEntries.length&&storyPlan){const row=document.createElement('div'),text=document.createElement('div'),why=document.createElement('small'),holder=document.createElement('span'),s=readonly?sceneNow:storyPlan.scene||{},pictured=(s.picture||'').split(/(?<=[.!?])\s/)[0],said=[M.PLACES[s.place]?.name,s.variant!=='original'&&M.VARIANTS[s.place]?.[s.variant],M.SEASONS[s.season]?.name,M.TIMES[s.time]?.name,M.WEATHER[s.weather]?.name||M.SKIES[s.sky]?.name].filter(Boolean).join(', ').toLowerCase();row.className='story-tree';holder.innerHTML='<svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>';
   why.textContent=readonly?'Change the location, weather or time in Scene at the top right.':'Whatever the story does not settle is fitted to the tree and its mood once it has grown: autumn for loss, winter for despair, spring for recovery, a storm for conflict.';text.append(readonly&&said?`The tree stands in ${said}.`:pictured|| (said?`The tree will stand in ${said}.`:'The scene is chosen once the tree has grown.'),why);{const set=M.setOf(s.set);if(set.length)why.textContent='Around the tree you’ll find '+[...new Set(set.map(p=>M.PARTS[p.part].name.toLowerCase()))].join(', ')+'.'+(readonly?' Change the scene under Scene, at the top right.':'');}row.append(holder,text);box.appendChild(row);}
  diaryEntries.forEach((e,i)=>{const row=document.createElement('div');row.className='story-entry';row.style.setProperty('--block-color',M.TYPES[e.type].color);const sel=document.createElement('select');sel.setAttribute('aria-label','Block for: '+e.label);for(const [k,v]of Object.entries(M.TYPES)){const o=document.createElement('option');o.value=k;o.textContent=v.label;sel.appendChild(o);}sel.value=e.type;sel.disabled=readonly;sel.onchange=()=>{e.type=sel.value;row.style.setProperty('--block-color',M.TYPES[e.type].color);};const text=document.createElement('p'),meta=document.createElement('small');text.textContent=e.text;meta.textContent=[e.role,e.tension!==undefined?Math.round(e.tension*100)+'% tension':'',e.motivation===e.text?'':e.motivation,e.reason,e.thread,['','quiet','clear','life-changing'][e.intensity||2],e.bloom&&e.bloom!=='none'?e.bloom:''].filter(Boolean).join(' · ');row.append(sel,text,meta);if(!readonly){const controls=document.createElement('div');controls.className='event-drama';const role=document.createElement('select');role.setAttribute('aria-label','Story role for '+e.label);for(const value of N.ROLES){const option=document.createElement('option');option.value=value;option.textContent=value;role.append(option);}role.value=e.role||'consequence';role.onchange=()=>{e.role=role.value;};const label=document.createElement('label');label.textContent='Tension ';const output=document.createElement('output');output.textContent=Math.round((e.tension??.35)*100)+'%';const slider=document.createElement('input');slider.type='range';slider.min=0;slider.max=1;slider.step=.05;slider.value=e.tension??.35;slider.setAttribute('aria-label','Tension for '+e.label);slider.oninput=()=>{e.tension=Number(slider.value);output.textContent=Math.round(e.tension*100)+'%';const bar=$('storyAnalysis').querySelectorAll('.tension-arc span')[i];if(bar)bar.style.height=(12+48*e.tension)+'px';};label.append(output,slider);controls.append(role,label);row.append(controls);}box.appendChild(row);});$('growStory').hidden=$('storyNewTreeRow').hidden=!diaryEntries.length||readonly;/* a whole story starts its own tree; a few lines are added to the tree you have */if(diaryEntries.length){$('storyNewTree').checked=startingTree||!!D.exampleFor($('storyText').value)||diaryEntries.length>=5||design.nodes.length<=1||[M.sample().title,...EXAMPLES.map(x=>x.plan.title)].includes(design.title);newTreeHint();}$('growStory').textContent=`Grow my tree · ${diaryEntries.length} moment${diaryEntries.length===1?'':'s'}`;if(diaryEntries.length&&!readonly)$('storyNewTreeRow').scrollIntoView({block:'start',behavior:window.DodonaUI?.reduced()?'instant':'smooth'});}
-function offlineRead(text){const s=D.story(text);diaryEntries=s.entries;storyPlan=s.plan;renderEntries();}
+function offlineRead(text){const s=D.story(text);diaryEntries=s.entries;storyPlan=s.plan;tellerPlan();renderEntries();}
+// When the tree is being made for a person, the picture style and music they like become the starting choices.
+function tellerPlan(){const t=resident?.person;if(!t||!storyPlan)return;if(M.STYLES[t.style])storyPlan.scene={...storyPlan.scene,style:t.style};if(t.music==='solo'||Mu.ENSEMBLES[t.music])setEnsemble(storyPlan.music||(storyPlan.music={}),t.music);}
+// Where they are from and a few words about them help the AI reader choose the scene and music.
+function tellerAbout(){const t=resident?.person;return t&&[t.from&&`From: ${t.from}.`,t.background&&`About them: ${t.background}`].filter(Boolean).join(' ')||undefined;}
 // A new tree takes the kind the reader chose for the story. Moments added to a tree you have leave its kind alone, so the chooser then shows that kind; choosing another there changes the tree.
 function newTreeHint(){const fresh=$('storyNewTree').checked,made=id=>document.getElementById(id),/* these three are made with the story's entries */sel=made('storyTree');const form=made('storyForm');if(form&&!storyPlan.formEdited)form.value=(fresh?storyPlan:design).form||'natural';const stage=made('storyStage');if(stage&&!storyPlan.stageEdited)stageOptions(stage,fresh?{nodes:diaryEntries,stage:storyPlan.stage}:design);
  if(sel&&storyPlan&&storyPlan.treeBy!=='you'){const kind=fresh?storyPlan.tree:design.tree;sel.value=kind;made('storyTreeWhy').textContent=fresh?storyPlan.treeReason||M.TREES[kind].meaning:'The kind your tree is now. Choose another here to change it.';made('storyTreeIcon').replaceChildren(leafIcon(M.TREES[kind].leaf));}
@@ -995,7 +999,7 @@ async function loadStoryFile(f){if(!f)return;try{const name=f.name.toLowerCase()
 $('storyUpload').onclick=()=>$('storyFile').click();$('storyFile').onchange=()=>{loadStoryFile($('storyFile').files[0]);$('storyFile').value='';};
 {const box=$('storyText');box.addEventListener('dragover',e=>{e.preventDefault();box.classList.add('dropping');});box.addEventListener('dragleave',()=>box.classList.remove('dropping'));box.addEventListener('drop',e=>{box.classList.remove('dropping');const f=e.dataTransfer?.files[0];if(f){e.preventDefault();loadStoryFile(f);}});}
 $('readStory').onclick=async()=>{const text=$('storyText').value,reader=$('storyReader').value,button=$('readStory');if(!text.trim()){toast('Write or speak a few sentences first.');return;}if(reader==='offline'||D.exampleFor(text)){offlineRead(text);return;}
- button.disabled=true;button.textContent='Reading…';try{const res=await fetch('/api/read',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,36000),reader})}),data=await res.json();if($('storyText').value!==text)return;if(!res.ok)throw Error(data.error||'Reading failed.');diaryEntries=data.entries;storyPlan={form:M.isBonsai(text)?'bonsai':'natural',analysis:N.normalize(data.analysis,text)||N.offline(text,data.entries).analysis,title:data.title,scene:{...D.chooseScene(text),...data.scene},music:{...data.music,ensemble:data.music?.ensemble||D.chooseEnsemble(text)||undefined},...(M.TREES[data.tree]?{tree:data.tree,treeReason:data.treeReason||''}:D.chooseTree(text,diaryEntries))};if(data.music?.mood)toast(`Music: ${Mu.keyName(data.music.key||score.key)}, ${data.music.mood}${Mu.ENSEMBLES[storyPlan.music.ensemble]?', for '+Mu.ENSEMBLES[storyPlan.music.ensemble].name.toLowerCase():''}`);if(!diaryEntries.length)toast('The reader found no events. Try a few more sentences.');renderEntries();}
+ button.disabled=true;button.textContent='Reading…';try{const res=await fetch('/api/read',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text.slice(0,36000),reader,about:tellerAbout()})}),data=await res.json();if($('storyText').value!==text)return;if(!res.ok)throw Error(data.error||'Reading failed.');diaryEntries=data.entries;storyPlan={form:M.isBonsai(text)?'bonsai':'natural',analysis:N.normalize(data.analysis,text)||N.offline(text,data.entries).analysis,title:data.title,scene:{...D.chooseScene(text),...data.scene},music:{...data.music,ensemble:data.music?.ensemble||D.chooseEnsemble(text)||undefined},...(M.TREES[data.tree]?{tree:data.tree,treeReason:data.treeReason||''}:D.chooseTree(text,diaryEntries))};if(data.music?.mood)toast(`Music: ${Mu.keyName(data.music.key||score.key)}, ${data.music.mood}${Mu.ENSEMBLES[storyPlan.music.ensemble]?', for '+Mu.ENSEMBLES[storyPlan.music.ensemble].name.toLowerCase():''}`);if(!diaryEntries.length)toast('The reader found no events. Try a few more sentences.');tellerPlan();renderEntries();}
  catch(e){if($('storyText').value!==text)return;toast(e.message+' Used the offline reader instead.');offlineRead(text);}finally{button.disabled=false;button.textContent='Read my story';}};
 // Stopped-pipe voice (from Tube Chord Lab): odd harmonics only, a breath-noise onset, slow release.
 function blow(f,when,dur){const ac=context(),out=ac.createGain(),lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=f*7;out.gain.value=0;out.connect(lp);lp.connect(ac.destination);let n=0;for(let h=1;h<=9;h+=2){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f*h;o.detune.value=(Math.random()-.5)*6;g.gain.value=Math.pow(1/h,1.2);o.connect(g);g.connect(out);o.start(when);o.stop(when+dur+1.5);n++;}
@@ -1183,12 +1187,14 @@ async function startWorkspace(){
    const r=await fetch('/api/trees/'+encodeURIComponent(sharedId));
    if(!r.ok)throw Error('The link is invalid or this tree has been removed.');
    const item=await r.json();
-   if(!item.name&&!viewer)throw Error('Sign in as a helper on Home to edit this resident’s tree.');
-   if(item.name){
-    resident={name:item.name,note:item.note};
-    $('saveNotice').textContent='Saving updates the resident’s shared tree and story. Anyone with their link or card can open it.';
+   if(!item.person&&!viewer)throw Error('Sign in as a helper on Home to edit this person’s tree.');
+   if(item.person){
+    resident={person:item.person};
+    $('saveNotice').textContent='Saving updates this person’s shared tree and story. Anyone with their link, code or card can open it.';
    }
-   window.LifeTree.open(item.design,item.story);
+   // A tree started for a person before there is a story begins like any new tree.
+   if(resident&&!item.design.nodes.length&&!item.story){startingTree=true;seedTree();updateAll();}
+   else window.LifeTree.open(item.design,item.story);
   }else if(savedId!==null){
    const item=library.get(savedId);
    if(!item)throw Error('This tree is saved in another browser or has been removed.');

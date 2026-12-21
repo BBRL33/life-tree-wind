@@ -43,7 +43,7 @@ Opening the site takes you to **My trees** at `/home`. Use **New tree** to write
 - **Settings** controls colour and motion across Home, the editor, Card and Woods. Camera sensitivity ranges from 20% to 250% and applies to both orbiting the tree and looking around in Walk.
 - **Shadow strength** in Settings adjusts cast shadows from 0% to 100%. The default is 75%. The editor and viewer share the setting on this device. Ambient contact shading remains visible at 0%. Hills and shorelines cast shadows onto nearby ground, objects and water. Walk uses the visible terrain triangles for foot placement, including where the detailed foreground meets distant hills.
 - **Show body in Walk** is off by default. Turn it on in Settings or the pause menu and look down to see your jacket, hands and boots. The head stays out of the first-person view. The entire figure casts a shadow in directional light with either setting. At rest, you can glance about 66° to either side before your shoulders and feet follow. Your character shifts weight gently without moving the camera. A 20-bone skeleton turns the hips, spine, shoulders and neck independently. A running jump carries the leading knee forward, extends the boots for contact and bends the knees on landing. While walking or running, the hips follow the direction of travel, including turns around obstacles. Moving backward uses a backpedal. The editor also offers graphics, speech and wind test settings.
-- **Home → Residents’ trees** lets a signed-in helper save a copy of a local tree for a resident. **Card** opens its printable QR card at `/card?tree=…`. Anyone with the QR code or link can view the tree and its story. Existing links still work. Home asks about the helper sign-in cookie and lets visitors change that choice later. Viewing and personal trees work without signing in.
+- **Home → People’s trees** opens a tree from the short code on its card. A signed-in helper can start a tree there for each person who shares a story. **Card** opens its printable card at `/card?tree=…`, with a QR code and the short code. Anyone with the QR code, link or code can view the tree and read its story.
 
 On a phone or narrow window the stage sits on top and the panels follow below it.
 
@@ -392,7 +392,7 @@ No direct printer connection or G-code generation is implemented. Open the STLs 
 
 ## Save and privacy
 
-**Save & exit** stores a personal tree in the current browser and returns to Home. **Exit** leaves an unchanged tree without creating another copy. Download a JSON design for a portable backup and use **Open** to load it again. **Residents' trees** stores the design and story on the server. Anyone with a shared link or QR card can read that story. The earlier wind-study storage key is preserved. AI readers, painting and voice typing can send content to external services.
+**Save & exit** stores a personal tree in the current browser and returns to Home. **Exit** leaves an unchanged tree without creating another copy. Download a JSON design for a portable backup and use **Open** to load it again. A tree started for a person under **People’s trees** is kept on the server with its story. Anyone with that tree's link, QR card or short code can read the story. The earlier wind-study storage key is preserved. AI readers, painting and voice typing can send content to external services.
 
 ## Run locally
 
@@ -461,13 +461,17 @@ Tests cover all nine block shapes, split halves and upright print pieces, the no
 - [Prusa: First print with a slicer](https://help.prusa3d.com/article/first-print-with-prusaslicer-3-0-0_1079761)
 - [Prusa: Modeling with 3D printing in mind](https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135)
 
-## Residents' trees (a shared site)
+## People and their trees (a shared site)
 
-On a shared site, a helper signs in to keep each person's tree on the server. The person is given a private link and a QR card, and needs no account.
+On a shared site, a helper signs in and starts a tree for each person who shares a story. The person is given a card with a QR code and a short code, and needs no account.
 
-- **Before sharing the site**, set `HELPER_PASSWORD` in `.env` or the host's settings. Without it, anyone who can reach the server has helper access, including the list of residents, names, notes, edits, removal and AI features.
-- **Save a tree.** Choose **Save & exit** in the editor, open **Residents’ trees** on Home and sign in. Choose the local tree and enter the resident’s name before saving. **Card** opens a printable card with a QR code. **Copy link** copies the private link (`/viewer?tree=…`).
-- **What the link shows.** The link opens that one tree and its story. The person's name and the helpers' note are shown only to signed-in helpers. Nobody can list the trees without signing in. **Remove** stops the link working and moves the tree to `trash/` on the server.
+- **Before sharing the site**, set `HELPER_PASSWORD` in `.env` or the host's settings. Without it, anyone who can reach the server has helper access, including the list of people, what is written about them, edits, removal and AI features.
+- **Sign in.** Open **People’s trees** on Home, allow the sign-in cookie and enter the helper password under **For helpers**. `/home?people` opens the same window.
+- **Start a tree.** Choose **Start a tree for someone new**. Everything about the person is optional: a name or nickname, where they are from, a few words about them, a favourite colour, the picture style and music they like, an email, a phone number and a note for helpers. **Start their story** opens the editor for their story. If trees are saved in this browser, one of them can be used as the person's tree instead.
+- **Save.** In the editor, **Save & exit** updates the person's tree on the server and returns to the list. Leaving with unsaved changes asks first.
+- **What the choices do.** The picture style and the music become the starting choices when the story is read, and can still be changed before growing. Where the person is from and the few words about them go to the AI reader with the story, to help it choose the scene and music. The colour is shown beside their name and frames their card.
+- **The card.** **Card** opens a printable card with the QR code and the short code (like `ABCD-2345`). Scanning the QR code opens the tree in the viewer. So does typing the code under **People’s trees** on Home, or the link `/viewer?tree=…`.
+- **What stays private.** The link, QR code and short code open that one tree and its story. Everything written about the person is shown only to signed-in helpers. Nobody can list the trees without signing in. After 12 wrong codes from one address, codes stop working from that address for 15 minutes. **Remove** stops the card working and moves the tree to `trash/` on the server.
 - **Who can use AI.** The AI readers and the painter work only for a signed-in helper, so a shared link cannot run up the bill.
 - **Storage.** Trees are kept in `DATA_DIR` (default `./data`, git-ignored). Paintings are kept there too once `DATA_DIR` is set. Set `HOST=0.0.0.0` to listen beyond localhost.
 - **Hosting on Render.** `render.yaml` sets up one web service with a 1 GB disk at `/var/data`. You enter `HELPER_PASSWORD`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in Render's dashboard.

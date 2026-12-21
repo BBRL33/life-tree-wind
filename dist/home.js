@@ -129,7 +129,7 @@
     if(status.locked&&status.signedIn){
      const r=await fetch('/api/helper/sign-out',{method:'POST'});
      if(!r.ok)throw Error();
-     $('residentsDialog').close();
+     $('peopleDialog').close();
     }
    }catch{say('Couldn’t check an existing sign-in. You can clear this site’s cookies in your browser.');}
   }

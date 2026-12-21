@@ -16,7 +16,7 @@
  <a class="wordmark" href="/home"><img src="/dodona.svg" alt="" width="36" height="36">Dodona</a>
  <nav aria-label="Main">
   <a href="/woods">Woods</a>
-  <button id="openResidents">Residents’ trees</button>
+  <button id="openPeople">People’s trees</button>
   <button id="tourBtn">Tutorial</button>
  </nav>
 </header>
@@ -67,7 +67,7 @@
 <input type="file" id="importFile" accept=".json,application/json" hidden>
 <dialog class="glass sheet-dialog" id="privacyDialog" aria-labelledby="privacyTitle">
  <h2 id="privacyTitle">Cookies on Dodona</h2>
- <p>Helpers can use a cookie to stay signed in when managing residents’ trees. You can create, save and view your own trees without this cookie.</p>
+ <p>Helpers can use a cookie to stay signed in when keeping people’s trees. You can create, save and view your own trees without this cookie.</p>
  <p>Dodona stores your trees and preferences in this browser. Change your choice anytime in Cookie preferences.</p>
  <div class="dialog-actions"><button id="cookieNo" class="btn">Continue without</button><button id="cookieYes" class="btn primary">Allow sign-in cookie</button></div>
 </dialog>
@@ -77,13 +77,13 @@
  <h2 id="lessonTitle"></h2><p id="lessonText"></p>
  <div class="dialog-actions"><button class="btn" id="lessonBack">Back</button><button class="btn primary" id="lessonNext">Next</button></div>
 </dialog>
-<dialog class="glass sheet-dialog" id="residentsDialog" aria-labelledby="residentsTitle">
- <form method="dialog"><h2 id="residentsTitle">Residents’ trees</h2><button class="btn small">Close</button></form>
- <p id="helperStatus" role="status"></p><div id="residentsBody"></div>
+<dialog class="glass sheet-dialog" id="peopleDialog" aria-labelledby="peopleTitle">
+ <form method="dialog"><h2 id="peopleTitle">People’s trees</h2><button class="btn small">Close</button></form>
+ <p id="helperStatus" role="status"></p><div id="peopleBody"></div>
 </dialog>
 <script src="music.js?v=92"></script><script src="narrative.js?v=92"></script><script src="model.js?v=92"></script>
 <script src="diary.js?v=92"></script><script src="examples.js?v=92"></script><script src="example-picker.js?v=92"></script>
 <script src="tree-art.js?v=92"></script><script src="library.js?v=92"></script>
-<script src="home.js?v=92"></script><script src="residents.js?v=92"></script>
+<script src="home.js?v=92"></script><script src="people.js?v=92"></script>
 </body>
 </html>

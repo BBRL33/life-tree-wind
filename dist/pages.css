@@ -83,6 +83,7 @@ input::placeholder{color:var(--ink-2);opacity:.78}
  box-shadow:var(--float);padding:5%;text-align:center;position:relative;overflow-wrap:anywhere
 }
 .keepsake::before{content:'';position:absolute;inset:2.2%;border:1px solid #cfdbc8;border-radius:12px;pointer-events:none}
+.keepsake[style*='--person']::before{border:.55cqw solid var(--person)}
 .keepsake p{color:#3b584b}
 .keepsake .wordmark{font-size:3.4cqw;justify-content:center;gap:1.2cqw}
 .keepsake .wordmark img{width:4.3cqw;height:4.3cqw}
@@ -94,6 +95,8 @@ input::placeholder{color:var(--ink-2);opacity:.78}
 .qr img{display:block;width:100%;aspect-ratio:1;background:white;padding:3.4cqw;box-shadow:0 0 0 1px #d9dfd1;border-radius:2.5cqw}
 .qr p{margin:2.6cqw 0 1.8cqw;font-size:2.75cqw;line-height:1.34}
 .qr a{display:block;font:400 1.94cqw/1.3 ui-monospace,monospace;word-break:break-all}
+.qr #codeLine{margin:1.6cqw 0 0;font-size:2.2cqw;line-height:1.35}
+.qr #code{display:block;font:700 3.9cqw/1.25 ui-monospace,monospace;letter-spacing:.12em;color:#19483b}
 @media(max-width:885px){
  .woods-layout,.card-layout{grid-template-columns:1fr}
  .card-layout{max-width:640px;margin:auto}

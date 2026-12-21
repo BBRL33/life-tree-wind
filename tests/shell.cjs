@@ -10,7 +10,7 @@ for(const page of [html,read('home.html'),read('card.html'),read('woods.html')])
  assert.match(page,/href="appearance\.css\?v=/);
 }
 const home=read('home.html');
-for(const id of ['newTree','exploreFirst','openResidents','tutorial','privacyDialog']){
+for(const id of ['newTree','exploreFirst','openPeople','tutorial','privacyDialog']){
  assert(home.includes('id="'+id+'"')&&!html.includes('id="'+id+'"'),id+' belongs on Home');
 }
 assert.deepEqual(Array.from(html.matchAll(/<button data-mode="(\w+)"/g),m=>m[1]),['story','print']);

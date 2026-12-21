@@ -1,4 +1,4 @@
-# Render blueprint: one web service running server.mjs, with a disk that keeps residents' trees and paintings.
+# Render blueprint: one web service running server.mjs, with a disk that keeps people's trees and paintings.
 services:
   - type: web
     name: life-tree
