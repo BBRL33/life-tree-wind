@@ -1,22 +1,33 @@
 # Dodona changelog
 
-## V4 · Wildlife and expanded locations
+## V5 · Walkable Woods
 
-- Added a Layout map to Woods. Connected loops form rings. Drag habitats or use the arrow keys, choose a habitat size and select Connect trees to rebuild the landscape.
-- Added nine Woods backgrounds with automatic matching, walking paths, railway stops and gradual blends between story filters.
-- Choose for me now checks the entire collection before choosing a specialized background. From roofs to stars starts in the city.
-- Matching habitats share rooftop footbridges, island gondolas, underground galleries, a seabed or a planetary landscape. In a mixed wood, walk down the stairs to caves, mines and tombs. Approach the yellow doors to see and enter the Backrooms.
-- Added carved gateways, crystal and ice tunnels, and a burial hall with bronze coffins, jade seals and suspended chains.
-- Rooftop gardens now share one skyline with consistent windows and lighting. Mixed woods use an enclosed lift with a floor display, moving doors and a two-sided cabin.
-- Browse 17 example woods with preview images, search and a habitat size filter. Try Above the avenue, The last gondola, Beyond the lanterns and Between the reefs.
+V5 is the default branch for Dodona. The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
 
-- Woods now shares the viewer’s WebGL lighting, shadows, water reflections and story filters. Select a tree or its number to move closer. Use Show all trees to return to the whole landscape.
-- Added local weather, animated wildlife, detailed planting, waterfalls, city blocks and rooftop skylines. Cave walls and atrium galleries clear the orbit camera and stay solid in Walk.
-- Added Render quality to Woods settings. Distant trees use fewer leaves to keep larger collections manageable.
-- Woods brings up to 12 saved trees into one walkable 3D landscape. Select a tree to choose a starting point, or switch to Map for the story connections and shared music.
-- Joined the 54 locations with blended terrain, shorelines, paths and entrances. A coral shelf sits beneath a lake you can walk into and out of.
-- Added a rooftop elevator, a sky lift and spacecraft for lunar and alien trees. Press E or tap the ride button near a landing to travel in either direction.
-- Added three example woods to explore the new routes. Try Two sides of the water, From roofs to stars and Below the streets.
+### Explore connected stories
+
+- Explore up to 12 saved trees in a single landscape. Select a tree to start Walk, follow the story connections or switch to Map for an overview.
+- Arrange habitats in Layout, choose their spacing and rebuild the terrain. Browse 17 example woods by name and size. Switching away from an unchanged example skips the replacement prompt.
+- Woods uses the Viewer's WebGL lighting, shadows, reflections and story filters. Weather, terrain and colours blend between habitats. Automatic scenery selection considers the entire collection before choosing a specialized background.
+- Matching habitats can share a seabed, planetary landscape, roof network or underground galleries. Mixed woods use lakes, enclosed lifts, gondolas, spacecraft and walkable entrances to reach different elevations.
+
+### Follow the paths
+
+- Trails follow the saved links, even after rearranging a wood. Map and 3D use the same routes and crossings. River bridges, logs, stepping stones, obsidian causeways and refinery catwalks meet the paths on both banks.
+- Railways and rivers extend beyond the walk boundary. Waterfalls join the downstream channel. Winter ice fractures into drifting pieces that respond to contact with the walker.
+- Cave, mine and tomb entrances have lined stairways. The Backrooms doorway shows the space beyond it. Fixed black frames at close viewing angles and reduced stalls when crossing thresholds.
+- Mine rails curve into a gated side tunnel. The stair cable hangs from the timber supports. Volcanic smoke rises and drifts, and lava cools into a fractured crust at the lower basin.
+
+### Rendering and controls
+
+- Added independent lighting distance controls for WebGL and WebGPU, plus a render quality control in Woods.
+- Unified rooftop skylines, enclosed elevator cabins and corrected roof surfaces. Stabilized painted views during camera movement and reduced distant foliage detail in large woods.
+
+## V4 · Wildlife, Walk and the last 2D Woods map
+
+V4 preserves the application from December 20, 2026 at `984bbc8`. It is the last commit before `ac75d69` introduced a shared 3D world for Woods. Individual trees already have a 3D Editor, Viewer and Walk mode. Woods connects stories on a 2D map, plays their music together and exports the docking kit.
+
+The application changes from V3 at `f19411e` span 149 files, with 2,685 lines added and 248 removed. These counts exclude the changelog and Render configuration.
 
 - Added animated visitors matched to location, season, weather and time. Deer, camels and six-wheel rovers follow ground routes. Birds bank and flap, while ducks disturb the water.
 - Added two-way Walk contact for mobile visitors and individual reef fish. A heavier animal or vehicle displaces the player more than a small swimmer does.
@@ -43,7 +54,7 @@ The previous V2 branch ended at `f19411e` on December 20, 2026. That snapshot is
 
 ## V2 · Last editor-only release
 
-This December 19, 2026 snapshot at `48b8c89` opens directly in the editor. It is the parent of `1b6c8c4`, which introduced Home and Viewer. The comparison with V1 spans 169 files, with 4,983 lines added and 561 removed. The archived application is unchanged. Its Render Blueprint explicitly points the hosted service at V4 so the archive cannot replace the live app.
+This December 19, 2026 snapshot at `48b8c89` opens directly in the editor. It is the parent of `1b6c8c4`, which introduced Home and Viewer. The comparison with V1 spans 169 files, with 4,983 lines added and 561 removed. The archived application is unchanged. At the time of archiving, its Render Blueprint pointed to the production branch then named V4.
 
 - Renamed the site Dodona and introduced WebGPU alongside WebGL, adaptive quality and streamed ground detail.
 - Reworked the coast, volcanic terrain, urban settings, water and atmospheric lighting. Corrected shadow bounds and tied precipitation to wind.
