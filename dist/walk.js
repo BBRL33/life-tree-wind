@@ -86,7 +86,7 @@ const trunkRadius=1.15,maxSlope=Math.tan(80*Math.PI/180)+1e-6;
  // 1.16 m of clearance on land. Keep the boost from the water
  // sufficient to reach a pier from below the surface.
  const standing=1.62,walkSpeed=3.28,runSpeed=5.84,gravity=17.6,jumpSpeed=6.4,swimJumpSpeed=8.05;
-export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},pose=()=>{},colliders=()=>[],splash=()=>{}}){
+export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},pose=()=>{},contact,colliders=()=>[],splash=()=>{}}){
  const get=id=>document.getElementById(id);
  const button=get('walk'),hints=get('walkHints'),menu=get('pauseMenu'),keys=new Set();
  const keyboard='WASD to move · Shift to sprint · Space to jump · Esc to pause';
@@ -393,7 +393,13 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
    jump=grace=0;grounded=false;launched=true;stepLag=0;
   }
   jump-=dt;
-  const floor=travel(p,vx*dt,vz*dt,speed*Math.hypot(side,forward)*dt);
+  let floor=travel(p,vx*dt,vz*dt,speed*Math.hypot(side,forward)*dt);
+  if(floor&&contact)contact(p,feet,standing,dt,(nx,nz,distance,share)=>{
+   const moved=travel(p,nx*distance,nz*distance,0);
+   if(moved)floor=moved;
+   const inward=Math.min(0,vx*nx+vz*nz)*(1-share);
+   vx-=nx*inward;vz-=nz*inward;
+  });
   if(!floor){vx=vz=0;return;}
   const wasGrounded=grounded,oldFeet=feet;
   feet+=vy*dt-.5*gravity*dt*dt;

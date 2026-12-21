@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=92';
+import {scene,field,finish} from './gpu-shaders.js?v=93';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -233,6 +233,7 @@ async function makeStage(T,d,failed){
    if(m===flameMat)return 13;
    if(m.userData.cascade)return 9;
    if(m.userData.fish)return 33;
+   if(m.userData.wildlife)return 36;
    if(m.userData.bubble)return 35;
    if(m.isShaderMaterial)return m.uniforms?.drift?10:m.uniforms?.tint?12:7;
    if(m.isShadowMaterial)return 14;

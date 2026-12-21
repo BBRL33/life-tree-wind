@@ -104,7 +104,7 @@
    <div class="card-info"><h2></h2><p></p>
    <div class="card-actions"><a class="view btn primary">View</a><a class="edit btn">Make it mine</a></div></div>`;
   const find=s=>article.querySelector(s);
-  find('img').src='previews/'+ex.id+'.webp';
+  find('img').src='previews/'+ex.id+'.webp?v=93';
   find('.card-art').href=find('.view').href='/viewer?example='+encodeURIComponent(ex.id);
   find('.card-art').setAttribute('aria-label','View '+ex.name);
   find('.edit').href='/editor?example='+encodeURIComponent(ex.id);
@@ -125,7 +125,7 @@
   const [title,text,image]=lessons[n];
   $('stepNumber').textContent='Tutorial · '+(n+1)+' / '+lessons.length;
   $('lessonTitle').textContent=title;$('lessonText').textContent=text;
-  $('lessonImage').src='previews/'+image+'.webp';$('lessonBack').disabled=!n;
+  $('lessonImage').src='previews/'+image+'.webp?v=93';$('lessonBack').disabled=!n;
   $('lessonNext').textContent=n===lessons.length-1?'Got it':'Next';
   if(!$('tutorial').open)$('tutorial').showModal();
   $('lessonNext').focus();

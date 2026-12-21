@@ -188,7 +188,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   terrainShadows+section(' const hash2=', ' // The islet in the lake')+
   section(' function buildTerrain(', ' // A campfire')+
   section(' function setGroundAt(', ' function placeSet(')+
-  section(' const neighbours=', ' const habitat=createHabitats')+
+  section(' const neighbours=', ' const contacts=createMovingBodies')+
   `return place=>{
     const pl=env.pl=PLACE[place]||locations[place].land,c=new THREE.Color(pl.ground);env.place=place;
     islet.geometry=new THREE.BufferGeometry();
@@ -298,12 +298,31 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8').replaceAll('export function','function')+';return createWalker;'
  )(walkDoc,{addEventListener(){}},()=>0);
  const {createWalkBody}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/walk-body.js'),'utf8')));
- const stageArgs={createWalkBody,createDrift,createWake,collectWalkShapes,createWalker,THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
+ const {createLandmarks}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/landmarks.js'),'utf8')));
+ const {createWildlife,visitors,createMovingBodies}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/wildlife.js'),'utf8')));
+ const stageArgs={createLandmarks,createMovingBodies,createWildlife,createWalkBody,createDrift,createWake,collectWalkShapes,createWalker,THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
   rootWood,leafBlade,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()}),insets:()=>({w:1100,h:800,l:0,r:0,t:60,b:80})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
-  'return {walk,scene,tree,frame,streaks,ground,islet,mound,moundHeight,setCalm(v){calm=v},setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+  'return {landmarks,contacts,wildlife,walk,scene,tree,frame,streaks,ground,islet,mound,moundHeight,setCalm(v){calm=v},setScene,setHand,post,F,rings,get tips(){return built.naturalTips},get voiceEnds(){return leaves},dressSurfaces,W,water,setGroundAt,habitat,cascade,updateSurroundings,neighbours,get state(){return env},get props(){return stageSet}};}return start();')(...Object.values(stageArgs));
+ // Height-aware contacts divide displacement by mass in both directions.
+ function collision(mass,wall=false){
+  const c=createMovingBodies(()=>-.8),b=c.add('test',.25,.4,0,1.3,mass);
+  b.place({x:0,y:0,z:0},0);
+  const p={x:.23,z:.41},start=p.z;
+  const push=(nx,nz,d)=>{if(!wall){p.x+=nx*d;p.z+=nz*d;}};
+  c.resolve(p,1,1.7,.01,push);
+  assert.equal(p.z,start,'clear a visitor by jumping over it');
+  c.resolve(p,-.8,1.7,.01,push);
+  assert(b.dz<0&&(wall||p.z>start),'both bodies yield');
+  assert(p.z-b.z>=.49-1e-7,'a static wall cannot trap the walker');
+  const shift=-b.dz;
+  for(let i=0;i<420;i++)c.step(1/60);
+  assert(Math.abs(b.dz)<.0001,'visitor recovers after contact');
+  return shift;
+ }
+ assert(collision(2)>collision(260));collision(46,true);
  const chunk=THREE.ShaderChunk.shadowmap_pars_fragment;
  assert(chunk.includes('shadowIntensity/.75)*coverage'),'WebGL shadow edge feathering');
  assert(THREE.ShaderChunk.lights_fragment_end.includes('indirectDiffuse*=dodonaFill'));
@@ -330,6 +349,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  function loadScene(place,variant,settings={}){
   const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
   live.setScene(s);live.dressSurfaces(live.scene);
+  const fauna=live.wildlife;
+  if(process.env.AUDIT_WILDLIFE)console.log(place,variant,visitors(s,live.state.frozen).join(','),'=>',fauna.actors.map(a=>a.id).join(','));
   walkButton.onclick();
   assert(live.walk.active,place+' '+variant+' needs a clear walk entry');
   live.walk.move(.04);
@@ -352,8 +373,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  for(const [place,ids] of Object.entries(model.VARIANTS)){
   for(const variant of Object.keys(ids)){
    loadScene(place,variant);
+   const listed=live.wildlife.actors,ids=listed.map(a=>a.id);
+   if(place==='reef')assert(live.contacts.bodies.filter(b=>b.id==='Blue tang').length>=8);
+   else{
+    assert(listed.length,place+' '+variant+' has a visitor');
+    assert.equal(live.contacts.bodies.length,listed.length);
+    if(place==='moon')assert(ids.includes('rover'));
+    if(place==='forest')assert(ids.some(n=>['stag','doe'].includes(n)));
+    if(place==='desert')assert(ids.includes('camel'));
+    const start=listed.map(a=>a.mount.position.clone());
+    live.wildlife.tick(3.4);
+    assert(listed.some((a,i)=>a.mount.position.distanceTo(start[i])>.025));
+    live.wildlife.tick(0);
+    listed.forEach((a,i)=>assert(a.mount.position.distanceTo(start[i])<1e-6));
+   }
    if(live.islet.visible)checkSurface(live.islet,live.state.nearHeight);
    if(live.state.outerHeight)checkSurface(live.scene.getObjectByName('Outer terrain'),live.state.outerHeight);
+   if(variant==='detail')assert(live.landmarks.root.children.length>0,place+' includes its built setting');
    if(variant==='original')continue;
    const find=name=>live.habitat.root.getObjectByName(name);
    if(variant==='suburbs'){
@@ -362,7 +398,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
     assert(find('Garden hedges').count>100);
    }
    if(variant==='backrooms'){
-    for(let k=1;k<=3;k++)assert(find('Gallery '+k).userData.wall);
+    assert(find('Atrium enclosure'),'the outer shell closes off the open sky');
+    for(let k=1;k<=3;k++){
+     const gallery=find('Gallery '+k).userData;
+     assert(gallery.wall&&gallery.enclosure,'gallery walls stay opaque when orbiting');
+    }
     assert(!find('Gallery 4')&&find('Damask wallpaper').material.map.isDataTexture);
     assert(find('Failing ballast'));
    }

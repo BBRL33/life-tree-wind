@@ -4,17 +4,19 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=92';
-import {createWalker,collectWalkShapes} from './walk.js?v=92';
-import {createWalkBody} from './walk-body.js?v=92';
+import {createDrift,createWake} from './water-drift.js?v=93';
+import {createWalker,collectWalkShapes} from './walk.js?v=93';
+import {createWalkBody} from './walk-body.js?v=93';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=92';
-import {createHabitats} from './habitats.js?v=92';
-import {createNature} from './nature.js?v=92';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=92';
-import {createArchitecture} from './architecture.js?v=92';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=93';
+import {createHabitats} from './habitats.js?v=93';
+import {createLandmarks} from './landmarks.js?v=93';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=93';
+import {createNature} from './nature.js?v=93';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=93';
+import {createArchitecture} from './architecture.js?v=93';
 
-import {initGraphics} from './graphics.js?v=92';
+import {initGraphics} from './graphics.js?v=93';
 window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree,M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -153,16 +155,79 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  const locations=town?[[0,-16.5,0],[0,15.5,Math.PI],...(!compact?[[-36,-38,0],[36,-38,0]]:[])]:[[0,-15.5,0],[16,11,-Math.PI/2],[-16,11,Math.PI/2],[0,38,Math.PI],...(!compact?[[-49,-36,0],[0,-36,0],[49,-36,0]]:[])];
  for(const [i,[x,z,turn]]of locations.entries()){const block=factory.city('plain',{settlement:kind,architecture,architectureSeed:kind+':block:'+i});block.g.position.set(x,0,z);block.g.rotation.y=turn;g.add(block.g);block.g.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(block.g);blocks.push(block);buildingBounds.push({g:block.g,bounds});}
  if(town)for(const side of [-1,1]){const b=factory.house('plain',{architecture,architectureSeed:'town:cottage:'+side});b.g.position.set(side*14,0,1);g.add(b.g);b.g.updateMatrixWorld(true);blocks.push(b);buildingBounds.push({g:b.g,bounds:new THREE.Box3().setFromObject(b.g)});paved(2.1,2.4,side*14,5.1);}
+ // Beyond the close shopfronts, batch the outer floors and cornices.
+ const districts=[],windows=[];
+ if(!town){
+  let state=143;
+  const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
+  const tones=['#ad8369','#828895','#b2a28c','#679297','#787475'];
+  for(let i=0;i<tones.length;i++){
+   const maps=[];
+   for(const night of [false,true]){
+    const data=new Uint8Array(192*256*4),tone=new THREE.Color(tones[i]);
+    for(let j=0;j<8;j++)for(let k=0;k<6;k++){
+     const lit=night&&rand()<.49,blinds=Math.floor(rand()*10),t=.7+rand()*.42;
+     for(let u=0;u<32;u++)for(let v=0;v<32;v++){
+      const inside=u>4&&u<27&&v>5&&v<27;
+      const grain=(rand()-.5)*.055;
+      const col=inside?u===15||v===20?[.041,.057,.071]:
+       lit?[1,.57,.19]:v>26-blinds?[.22,.234,.24]:[.06+v*.003,.101+v*.004,.14+v*.005]:
+       v<2||v===27?[.086,.086,.088]:[tone.r,tone.g,tone.b];
+      const at=4*((32*j+v)*192+k*32+u);
+      for(let c=0;c<3;c++)data[at+c]=Math.max(0,Math.min(255,(col[c]*t+grain)*255));
+      data[at+3]=255;
+     }
+    }
+    const map=new THREE.DataTexture(data,192,256);map.generateMipmaps=true;
+    map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter;map.needsUpdate=true;
+    maps.push(map);
+   }
+   colors['facade'+i]='#ffffff';
+   const m=mat('facade'+i);m.map=maps[0];windows.push({m,maps});
+  }
+  for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++){
+   const x=i*20+rand()*1.8-.9,z=j*20+rand()*1.8-.9;
+   if(Math.abs(x)<34&&Math.abs(z)<48)continue;
+   const w=12+rand()*4,d=10+rand()*4,h=14+rand()*13+(Math.abs(i)+Math.abs(j)>6?rand()*19:0);
+   const overlaps=b=>x+w/2+.49>b.min.x&&x-w/2-.49<b.max.x&&z+d/2+.49>b.min.z&&z-d/2-.49<b.max.z;
+   if(buildingBounds.some(({bounds})=>overlaps(bounds))||
+    roadPlan.some(r=>Math.abs(x-r.x)<(w+r.w)/2+.4&&Math.abs(z-r.z)<(d+r.d)/2+.4))continue;
+   const style=Math.floor(rand()*tones.length);
+   districts.push({x,z,width:w,depth:d,floors:8});
+   box('facade'+style,w,h,d,x,h/2,z);
+   box('stone',w+.4,.54,d+.42,x,.27,z);
+   box('metal',w+.34,.39,d+.35,x,h,z);
+   box('rail',w*.54,1.68,d*.52,x,h+.813,z);
+   if(rand()<.5)round('metal',.089,4.62,x,h+3.5,z);
+   if(Math.abs(x)>105||Math.abs(z)>105)continue;
+   paved(w+.62,d+.59,x,z);
+   for(let f=1;f<8;f++)box(style%2?'stone':'metal',w+.23,.157,d+.23,x,h*f/8,z);
+   for(const side of [-1,1]){
+    const v=z+side*(d/2+.067);
+    box('metal',2.71,3.12,.157,x,1.56,v);
+    box('rail',2.22,2.73,.19,x,1.376,v);
+    box('metal',3.77,.155,1.36,x,3.19,v+.52*side);
+    for(let k=-2;k<=2;k++)box('stone',.183,h,.306,x+k*w/6,h/2,v);
+   }
+  }
+  // Close street ends beyond the walkable map.
+  for(let i=0;i<62;i++){
+   const a=i*2*Math.PI/62,x=173*Math.cos(a),z=173*Math.sin(a),h=16+rand()*37;
+   box('facade'+i%5,17,h,15,x,h/2,z,[0,-a,0]);
+   box('stone',14,1.38,12,x,h+.677,z,[0,-a,0]);
+  }
+  box('joint',412,.033,412,0,-.065,0);
+ }
  const matrix=new THREE.Matrix4(),position=new THREE.Vector3(),scale=new THREE.Vector3(),q=new THREE.Quaternion(),euler=new THREE.Euler();
  for(const b of batches.values()){const mesh=new THREE.InstancedMesh(geos[b.shape],mat(b.id),b.items.length);mesh.name='District '+b.id;mesh.castShadow=b.id!=='road'&&b.id!=='paving'&&b.id!=='joint'&&b.id!=='mark';mesh.receiveShadow=true;b.items.forEach((it,i)=>{matrix.compose(position.set(...it.pos),q.setFromEuler(euler.set(...it.rotation)),scale.set(...it.size));mesh.setMatrixAt(i,matrix);});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();g.add(mesh);ownedMeshes.push(mesh);}
- g.userData.settlement={kind,architecture,paved:true,blocks:blocks.length,buildings:blocks.reduce((n,b)=>n+(b.g.userData.architecture?.buildings.length||0),0),roads:roadPlan,railway:town?{length:210,gauge:1.44,platforms:2}:null};
+ g.userData.settlement={kind,architecture,districts,paved:true,blocks:blocks.length,buildings:blocks.reduce((n,b)=>n+(b.g.userData.architecture?.buildings.length||0),0),roads:roadPlan,railway:town?{length:210,gauge:1.44,platforms:2}:null};
  const ray=new THREE.Ray(),target=new THREE.Vector3(),cameraPoint=new THREE.Vector3(),hit=new THREE.Vector3();
  return {g,pit,blocked(x,z){
-  return buildingBounds.some(({bounds:b})=>x>b.min.x-.25&&x<b.max.x+.25&&z>b.min.z-.25&&z<b.max.z+.25);
- },dress(sc,snow){const dusk=sc.stars?1:sc.dim<.6?.6:0;for(const b of blocks)b.dress(dusk);for(const l of lights){l.visible=dusk>0;l.intensity=dusk*16;}mat('light').emissiveIntensity=.05+1.7*dusk;mat('paving').color.set(colors.paving).lerp(new THREE.Color('#edf0ef'),snow===1?.82:snow*.5);mat('soil').color.set(colors.soil).lerp(new THREE.Color('#edf0ef'),snow===1?.85:0);},
+  return districts.some(b=>Math.abs(x-b.x)<b.width/2+.25&&Math.abs(z-b.z)<b.depth/2+.25)||buildingBounds.some(({bounds:b})=>x>b.min.x-.25&&x<b.max.x+.25&&z>b.min.z-.25&&z<b.max.z+.25);
+ },dress(sc,snow){const dusk=sc.stars?1:sc.dim<.6?.6:0;for(const {m,maps} of windows){m.map=maps[dusk>0?1:0];m.emissiveMap=m.map;m.emissive.setScalar(.23*dusk);}for(const b of blocks)b.dress(dusk);for(const l of lights){l.visible=dusk>0;l.intensity=dusk*16;}mat('light').emissiveIntensity=.05+1.7*dusk;mat('paving').color.set(colors.paving).lerp(new THREE.Color('#edf0ef'),snow===1?.82:snow*.5);mat('soil').color.set(colors.soil).lerp(new THREE.Color('#edf0ef'),snow===1?.85:0);},
   root(height,k,visible){pit.visible=visible;pit.scale.set(Math.max(.65,k),Math.max(.07,height),Math.max(.65,k));},
   open(p,dt){cameraPoint.copy(p);g.worldToLocal(cameraPoint);target.set(0,1.6,0);const length=cameraPoint.distanceTo(target);ray.set(cameraPoint,target.clone().sub(cameraPoint).normalize());for(const b of buildingBounds){const intersects=ray.intersectBox(b.bounds,hit);fadeObstruction(b.g,b.bounds.containsPoint(cameraPoint)||intersects&&cameraPoint.distanceTo(hit)<length-.8,dt,0);}},
-  dispose(){for(const b of buildingBounds)clearFade(b.g);for(const b of blocks)b.dispose();for(const m of ownedMeshes)m.dispose();for(const geo of Object.values(geos))geo.dispose();pit.traverse(o=>o.geometry?.dispose());for(const m of materials.values())m.dispose();g.clear();}};
+  dispose(){for(const {maps} of windows)for(const m of maps)m.dispose();for(const b of buildingBounds)clearFade(b.g);for(const b of blocks)b.dispose();for(const m of ownedMeshes)m.dispose();for(const geo of Object.values(geos))geo.dispose();pit.traverse(o=>o.geometry?.dispose());for(const m of materials.values())m.dispose();g.clear();}};
 }
 // End settlement builder.
 
@@ -1588,8 +1653,11 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   }
   spray.attributes.position.needsUpdate=true;
  }
- const habitat=createHabitats(THREE,land,{seeded:key=>seeded(key),fadeObstruction,clearFade,compact,nature});
+ const contacts=createMovingBodies(()=>GROUND_Y+land.position.y);
+ const landmarks=createLandmarks(THREE,land,GROUND_Y,fadeObstruction,clearFade);
+ const habitat=createHabitats(THREE,land,{contacts,seeded:key=>seeded(key),fadeObstruction,clearFade,compact,nature});
  habitat.root.position.y=GROUND_Y;
+ const wildlife=createWildlife(THREE,land,key=>seeded(key),compact,GROUND_Y,wake.splash,contacts);
  const understory=graphics?.createUnderstory(THREE,land,nature,GROUND_Y,key=>seeded(key),dressSurfaces);
  // Stable identity: story images and the central idea survive rebuilding with new block IDs.
  let storyKey='';
@@ -1628,7 +1696,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   group.traverse(o=>{
    if(!o.isMesh)return;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){
-    if(!(m.isMeshStandardMaterial||m.isMeshLambertMaterial)||dressed.has(m)||m.userData.dressed||m.transparent&&!m.alphaTest)continue;
+    if(!(m.isMeshStandardMaterial||m.isMeshLambertMaterial)||dressed.has(m)||m.userData.dressed||m.userData.wildlife||m.transparent&&!m.alphaTest)continue;
     // Marked on the material too: a copy (a fading wall) keeps the dressed shader and must not be dressed twice.
     dressed.add(m);m.userData.dressed=true;
     const prior=m.onBeforeCompile,key=m.customProgramCacheKey();
@@ -1767,19 +1835,21 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
   if(!painted&&pl.far)horizonLine(pl.far,pl.farCol,sc,season,sea,!!isle,groundCol);else terrainHeight=()=>0;env.originalHeight=terrainHeight;env.terrainColor=groundCol.clone().multiplyScalar(1.12);placeSet();const clear=(x,z)=>{
    if(s.place==='liminal'&&s.variant==='highway'&&Math.abs(x+6)<3.28)return false;
    if(pl.cliffFalls&&x<lipX(z)&&x>-14&&Math.abs(z+4)<2.5)return false;
-   return !stageSet||!stageSet.covers(x,z);
+   return !landmarks.covers(x,z)&&(!stageSet||!stageSet.covers(x,z));
   };
   // The islet, and the ground's texture.
   islet.visible=!!isle||env.rolling;
   if(islet.visible){islet.geometry.dispose();islet.geometry=new THREE.BufferGeometry();}
   if(isle)buildIsle(isle,groundCol.clone().multiplyScalar(1.18),snowy);
   if(env.rolling){ground.visible=false;buildTerrain(env.terrainColor,pl);}
+  landmarks.build(s,setGroundAt,seeded('landmarks:'+s.place+':'+s.variant));
   const onLand0=isle?(x,z)=>Math.hypot(x,z)<isleR(Math.atan2(z,x),isle)*SHORE-.3:sea?(x,z)=>setGroundAt(x,z).height>0:()=>true,onLand=(x,z)=>onLand0(x,z)&&(!env.rolling||setGroundAt(x,z).land)&&inlet(Math.hypot(x,z),z)>-.04&&clear(x,z),tones=pl.cosmic?['#59b7ab','#85dcdf','#ab7bdf']:pl.cave?['#476150','#668572']:snowy===1?TURF.winter:pl.dry?TURF.dry:TURF[season]||TURF.summer;env.lawn=pl.urban?0:painted?.2:snowy===1?.3:pl.dry?.25:pl.built?.55:1;
   env.sow=[painted||pl.urban?0:pl.dry?Math.max(pl.grass,.1):pl.grass*(tidal?.37:snowy===1?.2:season==='autumn'?.85:1),tones,onLand,isle?isle*.8:pl.built?5.6:painted?6.5:env.rolling?23:12.5,tidal||!!pl.dry||snowy===1||!!pl.built];sow(...env.sow);grassMat.color.set(sc.stars?'#c9d4f0':sc.dim<.6?'#b4c2ba':sc.dim<.8?'#cfd8d2':'#ffffff');canopyMat.color.set(sc.stars?'#ffffff':sc.dim<.6?'#d0d8d3':sc.dim<.8?'#e4e9e5':'#ffffff');env.tint=sc.dim<.8;
   {const rand=seeded('rocks:'+s.place+storyKey),tone=new THREE.Color(pl.rock||'#888');let k=0;for(let i=0;i<(pl.rocks||0);i++){const r=isle?isle*(SHORE-.12)+rand()*isle*.1:2.4+rand()**1.3*13,a=rand()*6.28,x=Math.cos(a)*r,z=Math.sin(a)*r,sz=(.12+rand()**2*.55)*(isle?.6:1);if(!onLand(x,z))continue;
     e.set(rand()*.5,rand()*6.28,rand()*.5);m4.compose(new THREE.Vector3(x,GROUND_Y+setGroundAt(x,z).height+sz*.12,z),q.setFromEuler(e),new THREE.Vector3(sz*(.8+rand()*.7),sz*(.5+rand()*.5),sz*(.8+rand()*.6)));rocks.setMatrixAt(k,m4);rocks.setColorAt(k,col.copy(tone).multiplyScalar(.8+rand()*.35).lerp(new THREE.Color('#f2f4f4'),snowy===1?.45:0));k++;}
    rocks.count=k;rocks.instanceMatrix.needsUpdate=true;if(rocks.instanceColor)rocks.instanceColor.needsUpdate=true;}
   dressGround();populate(pl,season,snowy,clear);
+  contacts.clear();
   habitat.build(painted?'':s.place,storyKey,s.time==='night'||!!sc.stars,setGroundAt,clear,s);
   env.groundDetails={place:painted?'':s.place,season,variant:s.variant,soil:setGroundAt,clearance:clear,
    key:storyKey,snow:snowy};
@@ -1809,6 +1879,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    // At night the moon would light the tree from behind and leave it a shadow on a dark picture, so the tree is lit from the front, in the colour of the picture's own lights.
    if(sc.stars){sunDir.set(-.5,.5,.72).normalize();sun.color.copy(k.horizon).lerp(new THREE.Color('#ffe6c4'),.6);sun.intensity=3.6;hemi.intensity=2.6;hemi.color.lerp(new THREE.Color('#ffffff'),.5);}});
   else if(sc===SKY[s.sky]&&!pl.cave&&!pl.cosmic&&!['moon','reef'].includes(pl.biome))skyFor(s.sky,k=>{if(env.sc!==sc||env.sky!==s.sky||env.painted||env.pl.cave||env.pl.cosmic||['moon','reef'].includes(env.pl.biome))return;K.tSky.value=k.tex;K.uHasSky.value=1;K.uCloud.value=0;K.uStars.value=sc.stars?.6:0;horizon.copy(k.horizon);hazeU.uHaze.value.copy(k.horizon).lerp(k.low,.35);scene.fog.color.copy(hazeU.uHaze.value);W.uSky.value.copy(k.top).lerp(horizon,.25);W.uHorizon.value.copy(horizon);scene.environment=k.env;scene.environmentIntensity=sc.stars?1.6:.55;});
+  wildlife.build(s,storyKey,setGroundAt,clear,()=>collectWalkShapes(THREE,land,22),env.frozen);
   S.uColor.value.set(sc.stars?'#8c9cc0':sc.dim<.8?'#c9d2d6':C.streak);}
  // Canopy: the living tree around the printed limbs. Boughs and twigs sprout from every limb and carry instanced leaves,
  // blossom and fruit, swaying in the same wind as the limbs. Each moment grows in its own way: sorrow weeps, failure is nearly
@@ -2512,16 +2583,27 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  // Camera framing keeps the current viewing direction and eases toward the new target.
  const goal={pos:null,target:null,t:1},defaultDir=new THREE.Vector3(.32,.1,1).normalize();
  // The view is offset so the tree sits in the part of the stage the floating panels leave free.
- function fit(animate,toward){if(!bounds)return;const B=frameBox||bounds,size=B.getSize(new THREE.Vector3()),c=B.getCenter(new THREE.Vector3()),I=app.insets();if(!I.w||!I.h)return;if(!frameBox&&stageSet&&stageSet.count&&!env.painted&&document.body.dataset.mode!=='print')size.x=Math.max(size.x,stageSet.extent*2);if(!frameBox&&(env.pl?.urban||env.pl?.roof||env.pl?.cosmic||env.pl?.polar||env.pl?.cave)&&document.body.dataset.mode!=='print'){size.x=Math.max(size.x,10.8);size.y=Math.max(size.y,4.8);}
+ // A wider lens keeps the orbit camera inside the atrium, between galleries.
+ function confineAtrium(){
+  const base=GROUND_Y+land.position.y;
+  const limit=(p,r)=>p.set(THREE.MathUtils.clamp(p.x,-r,r),THREE.MathUtils.clamp(p.y,base+.46,base+7.82),THREE.MathUtils.clamp(p.z,-r,r));
+  limit(controls.target,3.98);limit(camera.position,6.91);
+  camera.lookAt(controls.target);
+ }
+ function fit(animate,toward){if(!bounds)return;
+  const inside=env.variant==='backrooms'&&!built.bare;
+  if(!walk.active){camera.fov=inside?68:30;camera.updateProjectionMatrix();}
+  const B=frameBox||bounds,size=B.getSize(new THREE.Vector3()),c=B.getCenter(new THREE.Vector3()),I=app.insets();if(!I.w||!I.h)return;if(!frameBox&&stageSet&&stageSet.count&&!env.painted&&document.body.dataset.mode!=='print')size.x=Math.max(size.x,stageSet.extent*2);if(!frameBox&&(env.pl?.urban||env.pl?.roof||env.pl?.cosmic||env.pl?.polar||env.pl?.cave)&&document.body.dataset.mode!=='print'){size.x=Math.max(size.x,10.8);size.y=Math.max(size.y,4.8);}
   camera.setViewOffset(I.w,I.h,(I.r-I.l)/2,(I.b-I.t)/2,I.w,I.h);const fw=Math.max(.25,(I.w-I.l-I.r)/I.w),fh=Math.max(.35,(I.h-I.t-I.b)/I.h);
   const half=THREE.MathUtils.degToRad(camera.fov/2),dist=Math.max(size.y/2/(Math.tan(half)*fh),size.x/2/(Math.tan(half)*camera.aspect*fw))*1.1+1;
-  controls.maxDistance=Math.max(34,dist*1.2);const dir=toward?toward.clone():goal.pos?camera.position.clone().sub(controls.target).normalize():defaultDir.clone();if(dir.y<.08)dir.y=.08;dir.normalize();
+  controls.maxDistance=inside?7.12:Math.max(34,dist*1.2);const dir=toward?toward.clone():goal.pos?camera.position.clone().sub(controls.target).normalize():defaultDir.clone();if(dir.y<.08)dir.y=.08;dir.normalize();
   const pos=c.clone().addScaledVector(dir,dist);if(!animate){camera.position.copy(pos);controls.target.copy(c);goal.pos=pos;goal.target=c;goal.t=1;return;}
   goal.from={pos:camera.position.clone(),target:controls.target.clone()};goal.pos=pos;goal.target=c;goal.t=0;}
  let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;hideHint();});
  const walk=app.walker=createWalker({
   camera,controls,host,ground:GROUND_Y,site:()=>env,
   splash:(...v)=>{if(!env.frozen)wake.splash(...v);},
+  contact:contacts.resolve,
   colliders:range=>collectWalkShapes(THREE,scene,range),
   surface(x,z){
    const soil=setGroundAt(x,z);
@@ -3033,14 +3115,28 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   for(const r of rings){if(!r.mesh.visible)continue;r.age+=dt;const k=r.age/r.life;if(k>=1){r.mesh.visible=false;continue;}
    r.mesh.scale.setScalar(.1+(1-(1-k)**3)*.8);r.mesh.material.opacity=.36*r.vel*(1-k)**1.8;r.mesh.quaternion.copy(camera.quaternion);}
   if(goal.t<1&&goal.from){goal.t=Math.min(1,goal.t+dt/.9);const e=1-(1-goal.t)**3;camera.position.lerpVectors(goal.from.pos,goal.pos,e);controls.target.lerpVectors(goal.from.target,goal.target,e);}
+  wildlife.root.visible=!built.bare;
+  const moving=walk.active&&walk.paused?0:dt;
+  contacts.step(moving);
+  wildlife.advance(moving,calm,contacts.changed());
+  landmarks.tick(camera.position,dt,walk.active);
+  habitat.tick(camera.position,dt,calm?0:now,walk.active);
   if(walk.active){
    walk.move(elapsed);
+   if(contacts.changed()){
+    wildlife.sync();
+    if(env.pl.biome==='reef')habitat.tick(camera.position,0,calm?0:now,true);
+   }
    walkerBody.show(window.DodonaUI?.walkBody?.()===true);
    walkLight();
-  }else controls.update();
+  }else{
+   controls.update();
+   if(env.variant==='backrooms'&&!built.bare)confineAtrium();
+  }
+
   W.uWakeOn.value=+wake.advance(Math.min(.12,elapsed),!!env.pl.stream);
   understory?.update(camera.position);
-  habitat.tick(camera.position,dt,calm?0:now,walk.active);
+
   updateSurroundings(camera.position,dt,calm?0:now,walk.active);
   sky.position.copy(camera.position);backdrop.position.copy(camera.position);if(backdrop.visible){camera.getWorldDirection(tmp);BD.uTilt.value=.62*Math.max(0,-tmp.y)/Math.max(.2,Math.hypot(tmp.x,tmp.z));floor.position.y=ground.position.y;}
   if(!walk.active){

@@ -10,6 +10,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const summaries=[];
  for(const kind of ['town','city'])for(const compact of [false,true]){
   const s=build(kind,'european',{hazed:m=>m,compact}),meta=s.g.userData.settlement;
+  if(kind==='city'){
+   assert(meta.districts.length>100,'the skyline extends beyond nearby buildings');
+   for(let i=0;i<12;i++)assert(meta.districts.some(b=>Math.cos(Math.atan2(b.z,b.x)-i*Math.PI/6)>.98),
+    'distant buildings fill the view at '+i*30+' degrees');
+  }
   for(const [i,road] of meta.roads.entries())for(const other of meta.roads.slice(i+1)){
    assert(!intersects(road,other),'road surfaces meet without coplanar overlaps');
   }

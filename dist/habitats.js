@@ -1,6 +1,6 @@
 // Local scenery shares the root's ground transform. Keep material and
 // geometry ownership here so switching scenes also releases GPU resources.
-export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature}){
+export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature,contacts}){
  const root=new T.Group(),obstacles=[],animate=[];
  const eye=new T.Vector3(),ray=new T.Ray(),hit=new T.Vector3();
  const targets=[new T.Vector3(0,.4,0),new T.Vector3(0,6,0),new T.Vector3(2,3,1),new T.Vector3(-2,3,-1)];
@@ -275,6 +275,11 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     height:Math.floor(k/4)*1.02+rand()*.42,size:(.48+rand()*.41)*(j===2?.8:1),
     phase:rand()*tau,pace:.58+rand()*.49,turn:.32+rand()*.29
    }));
+   for(const f of swimmers){
+    const r=f.size*.24;
+    f.body=contacts?.add(types[j%3].name,r,.32*f.size,-r,r,2,
+     (x,z)=>Math.hypot(x,z)>1.4&&soil(x,z).height+r<f.body.y);
+   }
    const mesh=batch(geo,skin,swimmers.map(()=>[0,0,0,1,1,1,'#ffffff']),school);
    mesh.name=name;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    function path(f,t,out){
@@ -296,6 +301,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
      pose.position.copy(here);pose.scale.setScalar(f.size);
      pose.rotation.set(.13*Math.sin(f.turn*t+f.phase),Math.atan2(-ahead.z,ahead.x),
       T.MathUtils.clamp(pitch,-.56,.56),'YZX');
+     f.body?.place(pose.position,pose.rotation.y);
      pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
     });
     mesh.instanceMatrix.needsUpdate=true;
@@ -1008,7 +1014,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   for(let level=0;level<3;level++)for(let side=0;side<4;side++){
    const y=pitch*level,a=side*Math.PI/2,reach=(span+edge)*.5;
    const g=group(Math.sin(a)*reach,Math.cos(a)*reach,span,pitch,true);
-   g.rotation.y=a;g.name='Gallery '+(level+1);
+   g.rotation.y=a;g.userData.enclosure=true;g.name='Gallery '+(level+1);
    const parts=[],walls=[],tubes=[],short=[];
    const depth=span-edge,width=side%2?edge*2:span*2;
    const panel=(x,b,z,w,h,d,c)=>parts.push([x,y+b,z-reach,w,h,d,c]);
@@ -1055,7 +1061,15 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    panels.push([x,3*pitch-.087,z,edge/5-.012,.18,edge/5-.012,ceiling]);
    if(i%3===0&&j%3===0)bulbs.push([x,3*pitch-.21,z,1.2,.069,.48,'#fff9d9']);
   }
+  roof.userData.enclosure=true;
   batch(unit,trim,panels,roof);batch(unit,steady,bulbs,roof);
+  // Keep a continuous backing behind the seams between tile panels.
+  const liner=[[0,pitch*3+.09,0,36.4,.184,36.4,ceiling]];
+  for(const s of [-1,1]){
+   liner.push([s*18.08,pitch*1.5,0,.2,pitch*3+.2,36.4,dark],
+    [0,pitch*1.5,s*18.08,36.4,pitch*3+.2,.2,dark]);
+  }
+  batch(unit,trim,liner).name='Atrium enclosure';
   add(new T.PointLight('#ffedaa',27,18),0,7.49,0);
   const flicker=add(new T.PointLight('#fff5c2',12,6),-3.17,5.27,8.42);
   animate.push(t=>{
@@ -2032,6 +2046,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    if(walking)return;
    if(hasWalls)root.worldToLocal(eye.copy(p));
    for(const g of obstacles){
+    if(g.userData.enclosure)continue;
     if(g.userData.wall){
      const {bounds}=g.userData;
      // Test a fan through the trunk and crown. Include eyes inside a wall,
