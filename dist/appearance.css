@@ -91,6 +91,7 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
 .motion-setting{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 .motion-setting input{height:17px;width:17px}
 .look-setting{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center;margin:14px 0;font-size:13px;font-weight:500}
+.look-setting small{grid-column:1/-1;color:var(--ink-2);font-size:12px;line-height:1.4;font-weight:400}
 .look-setting output{color:var(--brand);font-variant-numeric:tabular-nums}
 .look-setting input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--brand);margin:0;cursor:pointer}
 .walk-body-setting small{display:block;font-size:12px;color:var(--ink-2);font-weight:400;margin-top:3px;line-height:1.35}

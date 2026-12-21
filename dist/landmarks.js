@@ -187,7 +187,8 @@ export function createLandmarks(T,land,base,fade,restore){
    }
   }
   if(!open){
-   hit(0,0,0,w,h,d);
+   hit(0,0,0,w+.14,h,d+.12);
+   hit(0,0,z+.14,.95,2.05,.22);
    board(0,1.01,z+.106,.93,2.05,.118,dark);
    for(let j=-2;j<=2;j++)board(j*.153,.985,z+.18,.145,1.968,.06,wood);
    pane(0,1.47,z+.2,.44,.44);ball(.277,.894,z+.225,.049,.049,.049,brass);
@@ -206,6 +207,7 @@ export function createLandmarks(T,land,base,fade,restore){
   for(const s of both){
    post(x+s*1.23,0,z,.076,2.06,dark);hit(x+s*1.23,0,z,.15,2.06,.15);
   }
+  hit(x,.24,z+.17,2.46,1.44,.31);
   wire([x-1.23,1.89,z],[x+1.23,1.89,z],.41,.019,rope);
   for(let j=0;j<=14;j++){
    const u=x-1.19+j*.17,top=1.48+.28*(x-u)**2;
@@ -256,7 +258,8 @@ export function createLandmarks(T,land,base,fade,restore){
  }
  function lantern(x,z,h=1.91){
   const y=level(x,z);
-  post(x,y,z,.079,h,wood);hit(x,y,z,.192,h+.56,.192);
+  post(x,y,z,.079,h,wood);hit(x,y,z,.16,h,.16,'post');
+  hit(x,y,z,.43,.37,.43,'post');hit(x,y+h,z,.46,.63,.46);
   post(x,y,z,.215,.37,stone);
   box(x,y+h+.185,z,.344,.379,.344,'#ffe295');
   draw('box','lamp','#ffc777',x,y+h+.185,z,.358,.393,.358);
@@ -269,7 +272,7 @@ export function createLandmarks(T,land,base,fade,restore){
    const x=(i-(n-1)*.5)*2.76;
    for(const z of [-.893,0,.893]){
     const h=z?.482:.819,width=z?.35:1.085;
-    board(x,h,z,2.61,.085,width,oak);hit(x,0,z,2.61,h,width);
+    board(x,h,z,2.61,.085,width,oak);hit(x,0,z,2.61,h+.0425,width);
     for(const s of both)board(x+s*.958,h*.5,z,.103,h,width*.76,wood);
    }
    for(let j=0;j<4;j++)for(const s of both){
@@ -338,6 +341,11 @@ export function createLandmarks(T,land,base,fade,restore){
   }else{
    post(0,0,0,.177,2.295,alloy);hit(0,0,0,.364,2.36,.364);
    // A tracking dish with an actual radial bowl, feed and mesh of ribs.
+   // Horizontal bands follow the inclined rim of the dish.
+   for(let j=-4;j<=4;j++){
+    const a=j/4.5;
+    hit(0,2.61+1.15*a,.51-1.25*a,3.43*Math.sqrt(1-a*a),.42+.38*Math.max(0,a),.31);
+   }
    for(let i=0;i<24;i++){
     const a=i*tau/24,b=(i+1)*tau/24;
     const rim=t=>[1.71*cos(t),2.8+1.15*sin(t),.51-1.25*sin(t)];
@@ -353,7 +361,7 @@ export function createLandmarks(T,land,base,fade,restore){
    crate(-1.73,0,.93);
   }
   const top=lab?4.37:5.19;
-  post(-2.21,0,-1.22,.063,top,alloy);
+  post(-2.21,0,-1.22,.063,top,alloy);hit(-2.21,0,-1.22,.126,top,.126,'post');
   for(let i=0;i<5;i++)box(-2.21,top-.254-i*.27,-1.22,.69+i*.23,.028,.059,ivory);
   ball(-2.21,top,-1.22,.083,.083,.083,red,true);
  }
@@ -370,6 +378,11 @@ export function createLandmarks(T,land,base,fade,restore){
     bar(a*t,.314+1.52*i,b*t,a*u,1.834+1.52*i,-b*u,.05,wood);
    }
   }
+  for(const s of both){
+   hit(0,.31,s*1.12,2.3,2.2,.24);
+   hit(s*1.12,.31,0,.24,2.2,2.3);
+  }
+  hit(0,4.89,0,2.65,.22,2.65);
   board(0,5,0,2.65,.219,2.65,dark);
   if(rotor){
    post(0,5,0,.095,2.49,iron);
@@ -380,6 +393,8 @@ export function createLandmarks(T,land,base,fade,restore){
    }
    ball(0,7.4,.36,.224,.224,.225,red);
   }else{
+   hit(0,0,1.36,.78,5,.14);
+   hit(0,5,0,2.16,1.85,2.16);
    box(0,5.94,0,2.16,1.78,2.16,red);
    box(0,6.32,0,2.22,.78,2.22,sea);
    roof(2.4,2.4,6.91,.87,slate);
@@ -481,7 +496,7 @@ export function createLandmarks(T,land,base,fade,restore){
   }
   for(const s of both)for(const v of both){
    const u=s*w*.45,b=v*1.82;
-   post(u,0,b,.056,3.1,dark);
+   post(u,0,b,.056,3.1,dark);hit(u,0,b,tea?.18:.112,3.1,tea?.18:.112);
    if(v===1&&s===1)wire([u,3.04,b],[-u,3.04,b],.4,.014,ink,2);
    if(v===-1)wire([u,3.04,b],[u,3.04,-b],.31,.019,ink,2);
   }
@@ -532,10 +547,15 @@ export function createLandmarks(T,land,base,fade,restore){
     const h=level(u*3.2,v*3.2);
     bar(u*1.88,1.86,v*1.88,u*3.2,h,v*3.2,.13,alloy);
     post(u*3.2,h-.07,v*3.2,.41,.172,brass);
-    hit(u*2.56,h,v*2.56,.385,Math.max(.26,1.91-h),.385);
+    hit(u*3.2,h-.07,v*3.2,.82,.172,.82,'post');
+    for(let k=0;k<5;k++){
+     const r=3.2-(k+.5)*1.32/5,y=h+(1.86-h)*k/5;
+     hit(u*r,y-.08,v*r,.41,Math.max(.26,(1.86-h)/5+.16),.41,'post');
+    }
    }
   }
   for(const s of both){
+   hit(3.66*s,1.91,0,2.94,.24,2.76);
    bar(1.67*s,2,0,4.33*s,2,0,.087,alloy);
    for(let j=0;j<5;j++)for(let k=-2;k<=2;k++)box((2.48+j*.59)*s,2.03,k*.553,.56,.071,.52,'#2a497a',0,0,.31);
   }
@@ -562,13 +582,15 @@ export function createLandmarks(T,land,base,fade,restore){
    for(const side of both){
     post(2.58*side,0,0,.081,3,iron);
     hit(2.58*side,0,0,.188,3,.188);
+    hit(2.58*side,.768,0,.073,1.877,1.706);
     box(2.58*side,1.707,0,.073,1.877,1.706,sea);
    }
+   hit(0,2.90,0,6,.30,2.38);
    box(0,3,0,5.96,.198,2.312,sea);box(0,3.136,0,6,.119,2.38,ivory);
    box(0,.512,0,4.6,.115,.45,wood);hit(0,0,0,4.6,.54,.45);
    for(const x of [-1.8,-.6,.6,1.8])box(x,.27,0,.16,.54,.381);
    for(let j=-2;j<=2;j++){
-    box(j*1.04,1.79,.76,.059,2.47,.056,ivory);
+    box(j*1.04,1.79,.76,.059,2.47,.056,ivory);hit(j*1.04,.555,.76,.059,2.47,.056);
     if(j<2)box(j*1.04+.52,2.53,.764,.972,.267,.065,ink);
    }
    for(const s of both){
@@ -617,6 +639,7 @@ export function createLandmarks(T,land,base,fade,restore){
    if(id==='orchard'){
     lot('Treehouse',4.27,-4.51,4.98,4.86,yAt(4.27,-4.51)+2.15);
     cabin(3.53,2.93,1.86,oak,sea,true);
+    hit(-1.26,-2.4,2,.82,2.54,.13);
     for(let j=0;j<10;j++)board(-1.26,-.22*j,2,.72,.064,.116);
     for(const s of both)board(-1.26+.36*s,-1.13,2,.097,2.53,.12);
    }
@@ -626,6 +649,7 @@ export function createLandmarks(T,land,base,fade,restore){
    lot('Farm gate',points[3][0],points[3][1],5,1.2);
    for(const s of both){
     piling(s*1.29,.2,1.74,.118);piling(s*3,0,1.4,.098);
+    hit(s*2.16,.294,.079,1.79,1.07,.081);
     for(const y of [.36,.88,1.298])board(s*2.16,y,.079,1.79,.125,.081,ivory);
    }
   }else if(id==='skyland'){
@@ -641,6 +665,8 @@ export function createLandmarks(T,land,base,fade,restore){
     box(-4.35,2.66,side*.99,1.51,.113,2.54,rust,0,0,side*.54);
     for(const u of both)bar(u*1.5,0,side*.59,u*2.4,1.28,side*.83,.036,rope);
    }
+   hit(0,-.61,0,3.157,.84,1.368);
+   hit(0,.69,0,10.3,3.86,3.88,'rock');
    board(0,-.19,0,3.157,.84,1.368,dark);
    for(let j=-2;j<=2;j++)box(j*.57,-.116,.69,.354,.37,.04,sea);
    wire([-1.24,-.3,.51],[-4.4,-2.23,1.04],.62,.028,rope);
@@ -670,7 +696,7 @@ export function createLandmarks(T,land,base,fade,restore){
    for(let i=-3;i<10;i++)bar(i,7.9,0,i+.94,8.72,0,.069,brass);
    box(-2.65,7.24,0,1.46,1.25,1.27,slate);
    bar(7,8,0,7,2.5,0,.037,iron);
-   box(7,2.31,0,1.22,.79,1.43,stone);
+   box(7,2.31,0,1.22,.79,1.43,stone);hit(7,1.915,0,1.22,.79,1.43);
    for(let j=0;j<3;j++){
     lot('Stone yard',3+j*1.88,-6,1.65,3.46);
     for(let k=0;k<4;k++)box(0,.17+k*.27,0,1.55,.257,3.23,stone);

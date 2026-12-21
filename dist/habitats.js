@@ -561,7 +561,11 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
      earth(x,z,size*1.6,y);
      blob(x,y-size*.16,z,.69*size,size*.46,.63*size,pick(['#4d7772','#7f755b','#715361']),0,rand()*tau);
     }
-    if(rows.length)batch(coral(j%4),skeleton,rows).name=names[j%4];
+    if(rows.length){
+     const colony=batch(coral(j%4),skeleton,rows);
+     colony.name=names[j%4];colony.userData.walkKind='rock';
+     colony.userData.walkPart=colony.name;
+    }
    }
    const distant=reefLife(rand,soil,clearance,variant);
    if(distant.length)batch(coral(3),skeleton,distant).name='Outer reef';
@@ -1119,7 +1123,14 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    const trunks=batch(ribbed(false),material,main);
    trunks.name='Fluted saguaro';trunks.userData.walkKind='post';
   }
-  if(arms.length)batch(ribbed(true),material,arms).name='Saguaro arms';
+  if(arms.length){
+   const limbs=batch(ribbed(true),material,arms);
+   limbs.name='Saguaro arms';limbs.userData.walkPart=limbs.name;
+   limbs.userData.walkVolumes=arms.flatMap(([x,y,z,w,h,,,a])=>[
+    [x+.31*w*Math.cos(a),y-.12*h,z-.31*w*Math.sin(a),.8*w,.39*h,.28*w,'post',a],
+    [x+.64*w*Math.cos(a),y+.09*h,z-.64*w*Math.sin(a),.28*w,1.13*h,.28*w,'post']
+   ]);
+  }
   if(tips.length)batch(new T.SphereGeometry(1,8,6),material,tips);
   if(spines.length)batch(new T.ConeGeometry(1,1,4),material,spines);
  }
@@ -1689,7 +1700,60 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
  }
  function roof(random,night,architecture,variant){
   const boxes=[],lights=[],towers=[],lit=night?1:.55;
-  const glazing=[[],[],[]];
+  const glazing=[[],[],[]],equipment=[],louvres=[],cylinders=[];
+  const facadeRandom=seeded('roof details '+architecture);
+  // Frames and spandrels follow the same eight bays and floor pitch as
+  // the glazing. At distance only the swatch and roof silhouette remain.
+  function detailTower(x,y,z,w,d,r,style,pitch){
+   const pale='#a8b1b5',metal='#566675',ink='#263643',concrete='#949a98';
+   const cap=style===2?'#ccad8a':style?pale:metal;
+   const add=(u,v,b,W,H,D,tint)=>equipment.push([x+u,y+v,z+b,W,H,D,tint]);
+   for(const sign of [-1,1]){
+    add(0,.28,sign*(d/2-.07),w,.58,.14,cap);add(sign*(w/2-.07),.28,0,.14,.58,d,cap);
+    if(r>62||style===2)continue;
+    for(let j=1;j<8;j++){
+     const q=j/8-.5;
+     if(z*sign<0)add(w*q,-pitch*12,sign*d*.5,.082,pitch*24,.17,cap);
+     if(x*sign<0)add(sign*w*.5,-pitch*12,d*q,.17,pitch*24,.082,cap);
+    }
+    const floors=Math.min(24,Math.ceil((y+52)/pitch));
+    for(let j=1;j<floors;j++){
+     const belt=j%5===0?.23:.093,depth=j%5===0?.32:.15;
+     if(z*sign<0)add(0,-j*pitch,sign*d*.5,w+.15,belt,depth,cap);
+     if(x*sign<0)add(sign*w*.5,-j*pitch,0,depth,belt,d+.15,cap);
+    }
+   }
+   if(style===2){
+    for(const side of [-1,1])for(const k of [-1,1]){
+     add(.328*w*side,1.24,.31*d*k,.61,2.52,.68,'#894f42');
+     add(.328*w*side,2.56,.31*d*k,.79,.16,.81,'#d4c2a7');
+    }
+    return;
+   }
+   // Rooftop cooling units and ducts, with vents visible from above.
+   add(0,1.77,0,w*.584,.17,d*.643,concrete);
+   for(const side of [-1,1]){
+    const u=side*.164*w;
+    add(u,2.17,0,1.13,.68,1.72,pale);
+    for(const k of [-1,1]){
+     cylinders.push([x+u,y+2.53,z+.4*k,.335,.058,.335,ink]);
+     if(r<52)for(let p=-2;p<=2;p++)louvres.push([x+u,y+2.575,z+.4*k+.108*p,.61,.024,.032,concrete]);
+    }
+    for(let j=0;j<5;j++)add(0,.57+j*.176,side*(d*.31+.022),w*.42,.085,.065,ink);
+   }
+   if(r<84){
+    add(w*.345,.41,0,.34,.28,d*.54,metal);
+    for(const k of [-1,1])add(w*.312,.41,k*d*.27,w*.204,.28,.34,metal);
+    if(facadeRandom()<.39){
+     const u=-.364*w,v=.302*d;
+     for(const a of [-1,1])for(const b of [-1,1])add(u+a*.59,1.01,v+b*.59,.11,2.02,.11,metal);
+     add(u,2.02,v,1.87,.12,1.87,ink);
+     cylinders.push([x+u,y+3.05,z+v,.862,2,.862,'#895e49']);
+     for(let i=0;i<5;i++)cylinders.push([x+u,y+2.12+.47*i,z+v,.895,.067,.895,ink]);
+     cylinders.push([x+u,y+4.09,z+v,.93,.11,.93,metal]);
+    }
+   }
+  }
   const box=(...r)=>boxes.push(r);
   // The terrace ends at a parapet. The tower continues down to the
   // streets, with the neighbouring rooftops at different elevations.
@@ -1803,7 +1867,12 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    const tint=historic?new T.Color('#96745e').lerp(new T.Color('#efd8ad'),random()):new T.Color('#1d3047').lerp(new T.Color('#728598'),random()*.7);
    const style=historic?2:random()<.57?0:1;
    // Facade swatches carry mullions and blinds down the full height.
-   glazing[style].push([x,(y-92)/2,z,w,92+y,d,new T.Color('#ffffff').lerp(tint,.17+random()*.46)]);
+   const pitch=historic?2.96:style?3.08:3.38;
+   const color=new T.Color('#ffffff').lerp(tint,.17+random()*.46);
+   // Stack complete sections so the high and low roofs share a human
+   // floor height and the two pairs of walls meet at the same level.
+   for(let top=y;top>-91;top-=pitch*24)glazing[style].push([x,top-pitch*12,z,w,pitch*24,d,color]);
+   detailTower(x,y,z,w,d,r,style,pitch);
    if(historic){
     towers.push([x,y,z,w+.36,.55,d+.4,'#d4c4a7'],[x-w*.31,y+2,z,.79,4,.78,'#814735']);
     for(const side of [-1,1])towers.push([x+side*w*.25,y+w*.118,z,w*.61,.45,d+.36,'#8a4534',-side*.45]);
@@ -1822,24 +1891,39 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   }
   for(const [style,rows] of glazing.entries()){
    if(!rows.length)continue;
-   const windows=Array.from({length:8*24},()=>random());
-   const map=swatch(256,768,(x,y)=>{
-    const u=x%32,v=y%32,k=windows[Math.floor(x/32)+8*Math.floor(y/32)];
-    const wall=style===2;
-    if(u<(wall?9:2)||v<(wall?11:style?8:4))return wall?[167,138,107]:style?[103,116,123]:[43,57,71];
-    if(v===12&&wall||u===16||v===29)return [53,63,71];
-    if(k<(night?.38:.074))return k<.052?[155,203,216]:[248,198+v,114+v];
-    const n=Math.floor(k*37+y*.021+(u<16?9:0));
-    return night?[n*.44,n*.65,8+n]:[39+n,64+n,82+n];
+   const windows=Array.from({length:8*24},()=>({lamp:random(),blind:Math.floor(facadeRandom()**3*31),shade:facadeRandom()}));
+   const map=swatch(256,1152,(x,y)=>{
+    const u=x%32,v=y%48,k=windows[Math.floor(x/32)+8*Math.floor(y/48)];
+    const wall=style===2,side=Math.min(u,31-u),sill=wall?12:style?8:4;
+    const dark=night?.46:1,frame=wall?[185,155,121]:style?[135,150,156]:[59,78,95];
+    if(side<(wall?6:2)||v<sill||v>45){
+     const shade=(v===0||v===sill-1||side===0?.62:v===1||v===sill-2?1.18:1)*dark;
+     return frame.map(c=>c*shade);
+    }
+    if(u===16||v===35||side===(wall?6:2)||v===sill||v===45)return night?[15,23,29]:[44,58,73];
+    const reflected=9*Math.sin(y*.061+x*.013)+14*Math.sin(y*.012)+k.shade*15+(u<16?3:0);
+    if(k.lamp<(night?.46:.035)){
+     const a=(v>45-k.blind?(v%3?.56:.68):1)*(.86+.14*k.shade);
+     return k.lamp<.1?[173*a,221*a,240*a]:[251*a,(178+v)*a,(99+v)*a];
+    }
+    if(v>45-k.blind)return [109,125,135].map(c=>c*dark*(v%3?.91:.72));
+    return night?[13+reflected*.25,24+reflected*.29,36+reflected*.4]:[54+reflected,87+reflected,112+reflected];
    });
-   const skin=new T.BoxGeometry(),uv=skin.attributes.uv;
-   for(let i=0;i<16;i++)uv.setY(i,uv.getY(i)*1.85);
+   const skin=new T.BoxGeometry();
    const mesh=batch(skin,new T.MeshBasicMaterial({map,fog:false}),rows);
-   mesh.name='Curtain wall';mesh.castShadow=false;
+   mesh.name='Curtain wall';mesh.castShadow=false;mesh.userData.walkVolumes=[];
   }
+  // These buildings are entirely outside the playable terrace. Their
+  // thousands of trim pieces must never become player blockers.
+  const city=add(new T.Group());
+  city.name='Rooftop skyline';city.userData.walkVolumes=[];
+  const fittings=solid('#ffffff',{fog:false,roughness:.64,metalness:.18});
+  if(equipment.length)batch(new T.BoxGeometry(),fittings,equipment,city).name='Parapets and facade frames';
+  if(louvres.length)batch(new T.BoxGeometry(),fittings,louvres,city).name='Vent grilles';
+  if(cylinders.length)batch(new T.CylinderGeometry(1,1,1,18),fittings,cylinders,city).name='Cooling fans and water tanks';
   batch(nature.masonry(),solid('#ffffff'),boxes);
-  batch(new T.BoxGeometry(),solid('#ffffff',{fog:false}),towers);
-  batch(new T.BoxGeometry(),new T.MeshBasicMaterial({color:new T.Color().setScalar(lit),fog:false}),lights);
+  batch(new T.BoxGeometry(),solid('#ffffff',{fog:false}),towers,city);
+  batch(new T.BoxGeometry(),new T.MeshBasicMaterial({color:new T.Color().setScalar(lit),fog:false}),lights,city);
   add(new T.Mesh(new T.CircleGeometry(204,48).rotateX(-Math.PI/2),solid('#1d2734',{fog:false})),0,-91,0);
  }
  function cavern(random,variant){
@@ -1886,7 +1970,8 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     verts.setXYZ(i,scale*x+.12*y,y+(y>.5?.15:.0)+x*.075,scale*z);
    }
    facets.computeVertexNormals();
-   batch(facets,gem,crystals);
+   const minerals=batch(facets,gem,crystals);
+   minerals.name='Cave crystals';minerals.userData.walkKind='post';minerals.userData.walkPart=minerals.name;
   }
   add(new T.PointLight(mine||lime?'#ffb86b':'#72ebfd',28,12),-4,1,-3);
   add(new T.PointLight(mine||lime?'#ffdfa3':ice?'#65c8ff':'#ba99ff',18,10),4,1.2,2);
@@ -1951,7 +2036,18 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     rows.push([Math.cos(a)*size*1.12,(random()-.5)*size*1.82,Math.sin(a)*size*1.12,s*.72,s,s*.72,colours[k],-.37,a]);
    }
    const gems=batch(jewel,facets,rows,cluster);
-   animate.push(t=>{gems.position.y=base+.43*Math.sin(j+(.32+.011*j)*t);gems.rotation.y=angle+t*(j%2?.083:-.062);});
+   // A moving cluster needs moving contacts, never a snapshot at walk entry.
+   const solids=contacts&&rows.map(([,dy,,r,h])=>contacts.add('Floating prism',r,0,-1.55*h,1.07*h,900,()=>false));
+   const point=new T.Vector3();
+   function drift(t){
+    gems.position.y=base+.43*Math.sin(j+(.32+.011*j)*t);
+    gems.rotation.y=angle+t*(j%2?.083:-.062);
+    if(solids)rows.forEach(([x,y,z],i)=>{
+     point.set(x,y,z).applyQuaternion(gems.quaternion).add(gems.position).add(cluster.position);
+     solids[i].place(point,0);
+    });
+   }
+   drift(0);animate.push(drift);
   }
   const shards=[];
   for(let i=0;i<84;i++){

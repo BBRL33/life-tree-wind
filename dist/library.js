@@ -39,6 +39,37 @@
   }
   return items.sort((a,b)=>b.saved-a.saved);
  }
- function remove(id){if(valid(id))localStorage.removeItem(prefix+id);}
- root.DodonaLibrary={fresh,get,save,migrate,list,remove};
+ // Keep binary previews separate from the small localStorage design quota.
+ // The revision check also protects against slow renders in another tab.
+ let database;
+ async function preview(item,image){
+  if(!valid(item.id)||!window.indexedDB)return null;
+  database??=new Promise((resolve,reject)=>{
+   const request=window.indexedDB.open('dodona-previews',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('trees');
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error);
+   request.onblocked=()=>reject(Error('Preview storage unavailable'));
+  });
+  const db=await database;
+  return new Promise((resolve,reject)=>{
+   const tx=db.transaction('trees',image===undefined?'readonly':'readwrite'),store=tx.objectStore('trees');
+   let result=null;
+   tx.onabort=()=>reject(tx.error);
+   tx.oncomplete=()=>resolve(result);
+   if(image===null){store.delete(item.id);return;}
+   if(image){
+    if(get(item.id)?.saved===item.saved)store.put({saved:item.saved,image},item.id);
+    return;
+   }
+   const query=store.get(item.id);
+   query.onsuccess=()=>{if(query.result?.saved===item.saved)result=query.result.image;};
+  });
+ }
+ function remove(id){
+  if(!valid(id))return;
+  localStorage.removeItem(prefix+id);
+  preview({id},null).catch(()=>{});
+ }
+ root.DodonaLibrary={fresh,get,save,migrate,list,remove,preview};
 })(window);

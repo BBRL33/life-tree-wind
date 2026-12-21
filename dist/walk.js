@@ -16,20 +16,49 @@ export function collectWalkShapes(T,scene,range=115){
   }
   center.applyMatrix4(m);
   const x=center.x,z=center.z;
-  const w=.5*size.x*Math.hypot(e[0],e[1],e[2]),d=.5*size.z*Math.hypot(e[8],e[9],e[10]);
+  let w=.5*size.x*Math.hypot(e[0],e[1],e[2]),d=.5*size.z*Math.hypot(e[8],e[9],e[10]);
   const h=.5*(Math.abs(e[1])*size.x+Math.abs(e[5])*size.y+Math.abs(e[9])*size.z);
-  const radius=Math.hypot(w,d);
+  // Split sloping pipes, leaning minerals and heavy braces along their
+  // own axes. An upright box here leaves the ends passable, while one
+  // world-aligned box would also block the space under a diagonal.
+  if(!volume&&kind==='post'&&Math.hypot(e[4],e[6])>.18*Math.hypot(e[4],e[5],e[6])){
+   const r=Math.max(w,d);
+   if(r<.046||Math.hypot(x,z)>range+h+r+size.y*Math.hypot(e[4],e[6]))return;
+   const length=size.y*Math.hypot(e[4],e[6]);
+   const n=Math.min(32,Math.max(1,Math.ceil(length/Math.max(.28,1.6*r))));
+   const angle=Math.atan2(e[6],e[4]),cs=Math.cos(angle),sn=Math.sin(angle);
+   const reach=length/(2*n),centreY=center.y,dy=size.y*e[5],halfY=Math.abs(dy)/(2*n)+r*length/Math.hypot(length,dy);
+   for(let i=0;i<n;i++){
+    const k=(i+.5)/n-.5,y=centreY+dy*k;
+    shapes.push({kind,part,x:x+k*length*cs,z:z+k*length*sn,cs,sn,
+     halfWidth:reach+r,w:reach,d:0,r:r+.24,top:y+halfY,bottom:y-halfY,reach:reach+r+.35});
+   }
+   return;
+  }
+  let radius=Math.hypot(w,d);
   const shelf=kind==='box'&&Math.min(w,d)>.15&&Math.max(w,d)<3.2&&h>.014&&center.y+h>.18;
   if(Math.hypot(x,z)>range+radius+.5||!volume&&((h<.087&&!shelf)||w+d<.06))return;
   // Sample upright walls, boxes, posts and trunks individually. Thin horizontal
   // tiles, roof slopes and decorative trim aren't standing obstacles.
   if(!volume&&(kind==='box'||kind==='post')){
-   if(Math.abs(e[5])<.97*Math.hypot(e[1],e[5],e[9])||Math.max(w,d)>44)return;
+   if(Math.max(w,d)>44)return;
+   if(Math.abs(e[5])<.97*Math.hypot(e[1],e[5],e[9])){
+    // Project tilted masonry onto its horizontal axes. Ignore thin roof trim.
+    if(Math.min(w,d)<.072||size.y*Math.hypot(e[4],e[5],e[6])<.17)return;
+    const angle=Math.atan2(e[2],e[0]),cs=Math.cos(angle),sn=Math.sin(angle);
+    const support=(a,b)=>(size.x*Math.abs(e[0]*a+e[2]*b)+size.y*Math.abs(e[4]*a+e[6]*b)+size.z*Math.abs(e[8]*a+e[10]*b))*.5;
+    w=support(cs,sn);d=support(-sn,cs);radius=Math.hypot(w,d);
+   }
    if(h<.16&&Math.min(w,d)<.08)return;
   }
+  // The coarse bounds are only a spatial index for irregular shapes.
+  // Keep their rendered transform for a tighter test near the player.
+  const detailed=!volume&&(kind==='rock'&&geometry.type!=='BoxGeometry'||geometry?.type==='ExtrudeGeometry'&&h>.18);
+  if(detailed)radius=Math.hypot(radius,h);
   const angle=Math.atan2(e[2],e[0]),round=Math.min(w,d)*(['pier','box','bridge','tread','platform'].includes(kind)?.06:1);
   shapes.push({kind,part,x,z,halfWidth:w,cs:Math.cos(angle),sn:Math.sin(angle),w:w-round,d:d-round,r:round+.24,
-   top:center.y+h,bottom:center.y-h,reach:radius+.35});
+   top:center.y+h,bottom:center.y-h,reach:radius+.35,
+   surface:detailed?{vertices:geometry.attributes.position,matrix:m.clone()}:null});
  }
  function visit(o,source){
   if(!o.visible)return;
@@ -65,6 +94,25 @@ export function collectWalkShapes(T,scene,range=115){
  visit(scene);
  return shapes;
 }
+// Fit planes to actual vertices on first approach, including tilted rocks
+// and tall coral. Horizontal planes trim empty corners. Diagonal planes
+// limit the height of a ledge and leave open space below overhangs.
+function surfacePlanes(shape){
+ const {vertices:v,matrix:m}=shape.surface,e=m.elements,planes=[];
+ for(let j=0;j<12;j++){
+  const nx=Math.cos(j*Math.PI/6),nz=Math.sin(j*Math.PI/6);
+  const ax=nx*e[0]+nz*e[2],ay=nx*e[4]+nz*e[6],az=nx*e[8]+nz*e[10];
+  const offset=nx*(e[12]-shape.x)+nz*(e[14]-shape.z)+.24;
+  let edge=-Infinity,above=-Infinity,below=-Infinity;
+  for(let i=0;i<v.count;i++){
+   const x=v.getX(i),y=v.getY(i),z=v.getZ(i);
+   const reach=ax*x+ay*y+az*z+offset,height=x*e[1]+y*e[5]+z*e[9]+e[13];
+   edge=Math.max(edge,reach);above=Math.max(above,reach+height);below=Math.max(below,reach-height);
+  }
+  planes.push({nx,nz,edge,above,below});
+ }
+ return planes;
+}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const directions={w:'w',a:'a',s:'s',d:'d',arrowup:'w',arrowleft:'a',arrowdown:'s',arrowright:'d'};
 // Index nearby footprints so the outer forest costs nothing on a city street.
@@ -82,7 +130,7 @@ function indexShapes(shapes){
  return grid;
 }
 // Small tolerance for finite differences at the 80 degree boundary.
-const trunkRadius=1.15,maxSlope=Math.tan(80*Math.PI/180)+1e-6;
+const maxSlope=Math.tan(80*Math.PI/180)+1e-6;
  // 1.16 m of clearance on land. Keep the boost from the water
  // sufficient to reach a pier from below the surface.
  const standing=1.62,walkSpeed=3.28,runSpeed=5.84,gravity=17.6,jumpSpeed=6.4,swimJumpSpeed=8.05;
@@ -92,6 +140,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  const keyboard='WASD to move · Shift to sprint · Space to jump · Esc to pause';
  const mobile='Drag left to move, right to look · Double-tap to jump';
  let orbit=null,paused=false,shapes=new Map(),yaw=0,pitch=0,previousLock=false;
+ let trunkRadius=1.15;
  let vx=0,vz=0,vy=0,feet=0,grounded=true,water=false,phase=0,bob=0,jump=0;
  let supportY=0,launchY=0,grace=0,launched=false,touchdown=0;
  let stepLag=0,landing=0,landingTime=0,depth=0,onDeck=false;
@@ -113,9 +162,9 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   const {pl,painted,variant,mapRadius=230}=site();
   if(painted)return 6;
   if(pl.roof)return Math.hypot(8.45,7.5);
-  if(pl.cave)return variant==='backrooms'?17.4:8.35;
-  if(pl.built)return 7.3;
-  if(pl.id==='greenhouse')return 8;
+  if(pl.cave)return variant==='backrooms'?Math.hypot(18,18):8.35;
+  if(pl.built)return Math.hypot(10,10);
+  if(pl.id==='greenhouse')return Math.hypot(8,11);
   if(pl.id==='skyland')return 4.95;
   return Math.min(mapRadius*.5,pl.urban?104:Infinity);
  }
@@ -137,10 +186,102 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   camera.rotation.set(pitch,yaw,0,'YXZ');
   controls.target.set(0,0,-4).applyQuaternion(camera.quaternion).add(camera.position);
  }
- function reset(){keys.clear();drag=stick=null;vx=vz=jump=0;}
+ // Pointer lock can report a viewport-sized cursor warp on acquisition,
+ // refocus or a monitor crossing. Keep small motion immediate and limit the
+ // total turn per rendered frame, even when events arrive in a burst.
+ let turnBudget=.18,lastPixels=0,lastTime=-Infinity;
+ function resetLook(){
+  turnBudget=.18;lastPixels=0;lastTime=-Infinity;drag=stick=null;
+ }
+ function reset(){keys.clear();resetLook();vx=vz=jump=0;}
  function notify(text){
   clearTimeout(timer);hints.textContent=text;hints.hidden=false;
   timer=setTimeout(()=>{hints.hidden=true;},6000);
+ }
+ // Pointer Lock restores the OS cursor at the original click. While
+ // paused, map that point to the middle of the dialog and hit-test the
+ // displayed pointer. Leave keyboard, touch and normal orbit input native.
+ let cursor=null,anchor=null;
+ function nativeCursor(){
+  if(!cursor)return;
+  cursor.controller.abort();cursor.node.remove();
+  cursor.hover?.classList.remove('walk-hover');
+  document.documentElement.classList.remove('walk-cursor');
+  cursor=null;
+ }
+ function centerCursor(inMenu){
+  nativeCursor();
+  if(!hadLock||!document.elementFromPoint||!document.hasFocus())return;
+  const node=document.createElement('div');
+  node.className='walk-pointer';node.setAttribute('aria-hidden','true');
+  node.setAttribute('popover','manual');
+  (inMenu?menu:document.body).append(node);
+  node.showPopover?.();
+  document.documentElement.classList.add('walk-cursor');
+  const controller=new AbortController(),opts={signal:controller.signal,capture:true};
+  const state=cursor={node,controller},cx=window.innerWidth/2,cy=window.innerHeight/2;
+  let x=cx,y=cy,origin=anchor,slider,down;
+  const at=()=>{
+   const item=document.elementFromPoint(x,y)?.closest('input,button,select,label,a,summary');
+   return inMenu&&item&&!menu.contains(item)?null:item;
+  };
+  function draw(){
+   node.style.transform='translate3d('+x+'px,'+y+'px,0)';
+   const item=inMenu&&at();
+   if(item===state.hover)return;
+   state.hover?.classList.remove('walk-hover');
+   state.hover=item||null;state.hover?.classList.add('walk-hover');
+  }
+  function setSlider(){
+   const rect=slider.getBoundingClientRect();
+   const progress=clamp((x-rect.left-8)/Math.max(1,rect.width-16),0,1);
+   slider.value=Number(slider.min)+progress*(slider.max-slider.min);
+   slider.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  // Keep both screen edges reachable even if Walk was clicked in a corner.
+  function map(v,base,mid){
+   const span=v<base?base:2*mid-base;
+   return mid+mid*(v-base)/Math.max(1,span);
+  }
+  function point(e){
+   if(e.pointerType!=='mouse'){nativeCursor();return;}
+   origin??={x:e.clientX,y:e.clientY};
+   x=map(e.clientX,origin.x,cx);y=map(e.clientY,origin.y,cy);
+   anchor={x:e.clientX,y:e.clientY};
+   if(!inMenu&&Math.hypot(x-cx,y-cy)>1){nativeCursor();return;}
+   if(slider)setSlider();
+   draw();
+  }
+  draw();
+  window.addEventListener('pointermove',point,opts);
+  window.addEventListener('pointerdown',e=>{
+   if(e.button!==0||e.pointerType!=='mouse'){nativeCursor();return;}
+   point(e);
+   if(!cursor)return;
+   e.preventDefault();e.stopImmediatePropagation();
+   down=at();
+   if(down?.type==='range'){slider=down;slider.focus({preventScroll:true});setSlider();}
+  },opts);
+  window.addEventListener('pointerup',e=>{
+   if(!down)return;
+   e.preventDefault();e.stopImmediatePropagation();
+   if(slider){slider.dispatchEvent(new Event('change',{bubbles:true}));slider=null;}
+  },opts);
+  window.addEventListener('click',e=>{
+   if(!e.detail||!e.isTrusted)return;
+   e.preventDefault();e.stopImmediatePropagation();
+   const item=at();
+   if(!item||item!==down)return;
+   down=null;
+   if(item.tagName==='SELECT'){
+    nativeCursor();item.focus();item.showPicker?.();
+   }else if(item.type!=='range')item.click();
+  },opts);
+  if(inMenu)window.addEventListener('wheel',e=>{
+   e.preventDefault();menu.scrollTop+=e.deltaY*(e.deltaMode===1?18:1);draw();
+  },{...opts,passive:false});
+  for(const type of ['blur','resize','keydown'])window.addEventListener(type,nativeCursor,{signal:controller.signal});
+  document.documentElement.addEventListener('pointerleave',e=>{if(!e.relatedTarget)nativeCursor();},{signal:controller.signal});
  }
  function unlock(){
   lockRequest++;previousLock=false;
@@ -148,6 +289,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   document.body.classList.remove('mouse-locked');
  }
  function lock(){
+  nativeCursor();
   const request=++lockRequest;
   const fallback=()=>{if(request===lockRequest)lockFailed();};
   if(window.matchMedia?.('(pointer: coarse)').matches){notify(mobile);return;}
@@ -170,7 +312,8 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   get('pauseTitle').textContent='Walk paused';
   get('pauseHint').textContent=window.matchMedia?.('(pointer: coarse)').matches?mobile:keyboard;
   get('resumeWalk').textContent='Resume walk';get('exitWalk').hidden=false;
-  menu.setAttribute('closedby','none');menu.showModal();
+  menu.setAttribute('closedby','none');menu.showModal();menu.scrollTop=0;
+  centerCursor(true);
  }
  function closePause(){
   paused=false;
@@ -189,7 +332,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  function exit(){
   if(!orbit)return;
   closePause();
-  clearTimeout(timer);reset();unlock();hadLock=false;hints.hidden=true;
+  clearTimeout(timer);reset();unlock();centerCursor(false);hadLock=false;hints.hidden=true;
   camera.position.copy(orbit.position);controls.target.copy(orbit.target);
   camera.fov=orbit.fov;camera.near=orbit.near;controls.enabled=true;
   orbit=null;shapes.clear();controls.update();deactivate();camera.updateProjectionMatrix();
@@ -210,19 +353,36 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
    if(Math.abs(dx)>s.reach||Math.abs(dz)>s.reach)continue;
    const a=dx*s.cs+dz*s.sn,b=dz*s.cs-dx*s.sn;
    const u=a-clamp(a,-s.w,s.w),v=b-clamp(b,-s.d,s.d),dist=Math.hypot(u,v);
-   if(dist>=s.r)continue;
+   let bottom=s.bottom,top=s.top,face=null,overlap=Infinity;
+   if(s.surface){
+    const planes=s.surface.planes??=surfacePlanes(s);
+    for(const plane of planes){
+     const at=dx*plane.nx+dz*plane.nz;
+     if(plane.edge-at<overlap){overlap=plane.edge-at;face=plane;}
+     if(overlap<=0)break;
+     top=Math.min(top,plane.above-at);bottom=Math.max(bottom,at-plane.below);
+    }
+    if(overlap<=0||top<=bottom)continue;
+   }else if(dist>=s.r)continue;
+   if(s.kind==='bridge')top+=.55*Math.cos(Math.min(1,Math.abs(a)/s.halfWidth)*Math.PI*.5);
    if(spawn){
-    if(s.bottom>soil.y+standing+.2||s.top<=soil.y+.04)continue;
+    if(bottom>soil.y+standing+.2||top<=soil.y+.04)continue;
     return {};
    }
-   if(s.bottom>=feet+standing-.0001){ceiling=Math.min(ceiling,s.bottom);continue;}
-   const top=s.kind==='bridge'?s.top+.55*Math.cos(Math.min(1,Math.abs(a)/s.halfWidth)*Math.PI*.5):s.top;
+   if(top<=soil.y+.001)continue;
+   if(bottom>=feet+standing-.0001){ceiling=Math.min(ceiling,bottom);continue;}
    const step=s.kind==='pier'||s.kind==='platform'?.54:s.kind==='bridge'?.43:.29;
    if(top<=feet+(grounded?step:.0001)){
     deck=Math.max(deck,top);continue;
    }
-   const na=dist?u/dist:0,nb=dist?v/dist:1;
-   return {nx:na*s.cs-nb*s.sn,nz:na*s.sn+nb*s.cs,round:!s.w&&!s.d};
+   if(face)return {nx:face.nx,nz:face.nz,overlap,round:true};
+   // Inside a footprint, the nearest face is the way out. A fixed
+   // normal here used to pin the walker against an intersecting object.
+   const edgeX=s.w-Math.abs(a),edgeZ=s.d-Math.abs(b);
+   const na=dist?u/dist:edgeX<=edgeZ?(a<0?-1:1):0;
+   const nb=dist?v/dist:edgeZ<edgeX?(b<0?-1:1):0;
+   return {nx:na*s.cs-nb*s.sn,nz:na*s.sn+nb*s.cs,round:!s.w&&!s.d,
+    overlap:s.r-dist+(dist?0:Math.min(edgeX,edgeZ))};
   }
   if(deck>soil.y)return {y:deck,wet:false,deck:true,ceiling};
   soil.ceiling=ceiling;
@@ -289,7 +449,24 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  // the body into the opposite wall or accelerating it sideways.
  function travel(p,dx,dz,steering){
   let floor=probe(p.x,p.z),first;
-  if(floor.y===undefined)return null;
+  if(floor.y===undefined){
+   // A changed support height can put a foot inside two adjacent solids.
+   // Try the nearest face and then check short alternatives. Never snap
+   // through a wall or move to an untested point on the far side.
+   const d=Math.min(.24,(floor.overlap||0)+.001);
+   let best;
+   for(const [a,b] of [[(floor.nx||0)*d,(floor.nz||0)*d],...footprint]){
+    for(const k of [1,.5,.25,.125]){
+     const x=p.x+a*k,z=p.z+b*k,len=Math.hypot(a,b)*k;
+     if(best&&len>=best.len)continue;
+     const q=probe(x,z);
+     if(q.y!==undefined&&q.y<=feet+.29&&q.y>feet-.49&&q.ceiling>=Math.max(q.y,feet)+standing-.001)
+      best={x,z,len,q};
+    }
+   }
+   if(!best)return null;
+   p.x=best.x;p.z=best.z;floor=best.q;
+  }
   for(let pass=0;pass<3;pass++){
    const length=Math.hypot(dx,dz);
    if(length<1e-7)break;
@@ -364,6 +541,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   return nearest||wet;
  }
  function start(){
+  trunkRadius=site().trunkRadius??1.15;
   shapes=indexShapes(colliders(limit()));wakeDistance=0;
   const entry=findEntry();
   if(!entry){notify('No clear walking area here.');return;}
@@ -453,13 +631,18 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   const elapsed=Math.min(dt,.12),steps=Math.ceil(elapsed*90);
   for(let i=0;i<steps;i++)advance(elapsed/steps);
   look();animate(elapsed,camera.position.x-x,camera.position.z-z);
+  turnBudget=clamp(elapsed*15,.095,.42);
  }
- button.disabled=false;button.onclick=()=>orbit?pause():start();
+ button.disabled=false;button.onclick=e=>{
+  if(orbit){pause();return;}
+  anchor=e?.detail?{x:e.clientX,y:e.clientY}:null;
+  start();
+ };
  document.addEventListener('pointerlockchange',()=>{
   const locked=document.pointerLockElement===host;
   if(locked&&(!orbit||paused)){unlock();return;}
   document.body.classList.toggle('mouse-locked',locked);
-  if(locked)hadLock=true;
+  if(locked&&!previousLock){nativeCursor();resetLook();hadLock=true;}
   if(!locked&&previousLock)pause();
   previousLock=locked;
  });
@@ -477,11 +660,21 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  }
  window.addEventListener('keydown',e=>key(e,true));window.addEventListener('keyup',e=>key(e,false));
  window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
- function rotate(x,y){
-  const rate=.0027*(window.DodonaUI?.sensitivity?.()??1);
+ function rotate(x,y,time){
+  const pixels=Math.hypot(x,y);
+  if(!Number.isFinite(pixels)||!pixels)return;
+  const now=time??performance.now();
+  const recent=now>=lastTime&&now-lastTime<55?lastPixels:0;
+  if(pixels>Math.min(420,Math.max(115,5*recent)))return;
+  lastTime=now;lastPixels=pixels;
+  const rate=Math.min(.0027*(window.DodonaUI?.sensitivity?.()??1),turnBudget/pixels);
+  if(!(rate>0))return;
+  turnBudget-=rate*pixels;
   yaw-=x*rate;pitch=clamp(pitch-y*rate,-1.35,1.35);look();
  }
- document.addEventListener('mousemove',e=>{if(orbit&&!paused&&previousLock)rotate(e.movementX,e.movementY);});
+ document.addEventListener('mousemove',e=>{
+  if(orbit&&!paused&&previousLock&&document.pointerLockElement===host)rotate(e.movementX,e.movementY,e.timeStamp);
+ });
  host.addEventListener('pointerdown',e=>{
   if(!orbit||paused||previousLock)return;
   host.setPointerCapture(e.pointerId);
@@ -500,7 +693,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
    stick.sprint=stick.y-e.clientY>85;return;
   }
   if(drag?.id!==e.pointerId)return;
-  rotate(e.clientX-drag.x,e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY;
+  rotate(e.clientX-drag.x,e.clientY-drag.y,e.timeStamp);drag.x=e.clientX;drag.y=e.clientY;
  });
  host.addEventListener('lostpointercapture',e=>{
   if(e.pointerId===drag?.id)drag=null;

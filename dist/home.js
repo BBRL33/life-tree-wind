@@ -15,10 +15,56 @@
   pine.setAttribute('transform','translate('+x+' '+y+') scale('+scale+')');
   $(near?'groveNear':'groveFar').append(pine);
  }
+ // Render an older save or a save made in Plan/Walk using the same local
+ // Viewer. Only one renderer is ever active here, and only on a cache miss.
+ let pending=Promise.resolve();
+ async function renderPreview(item){
+  const frame=document.createElement('iframe');
+  frame.className='preview-renderer';frame.inert=true;frame.tabIndex=-1;
+  frame.setAttribute('aria-hidden','true');frame.title='Tree preview';
+  frame.src='/viewer?id='+encodeURIComponent(item.id);
+  document.body.append(frame);
+  try{
+   for(let i=0;i<160;i++){
+    await new Promise(resolve=>setTimeout(resolve,150));
+    const viewer=frame.contentWindow;
+    if(viewer.document.getElementById('loadError')?.open)break;
+    if(!viewer.LifeTree?.thumbnail)continue;
+    const image=await viewer.LifeTree.thumbnail();
+    if(image){
+     await L.preview(item,image).catch(()=>{});
+     return image;
+    }
+   }
+  }finally{frame.remove();}
+ }
+ const visible='IntersectionObserver' in window?new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+   visible.unobserve(entry.target);entry.target.loadPreview();
+  }
+ },{rootMargin:'240px'}):null;
+ function showPreview(art,item){
+  art.loadPreview=async()=>{
+   let image=await L.preview(item).catch(()=>null);
+   if(!image){
+    pending=pending.then(async()=>{
+     if(!art.isConnected)return;
+     return await L.preview(item).catch(()=>null)||renderPreview(item);
+    }).catch(()=>null);
+    image=await pending;
+   }
+   if(!art.isConnected)return;
+   if(!image){art.textContent='View tree';return;}
+   const img=new Image(),url=URL.createObjectURL(image);
+   img.alt='';img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+   img.src=url;art.replaceChildren(img);
+  };
+  if(visible)visible.observe(art);else art.loadPreview();
+ }
  function card(item){
   const article=document.createElement('article'),design=item.design;
   article.className='saved-tree';
-  article.innerHTML=`<a class="card-art"><svg viewBox="-170 -190 340 216" aria-hidden="true"><circle cx="0" cy="-87" r="88" fill="var(--hover)"/><g></g></svg></a>
+  article.innerHTML=`<a class="card-art">Loading preview…</a>
    <div class="card-info"><h2></h2><p></p>
    <div class="card-actions"><a class="edit btn primary">Edit</a><a class="view btn">View</a>
    <button class="add-woods btn" title="Add to Woods">＋ Woods</button>
@@ -29,7 +75,7 @@
   find('.edit').href='/editor?id='+item.id;
   find('h2').textContent=title;
   find('p').textContent=M.TREES[design.tree].name+' · '+new Date(item.saved).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
-  DodonaArt(find('g'),design);
+  showPreview(art,item);
   find('.add-woods').onclick=()=>{
    try{localStorage.setItem('life-tree-woods-pending',JSON.stringify(design));location.assign('/woods');}
    catch{say('Couldn’t add the tree. Check your browser storage.');}
@@ -52,6 +98,7 @@
   $('libraryCount').textContent=trees.length?trees.length+' saved '+(trees.length===1?'tree':'trees')+' on this device':'Your stories, scenes and music in one place.';
   $('welcome').hidden=!!trees.length;
   document.querySelector('.library-tools').hidden=!trees.length;
+  visible?.disconnect();
   $('collection').replaceChildren(...rows.map(card));
   say(failure||(trees.length&&!rows.length?'No trees match your search.':''));
  }

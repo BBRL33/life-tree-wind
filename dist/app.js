@@ -424,8 +424,17 @@ async function saveTree(){
    }
   }else{
    const id=savedId||library.fresh();
-   library.save({id,...payload,example:sourceExample});
+   const item=library.save({id,...payload,example:sourceExample});
    savedId=id;window.history.replaceState(null,'',(viewer?'/viewer':'/editor')+'?id='+id);
+   // Plan, Walk and incomplete renders are photographed by Home instead.
+   // A full preview cache must never prevent saving or leaving the editor.
+   try{
+    const image=await window.LifeTree.thumbnail?.();
+    if(image)await library.preview(item,image);
+   }catch{}
+   if(JSON.stringify(design)!==JSON.stringify(payload.design)||payload.story!==$('storyText').value){
+    reportSaveIssue('You made more changes while saving. Save again before leaving.');return;
+   }
   }
   markSaved();
   location.assign(home);

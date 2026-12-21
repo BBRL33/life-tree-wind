@@ -33,7 +33,8 @@
  const reduced=()=>motion.matches||!!prefs.reduce;
  const sensitivity=()=>Number.isFinite(prefs.sensitivity)?Math.max(.2,Math.min(2.5,prefs.sensitivity)):1;
  const shadowStrength=()=>Number.isFinite(prefs.shadowStrength)?Math.max(0,Math.min(1,prefs.shadowStrength)):.75;
- window.DodonaUI={shadowStrength,reduced,bobbing:()=>prefs.bobbing!==false,walkBody:()=>prefs.walkBody===true,sensitivity};
+ const shadowDistance=()=>Number.isFinite(prefs.shadowDistance)?Math.max(0,Math.min(80,Math.round(prefs.shadowDistance/4)*4)):0;
+ window.DodonaUI={shadowStrength,shadowDistance,reduced,bobbing:()=>prefs.bobbing!==false,walkBody:()=>prefs.walkBody===true,sensitivity};
  function apply(){
   root.dataset.theme=prefs.scheme==='system'?(system.matches?'dark':'light'):prefs.scheme;
   root.dataset.accent=prefs.accent;
@@ -53,6 +54,17 @@
   if(shadow){
    shadow.value=Math.round(shadowStrength()*100);
    document.getElementById('shadowValue').textContent=shadow.value+'%';
+  }
+  const distance=document.getElementById('shadowDistance');
+  if(distance){
+   const metres=shadowDistance(),label=metres?metres+' m':'Auto';
+   distance.value=metres;distance.setAttribute('aria-valuetext',label);
+   document.getElementById('shadowDistanceValue').textContent=label;
+  }
+  // The customised track uses --p, while the browser positions its thumb
+  // from value. Sync both when settings mount or restore from storage.
+  for(const r of [range,shadow,distance])if(r){
+   r.style.setProperty('--p',(r.valueAsNumber-Number(r.min))/(Number(r.max)-Number(r.min))*100+'%');
   }
   const bob=document.getElementById('viewBobbing');
   if(bob)bob.checked=prefs.bobbing!==false;
@@ -90,6 +102,10 @@
     <label class="look-setting" for="shadowStrength">Shadow strength<output id="shadowValue" for="shadowStrength">75%</output>
      <input id="shadowStrength" type="range" min="0" max="100" step="5" value="75">
     </label>
+    <label class="look-setting" for="shadowDistance">Shadow distance<output id="shadowDistanceValue" for="shadowDistance">Auto</output>
+     <input id="shadowDistance" type="range" min="0" max="80" step="4" value="0" aria-describedby="shadowHelp">
+     <small id="shadowHelp">Slide left for Auto. Longer distances soften nearby shadows.</small>
+    </label>
     <label class="look-setting" for="cameraSensitivity">Camera sensitivity<output id="sensitivityValue" for="cameraSensitivity">100%</output>
      <input id="cameraSensitivity" type="range" min="20" max="250" step="5" value="100">
     </label>
@@ -112,6 +128,7 @@
    if(item){prefs[item.dataset.setting]=item.value;save();}
   });
   menu.querySelector('#shadowStrength').oninput=e=>{prefs.shadowStrength=e.target.valueAsNumber/100;save();};
+  menu.querySelector('#shadowDistance').oninput=e=>{prefs.shadowDistance=e.target.valueAsNumber;save();};
   menu.querySelector('#cameraSensitivity').oninput=e=>{prefs.sensitivity=e.target.valueAsNumber/100;save();};
   menu.querySelector('#walkBody').onchange=e=>{prefs.walkBody=e.target.checked;save();};
   menu.querySelector('#viewBobbing').onchange=e=>{prefs.bobbing=e.target.checked;save();};

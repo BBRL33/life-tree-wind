@@ -18,9 +18,10 @@ body.home-page{display:block;min-height:100dvh;padding-bottom:24px}
 #collection,.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:22px 0}
 .saved-tree,.steps article{border-radius:20px;border:1px solid var(--line);overflow:hidden;background:var(--surface);min-width:0}
 .saved-tree{animation:reveal-panel .3s ease-out}
-.card-art{display:grid;place-items:center;background:linear-gradient(var(--hover),var(--surface));height:205px}
-.card-art svg{width:100%;height:100%;max-height:205px;transition:scale .32s}
-.card-art:hover svg{scale:1.045}
+.card-art{display:grid;place-items:center;background:linear-gradient(var(--hover),var(--surface));aspect-ratio:512/296;overflow:hidden;color:var(--ink-2);font-size:13px}
+.card-art img{display:block;width:100%;height:100%;object-fit:cover;transition:scale .32s}
+.card-art:hover img{scale:1.045}
+.preview-renderer{position:fixed;inset:0 auto auto 0;width:768px;height:444px;opacity:0;pointer-events:none;border:0;z-index:-1}
 .card-info,.steps article{padding:20px}
 .card-info h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-info p{font-size:13px;margin:4px 0 16px}

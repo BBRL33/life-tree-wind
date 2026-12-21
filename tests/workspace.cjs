@@ -285,11 +285,22 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  assert(walker.paused&&inputs.pauseMenu.open&&!document.pointerLockElement,'retry a denied relock from the pause menu');
  host.requestPointerLock=requestLock;
  walker.resume();assert(!walker.paused&&!inputs.pauseMenu.open&&document.pointerLockElement===host);
+ const facing=camera.quaternion.clone();
+ for(const [movementX,movementY] of [[1440,-720],[Infinity,3],[0,NaN]])listeners.mousemove({movementX,movementY});
+ assert(camera.quaternion.equals(facing),'relocking and invalid mouse packets do not snap the view');
  const rotation=camera.rotation.y;listeners.mousemove({movementX:22,movementY:-5});
  assert.notEqual(camera.rotation.y,rotation);
  const turn=rotation-camera.rotation.y;sensitivity=2;
  listeners.mousemove({movementX:22,movementY:0});
  assert(Math.abs(rotation-camera.rotation.y-turn*3)<1e-5);sensitivity=1;
+ const normal=camera.quaternion.clone();
+ listeners.mousemove({movementX:-654,movementY:318});
+ assert(camera.quaternion.equals(normal),'ignore isolated cursor warps during walking');
+ for(let i=0;i<50;i++)listeners.mousemove({movementX:27,movementY:5});
+ assert(camera.quaternion.angleTo(normal)<.2,'a burst cannot spin the view in one frame');
+ tick(1);
+ const settled=camera.quaternion.clone();tick(2);
+ assert(camera.quaternion.equals(settled),'no buffered turn after stopping');
  document.exitPointerLock();assert(walker.paused);
  walker.exit();
  assert(!walker.active&&controls.enabled&&!inputs.pauseMenu.open);
@@ -425,6 +436,21 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
   const load=(...volumes)=>{props.userData.walkVolumes=volumes;solids=collectWalkShapes(THREE,props);};
   const across=()=>camera.position.x*z-camera.position.z*x;
   const along=()=>camera.position.x*x+camera.position.z*z;
+  // Simulate an overlap at rest. Recovery must work without a jump
+  // and remain on the near side of a solid wall.
+  load([0,0,4,2,2,.18,'box']);start();
+  camera.position.set(3.77*x,1.62,3.77*z);
+  key('w');runFor(15);key('w',false);
+  assert(along()<3.3&&Math.abs(across())<.001,'back away from an overlap');
+  walk.exit();
+  const pipe=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,4,16),new THREE.MeshBasicMaterial());
+  pipe.rotation.z=Math.PI/2;pipe.position.set(0,2.2,5);
+  props.userData={};props.add(pipe);
+  solids=collectWalkShapes(THREE,props);
+  assert(solids.length>1&&solids.every(s=>s.bottom>2),'a horizontal pipe has no buried vertical post');
+  start();key('s');runFor(100);key('s',false);
+  assert(along()>6,'walk below a horizontal pipe');
+  walk.exit();props.remove(pipe);
   load([0,0,5,2,.99,2,'box']);
   start();key('s');runFor(80);jump();runFor(45);
   assert(player.grounded&&Math.abs(player.feet-.99)<1e-6,'jump onto a table');

@@ -141,6 +141,13 @@ html[data-page=viewer],html[data-page=viewer] body{height:100%;overflow:hidden}
  background:var(--glass-solid);color:var(--ink);border:1px solid var(--line);border-radius:26px;
  overscroll-behavior:contain;box-shadow:var(--float);margin:auto;
 }
+.walk-cursor,.walk-cursor *,.walk-cursor #pauseMenu::backdrop{cursor:none!important}
+.walk-cursor #pauseMenu{scrollbar-width:none!important}
+.walk-cursor #pauseMenu::-webkit-scrollbar{display:none}
+.walk-pointer{position:fixed;inset:0 auto auto 0;margin:0;padding:0;width:18px;height:24px;border:0;pointer-events:none;z-index:9999;background:transparent;filter:drop-shadow(0 1px 2px #0009)}
+.walk-pointer::before,.walk-pointer::after{content:"";position:absolute;inset:0;background:white;clip-path:polygon(0 0,100% 67%,58% 67%,78% 94%,54% 100%,34% 72%,0 93%)}
+.walk-pointer::after{inset:3px 4px 3px 2px;background:#18202a}
+#pauseMenu .walk-hover{outline:2px solid var(--brand);outline-offset:2px}
 #pauseMenu::backdrop{background:#10141e60;backdrop-filter:blur(6px)}
 #pauseMenu h2{font-size:23px;letter-spacing:-.03em;font-weight:550}
 #pauseHint{margin:7px 0 18px;line-height:1.6}

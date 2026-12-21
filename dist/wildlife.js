@@ -72,7 +72,7 @@ function model(T,draw){
  function block(color,x,y,z,w,h,d,tilt=0,yaw=0){
   add(new T.BoxGeometry(w,h,d).rotateZ(tilt).rotateY(yaw),color,x,y,z);
  }
- function loft(color,points,n=12,belly){
+ function loft(color,points,n=12,belly,mark){
   const base=pos.length/3,top=new T.Color(color),under=new T.Color(belly||color);
   const axis=V(),side=V(0,0,1),up=V();
   for(let j=0;j<points.length;j++){
@@ -86,6 +86,7 @@ function model(T,draw){
     const alpha=i*tau/n,u=h*cos(alpha),v=w*sin(alpha);
     const yDir=up.y*cos(alpha)+side.y*sin(alpha);
     c.copy(top).lerp(under,smooth((-yDir-.24)*2));
+    if(mark)mark(c,x,yDir,alpha);
     vertex(x+u*up.x+v*side.x,y+u*up.y+v*side.y,z+u*up.z+v*side.z,.91+.12*yDir);
     if(j){
      const lo=base+(j-1)*n,k=lo+i,l=lo+(i+1)%n;
@@ -301,18 +302,23 @@ export function createWildlife(T,land,seeded,compact,floor,splash,contacts){
    mount.name=id;mount.scale.setScalar(size);
    skeleton.add(mount);
    function part(name,parent,x,y,z,draw,type=machine?'metal':'coat'){
-    const joint=new T.Group();joint.position.set(x,y,z);parent.add(joint);
+    const joint=new T.Group();joint.name=name;joint.position.set(x,y,z);parent.add(joint);
     if(draw){
-     const tag=id+' '+name;
+     const tag=(id==='duck'&&side<0?'hen':id)+' '+name;
      if(!pieces.has(tag))pieces.set(tag,{g:model(T,draw),material:material(type),joints:[]});
      pieces.get(tag).joints.push(joint);
     }
     return joint;
    }
    const rover=id==='rover';
-   const w=ground?(water?.26:rover?.61:.222)*size:(insect?.051:span*.19);
-   const half=ground?size*(water?.25:rover?.24:.436):span*.055;
-   const bottom=ground?water?-.106:0:-w,top=ground?(water?.69:rover?1.34:id==='camel'?1.76:1.52)*size:w;
+   // Contacts follow the torso. A tail, antler or extended wingtip
+   // shouldn't knock a walker back from an otherwise open path.
+   const pet=id==='cat'||id==='fox';
+   const w=ground?(water?.26:rover?.61:pet?.158:.207)*size:
+    (insect?.026:span*(id==='probe'?.21:id==='manta'?.135:.079))*size;
+   const half=ground?size*(water?.25:rover?.24:pet?.398:.436):span*.092*size;
+   const bottom=ground?water?-.106:0:-w;
+   const top=ground?(water?.69:rover?1.34:id==='camel'?1.76:pet?.91:1.48)*size:w;
    const mass=({rover:265,camel:435,stag:128,doe:78,reindeer:142,fox:10,cat:5,probe:22,manta:37,duck:3})[id]??(ground?67:insect?.12:3);
    const allowed=(x,z)=>{
     if(Math.hypot(x,z)<1.32+w)return false;
@@ -361,7 +367,7 @@ export function createWildlife(T,land,seeded,compact,floor,splash,contacts){
 // ease-out exactly, so the stride stays tied to distance even at low FPS.
 function walk(rig){
  const {id,route,mount,size,phase,soil,rand}=rig,robot=id==='rover';
- const pace=(robot?.47:.8)*(.9+.19*rand()),run=6.3+rand()*5,cycle=run+2.3+rand()*3;
+ const pace=(robot?.47:id==='cat'?1.28:id==='fox'?1.17:.8)*(.9+.19*rand()),run=6.3+rand()*5,cycle=run+2.3+rand()*3;
  const start=rand()*.6*run;
  const pose=robot?rover(rig):quadruped(rig);
  const p={},ahead={};
@@ -382,14 +388,15 @@ function walk(rig){
   pose(t,distance/size,moving,floor,clamp(turn/.28,-1.25,1.25));
  };
 }
-function quadruped({id,mount,part,phase}){
+function quadruped({id,mount,part,phase,route,size}){
  const camel=id==='camel',cat=id==='cat',fox=id==='fox',small=cat||fox;
  const deer=['stag','doe','reindeer'].includes(id),buck=id==='stag'||id==='reindeer';
  const mountain=['goat','ibex','bighorn'].includes(id);
  const coat={camel:'#c58849',stag:'#99542c',doe:'#bd7840',reindeer:'#84644d',
   goat:'#e5dac4',ibex:'#896448',bighorn:'#ac815b',fox:'#cc6025',cat:'#bf8150'}[id];
  const pale=camel?'#edc38b':'#f0dfbc',dark=camel?'#794530':cat?'#814126':'#422d25',black='#241c1b';
- const h=small?.68:camel?.94:.87,w=small?.166:.194,hip=.388,neckL=camel?.84:small?.28:mountain?.39:.53;
+ const h=cat?.57:fox?.618:camel?.94:mountain?.79:.87,w=cat?.151:fox?.153:mountain?.22:.194;
+ const hip=small?.342:.388,neckL=camel?.84:cat?.212:fox?.29:mountain?.356:.53;
  const body=part('body',mount,0,h,0,({loft,oval,rod})=>{
   if(camel){
    // Blend the hump into the flanks in one continuous set of ribs.
@@ -398,6 +405,23 @@ function quadruped({id,mount,part,phase}){
     [-.084,.478,-.25,.219],[-.014,.466,-.262,.217],[.103,.38,-.27,.211],
     [.179,.284,-.265,.205],[.276,.234,-.241,.19],[.384,.215,-.21,.183],[.482,.171,-.148,.138],[.55,.097,-.045,.055]];
    loft(coat,ribs.map(([x,a,b,z])=>[x,(a+b)/2,0,(a-b)/2,z,true]),28,pale);
+  }else if(small){
+   // Rounded haunches, tucked flank and a high shoulder blade. Sample
+   // the tabby markings on the coat itself so they follow its curvature.
+   const rings=[];
+   for(let i=0;i<=66;i++){
+    const u=i/66,x=1.085*u-.545;
+    const rounding=Math.sqrt(Math.max(.002,1-Math.pow(2*u-1,8)));
+    const shoulder=Math.exp(-((u-.776)**2)*32),rump=Math.exp(-((u-.16)**2)*46);
+    const waist=Math.exp(-((u-.37)**2)*52);
+    const depth=(.168+.03*shoulder+.019*rump-.025*waist)*rounding;
+    rings.push([x,.027*rump+.021*waist-.019*shoulder,0,depth,
+     w*(1+.11*rump-.13*waist+.09*shoulder)*rounding,true]);
+   }
+   loft(coat,rings,32,pale,cat?(c,x,y)=>{
+    const stripe=Math.cos(48*x+3.7*y+1.1*Math.sin(18*x));
+    c.multiplyScalar(1-.44*smooth((stripe-.16)*1.6)*smooth((y+.27)*2.7)-.19*smooth((y-.78)*5));
+   }:null);
   }else loft(coat,[[-.61,.004,0,.023],[-.56,.02,0,.122,.125],[-.465,.032,0,.197,.186],
    [-.34,.027,0,.213,w],[-.17,.014,0,.209,w*.95],[.061,-.01,0,.246,w*1.05],
    [.24,-.008,0,.255,w*1.09],[.398,.006,0,.229,w],[.498,.027,0,.181,w*.75],[.555,.055,0,.071]],22,pale);
@@ -412,34 +436,78 @@ function quadruped({id,mount,part,phase}){
     rod('#94562c',[x,.151,.204*s],[x-.036,.103,.21*s],.008,.002);
    }
   }
-  if(cat)for(let i=0;i<7;i++)for(const s of [-1,1]){
-   const x=-.38+i*.113;
-   rod(dark,[x,.17,s*.106],[x-.05,.01,s*.176],.032,.003);
-  }
+
  });
  const tail=part('tail',body,-.534,.095,0,({loft,rod})=>{
   if(fox){
    loft(coat,[[0,0,0,.05],[-.21,-.07,0,.106],[-.49,-.184,0,.147],[-.78,-.198,0,.128],[-.88,-.18,0,.102]]);
    loft(pale,[[-.86,-.18,0,.104],[-1,-.138,0,.073],[-1.16,-.07,0,.005]]);
-  }else if(cat)loft(coat,[[0,0,0,.051],[-.21,.12,0,.048],[-.35,.38,0,.045],[-.47,.64,0,.041],[-.6,.675,0,.04],[-.69,.61,0,.027]]);
+  }else if(cat)loft(coat,[[.054,-.033,0,.052],[0,0,0,.056],[-.093,.063,0,.055],[-.167,.147,0,.05],[-.221,.24,0,.047]],16);
   else if(camel){
    rod(coat,[0,0,0],[-.128,-.43,0],.037,.018);
    loft(dark,[[-.128,-.395,0,.016],[-.137,-.486,0,.034],[-.144,-.62,0,.005]]);
   }else loft(coat,[[0,0,0,.033],[-.108,-.05,0,.062],[-.165,-.19,0,.008]],12,pale);
  });
- const neck=part('neck',body,.354,.063,0,({loft,oval})=>{
+ if(fox)tail.position.set(-.465,.052,0);
+ let tip;
+ if(cat){
+  tail.position.set(-.468,.068,0);
+  const mid=part('tail bend',tail,-.217,.23,0,({loft})=>{
+   loft(coat,[[.016,-.025,0,.047],[0,0,0,.048],[-.042,.098,0,.046],[-.076,.195,0,.044],[-.116,.292,0,.042]],16);
+   for(const [x,y] of [[-.033,.072],[-.092,.231]])loft(dark,[[x+.008,y-.021,0,.047],[x-.008,y+.021,0,.047]],16);
+  });
+  tip=part('tail tip',mid,-.116,.286,0,({loft})=>{
+   loft(coat,[[.01,-.024,0,.041],[0,0,0,.043],[-.04,.073,0,.04],[-.102,.12,0,.039],[-.166,.134,0,.038]],16);
+   loft(dark,[[-.151,.131,0,.039],[-.2,.126,0,.037],[-.24,.104,0,.029],[-.252,.085,0,.009]],16);
+  });
+ }
+ const neck=part('neck',body,small?.344:.354,.063,0,({loft,oval})=>{
   if(camel)loft(coat,[[-.066,0,0,.17],[.106,-.03,0,.154],[.23,-.082,0,.133],
     [.4,-.095,0,.105],[.57,-.062,0,.09],[.707,-.006,0,.083],[neckL,.025,0,.087]],18,pale);
+  else if(small)loft(coat,[[-.064,0,0,.122],[.031,0,0,.147,.135],[neckL*.58,0,0,.126,.114],[neckL,0,0,.102]],22,pale);
   else loft(id==='reindeer'?pale:coat,[[-.088,0,0,.17],[.029,0,0,.189,.162],
    [.41*neckL,0,0,.15,.139],[.74*neckL,0,0,.103],[neckL,0,0,.079]],18,pale);
   if(fox||id==='reindeer')oval(pale,.18,-.072,0,.189,.119,.12);
  });
  const head=part('head',neck,neckL,camel?.025:0,0,({loft,oval,rod})=>{
-  const muzzle=cat?.154:camel?.304:.25;
+  if(cat){
+   // The eyes sit on the forward plane and the whisker pads are separate
+   // from the bridge of the nose, unlike the longer canine muzzle.
+   oval(coat,0,.035,0,.164,.152,.165);
+   oval(pale,.102,-.057,0,.087,.064,.098);
+   for(const s of [-1,1]){
+    oval(coat,.034,-.006,.09*s,.106,.097,.086);
+    oval(pale,.144,-.026,s*.051,.061,.05,.058);
+    oval(dark,.133,.06,s*.083,.023,.043,.045,0,-s*.52);
+    oval('#b3b85c',.146,.059,s*.088,.022,.034,.035,0,-s*.52);
+    oval(black,.165,.058,s*.094,.009,.03,.011);
+    oval('#fff9dd',.173,.073,s*.095,.006,.006,.006);
+    rod(dark,[.118,.087,s*.077],[.052,.102,s*.133],.011,.004);
+    rod(dark,[.116,.026,s*.114],[.013,.012,s*.169],.009,.001);
+    rod(dark,[.017,.175,s*.043],[.129,.113,s*.029],.012,.003);
+    for(let j=-1;j<=1;j++){
+     const y=-.032+j*.016;
+     loft('#f9e8c9',[[.186,y,.077*s,.0023],[.177,y+j*.006,.152*s,.0019],[.134,y-.01+j*.028,.253*s,.0007]],6);
+    }
+   }
+   oval('#935449',.201,.004,0,.018,.017,.026);
+   rod(dark,[.201,-.012,0],[.198,-.04,0],.003,.002);
+   return;
+  }
+  const muzzle=fox?.271:camel?.304:.25;
   loft(coat,[[-.118,.012,0,.04],[-.066,.025,0,.115,.098],[.027,.016,0,.122,.101],
    [.093,-.007,0,.093,.082],[muzzle*.79,-.041,0,.065,.058],[muzzle,-.056,0,.044,.051]],18,pale);
+  if(fox){
+   oval(coat,-.015,.025,0,.134,.141,.142);
+   for(const s of [-1,1]){
+    loft(pale,[[-.131,-.054,.165*s,.005],[-.062,-.019,.101*s,.068],[.044,-.043,.078*s,.046],[.137,-.057,.051*s,.027]]);
+    oval(black,.078,.033,.102*s,.027,.021,.016);
+    oval('#d9a953',.093,.039,.111*s,.011,.012,.007);
+   }
+  }
   oval(camel?dark:black,muzzle,-.04,0,.025,.026,.052);
   for(const s of [-1,1]){
+   if(fox)continue;
    oval(pale,.041,.012,s*.091,.054,.038,.014);
    oval(black,.05,.023,s*.099,.025,.023,.013);
    oval('#fff7e2',.059,.032,s*.11,.006,.006,.004);
@@ -464,56 +532,93 @@ function quadruped({id,mount,part,phase}){
   if(mountain)loft(pale,[[.14,-.082,0,.045],[.12,-.147,0,.03],[.067,-.217,0,.001]]);
  });
  const ears=[-1,1].map(s=>part('ear'+s,head,-.066,.082,s*.063,({loft,oval})=>{
+  if(small){
+   const h=cat?.174:.213;
+   loft(fox?dark:coat,[[0,0,0,.063,.056],[-.008,.052,.013*s,.062,.064],[-.029,h*.68,.043*s,.039,.041],[-.052,h,.063*s,.006]],18);
+   loft(cat?'#d99883':'#66342b',[[.053,.041,.016*s,.014,.044],[.028,h*.56,.035*s,.014,.034],[-.031,h*.925,.057*s,.002]],12);
+   return;
+  }
   const length=camel?.075:deer?.174:.126;
   loft(coat,[[0,0,0,.024],[-.036,length*.52,.04*s,.051,.036],[-.077,length,s*(small?.044:.097),.002]]);
   oval(dark,-.006,.45*length,.044*s,.01,length*.3,.02,.51);
  }));
+ if(small)ears.forEach((ear,i)=>ear.position.set(-.037,.108,i?.088:-.088));
  const legs=[];
  for(const f of [-1,1])for(const s of [-1,1]){
-  const x=f*hip,z=s*w*.61;
+  const x=f*hip,z=s*w*.62,front=f>0;
+  const r=small?front?.084:.121:front?.112:.139;
   const upper=part('upper'+f,mount,x,h,z,({loft})=>{
-   const r=f===1?.109:.138;
-   loft(coat,[[0,.086,0,r*.67],[0,-.029,0,r,r*.72],[0,-.146,0,r*.83,r*.69],
-    [0,-.33,0,r*.44],[0,-.46,0,.038],[0,-.489,0,.018]],14);
+   loft(coat,[[0,.082,0,r*.62],[0,0,0,r,r*.77],[0,-.096,0,r*1.02,r*.78],
+    [0,-.237,0,r*.77,r*.55],[0,-.309,0,r*.48],[0,-.332,0,r*.18]],18);
   });
-  const shin=part('shin',mount,x,.45,z,({loft})=>{
-   loft(fox?black:coat,[[0,.033,0,.024],[0,0,0,.041],[0,-.12,0,.03],[0,-.39,0,.023],[0,-.47,0,.031]],12);
+  const shin=part('shin'+f,mount,x,0,z,({loft})=>{
+   const k=small?.045:front?.046:.059;
+   loft(coat,[[0,.032,0,k*.46],[0,0,0,k],[0,-.082,0,k*1.09],[0,-.25,0,k*.61],[0,-.3,0,k*.74],[0,-.321,0,k*.44]],14);
   });
-  const foot=part('hoof',mount,x,.04,z,({oval})=>{
-   const pad=camel?.072:.059;
-   for(const side of [-1,1])oval(small?pale:black,.012,.033,.018*side,pad,.039,.019,.05,side*.065);
-   oval(dark,-.013,.066,0,.034,.029,.033);
+  const ankle=part('ankle',mount,x,0,z,({loft})=>{
+   const r=small?.036:.031;
+   loft(fox?black:coat,[[0,.018,0,r*.73],[0,0,0,r*1.11],[0,-.098,0,r*.86],[0,-.19,0,r],[0,-.21,0,r*.75]],14);
   });
-  legs.push({upper,shin,foot,x,z,f,offset:(s>0?.5:0)+(f>0?(camel?.09:.24):0)});
+  const foot=part(small?'paw':'hoof',mount,x,0,z,({oval})=>{
+   if(small){
+    oval(fox?black:pale,.014,.039,0,.063,.04,.046,-.13);
+    for(let i=-1;i<=1;i++)oval(fox?black:pale,.058-.008*i*i,.026,.023*i,.033,.025,.02);
+   }else{
+    const pad=camel?.082:.059;
+    for(const side of [-1,1])oval(camel?dark:black,.012,.038,.021*side,pad,.038,camel?.032:.022,.05,side*.065);
+    oval(dark,-.013,.062,0,.034,.032,.033);
+   }
+  });
+  legs.push({upper,shin,ankle,foot,x,z,f,offset:(s>0?.5:0)+(front?(camel?.91:.76):0)});
  }
- const length=small?1.13:1.25;
+ const length=cat?.98:fox?1.08:mountain?1.1:1.23;
+ const down=mount.position.clone().set(0,-1,0),axis=down.clone(),base={},plant={};
+ function segment(joint,len,x,y,z,u,v,w){
+  axis.set(u-x,v-y,w-z);
+  joint.position.set(x,y,z);joint.scale.y=axis.length()/len;
+  joint.quaternion.setFromUnitVectors(down,axis.normalize());
+ }
  return (t,d,moving,soil,turn)=>{
   const stride=d/length,beat=tau*stride,breath=sin(2.27*t+phase);
   const pitch=Math.atan2(soil(hip,0)-soil(-hip,0),2*hip);
   body.position.y=h+.52*(soil(hip,0)+soil(-hip,0))+.006*breath+.018*sin(2*beat)*moving;
   body.rotation.set(.025*sin(beat)*moving,-.035*sin(beat)*moving,pitch);
   const graze=(1-moving)*smooth(.62+.62*sin(.91*t+phase));
-  const angle=(small?.44:camel?.68:1.08)-(small?.84:camel?1.42:2.12)*graze;
+  const angle=(cat?.68:fox?.49:camel?.68:1.08)-(small?.67:camel?1.42:2.12)*graze;
   neck.rotation.z=angle+.05*sin(beat*2)*moving+.04*breath;
   head.rotation.z=-angle-(small?.1:.34)-.69*graze+.065*sin(t*1.71+phase);
-  head.rotation.y=turn*.36+.18*sin(t*.77+phase)+.41*(1-moving)*sin(t*1.58+phase);
+  head.rotation.y=-turn*.32+.14*sin(t*.77+phase)+.38*(1-moving)*sin(t*1.58+phase);
   tail.rotation.y=(small?.34:.18)*sin(beat+phase)+.17*sin(2.4*t+phase);
   tail.rotation.z=.13*sin(t*2.6+phase);
+  if(cat){
+   tail.rotation.z=.29+.17*sin(1.88*t+phase)+.35*(1-moving);
+   tip.parent.rotation.set(.22*sin(t*1.9+phase),.31*sin(beat-.65),.23*sin(1.69*t+phase-.6));
+   tip.rotation.set(.29*sin(2*t+phase-.7),.46*sin(2.6*t+phase),.45*sin(1.85*t+phase-1.2));
+  }
   ears.forEach((e,i)=>{e.rotation.x=.42*sin(2.2*t+phase+i)*Math.max(0,cos(.94*t+phase+3*i))**8;});
-  for(const {upper,shin,foot,x,z,f,offset} of legs){
-   const u=mod(stride+offset,1),swing=clamp((u-.61)/.39,0,1);
-   const step=(.305-u+smooth(swing))*length*moving;
-   const fx=x+step*(1-z*turn),fz=z-.5*step*step*turn;
-   const fy=soil(fx,fz)+.126*sin(Math.PI*swing)**2*moving,top=body.position.y+x*sin(pitch);
-   const dx=fx-x,dy=top-fy-.048;
-   const bend=f*Math.sqrt(Math.max(.003,.49**2-(dx*dx+dy*dy)*.25))*(small?.72:.56);
-   const kx=x+dx*.5+bend,ky=top-dy*.5+dx*bend/Math.max(.21,dy);
-   upper.position.y=top;upper.rotation.z=Math.atan2(kx-x,top-ky);
-   upper.scale.y=Math.hypot(kx-x,top-ky)/.46;
-   shin.position.set(kx,ky,z);shin.rotation.z=Math.atan2(fx-kx,ky-fy-.048);
-   shin.rotation.x=Math.atan2(z-fz,ky-fy-.048);
-   shin.scale.y=Math.hypot(fx-kx,fz-z,ky-fy-.048)/.47;
-   foot.position.set(fx,fy,fz);foot.rotation.z=.29*sin(tau*swing)*moving;
+  route.at(d*size,base);
+  for(const {upper,shin,ankle,foot,x,z,f,offset} of legs){
+   // Solve the stance in path coordinates. While the paw carries weight,
+   // d and the phase offset cancel and its world contact stays planted.
+   const u=mod(stride+offset,1),swing=clamp((u-.64)/.36,0,1);
+   const step=(.32-u+smooth(swing))*length*moving,lift=sin(Math.PI*swing)**2*moving;
+   route.at((d+step)*size,plant);
+   const a=(plant.x-base.x)/size+x*plant.cs-z*plant.sn;
+   const b=(plant.z-base.z)/size+x*plant.sn+z*plant.cs;
+   const fx=a*base.cs+b*base.sn,fz=b*base.cs-a*base.sn;
+   const fy=soil(fx,fz)+(small?.073:.105)*lift;
+   const top=body.position.y+x*sin(pitch),sx=x+.17*step;
+   // Elbows point back, stifles forward. The hock folds back during
+   // recovery. Keep the wrist above the pad through a weight transfer.
+   const dx=fx-sx,dy=top-fy-.044,front=f>0;
+   const kx=sx+dx*.36+(front?-.056:.098)*(1+.62*lift);
+   const ky=top-dy*.39,kz=z+(fz-z)*.42;
+   const hx=fx-.29*dx+(front?-.019:-.113)*(1+.55*lift);
+   const hy=fy+.044+dy*(front?.249:.303),hz=fz-.21*(fz-z);
+   segment(upper,.31,sx,top,z,kx,ky,kz);
+   segment(shin,.30,kx,ky,kz,hx,hy,hz);
+   segment(ankle,.20,hx,hy,hz,fx,fy+.044,fz);
+   foot.position.set(fx,fy,fz);foot.rotation.set(0,Math.atan2(plant.cs*base.sn-plant.sn*base.cs,plant.cs*base.cs+plant.sn*base.sn),-.32*sin(tau*swing)*moving,'YXZ');
   }
  };
 }
@@ -639,7 +744,8 @@ function bird({id,mount,part,phase}){
  const split=['tern','swallow','kite'].includes(id),broad=['owl','eagle','hawk','raven'].includes(id);
  const sea=['gull','tern'].includes(id);
  const tail=split||id==='parrot'?.355:ray?.52:bat?.143:.231;
- const beak=sea||broad||heron?'#e8a53c':'#35291e';
+ const hooked=['hawk','kite','eagle','owl','parrot'].includes(id);
+ const beak=id==='raven'?'#171922':sea||hooked||heron?'#e8a53c':'#35291e';
  part('body',mount,0,0,0,({loft,oval,rod})=>{
   loft(back,[[-.15,0,0,.011],[-.087,-.004,0,.036,.032],[0,0,0,.056,ray?.116:.048],
    [.078,.003,0,.047,ray?.098:.041],[.125,.01,0,.018,ray?.059:.018]],16,belly);
@@ -660,9 +766,22 @@ function bird({id,mount,part,phase}){
   const round=id==='owl',r=round?.058:heron?.027:.039;
   oval(id==='eagle'||heron?'#f6eee0':id==='pigeon'?'#27534e':back,x,y,0,r*1.17,r,r);
   if(id==='jay')rod(back,[x,y+.017,0],[x-.072,y+.063,0],.026,.001);
-  if(!bat)rod(beak,[x+.62*r,y,0],[x+(heron?.181:round?.071:.094),y-(broad?.025:.009),0],r*.423,.002);
+  if(hooked){
+   const length=round?.08:id==='parrot'?.089:.097;
+   const tone=id==='parrot'?'#453537':beak;
+   loft(tone,[[x+.62*r,y,0,.018],[x+length*.6,y+.004,0,.017],
+    [x+length*.88,y-.002,0,.011],[x+length,y-.018,0,.007],
+    [x+length*.95,y-.031,0,.001]],14);
+  }else if(!bat){
+   const length=heron?.181:id==='raven'?.115:sea?.105:id==='swallow'?.055:.075;
+   rod(beak,[x+.62*r,y,0],[x+length,y-.009,0],r*(id==='finch'?.52:.39),.002);
+  }
   for(const s of [-1,1]){
-   if(round)oval(belly,x+.041,y,s*.023,.025,.041,.026);
+   if(round){
+    oval(belly,x+.041,y,s*.023,.025,.041,.026);
+    oval('#100f16',x+.074,y+.009,s*.025,.006,.008,.007);
+   }
+   if(id==='parrot')oval('#fff4d8',x+.008,y,s*.032,.026,.021,.009);
    if(bat)rod(tip,[x,.045,s*.022],[x-.02,.107,s*.049],.021,.002);
    oval(round?'#feba37':'#100f16',x+(round?.064:.014),y+.009,s*r*(round?.43:.92),r*.197,r*.205,r*.152);
   }
@@ -680,15 +799,18 @@ function bird({id,mount,part,phase}){
    }
    if(bat)rod(tip,[0,0,0],[.066,.016,.158*s],.011,.006);
   });
-  const hand=part('tip'+s,arm,0,0,.211*s,({foil,oval,rod})=>{
+  const hand=part('tip'+s,arm,0,0,.201*s,({foil,oval,rod})=>{
    if(bat||ray){
     const w=ray?.166:.082;
-    foil(wing,s,[[0,-w,.063,0],[.046,-w*.5,.04,0],[.093,-w,.026,0],
-     [.125,-w*.53,.007,-.003],[.17,-w*.8,-.019,-.01],[.24,-.127,-.12,-.024]]);
-    if(bat)for(let i=0;i<4;i++)rod(tip,[.056,.003,.007*s],[-.084,.001,(.024+i*.05)*s],.006,.002);
+     const edge=ray?[[.048,-.155,.049,0],[.103,-.143,.024,-.005],[.171,-.131,-.015,-.012]]:
+      [[.042,-.048,.048,0],[.076,-.084,.029,0],[.115,-.05,.01,-.003],
+       [.151,-.088,-.018,-.008],[.189,-.072,-.047,-.014]];
+     foil(wing,s,[[-.026,-w*.84,.054,0],[0,-w,.063,0],...edge,[.24,-.127,-.12,-.024]]);
+     if(bat)for(const [z,x,y] of [[0,-w,0],[.076,-.084,0],[.151,-.088,-.008],[.24,-.123,-.024]])
+      rod(tip,[.056,.003,.007*s],[x,y,z*s],.005,.001);
    }else{
     const end=broad?-.031:-.108;
-    foil(wing,s,[[0,broad?-.106:-.076,.061,0],[.08,-.087,.037,0],
+    foil(wing,s,[[-.022,broad?-.091:-.069,.052,0],[0,broad?-.106:-.076,.061,0],[.08,-.087,.037,0],
      [.166,end-.021,end+.057,-.003],[.222,end-.008,end+.004,.005]]);
     // Individually splayed flight feathers along each wrist.
     for(let j=0;j<7;j++){
@@ -703,9 +825,11 @@ function bird({id,mount,part,phase}){
  return (t,rate)=>{
   const beat=t*tau*rate+phase,flap=bat||ray?1:smooth(.64+1.18*sin(t*1.84+phase));
   for(const {s,arm,hand} of wings){
-   arm.rotation.x=-s*(.11+flap*(ray?.37:.71)*sin(beat));
-   hand.rotation.x=-s*(.037+.39*flap*sin(beat-1.22));
-   hand.rotation.y=-s*.16*flap*cos(beat);
+   const recovery=Math.max(0,cos(beat))*flap;
+   arm.rotation.x=-s*(.11+flap*(ray?.34:heron?.58:bat?.93:.71)*sin(beat));
+   hand.rotation.x=-s*(.037+(ray?.29:.39)*flap*sin(beat-1.22)-.18*recovery);
+   // Fold the primaries back on recovery, extend them on the power stroke.
+   hand.rotation.y=-s*(ray?.05:bat?.41:broad?.18:.29)*recovery;
   }
  };
 }
@@ -730,7 +854,7 @@ function fly(rig){
  const {id,mount,phase,route:{path,y,sway},rand}=rig;
  const bug=id==='moth'||id==='butterfly',drone=id==='probe',ray=id==='manta';
  const span=spans[id],pace=(bug?.49:drone?.89:ray?1.56:id==='bat'?1.86:3.25)*(.83+rand()*.36);
- const rate=(bug?5.8:ray?.47:clamp(2.9/span,1.06,6.6))*(.92+.18*rand());
+ const rate=(bug?5.8:ray?.47:id==='heron'?1.94:id==='bat'?6.7:clamp(3.5/span,1.45,7.4))*(.92+.18*rand());
  const pose=bug?insect(rig):drone?probe(rig):bird(rig);
  if(!drone)mount.scale.multiplyScalar(span);
  const p={},q={};
@@ -741,7 +865,8 @@ function fly(rig){
   const rise=.84*t+phase,flutter=t*(bug?4.74:1.68)-phase;
   mount.position.set(p.x,y+sway*(.72*sin(rise)+.28*sin(flutter)),p.z);
   mount.rotation.set(clamp(turn*(drone?.4:1.46),-.54,.54),
-   Math.atan2(-p.sn,p.cs),drone?-.074+.07*sin(rise):.129*cos(rise)+.066*cos(flutter),'YZX');
+   Math.atan2(-p.sn,p.cs),drone?-.074+.07*sin(rise):
+    clamp(Math.atan2(sway*(.605*cos(rise)+(bug?1.327:.47)*cos(flutter)),pace*(1+.3201*cos(.97*t+phase))),-.36,.36),'YZX');
   rig.body.place(mount.position,mount.rotation.y);
   pose(t,rate);
  };
@@ -754,11 +879,12 @@ function swim({mount,part,phase,route,rand,splash,side,body}){
   for(const s of [-1,1]){
    oval(drake?'#958d81':'#785137',-.103,.219,s*.185,.319,.128,.11,-.064);
    oval('#334c84',-.205,.196,s*.279,.106,.035,.019);
+   for(let j=0;j<6;j++)oval(drake?'#776e68':'#584031',-.29+j*.058,.229,.262*s,.069,.046,.014,-.38);
   }
  });
  const head=part('head',mount,.214,.267,0,({loft,oval,rod})=>{
   const color=drake?'#125443':'#886545';
-  rod('#fff5d4',[0,.037,0],[.02,.131,0],.12,.103);
+  rod(drake?'#fff5d4':'#ac8768',[0,.037,0],[.02,.131,0],.12,.103);
   oval(color,.046,.217,0,.158,.162,.144);
   loft('#df9f31',[[.136,.19,0,.053,.08],[.259,.158,0,.025,.076],[.338,.143,0,.012,.05]]);
   for(const s of [-1,1])oval('#211e19',.109,.246,s*.133,.021,.021,.017);

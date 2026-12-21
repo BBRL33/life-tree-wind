@@ -222,9 +222,9 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  for(const b of batches.values()){const mesh=new THREE.InstancedMesh(geos[b.shape],mat(b.id),b.items.length);mesh.name='District '+b.id;mesh.castShadow=b.id!=='road'&&b.id!=='paving'&&b.id!=='joint'&&b.id!=='mark';mesh.receiveShadow=true;b.items.forEach((it,i)=>{matrix.compose(position.set(...it.pos),q.setFromEuler(euler.set(...it.rotation)),scale.set(...it.size));mesh.setMatrixAt(i,matrix);});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();g.add(mesh);ownedMeshes.push(mesh);}
  g.userData.settlement={kind,architecture,districts,paved:true,blocks:blocks.length,buildings:blocks.reduce((n,b)=>n+(b.g.userData.architecture?.buildings.length||0),0),roads:roadPlan,railway:town?{length:210,gauge:1.44,platforms:2}:null};
  const ray=new THREE.Ray(),target=new THREE.Vector3(),cameraPoint=new THREE.Vector3(),hit=new THREE.Vector3();
- return {g,pit,blocked(x,z){
-  return districts.some(b=>Math.abs(x-b.x)<b.width/2+.25&&Math.abs(z-b.z)<b.depth/2+.25)||buildingBounds.some(({bounds:b})=>x>b.min.x-.25&&x<b.max.x+.25&&z>b.min.z-.25&&z<b.max.z+.25);
- },dress(sc,snow){const dusk=sc.stars?1:sc.dim<.6?.6:0;for(const {m,maps} of windows){m.map=maps[dusk>0?1:0];m.emissiveMap=m.map;m.emissive.setScalar(.23*dusk);}for(const b of blocks)b.dress(dusk);for(const l of lights){l.visible=dusk>0;l.intensity=dusk*16;}mat('light').emissiveIntensity=.05+1.7*dusk;mat('paving').color.set(colors.paving).lerp(new THREE.Color('#edf0ef'),snow===1?.82:snow*.5);mat('soil').color.set(colors.soil).lerp(new THREE.Color('#edf0ef'),snow===1?.85:0);},
+ // A block's visual bounds include its pavement, lamps and awnings.
+ // Walk uses the individual meshes so gaps between buildings stay open.
+ return {g,pit,dress(sc,snow){const dusk=sc.stars?1:sc.dim<.6?.6:0;for(const {m,maps} of windows){m.map=maps[dusk>0?1:0];m.emissiveMap=m.map;m.emissive.setScalar(.23*dusk);}for(const b of blocks)b.dress(dusk);for(const l of lights){l.visible=dusk>0;l.intensity=dusk*16;}mat('light').emissiveIntensity=.05+1.7*dusk;mat('paving').color.set(colors.paving).lerp(new THREE.Color('#edf0ef'),snow===1?.82:snow*.5);mat('soil').color.set(colors.soil).lerp(new THREE.Color('#edf0ef'),snow===1?.85:0);},
   root(height,k,visible){pit.visible=visible;pit.scale.set(Math.max(.65,k),Math.max(.07,height),Math.max(.65,k));},
   open(p,dt){cameraPoint.copy(p);g.worldToLocal(cameraPoint);target.set(0,1.6,0);const length=cameraPoint.distanceTo(target);ray.set(cameraPoint,target.clone().sub(cameraPoint).normalize());for(const b of buildingBounds){const intersects=ray.intersectBox(b.bounds,hit);fadeObstruction(b.g,b.bounds.containsPoint(cameraPoint)||intersects&&cameraPoint.distanceTo(hit)<length-.8,dt,0);}},
   dispose(){for(const {maps} of windows)for(const m of maps)m.dispose();for(const b of buildingBounds)clearFade(b.g);for(const b of blocks)b.dispose();for(const m of ownedMeshes)m.dispose();for(const geo of Object.values(geos))geo.dispose();pit.traverse(o=>o.geometry?.dispose());for(const m of materials.values())m.dispose();g.clear();}};
@@ -2053,6 +2053,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  // The trunk flares into the base and five roots spread over it.
  function rebuildBase(rr,bare,form,floorY,planted,kind){roots.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.material!==rootMat)o.material.dispose();}});roots.clear();const top=BASE_Y+.05,R=rr*MM;
   baseDisc.scale.set(Math.max(1,rr*3.4/45),1,Math.max(1,rr*3.4/45));stem.scale.set(R,-top,R);stem.position.y=top/2;
+  env.trunkRadius=Math.max(.32,Math.min(1.15,R*1.19+.24));
   stem.visible=bare;roots.visible=bare||planted;
   if(!bare){
    if(!planted)return;
@@ -2551,16 +2552,18 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   const first=!bounds;bounds=box;fit(!first);
   const size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),r=env.rolling&&!built.bare?18:env.pl&&env.pl.built||env.set&&env.set.length&&!env.painted?15:Math.max(size.x,size.y)/2+2.5,back=r>14?34:20;
   treeLight={c,r,back};
-  if(!walk.active)aimSun(c,r,back);
+  if(!walk.active)aimSun(c,shadowRadius(r),back);
  }
+ const shadowRadius=automatic=>window.DodonaUI?.shadowDistance?.()||automatic;
  function aimSun(c,r,back){
+  back=Math.max(back,r+12);
   // At sunrise a ridge can interrupt a ray from well outside the field
   // of view. Extend the depth towards the sun without widening the map.
   if(env.outerHeight&&!built.bare)back=Math.max(back,Math.min(110,26/Math.max(.2,sunDir.y)));
   sun.target.position.copy(c);sun.position.copy(c).addScaledVector(sunDir,back);
   const sc=sun.shadow.camera;
-  if(sc.right===r&&sc.far===back+25)return;
-  Object.assign(sc,{left:-r,right:r,top:r,bottom:-r,near:1,far:back+25});
+  if(sc.right===r&&sc.far===back+Math.max(25,r+4))return;
+  Object.assign(sc,{left:-r,right:r,top:r,bottom:-r,near:1,far:back+Math.max(25,r+4)});
   sc.updateProjectionMatrix();
  }
  // Walk can go well beyond the tree's shadow map. Keep the light centred
@@ -2568,7 +2571,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  let treeLight,walkerBody;
  const lightX=new THREE.Vector3(),lightY=new THREE.Vector3(),focus=new THREE.Vector3();
  function walkLight(){
-  const r=12,step=2*r/sun.shadow.mapSize.width;
+  const r=shadowRadius(12),step=2*r/sun.shadow.mapSize.width;
   lightX.set(sunDir.z,0,-sunDir.x);
   if(lightX.lengthSq()<1e-10)lightX.set(1,0,0);
   lightX.normalize();lightY.crossVectors(sunDir,lightX);
@@ -2590,10 +2593,10 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   limit(controls.target,3.98);limit(camera.position,6.91);
   camera.lookAt(controls.target);
  }
- function fit(animate,toward){if(!bounds)return;
+ function fit(animate,toward,viewport){if(!bounds||walk.active)return;
   const inside=env.variant==='backrooms'&&!built.bare;
-  if(!walk.active){camera.fov=inside?68:30;camera.updateProjectionMatrix();}
-  const B=frameBox||bounds,size=B.getSize(new THREE.Vector3()),c=B.getCenter(new THREE.Vector3()),I=app.insets();if(!I.w||!I.h)return;if(!frameBox&&stageSet&&stageSet.count&&!env.painted&&document.body.dataset.mode!=='print')size.x=Math.max(size.x,stageSet.extent*2);if(!frameBox&&(env.pl?.urban||env.pl?.roof||env.pl?.cosmic||env.pl?.polar||env.pl?.cave)&&document.body.dataset.mode!=='print'){size.x=Math.max(size.x,10.8);size.y=Math.max(size.y,4.8);}
+  camera.fov=inside?68:30;camera.updateProjectionMatrix();
+  const B=frameBox||bounds,size=B.getSize(new THREE.Vector3()),c=B.getCenter(new THREE.Vector3()),I=viewport||app.insets();if(!I.w||!I.h)return;if(!frameBox&&stageSet&&stageSet.count&&!env.painted&&document.body.dataset.mode!=='print')size.x=Math.max(size.x,stageSet.extent*2);if(!frameBox&&(env.pl?.urban||env.pl?.roof||env.pl?.cosmic||env.pl?.polar||env.pl?.cave)&&document.body.dataset.mode!=='print'){size.x=Math.max(size.x,10.8);size.y=Math.max(size.y,4.8);}
   camera.setViewOffset(I.w,I.h,(I.r-I.l)/2,(I.b-I.t)/2,I.w,I.h);const fw=Math.max(.25,(I.w-I.l-I.r)/I.w),fh=Math.max(.35,(I.h-I.t-I.b)/I.h);
   const half=THREE.MathUtils.degToRad(camera.fov/2),dist=Math.max(size.y/2/(Math.tan(half)*fh),size.x/2/(Math.tan(half)*camera.aspect*fw))*1.1+1;
   controls.maxDistance=inside?7.12:Math.max(34,dist*1.2);const dir=toward?toward.clone():goal.pos?camera.position.clone().sub(controls.target).normalize():defaultDir.clone();if(dir.y<.08)dir.y=.08;dir.normalize();
@@ -2608,11 +2611,15 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   surface(x,z){
    const soil=setGroundAt(x,z);
    if(mound.visible)soil.height=Math.max(soil.height,moundHeight(x/mound.scale.x,z/mound.scale.z)-land.position.y);
-   if(env.variant==='backrooms')soil.land=Math.hypot(x,z)<17.5;
+   // Planting clearances are not barriers. Use the visible footprint of
+   // the floor here, leaving walls and curbs to the collision system.
+   if(env.pl.roof)soil.land=Math.abs(x)<8.45&&Math.abs(z)<7.5;
+   if(env.variant==='backrooms')soil.land=Math.abs(x)<18&&Math.abs(z)<18;
+   if(env.pl.falls&&z<=-10&&z>=-13)soil.land=true;
    const swimmable=water.visible&&!env.pl.acid&&!env.pl.cliffFalls;
    return {height:soil.height+land.position.y,land:soil.land,water:swimmable?water.position.y-GROUND_Y:null};
   },
-  blocked:(x,z)=>(env.pl.precipice&&cliffRim(x,z)>-.32)||(env.pl.urban&&settlement?.blocked(x,z)),
+  blocked:(x,z)=>env.pl.precipice&&cliffRim(x,z)>-.32,
   activate(){
    scene.traverse(clearFade);goal.t=1;userMoved=true;hideHint();camera.clearViewOffset();
    if(!walkerBody){walkerBody=createWalkBody(THREE);scene.add(walkerBody.root);}
@@ -2620,7 +2627,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   pose:state=>walkerBody.pose(state),
   deactivate(){
    walkerBody.exit();
-   if(treeLight)aimSun(treeLight.c,treeLight.r,treeLight.back);
+   if(treeLight)aimSun(treeLight.c,shadowRadius(treeLight.r),treeLight.back);
    alignCamera(false);
   }
  });
@@ -3114,7 +3121,7 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
    Object.assign(ring,{age:0,vel:p.vel});ring.mesh.visible=true;ring.mesh.position.copy(L.halo.position);}
   for(const r of rings){if(!r.mesh.visible)continue;r.age+=dt;const k=r.age/r.life;if(k>=1){r.mesh.visible=false;continue;}
    r.mesh.scale.setScalar(.1+(1-(1-k)**3)*.8);r.mesh.material.opacity=.36*r.vel*(1-k)**1.8;r.mesh.quaternion.copy(camera.quaternion);}
-  if(goal.t<1&&goal.from){goal.t=Math.min(1,goal.t+dt/.9);const e=1-(1-goal.t)**3;camera.position.lerpVectors(goal.from.pos,goal.pos,e);controls.target.lerpVectors(goal.from.target,goal.target,e);}
+  if(!walk.active&&goal.t<1&&goal.from){goal.t=Math.min(1,goal.t+dt/.9);const e=1-(1-goal.t)**3;camera.position.lerpVectors(goal.from.pos,goal.pos,e);controls.target.lerpVectors(goal.from.target,goal.target,e);}
   wildlife.root.visible=!built.bare;
   const moving=walk.active&&walk.paused?0:dt;
   contacts.step(moving);
@@ -3131,6 +3138,7 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
    walkLight();
   }else{
    controls.update();
+   if(treeLight&&sun.shadow.camera.right!==shadowRadius(treeLight.r))aimSun(treeLight.c,shadowRadius(treeLight.r),treeLight.back);
    if(env.variant==='backrooms'&&!built.bare)confineAtrium();
   }
 
@@ -3213,6 +3221,25 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
  }
  // A still of the stage as it is now, and the canvas itself for recording.
  app.capture=()=>{if(host.hidden)return null;frame();return canvas;};
+ // Draw the actual saved scene at the card aspect, with no sidebar offsets.
+ // Read the canvas in the same task as the draw, before GPU presentation.
+ app.thumbnail=()=>{
+  if(!renderer||host.hidden||startup?.open||walk.active||document.body.dataset.mode==='print'||!bounds)return null;
+  frame();
+  if(!texturesIn||understory?.pending)return null;
+  const saved={...goal},position=camera.position.clone(),target=controls.target.clone(),max=controls.maxDistance;
+  const image=document.createElement('canvas'),ctx=image.getContext('2d');
+  image.width=512;image.height=296;
+  try{
+   if(reveal)reveal.t=reveal.dur;
+   fit(false,defaultDir,{w:image.width,h:image.height,l:0,r:0,t:0,b:0});
+   frame();ctx.drawImage(canvas,0,0,image.width,image.height);
+   return new Promise(resolve=>image.toBlob(resolve,'image/webp',.86));
+  }finally{
+   Object.assign(goal,saved);controls.maxDistance=max;controls.target.copy(target);
+   camera.position.copy(position);camera.lookAt(target);alignCamera(false);
+  }
+ };
  new ResizeObserver(resize).observe(host);
  // How often the stage is drawn. Each frame draws the scene twice (the water's mirror, then the view) with shadows, so a stage that is only swaying in the wind
  // is drawn 30 times a second, and anything that moves on purpose (a hand on the stage or the controls, the music, a tree growing, the camera gliding, the

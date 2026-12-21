@@ -54,10 +54,16 @@ export function createArchitecture({hazed=m=>m,seeded}){
   const trim=mix(color||'#cabdaa','#f7f0dd',.45),dark='#3a494b',back=-.22,glass=lit?'litglass':'glass';B.stats.features.windows++;B.stats.features.recessedOpenings++;
   F.box('shadow',w,h,.035,u,y,back-.02,'#283234');F.box(glass,w-.1,h-.12,.026,u,y,back+.025,lit?'#c8b79a':['#566e78','#647c82','#49626b'][Math.floor(B.rnd()*3)]);
   // Jambs bridge the full depth from masonry face to the glazing.
-  for(const side of [-1,1]){F.box('stone',.1,h+.12,.29,u+side*w/2,y,-.085,trim);F.box('wood',.045,h-.07,.05,u+side*(w/2-.08),y,back+.065,'#d4c9b4');}
+  for(const side of [-1,1]){F.box('stone',.1,h+.12,.29,u+side*w/2,y,-.085,trim);F.box('wood',.045,h-.12,.046,u+side*(w/2-.08),y,back+.071,'#d4c9b4');}
   F.box('stone',w+.2,.13,.36,u,y-h/2-.04,.045,trim);F.box('stone',w+.2,.12,.24,u,y+h/2+.035,-.01,trim);
-  F.box('wood',.046,h-.1,.052,u,y,back+.06,'#d4c9b4');F.box('wood',w-.1,.04,.052,u,y+h*.12,back+.06,'#d4c9b4');
-  if(B.rnd()<.45){const side=B.rnd()<.5?-1:1;F.box('wood',w*.26,h-.15,.016,u+side*w*.3,y,back+.035,'#b9afa0');}
+  F.box('wood',.046,h-.12,.036,u,y,back+.078,'#d4c9b4');
+  F.box('wood',w-.18,.04,.036,u,y+h*.12,back+.076,'#d4c9b4');
+  // A rolled blind sits above the glazing. The former solid panel
+  // intersected the glass, sash and crossbar partway down the pane.
+  if(B.rnd()<.45){
+   const drop=.075+B.rnd()*.085;
+   F.box('wood',w-.21,drop,.012,u,y+h/2-.066-drop/2,back+.048,'#aa987e');
+  }
   if(ornate){F.box('stone',w+.38,.08,.28,u,y+h/2+.14,.06,trim);F.box('stone',.15,.2,.19,u,y+h/2+.13,.14,mix(trim,'#7f786b',.16));}
   if(shutters)for(const side of [-1,1]){F.box('wood',w*.33,h,.055,u+side*w*.75,y,.1,'#596b5d');for(let j=0;j<7;j++)F.box('wood',w*.29,.035,.07,u+side*w*.75,y-h*.42+j*h*.14,.14,'#70806d');}
   if(balcony){B.stats.features.balconies++;const out=.65,W=w+.54,by=y-h/2-.11;F.box('stone',W,.13,.86,u,by,.3,trim);F.rod([u-W/2,by+.88,out],[u+W/2,by+.88,out],.023,'#384541');F.rod([u-W/2,by+.08,out],[u+W/2,by+.08,out],.018,'#384541');for(let i=0;i<7;i++){const x=u-W/2+i*W/6;F.rod([x,by+.08,out],[x,by+.88,out],.015,'#384541');}for(const side of [-1,1])F.rod([u+side*W/2,by+.88,.04],[u+side*W/2,by+.88,out],.023,'#384541');}
@@ -106,7 +112,7 @@ export function createArchitecture({hazed=m=>m,seeded}){
     for(let j=0;j<bays;j++){const u=-F.width/2+(j+.5)*pitch,isDoor=front&&storey===0&&j===(type==='office'?0:Math.floor(bays/2)),bottom=isDoor?bot:wy-wh/2,top=isDoor?bot+2.5:wy+wh/2;
      if(bottom>bot)F.box('wall',ww,bottom-bot,.3,u,(bottom+bot)/2,-.15,color);if(bot+fh>top)F.box('wall',ww,bot+fh-top,.3,u,(bot+fh+top)/2,-.15,color);
      if(isDoor){entrance(B,F,u,base,{width:ww,height:2.5,stone:trim,arch:type==='townhouse',canopy:type==='office'});continue;}
-     if(front&&storey===0){window(B,F,u,wy,ww,wh,{color,lit:B.rnd()<.65});F.box('wood',ww+.1,.23,.1,u,bot+fh-.19,.08,type==='brick'?'#5b645b':'#58716c');if(classic&&j%2===0){F.box('wood',ww+.3,.1,.88,u,bot+fh-.4,.4,type==='brick'?'#7c4f3d':'#62776e');for(const s of [-1,1])F.rod([u+s*ww*.45,bot+fh-.5,.05],[u+s*ww*.45,bot+fh-.43,.8],.012,'#4f5d53');}}
+     if(front&&storey===0){window(B,F,u,wy,ww,wh,{color,lit:B.rnd()<.65});F.box('wood',ww+.1,.23,.1,u,bot+fh-.19,.08,type==='brick'?'#5b645b':'#58716c');if(classic&&j%2===0){F.box('wood',ww+.3,.1,.88,u,bot+fh-.332,.4,type==='brick'?'#7c4f3d':'#62776e');for(const s of [-1,1])F.rod([u+s*ww*.45,bot+fh-.35,.05],[u+s*ww*.45,bot+fh-.37,.8],.012,'#4f5d53');}}
      else window(B,F,u,wy,ww,wh,{color,ornate:type==='townhouse'||type==='stone',balcony:front&&storey>0&&(type==='apartment'&&j%2===0||type==='townhouse'&&storey===1&&j===Math.floor(bays/2)),shutters:type==='townhouse'&&storey>0&&side!==2&&j===0,lit:B.rnd()<.32});
     }
     if(storey>0&&classic)F.box('stone',F.width+.07,.09,.36,0,bot+.05,.025,mix(trim,'#7c8176',.15));

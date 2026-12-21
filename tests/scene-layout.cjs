@@ -294,12 +294,35 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   body:{classList:{add(){},remove(){},toggle(){}}},
   getElementById:id=>id==='walk'?walkButton:id==='pauseMenu'?pauseMenu:dummy};
  walkButton.setAttribute=()=>{};
+ const walkInput={};
  const createWalker=new Function('document','window','setTimeout',
   fs.readFileSync(path.join(__dirname,'../dist/walk.js'),'utf8').replaceAll('export function','function')+';return createWalker;'
- )(walkDoc,{addEventListener(){}},()=>0);
+ )(walkDoc,{addEventListener(name,handler){walkInput[name]=handler;}},()=>0);
  const {createWalkBody}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/walk-body.js'),'utf8')));
  const {createLandmarks}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/landmarks.js'),'utf8')));
  const {createWildlife,visitors,createMovingBodies}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/wildlife.js'),'utf8')));
+ // On level ground each supporting paw should stay planted even on bends.
+ for(const [place,variant,id] of [['town','detail','cat'],['west','wild','fox']]){
+  const wildlife=createWildlife(THREE,new THREE.Group(),seeded,false,0,()=>{},createMovingBodies(()=>0));
+  wildlife.build({place,variant,time:'day',weather:'clear',season:'summer'},'stride',flat,()=>true,()=>[]);
+  const {mount}=wildlife.actors.find(a=>a.id===id);
+  const paws=mount.children.filter(g=>g.name==='paw').map(g=>({g,last:new THREE.Vector3(),lift:0,planted:0}));
+  assert.equal(paws.length,4);
+  const lastPos=mount.position.clone(),pos=new THREE.Vector3();
+  for(let i=1;i<=270;i++){
+   wildlife.tick(i/60);
+   const moving=mount.position.distanceTo(lastPos)>.003;
+   lastPos.copy(mount.position);
+   for(const p of paws){
+    p.g.getWorldPosition(pos);
+    assert(Number.isFinite(pos.length())&&pos.y>=-1e-6,id+' paw above ground');
+    p.lift=Math.max(p.lift,pos.y);
+    if(moving&&pos.y<1e-6&&pos.distanceTo(p.last)<1e-5)p.planted++;
+    p.last.copy(pos);
+   }
+  }
+  assert(paws.every(p=>p.lift>.005&&p.planted>20),id+' lifts and plants each paw while walking');
+ }
  const stageArgs={createLandmarks,createMovingBodies,createWildlife,createWalkBody,createDrift,createWake,collectWalkShapes,createWalker,THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
   rootWood,leafBlade,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()}),insets:()=>({w:1100,h:800,l:0,r:0,t:60,b:80})}},
@@ -356,6 +379,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   live.walk.move(.04);
   const start=live.scene.getObjectByName('Walker').position;
   assert(Math.hypot(start.x,start.z)<=2.51,place+' '+variant+' must start beside the tree');
+  const origin=start.clone();
+  for(const key of ['s','a','w','d']){
+   const event={key,preventDefault(){}};
+   walkInput.keydown(event);
+   for(let j=0;j<14;j++)live.walk.move(.04);
+   walkInput.keyup(event);
+   if(start.distanceTo(origin)>.48)break;
+  }
+  assert(start.distanceTo(origin)>.48,place+' '+variant+' has a free path out of the spawn');
   live.walk.exit();
   if(variant==='tomb'||variant==='backrooms')assert(live.habitat.root.children.some(g=>g.userData.wall),'enclosed variation');
   if(variant==='flood'||place==='waste')assert(live.state.pl.water);
@@ -377,7 +409,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    if(place==='reef')assert(live.contacts.bodies.filter(b=>b.id==='Blue tang').length>=8);
    else{
     assert(listed.length,place+' '+variant+' has a visitor');
-    assert.equal(live.contacts.bodies.length,listed.length);
+    assert.equal(live.contacts.bodies.filter(b=>b.id!=='Floating prism').length,listed.length);
+    if(place==='orbit'){
+     const crystals=live.contacts.bodies.filter(b=>b.id==='Floating prism');
+     assert.equal(crystals.length,100);
+     const y=crystals[0].y;
+     live.habitat.tick(new THREE.Vector3(),.016,6,true);
+     assert.notEqual(crystals[0].y,y);
+    }
     if(place==='moon')assert(ids.includes('rover'));
     if(place==='forest')assert(ids.some(n=>['stag','doe'].includes(n)));
     if(place==='desert')assert(ids.includes('camel'));
@@ -390,6 +429,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    if(live.islet.visible)checkSurface(live.islet,live.state.nearHeight);
    if(live.state.outerHeight)checkSurface(live.scene.getObjectByName('Outer terrain'),live.state.outerHeight);
    if(variant==='detail')assert(live.landmarks.root.children.length>0,place+' includes its built setting');
+   for(const site of live.landmarks.root.children){
+    if(!site.isGroup)continue;
+    assert(site.userData.walkVolumes?.length,site.name+' needs solid contact');
+    for(const v of site.userData.walkVolumes)assert(v.slice(0,6).every(Number.isFinite)&&v.slice(3,6).every(n=>n>0),site.name);
+   }
+   if(place==='town'&&variant==='detail'){
+    const cat=listed.find(a=>a.id==='cat');assert(cat,'the café has a cat');
+    assert.equal(cat.mount.children.filter(g=>g.name==='paw').length,4);
+    assert(cat.mount.getObjectByName('tail tip'));
+   }
    if(variant==='original')continue;
    const find=name=>live.habitat.root.getObjectByName(name);
    if(variant==='suburbs'){
@@ -408,6 +457,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    }
    if(place==='rooftop'){
     assert(find('Curtain wall')&&find('Rooftop access'));
+    assert(find('Parapets and facade frames')?.count>500);
+    assert(find('Cooling fans and water tanks')?.count>50);
     for(const id of ['Terrace grass','Terrace shrub','Terrace flower']){
      const leaves=find(id);assert(leaves?.material.alphaTest>0&&leaves.isInstancedMesh&&leaves.castShadow,id);
     }
@@ -621,6 +672,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(sunRays>0&&live.post.u.uLightWidth.value===keyLight.shadow.camera.right-keyLight.shadow.camera.left);
  assert.equal(live.post.volume.texture.format,THREE.RGFormat);
  const treeTarget=keyLight.target.position.clone(),treeRadius=keyLight.shadow.camera.right;
+ stageArgs.window.DodonaUI={shadowDistance:()=>40};live.frame();
+ assert.equal(keyLight.shadow.camera.right,40);
+ stageArgs.window.DodonaUI.shadowDistance=()=>0;live.frame();
+ assert.equal(keyLight.shadow.camera.right,treeRadius);
  walkButton.onclick();live.frame();
  const walker=live.scene.getObjectByName('Walker'),coat=walker.getObjectByName('Field jacket');
  assert(walker.visible&&coat.castShadow&&!coat.material.colorWrite);
@@ -630,7 +685,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const texel=(sc.right-sc.left)/mapSize.width;
  assert(normalBias>0&&normalBias<texel&&bias<0&&-bias*(sc.far-sc.near)<texel,
   'Walk shadow offsets stay below a texel at the ground');
- live.walk.pause();stageArgs.window.DodonaUI={walkBody:()=>true};live.frame();
+ live.walk.pause();stageArgs.window.DodonaUI={walkBody:()=>true,shadowDistance:()=>64};live.frame();
+ assert.equal(keyLight.shadow.camera.right,64,'paused Walk responds to shadow distance');
+ stageArgs.window.DodonaUI.shadowDistance=()=>0;
  assert(coat.material.colorWrite&&!walker.getObjectByName('Head').material.colorWrite,'body toggle works while paused');
  live.walk.exit();
  assert(!walker.visible&&treeTarget.equals(keyLight.target.position)&&keyLight.shadow.camera.right===treeRadius,
