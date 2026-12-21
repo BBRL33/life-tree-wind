@@ -120,6 +120,21 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  assert(skyline.litFraction>.1&&skyline.litFraction<.32);
  assert.equal(skyline(0,4.76/.33,7,8,15),null,'the footbridge stays clear');
  assert.equal(skyline(-66,-44,7,8,15),skyline(66,-44,7,8,15),'consistent skyline elevations');
+ // A square cutout around the round bed used to expose the tower
+ // underneath. Probe the corners and compare them with the next tile.
+ const terrace=new T.Group();
+ const roofLevel=routes.elevated(studio,terrace,{...rooftops[0],direct:'rooftop',x:0,z:0,
+  palette:{route:'elevator'}});
+ terrace.updateMatrixWorld(true);
+ function paving(x,z){
+  const ray=new T.Raycaster(new T.Vector3(x,roofLevel+.1,z),new T.Vector3(0,-1,0));
+  return ray.intersectObject(terrace,true)[0].point.y;
+ }
+ const tileTop=paving(1.49,.8);
+ assert(tileTop>roofLevel&&paving(.3,0)>tileTop,'planting bed sits above the paving');
+ for(const x of [-1.04,1.04])for(const z of [-1.02,1.02]){
+  assert(Math.abs(paving(x,z)-tileTop)<.0001,'paving reaches all four corners of the circular bed');
+ }
  const dense=arrange(Array.from({length:12},()=>({x:180,y:220,place:'reef'})));
  dense.forEach((a,i)=>dense.slice(i+1).forEach(b=>assert(Math.hypot(a.x-b.x,a.z-b.z)>13.5)));
  const grove=seats(examples.build('shores')),field=landscape(grove,noise);

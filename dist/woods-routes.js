@@ -297,7 +297,9 @@ for(let j=0;j<4;j++){
 
 function tower(build,height){
  const {piece:b}=build;
- b('box','#34475a',0,height*.48,0,6.76,height*1.04,6.76);
+ // Recess the core below the terrace so its top can't fight the slab.
+ const slab=.16;
+ b('box','#34475a',0,height*.48-slab/2,0,6.76,height*1.04-slab,6.76);
  for(let i=0;i<4;i++){
   const a=PI*i/2,s=sin(a),c=cos(a);
   const wall=(colour,u,y,r,w,h,d,lit=false)=>b('box',colour,s*r+c*u,y,c*r-s*u,w,h,d,a,0,lit);
@@ -314,11 +316,7 @@ function tower(build,height){
   }
   if(i)wall('#88979a',0,height+.2,3.39,2.1,.46,.17);
  }
- b('box','#b6b6aa',0,height-.08,0,7.14,.16,7.14);
- for(let j=-4;j<=4;j++){
-  b('box','#767c7a',j*.74,height+.002,0,.014,.012,6.7);
-  b('box','#767c7a',0,height+.002,j*.74,6.7,.012,.014);
- }
+ b('box','#b6b6aa',0,height-slab/2,0,7.14,slab,7.14);
  b('round','#7a6044',0,height+.012,0,2.65,.04,2.65);
  for(const x of [-2.68,2.68]){
   b('box','#af8266',x,height+.17,-1.45,.8,.36,2.88);
@@ -539,7 +537,9 @@ function terrace(station,seat,b,h){
   for(const d of [-.13,.13])b('round',alloy,s*1.91+d,h+.097,-2.398,.087,.198,.089);
  }
  for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
-  if(i*i+j*j<3)continue;
+  // Run paving below the circular bed. The four diagonal tiles
+  // remain visible at its corners, with the slab showing in the joints.
+  if(!i&&!j)continue;
   b('box',(i+j)%2?'#9d9d9b':'#a5a8a8',i*.745,h+.009,j*.745,.736,.021,.736);
  }
  for(const x of [-1.591,-.548]){

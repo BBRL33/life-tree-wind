@@ -1924,8 +1924,8 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     towers.push([x,y+3,z,.18,6,.18,'#647680']);
     lights.push([x,y+6,z,.32,.32,.32,'#ff5c59']);
    }
+   if(!historic)towers.push([x,y,z,w+.14,.36,d+.14,'#7a888c']);
    if(!historic&&(skyline||r<84)){
-    towers.push([x,y,z,w+.14,.36,d+.14,'#7a888c']);
     for(const s of [-1,1])for(const k of [-1,1]){
      towers.push([x+s*w*.498,(y-92)/2,z+k*d*.498,.19,y+92,.19,style?steel:'#8596a2']);
     }
@@ -1952,7 +1952,11 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     if(v>45-k.blind)return [109,125,135].map(c=>c*dark*(v%3?.91:.72));
     return night?[13+reflected*.25,24+reflected*.29,36+reflected*.4]:[54+reflected,87+reflected,112+reflected];
    });
+   // Only the vertical faces carry windows. The solid roof slabs cap
+   // each building, including the walkable garden decks in Woods.
    const skin=new T.BoxGeometry();
+   skin.setIndex(Array.from(skin.index.array).filter(i=>skin.attributes.normal.getY(i)===0));
+   skin.clearGroups();
    if(skyline)map.anisotropy=4;
    const mesh=batch(skin,new T.MeshBasicMaterial({map,fog:!!skyline}),rows);
    mesh.name='Curtain wall';mesh.castShadow=!!skyline;

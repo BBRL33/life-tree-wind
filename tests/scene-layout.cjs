@@ -469,6 +469,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    }
    if(place==='rooftop'){
     assert(find('Curtain wall')&&find('Rooftop access'));
+    live.habitat.root.traverse(mesh=>{
+     if(mesh.name!=='Curtain wall')return;
+     const {index,attributes:{normal}}=mesh.geometry;
+     assert.equal(index.count,24,'glazing covers four vertical faces');
+     assert(index.array.every(i=>normal.getY(i)===0),'window textures cannot cover roof decks');
+    });
     assert(find('Parapets and facade frames')?.count>500);
     assert(find('Cooling fans and water tanks')?.count>50);
     for(const id of ['Terrace grass','Terrace shrub','Terrace flower']){
@@ -610,6 +616,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(live.habitat.root.getObjectByName('Bank fireflies'));
  loadScene('river','original',{time:'day'});
  assert(!live.habitat.root.getObjectByName('Bank fireflies'));
+ live.setHand('qinglu');
+ assert(live.post.u.uPaint.value&&live.post.u.uMap.value,'Old Tale keeps the brush and pigment pass');
+ const brush=live.post.easel.children[0].material.fragmentShader;
+ const grade=live.post.stage.children[0].material.fragmentShader;
+ assert.doesNotMatch(brush,/vn\(vUv/,'the brush stays registered to its source during camera motion');
+ assert.doesNotMatch(grade.slice(grade.indexOf('void main()')),/vn\(uv[*/]/,'no stationary noise drawn across the view');
  live.setHand('anime');assert(live.post.u.uPoster.value&&live.post.u.uEdge.value&&!live.post.u.uPaint.value);
  live.setHand('real');assert(live.post.u.uAO.value&&!live.post.u.uPoster.value);
  const design=model.sample(),layout=model.layout(design);

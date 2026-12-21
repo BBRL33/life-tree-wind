@@ -2845,6 +2845,8 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  function drawWebGL(lampCount,rays,base,night,shaft){
   if(post.on){
    post.u.uLampCount.value=lampCount;
+   const fog=scene.fog;
+   post.u.uInkFog.value.set(fog?.near??0,fog?.far??camera.far,fog?.density??0);
    post.u.uBase.value=base;
    post.u.uShaft.value=shaft;
    post.u.uNear.value=camera.near;post.u.uFar.value=camera.far;renderer.setRenderTarget(post.rt);renderer.render(scene,camera);
@@ -2898,7 +2900,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    u={tVolume:{value:volume.texture},tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
     uSunShadow:W.uSunShadow,uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uReef:{value:new THREE.Vector3()},uRays:{value:0},uRayTint:{value:sun.color},uRaySun:{value:sunDir},uLightWidth:{value:36},uRaySteps:{value:32},
     uFixture:{value:fixtures},uLampCount:{value:0},uNight:{value:0},uAO:{value:0},uShaft:{value:0},uShaftCenter:{value:new THREE.Vector2()},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
-    uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uRelief:{value:0},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
+    uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uInkFog:{value:new THREE.Vector3()},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
   const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',noise=`float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
@@ -2927,7 +2929,9 @@ float caustic(vec2 p){
 }`;
   const brush=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader,fragmentShader:`uniform sampler2D tColor;uniform vec2 uPxA;uniform float uPaint;varying vec2 vUv;
 ${noise}vec3 tone(vec2 uv){vec3 c=texture2D(tColor,uv).rgb;return c/(1.+lum(c));}
-void main(){float R=uPaint;vec2 uv=vUv+(vec2(vn(vUv/uPxA/(R*3.5)),vn(vUv/uPxA/(R*3.5)+17.))-.5)*uPxA*R*.9;vec3 c0=tone(uv);vec4 acc=vec4(0.);
+// Centre every brush on the source pixel. A screen-space warp displaces
+// the paint relative to the depth outlines whenever the camera moves.
+void main(){float R=uPaint;vec2 uv=vUv;vec3 c0=tone(uv);vec4 acc=vec4(0.);
  for(int k=0;k<8;k++){vec3 m=c0,s=c0*c0;float w=1.;
   for(int r=1;r<=3;r++)for(int a=-1;a<=1;a++){float ang=(float(k)+float(a)*.34)*.7854,g=exp(-.16*float(r*r));vec3 c=tone(uv+vec2(cos(ang),sin(ang))*float(r)/3.*R*uPxA);m+=c*g;s+=c*c*g;w+=g;}
   m/=w;s=abs(s/w-m*m);float wt=pow(1.+(s.r+s.g+s.b)*2500.,-6.);acc+=vec4(m*wt,wt);}
@@ -3009,7 +3013,7 @@ uniform float uAO,uShaft,uBase,uNight;
 uniform vec2 uShaftCenter;
 uniform vec4 uFixture[24];
 uniform int uLampCount;
-uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uRelief,uBloom,uSharp,uMap,uGain;uniform vec3 uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
+uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uBloom,uSharp,uMap,uGain;uniform vec3 uInkFog,uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
 ${noise}${seaLight}
 float lin(vec2 uv){float z=texture2D(tDepth,uv).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
 // Opposed depth samples cancel the slope of a continuous surface.
@@ -3168,12 +3172,18 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
  if(uRays>0.)c+=shaftLight(uv,length(pos))*uRays*(uReef.x>0.?vec3(.42,.91,1.):uRayTint*vec3(1.,.97,.85));
  if(uShaft>0.)c+=skylight(uv,d)*uShaft;
  if(uLampCount>0)c+=localScatter(mat3(uEye)*normalize(pos),length(pos));
- // The line: drawn where depth breaks and where the painted tones break, thicker and thinner as a brush is.
- if(uEdge>0.){float wv=mix(.9+1.3*vn(uv/uPx/46.),.79,uPoster/6.);vec2 ax=ex*wv*1.5,ay=ey*wv*1.5;float gx=lin(uv+ax)-lin(uv-ax),gy=lin(uv+ay)-lin(uv-ay);e=smoothstep(.02,.09,length(vec2(gx,gy))/d);
-  float lx=lum(seen(uv+ax))-lum(seen(uv-ax)),ly=lum(seen(uv+ay))-lum(seen(uv-ay));e=max(e,smoothstep(.3,.7,length(vec2(lx,ly))/(l0+.12))*.4);}
- // Impasto: the paint stands up where one stroke meets the next, and the canvas shows through it.
- float relief=0.;if(uRelief>0.){vec2 g=vec2(lum(seen(uv+ex*2.5))-lum(seen(uv-ex*2.5)),lum(seen(uv+ey*2.5))-lum(seen(uv-ey*2.5)))/(l0+.2);
-  relief=clamp(dot(g,vec2(-.75,.66))*1.6,-.3,.4)+(vn(uv/uPx/vec2(2.,22.)+vn(uv/uPx/60.)*9.)-.5)*.16+sin(uv.x/uPx.x*1.3)*sin(uv.y/uPx.y*1.3)*.035;}
+ // Taper the ink with distance and the same fog that hides the geometry.
+ // Otherwise silhouettes behind the mist show up as lines across the sky.
+ if(uEdge>0.){
+  float wv=mix(mix(1.28,.83,smoothstep(3.,30.,d)),.79,uPoster/6.);
+  vec2 ax=ex*wv*1.5,ay=ey*wv*1.5;
+  float gx=lin(uv+ax)-lin(uv-ax),gy=lin(uv+ay)-lin(uv-ay);
+  e=smoothstep(.02,.09,length(vec2(gx,gy))/d);
+  float lx=lum(seen(uv+ax))-lum(seen(uv-ax)),ly=lum(seen(uv+ay))-lum(seen(uv-ay));
+  e=max(e,smoothstep(.3,.7,length(vec2(lx,ly))/(l0+.12))*.4);
+  float opticalDepth=d*uInkFog.z;
+  e*=uInkFog.z>0.?exp(-opticalDepth*opticalDepth):1.-smoothstep(uInkFog.x,uInkFog.y,d);
+ }
  float l=lum(c);c=mix(vec3(l),c,uSat);
  // A high-contrast filter can clip the shaded side of a trunk to black.
  // Ease in the contrast boost as we approach middle grey.
@@ -3194,18 +3204,29 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   vec3 green=mix(vec3(.035,.13,.2),vec3(.17,.5,.36),t),blue=mix(vec3(.03,.075,.2),vec3(.13,.34,.6),t),warm=mix(vec3(.17,.1,.07),vec3(.74,.52,.3),t);
   warm=mix(warm,mix(vec3(.3,.06,.04),vec3(.72,.17,.1),t),smoothstep(.55,.85,h.y)*(1.-smoothstep(18.,42.,min(hue,360.-hue))));green=mix(green,vec3(.62,.6,.3),smoothstep(.8,1.,t)*.5);
   vec3 pal=mix(mix(vec3(.07,.08,.09),uPaperCol,t*t),green*wg+blue*wb+warm*ww,sat);c=mix(c,pal,.88);
-  vec3 silk=uPaperCol*(.82+.1*vn(uv*vec2(3.,8.)+2.))*mix(1.,.88,uv.y);c=mix(c,silk,sky*.95);c=mix(c,silk,(1.-sky)*smoothstep(40.,150.,d)*.6);c=mix(ungraded,c,uMap);}
- c*=1.+uRelief*relief;
+  // Keep the warm wash aligned with the horizon as the camera turns.
+  float up=(mat3(uEye)*normalize(pos)).y;
+  vec3 silk=uPaperCol*mix(.88,.76,smoothstep(-.35,.85,up));
+  c=mix(c,silk,sky*.95);c=mix(c,silk,(1.-sky)*smoothstep(40.,150.,d)*.6);c=mix(ungraded,c,uMap);}
  c=mix(c,mix(uEdgeCol,uFarEdge,smoothstep(18.,60.,d)),e*uEdge*(1.-sky)*(1.-.35*uNight));
- if(uPaper>0.){float fib=vn(uv/uPx/vec2(2.,9.))*.5+vn(uv/uPx/vec2(11.,3.))*.5;c*=1.+(fib-.5)*.3*uPaper;c=mix(c,c*uPaperCol*1.3,uPaper*.55);}
- vec2 q=vUv-.5;c*=1.-uVig*dot(q,q)*1.5;c+=(h21(vUv/uPx+fract(uTime))-.5)*uGrain*.05;gl_FragColor=vec4(max(c,0.),1.);`)}));quad.frustumCulled=false;
+ if(uPaper>0.)c=mix(c,c*uPaperCol*1.3,uPaper*.55);
+ vec2 q=vUv-.5;c*=1.-uVig*dot(q,q)*1.5;
+ if(uGrain>0.){
+  // Fine film grain, refreshed per exposure. Attenuate it in dark areas
+  // before display conversion so it cannot cover the shadows in speckles.
+  vec3 p=fract(vec3(floor(gl_FragCoord.xy),floor(uTime*24.))*vec3(.1031,.103,.0973));
+  p+=dot(p,p.yzx+33.33);
+  float grain=fract((p.x+p.y)*p.z)-.5;
+  c+=grain*uGrain*.035*sqrt(clamp(lum(c),0.,1.));
+ }
+ gl_FragColor=vec4(max(c,0.),1.);`)}));quad.frustumCulled=false;
   const stage=new THREE.Scene(),easel=new THREE.Scene();const scattering=new THREE.Scene();stage.add(quad);easel.add(brush);scattering.add(air);return {rt,paint,volume,u,stage,easel,scattering,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),name:'',on:false};})();
- function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;if(!h)return;u.uAO.value=h.ao||0;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uRelief.value=h.relief||0;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
+ function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;if(!h)return;u.uAO.value=h.ao||0;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
   u.uEdgeCol.value.set(h.edgeCol||'#000000');u.uFarEdge.value.set(h.farEdge||h.edgeCol||'#000000');u.uPaperCol.value.set(h.paperCol||'#ffffff');u.uShadow.value.copy(h.shadow||V3(1,1,1));u.uLight.value.copy(h.light||V3(1,1,1));}
  // Blend the same grading controls used by individual trees. Paint and
  // posterisation retain their stroke width and number of tonal bands.
  const looks=new Map();
- const fields=['AO','Paint','Poster','Edge','Paper','Sat','Con','Vig','Grain','Relief','Bloom','Sharp','Map','Gain','EdgeCol','FarEdge','PaperCol','Shadow','Light'].map(k=>'u'+k);
+ const fields=['AO','Paint','Poster','Edge','Paper','Sat','Con','Vig','Grain','Bloom','Sharp','Map','Gain','EdgeCol','FarEdge','PaperCol','Shadow','Light'].map(k=>'u'+k);
  function blendHands(weights){
   if(!looks.size)for(const name of Object.keys(HANDS)){
    setHand(name);
