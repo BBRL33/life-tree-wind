@@ -44,6 +44,7 @@ async function rendering(){
  const source=read('graphics.js')
   .replace(/^import .*$/m,'const createUnderstory=null;')
   .replace(/import\('\.\/gpu-stage\.js\?v=\d+'\)/,'loadGPU()')
+  .replace('export const presets','const presets')
   .replace('export async function','async function');
  const elements={};
  const document={getElementById:id=>elements[id]??={value:'auto'}};

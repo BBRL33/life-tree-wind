@@ -68,5 +68,32 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
   assert(Math.abs(high.walkSurface(p.x,p.z).height-stop.low)<.17);
  }
  assert(!transport.ride({},new T.Vector3(100,0,100)));
+ // Walking uses the interpolated surface of the rendered mesh.
+ field.heightAt=()=>.123;
+ assert.equal(field.walkSurface(bank.x,bank.z).height,.123);
+ const lighting=Function('T','window',source('woods-light.js')+'\nreturn atmosphere;')(T,
+  {DodonaUI:{shadowStrength:()=>.82,shadowDistance:()=>0}});
+ const camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight(),scene=new T.Scene();
+ scene.fog=new T.FogExp2(0);
+ const setup={scene,camera,sun,controls:{target:new T.Vector3()},rim:new T.DirectionalLight()};
+ const trees=[0,1].map(i=>({x:i*21,z:0,floor:.4,setting:{style:i?'anime':'photo'},
+  palette:{night:i===1,trees:true},climate:{light:'#fff',top:'#4cb',horizon:'#dae',dim:1,cloud:0,
+   hemi:1.4,sunI:i?.9:2.5,dir:[.5,.82,.3]}}));
+ let sky;
+ const air={top:new T.Color(),mist:new T.Color(),center:new T.Vector3(),reach:30,skyAt:s=>sky=s};
+ const update=lighting(setup,air,trees,new T.HemisphereLight());
+ const settings={range:51,dt:.05,time:0,motion:false,dive:0,space:0};
+ camera.position.z=60;
+ const wide=update(settings);
+ assert.equal(wide.night,.5);assert.equal(wide.style,'real');assert.equal(sky,null);
+ assert.equal(sun.shadow.camera.right,30);
+ setup.controls.target.x=21;
+ const close=update({...settings,focused:trees[1]});
+ assert.equal(close.style,'anime');assert.equal(sky,trees[1]);assert(close.night>.95);
+ assert.equal(sun.shadow.intensity,.82);assert.equal(sun.shadow.camera.right,17);
+ const dive=update({...settings,walking:true,area:trees[0],dive:1});
+ assert.equal(dive.style,'photo');assert.equal(dive.rays,1.05);
+ assert.equal(scene.fog.density,.128);
+ assert(sun.shadow.camera.projectionMatrix.elements.every(Number.isFinite));
  console.log('Verified '+checked+' Woods approaches, a walkable lake and '+heights.length+' round trips.');
 })().catch(err=>{console.error(err.stack.slice(0,700));process.exitCode=1;});

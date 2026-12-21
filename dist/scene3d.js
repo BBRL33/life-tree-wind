@@ -23,7 +23,7 @@ const app=window.LifeTree||{woods:true},M=window.TreeModel,host=document.getElem
 const MM=.01,BASE_Y=-.22,GROUND_Y=-.8,LEAF=1.5;
 let calm=window.DodonaUI?.reduced()??matchMedia('(prefers-reduced-motion: reduce)').matches;
 window.addEventListener?.('dodona-preferences',()=>{calm=window.DodonaUI.reduced();});
-const compact=app.woods||matchMedia('(max-width: 820px)').matches;
+const compact=matchMedia('(max-width: 820px)').matches;
 const nature=createNature(THREE,compact);
 const C={sky:'#d9e2dc',horizon:'#ebe7da',sun:'#fbf0da',ground:'#8a9872',stone:'#e4dfd2',inset:'#d6d0c0',cream:'#ede7d7',ink:'#284c42',glow:'#f2c27a',leaf:'#7fa665',rib:'#3f6a45',streak:'#6f8a78',bark:'#6f5a48',root:'#665241',petal:'#eaa3ad',fruit:'#c4553a',bud:'#9cc47c'};
 
@@ -76,13 +76,26 @@ const glsl=(body)=>body+'\n#include <tonemapping_fragment>\n#include <colorspace
 
 // A settlement is a continuous place, not a skyline prop on a meadow. Street
 // blocks face the public space; roads and rails continue beyond the camera.
-function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures={},compact=false,variant}){
+function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures={},compact=false,variant,woodsFloor=null}){
  const motorCourt=kind==='city'&&(variant==='parking'||variant==='roadside');
  const g=new THREE.Group(),factory=createArchitecture({hazed,seeded}),blocks=[],ownedMeshes=[],batches=new Map(),materials=new Map(),geos={box:new THREE.BoxGeometry(1,1,1),round:new THREE.CylinderGeometry(1,1,1,12)},lights=[],roadPlan=[],buildingBounds=[],town=kind==='town';
  g.name=town?'Railway town':'City district';
  const colors={road:'#686d70',paving:'#b9b8ae',joint:'#9b9f99',curb:'#c9c8bd',stone:'#929a94',metal:'#3e4c49',rail:'#788386',wood:'#7a6350',mark:'#dbd8c8',ballast:'#7c7970',soil:'#635446',light:'#eee6c8'};
  function mat(id){if(!materials.has(id)){const m=hazed(new THREE.MeshStandardMaterial({color:colors[id],roughness:id==='rail'?.4:id==='metal'?.55:.93,...(id==='rail'?{metalness:.7}:{}),...(id==='light'?{emissive:'#ffcf8a',emissiveIntensity:.05}:{}),...(id==='soil'&&groundTextures.earth?{map:groundTextures.earth.map,normalMap:groundTextures.earth.nor}:{})}));materials.set(id,m);}return materials.get(id);}
- function part(shape,id,size,pos,rotation=[0,0,0]){const key=shape+id;if(!batches.has(key))batches.set(key,{shape,id,items:[]});batches.get(key).items.push({size,pos,rotation});}
+ const woods=!!woodsFloor;
+ let districtBase=null;
+ function part(shape,id,size,pos,rotation=[0,0,0]){
+  if(districtBase!=null){
+   pos=[pos[0],pos[1]+districtBase,pos[2]];
+  }else if(woods){
+   size=size.slice();pos=pos.slice();
+   for(const i of [0,2]){
+    const low=Math.max(-20,pos[i]-size[i]/2),high=Math.min(i===2?9:20,pos[i]+size[i]/2);
+    if(high<=low)return;
+    pos[i]=(low+high)*.5;size[i]=high-low;
+   }
+  }
+  const key=shape+id;if(!batches.has(key))batches.set(key,{shape,id,items:[]});batches.get(key).items.push({size,pos,rotation});}
  const box=(id,w,h,d,x,y,z,rotation)=>part('box',id,[w,h,d],[x,y,z],rotation),round=(id,r,h,x,y,z)=>part('round',id,[r,h,r],[x,y,z]);
  const paved=(w,d,x,z)=>{box('paving',w,.14,d,x,.07,z);};
  const road=(x,z,w,d)=>{box('road',w,.095,d,x,.026,z);roadPlan.push({x,z,w,d});};
@@ -153,11 +166,11 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  }
  if(!motorCourt)for(const x of [-5.8,5.8]){round('metal',.2,.68,x,.5,1.2);round('stone',.24,.065,x,.87,1.2);}
  const locations=town?[[0,-16.5,0],[0,15.5,Math.PI],...(!compact?[[-36,-38,0],[36,-38,0]]:[])]:[[0,-15.5,0],[16,11,-Math.PI/2],[-16,11,Math.PI/2],[0,38,Math.PI],...(!compact?[[-49,-36,0],[0,-36,0],[49,-36,0]]:[])];
- for(const [i,[x,z,turn]]of locations.entries()){const block=factory.city('plain',{settlement:kind,architecture,architectureSeed:kind+':block:'+i});block.g.position.set(x,0,z);block.g.rotation.y=turn;g.add(block.g);block.g.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(block.g);blocks.push(block);buildingBounds.push({g:block.g,bounds});}
+ for(const [i,[x,z,turn]]of locations.entries()){if(woods&&i>0)continue;const block=factory.city('plain',{settlement:kind,architecture,architectureSeed:kind+':block:'+i});block.g.position.set(x,0,z);block.g.rotation.y=turn;g.add(block.g);block.g.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(block.g);blocks.push(block);buildingBounds.push({g:block.g,bounds});}
  if(town)for(const side of [-1,1]){const b=factory.house('plain',{architecture,architectureSeed:'town:cottage:'+side});b.g.position.set(side*14,0,1);g.add(b.g);b.g.updateMatrixWorld(true);blocks.push(b);buildingBounds.push({g:b.g,bounds:new THREE.Box3().setFromObject(b.g)});paved(2.1,2.4,side*14,5.1);}
  // Beyond the close shopfronts, batch the outer floors and cornices.
  const districts=[],windows=[];
- if(!town){
+ if(!town||woods){
   let state=143;
   const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
   const tones=['#ad8369','#828895','#b2a28c','#679297','#787475'];
@@ -188,10 +201,14 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
   for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++){
    const x=i*20+rand()*1.8-.9,z=j*20+rand()*1.8-.9;
    if(Math.abs(x)<34&&Math.abs(z)<48)continue;
-   const w=12+rand()*4,d=10+rand()*4,h=14+rand()*13+(Math.abs(i)+Math.abs(j)>6?rand()*19:0);
+   const w=12+rand()*4,d=10+rand()*4,h=(14+rand()*13+(Math.abs(i)+Math.abs(j)>6?rand()*19:0))*(town?.48:1);
    const overlaps=b=>x+w/2+.49>b.min.x&&x-w/2-.49<b.max.x&&z+d/2+.49>b.min.z&&z-d/2-.49<b.max.z;
    if(buildingBounds.some(({bounds})=>overlaps(bounds))||
     roadPlan.some(r=>Math.abs(x-r.x)<(w+r.w)/2+.4&&Math.abs(z-r.z)<(d+r.d)/2+.4))continue;
+   if(woods){
+    districtBase=woodsFloor(x,z,w,d);
+    if(districtBase==null)continue;
+   }
    const style=Math.floor(rand()*tones.length);
    districts.push({x,z,width:w,depth:d,floors:8});
    box('facade'+style,w,h,d,x,h/2,z);
@@ -210,13 +227,14 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
     for(let k=-2;k<=2;k++)box('stone',.183,h,.306,x+k*w/6,h/2,v);
    }
   }
+  districtBase=null;
   // Close street ends beyond the walkable map.
-  for(let i=0;i<62;i++){
+  if(!woods)for(let i=0;i<62;i++){
    const a=i*2*Math.PI/62,x=173*Math.cos(a),z=173*Math.sin(a),h=16+rand()*37;
    box('facade'+i%5,17,h,15,x,h/2,z,[0,-a,0]);
    box('stone',14,1.38,12,x,h+.677,z,[0,-a,0]);
   }
-  box('joint',412,.033,412,0,-.065,0);
+  if(!woods)box('joint',412,.033,412,0,-.065,0);
  }
  const matrix=new THREE.Matrix4(),position=new THREE.Vector3(),scale=new THREE.Vector3(),q=new THREE.Quaternion(),euler=new THREE.Euler();
  for(const b of batches.values()){const mesh=new THREE.InstancedMesh(geos[b.shape],mat(b.id),b.items.length);mesh.name='District '+b.id;mesh.castShadow=b.id!=='road'&&b.id!=='paving'&&b.id!=='joint'&&b.id!=='mark';mesh.receiveShadow=true;b.items.forEach((it,i)=>{matrix.compose(position.set(...it.pos),q.setFromEuler(euler.set(...it.rotation)),scale.set(...it.size));mesh.setMatrixAt(i,matrix);});mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();g.add(mesh);ownedMeshes.push(mesh);}
@@ -230,6 +248,38 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
   dispose(){for(const {maps} of windows)for(const m of maps)m.dispose();for(const b of buildingBounds)clearFade(b.g);for(const b of blocks)b.dispose();for(const m of ownedMeshes)m.dispose();for(const geo of Object.values(geos))geo.dispose();pit.traverse(o=>o.geometry?.dispose());for(const m of materials.values())m.dispose();g.clear();}};
 }
 // End settlement builder.
+
+function cascadeMaterial(nature,rushTime){
+ const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:.76,depthWrite:false});
+ material.forceSinglePass=true;
+ material.userData.cascade=true;
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.uRush=rushTime;
+  shader.uniforms.drift={value:nature.flow};
+  shader.vertexShader=nature.advect+'varying vec2 vRush;uniform float uRush;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   vRush=uv;
+   vec2 waviness=turbulence(vec2(uv.x*.49,uv.y*1.15-uRush*.8),uRush*.5,vec2(0.,.36)).rg-.5;
+   transformed.xz+=waviness*(.034+.29*smoothstep(0.,1.,uv.y));`);
+  shader.fragmentShader=nature.advect+'varying vec2 vRush;uniform float uRush;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   float t=vRush.y-uRush*.82;
+   vec2 st=vec2(vRush.x*.51,t*.73);
+   vec4 field=turbulence(st,uRush*.62,vec2(.016,.67));
+   vec4 streaks=turbulence(st*vec2(3.1,1.4)+field.rg*.21,uRush*.83,vec2(0.,.65));
+   float filament=.5+.5*sin(vRush.x*35.+field.g*10.+streaks.r*6.+t*8.);
+   float split=smoothstep(.025,.24,abs(vRush.x+.78)+.083*streaks.b)*smoothstep(.03,.29,abs(vRush.x-1.11)+.11*field.g);
+   float sheet=.32*field.r+.46*streaks.b+.22*filament;
+   float spray=smoothstep(.27,.69,streaks.r*.41+field.b*.59);
+   float plunge=smoothstep(.02,.27,vRush.y);
+   float foam=.44*smoothstep(.42,1.,vRush.y)+mix(.16,.69,plunge)*smoothstep(.37,.81,sheet)+.1*field.a;
+   float margin=1.-smoothstep(1.39,1.96,abs(vRush.x)+.44*(field.b-.5));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.96,1.),min(1.,foam));
+   diffuseColor.a*=mix(1.,split*smoothstep(.18,.7,sheet+.14+foam*.29)*(.46+.54*spray),plunge)*margin;
+   diffuseColor.rgb*=.77+.23*field.g;
+   if(diffuseColor.a<.035)discard;`);
+ };
+ return material;
+}
+
 
 // Each limb waits for its socket and its place in the story.
 function scheduleGrowth(list,ends,groups){
@@ -336,7 +386,7 @@ function airField(geometry,count,random=Math.random){
 }
 
 function start(){
- let quality=graphics?.info()||{ratio:1.5,pixels:2200000,shadow:2048,mirror:768,density:1,fps:60};
+ let quality=app.quality||graphics?.info()||{ratio:1.5,pixels:2200000,shadow:2048,mirror:768,density:1,fps:60};
  let canvas;
  // Three already clips out-of-range shadow coordinates. Taper the last
  // band of the directional shadow, also used by the light-shaft pass.
@@ -348,7 +398,7 @@ function start(){
     dodonaFill*=1.-.90*shadowIntensity*shadowIntensity*(1.-shadow)*coverage;
     return mix(1.,shadow,min(1.,shadowIntensity/.75)*coverage);`;
  const chunks=THREE.ShaderChunk;
- if(!app.woods&&!chunks.shadowmap_pars_fragment.includes('dodonaNDC')){
+ if(!chunks.shadowmap_pars_fragment.includes('dodonaNDC')){
   chunks.shadowmap_pars_fragment='float dodonaFill=1.;\n'+chunks.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );',shadowFade);
   chunks.lights_fragment_end+='\nreflectedLight.indirectDiffuse*=dodonaFill;\nreflectedLight.indirectSpecular*=dodonaFill;\n';
  }
@@ -598,12 +648,22 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
  const W={uSunShadow:{value:1},uIce:{value:0},uRain:{value:0},uSunSpace:{value:sun.shadow.matrix},uShadeMap:{value:null},uShadePixel:{value:0},uShadeBias:{value:0},
   uWake:{value:wake.data},uWakeOn:{value:0},drift:{value:nature.flow},uAcid:{value:0},uFlow:{value:0},uTime:U.uTime,tRefl:{value:null},tRip:{value:null},tSky:K.tSky,uHasSky:K.uHasSky,uTex:{value:new THREE.Matrix4()},uDeep:{value:new THREE.Color('#3f6068')},uSky:{value:new THREE.Color()},uHorizon:{value:new THREE.Color()},uMirror:{value:0},uWave:{value:1},uDim:{value:1},uSunDir:{value:sunDir},uSunCol:{value:new THREE.Color()},uWind:{value:0},uGust:{value:0},uDirW:{value:new THREE.Vector2(1,0)},uDriftA:{value:new THREE.Vector2()},uDriftB:{value:new THREE.Vector2()},uRoll:{value:0},uPhase:G.uPhase};
  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({uniforms:W,vertexColors:true,
-  vertexShader:'uniform mat4 uTex;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;void main(){vBank=color;vOut=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
+  vertexShader:(app.woods?'attribute vec4 waterKind,waterTint; varying vec4 vKind,vTint;':'')+
+   'uniform mat4 uTex;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;void main(){'+(app.woods?'vKind=waterKind;vTint=waterTint;':'')+'vBank=color;vOut=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vR=uTex*w;gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader:glsl(nature.advect+`uniform vec4 uWake[8];uniform float uWakeOn,uAcid;uniform sampler2D tRefl,tRip,tSky;uniform vec3 uDeep,uSky,uHorizon,uSunDir,uSunCol;uniform float uTime,uFlow,uMirror,uWave,uDim,uHasSky,uWind,uGust,uRoll,uPhase;uniform vec2 uDirW,uDriftA,uDriftB;varying vec3 vW,vBank;varying vec2 vOut;varying vec4 vR;
 #include <packing>
 uniform mat4 uSunSpace;
 uniform sampler2D uShadeMap;
 uniform float uShadePixel,uShadeBias,uIce,uRain,uSunShadow;
+#ifdef WOODS_WATER
+// One lake mesh carries the surface properties of each watershed.
+varying vec4 vKind,vTint;
+#define uIce vKind.x
+#define uAcid vKind.y
+#define uFlow vKind.z
+#define uRain vKind.w
+#define uDeep vTint.rgb
+#endif
 float waterHash(vec2 p){
  vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
  v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);
@@ -727,7 +787,19 @@ void main(){
  float foam=vBank.b*(1.-smoothstep(.015,.16+.48*crest,d))*(.31+.69*smoothstep(.29,.7,eddies.b));
  c*=1.+wakeShade;
  foam+=vBank.g*(.34+1.13*eddies.b)+spray;
- c=mix(c,vec3(.97,.98,.96)*uDim,clamp(foam,0.,1.));c*=1.-.37*(1.-sunlit)*(1.-F);c=mix(c,uHorizon,smoothstep(40.,230.,dist));gl_FragColor=vec4(c,1.);`)}));
+ c=mix(c,vec3(.97,.98,.96)*uDim,clamp(foam,0.,1.));c*=1.-.37*(1.-sunlit)*(1.-F);c=mix(c,uHorizon,smoothstep(40.,230.,dist));
+ #ifdef WOODS_WATER
+  if(vTint.w<-.5){
+   float crust=smoothstep(.33,.64,eddies.g+.09*sin(16.*p.x+3.*eddies.r));
+   c=mix(vec3(2.25,.34,.009)*(1.2+eddies.r),vec3(.085,.019,.01),crust);
+  }
+  float transparency=clamp(vTint.w,0.,1.);
+  if(V.y<0.)c=mix(c,vec3(.2,.67,.82),.69);
+  gl_FragColor=vec4(c,mix(1.,.23+.52*F,transparency));
+ #else
+  gl_FragColor=vec4(c,1.);
+ #endif
+ `)}));
  water.visible=false;water.frustumCulled=false;scene.add(water);
  water.onBeforeRender=()=>{
   W.uShadeMap.value=sun.shadow.map?.texture||null;
@@ -1524,34 +1596,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
    }
    const g=new THREE.BufferGeometry();
    g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();
-   const veil=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:.76,depthWrite:false}));
-   g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
-   veil.material.forceSinglePass=true;
-   veil.material.userData.cascade=true;
-   veil.material.onBeforeCompile=shader=>{
-    shader.uniforms.uRush=rushTime;
-    shader.uniforms.drift={value:nature.flow};
-    shader.vertexShader=nature.advect+'varying vec2 vRush;uniform float uRush;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-     vRush=uv;
-     vec2 waviness=turbulence(vec2(uv.x*.49,uv.y*1.15-uRush*.8),uRush*.5,vec2(0.,.36)).rg-.5;
-     transformed.xz+=waviness*(.034+.29*smoothstep(0.,1.,uv.y));`);
-    shader.fragmentShader=nature.advect+'varying vec2 vRush;uniform float uRush;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-     float t=vRush.y-uRush*.82;
-     vec2 st=vec2(vRush.x*.51,t*.73);
-     vec4 field=turbulence(st,uRush*.62,vec2(.016,.67));
-     vec4 streaks=turbulence(st*vec2(3.1,1.4)+field.rg*.21,uRush*.83,vec2(0.,.65));
-     float filament=.5+.5*sin(vRush.x*35.+field.g*10.+streaks.r*6.+t*8.);
-     float split=smoothstep(.025,.24,abs(vRush.x+.78)+.083*streaks.b)*smoothstep(.03,.29,abs(vRush.x-1.11)+.11*field.g);
-     float sheet=.32*field.r+.46*streaks.b+.22*filament;
-     float spray=smoothstep(.27,.69,streaks.r*.41+field.b*.59);
-     float plunge=smoothstep(.02,.27,vRush.y);
-     float foam=.44*smoothstep(.42,1.,vRush.y)+mix(.16,.69,plunge)*smoothstep(.37,.81,sheet)+.1*field.a;
-     float margin=1.-smoothstep(1.39,1.96,abs(vRush.x)+.44*(field.b-.5));
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.96,1.),min(1.,foam));
-     diffuseColor.a*=mix(1.,split*smoothstep(.18,.7,sheet+.14+foam*.29)*(.46+.54*spray),plunge)*margin;
-     diffuseColor.rgb*=.77+.23*field.g;
-     if(diffuseColor.a<.035)discard;`);
-   };
+   const veil=new THREE.Mesh(g,cascadeMaterial(nature,rushTime));
    const impact=[];
    for(let j=0;j<(compact?280:680);j++){
     const point=waterfallEdge(cliff,4.3*(rand()-.5),1,.35*(rand()-.5),1.44*rand()-.4);
@@ -1685,11 +1730,11 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
  // Layer weather on the existing animated and instanced materials without
  // replacing their wind, fog, vertex colours or per-building shaders.
  const dressed=new WeakSet(),moss={value:0};
- function dressSurfaces(group){
+ function dressSurfaces(group,local=null){
   group.traverse(o=>{
    if(!o.isMesh)return;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){
-    if(!(m.isMeshStandardMaterial||m.isMeshLambertMaterial)||dressed.has(m)||m.userData.dressed||m.userData.wildlife||m.transparent&&!m.alphaTest)continue;
+    if(m.userData.skipFinish||!(m.isMeshStandardMaterial||m.isMeshLambertMaterial)||dressed.has(m)||m.userData.dressed||m.userData.wildlife||m.transparent&&!m.alphaTest)continue;
     // Marked on the material too: a copy (a fading wall) keeps the dressed shader and must not be dressed twice.
     dressed.add(m);m.userData.dressed=true;
     const prior=m.onBeforeCompile,key=m.customProgramCacheKey();
@@ -1703,8 +1748,8 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
     m.customProgramCacheKey=()=>key+'-surface-'+kind;
     m.onBeforeCompile=function(shader,renderer){
      prior.call(this,shader,renderer);
-     if(shader.uniforms.uFrost===frost)return;
-     Object.assign(shader.uniforms,{uRunoffTime:U.uTime,uGroundLevel:post.u.uBase,uFrost:frost,uMoss:moss,uGrains:{value:patina}});
+     if(shader.uniforms.uFrost)return;
+     Object.assign(shader.uniforms,{uRunoffTime:U.uTime,uGroundLevel:local?.ground||post.u.uBase,uFrost:local?.frost||frost,uMoss:local?.moss||moss,uGrains:{value:patina}});
      // Keep grain attached to the rest pose when a prop moves or rotates.
      shader.vertexShader='varying vec3 vGrainPoint,vGrainNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       vec4 source=vec4(position,1.);
@@ -2539,6 +2584,14 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   const {finish,budTime}=scheduleGrowth(list,ends,[foliage,tipLeaves,blossom,apples]);
   reveal=list.length?{ids:growing,to:finish,t:0,dur:all?Math.min(6,2+list.length*.16):1.35}:null;
   const sprout=(geo,material,list)=>{if(!list.length)return;const g=geo.clone(),mesh=new THREE.InstancedMesh(g,material,list.length),aS=new Float32Array(list.length),aLeaf=new Float32Array(list.length*4);
+   // Woods changes the instance count with viewing distance. Mix leaves
+   // across branches first so distant crowns keep their whole silhouette.
+   if(app.woods&&list.length>2200){
+    const random=seeded(storyKey+' leaf order');
+    for(let i=list.length-1;i>0;i--){
+     const j=Math.floor(random()*(i+1));[list[i],list[j]]=[list[j],list[i]];
+    }
+   }
    list.forEach((q,i)=>{mesh.setMatrixAt(i,q.m);mesh.setColorAt(i,q.c);aS[i]=q.s;aLeaf.set([budTime(q),q.phase,q.depth,q.w],i*4);});
    g.setAttribute('aS',new THREE.InstancedBufferAttribute(aS,1));g.setAttribute('aLeaf',new THREE.InstancedBufferAttribute(aLeaf,4));mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=canopyDepth;mesh.frustumCulled=false;tree.add(mesh);return mesh;};
   const thin=(list,most)=>{if(list.length<=most)return list;const keep=most/list.length;let acc=0;return list.filter(()=>(acc+=keep)>=1&&(acc-=1,true));},most=leafBudget;
@@ -2628,6 +2681,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   controls.maxDistance=inside?7.12:Math.max(34,dist*1.2);const dir=toward?toward.clone():goal.pos?camera.position.clone().sub(controls.target).normalize():defaultDir.clone();if(dir.y<.08)dir.y=.08;dir.normalize();
   const pos=c.clone().addScaledVector(dir,dist);if(!animate){camera.position.copy(pos);controls.target.copy(c);goal.pos=pos;goal.target=c;goal.t=1;return;}
   goal.from={pos:camera.position.clone(),target:controls.target.clone()};goal.pos=pos;goal.target=c;goal.t=0;}
+ const {post,setHand,measureFixtures,fixtures}=createPost();
  let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;hideHint();});
  if(app.woods){
   // Woods owns one camera, shadow pass and animation loop. The editor
@@ -2646,14 +2700,66 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    const tree=rebuild({design,layout,score:window.TreeMusic.score(design),leafBudget});
    return {...tree,site:siteFor(s),climate:climateFor(s),setting:s};
   }
+  const liquid=water.material;
+  liquid.defines.WOODS_WATER=1;liquid.side=THREE.DoubleSide;liquid.transparent=true;
+  liquid.forceSinglePass=true;liquid.depthWrite=false;
+  const reflectionTarget=new THREE.Vector3();
+  function reflect(sheet,field,t,dt){
+   W.uWakeOn.value=+wake.advance(dt,false);
+   W.uDirW.value.set(.96,.28);W.uWind.value=.41;W.uGust.value=.52+.23*Math.sin(t);
+   W.uDriftA.value.set(t*.027,t*.018);W.uDriftB.value.set(t*.018,t*.009);
+   W.uRoll.value=t*1.65;W.uPhase.value=t*.63;
+   W.uDim.value=Math.max(.38,Math.min(1,sun.intensity*.43));
+   W.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity/2.6);
+   W.uSky.value.copy(field.top);W.uHorizon.value.copy(field.mist);
+   W.uHasSky.value=+!!field.panorama;W.tSky.value=field.panorama||null;
+   W.uMirror.value=0;
+   if(camera.position.y<.09||quality.mirror<=320)return;
+   W.uMirror.value=.78;
+   mirrorCam.fov=Math.min(110,camera.fov*2);mirrorCam.aspect=1;
+   mirrorCam.near=.076;mirrorCam.far=camera.far;
+   mirrorCam.position.copy(camera.position);mirrorCam.position.y*=-1;
+   reflectionTarget.copy(controls.target);reflectionTarget.y*=-1;
+   mirrorCam.lookAt(reflectionTarget);mirrorCam.updateProjectionMatrix();mirrorCam.updateMatrixWorld();
+   W.uTex.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
+   const old=renderer.getRenderTarget(),planes=renderer.clippingPlanes,shadows=renderer.shadowMap.autoUpdate;
+   clip.constant=-.014;
+   sheet.visible=false;renderer.clippingPlanes=[clip];renderer.shadowMap.autoUpdate=false;
+   try{renderer.setRenderTarget(mirror);renderer.render(scene,mirrorCam);}
+   finally{
+    renderer.setRenderTarget(old);sheet.visible=true;
+    renderer.clippingPlanes=planes;renderer.shadowMap.autoUpdate=shadows;
+   }
+  }
+  function configure(preset){
+   quality=preset;
+   if(sun.shadow.mapSize.width!==quality.shadow){
+    sun.shadow.map?.dispose();sun.shadow.map=null;
+    sun.shadow.mapSize.set(quality.shadow,quality.shadow);
+   }
+   mirror.setSize(quality.mirror,quality.mirror);sizeSurface();
+  }
+  function draw({style,rays,night,base,shaft,origin,dive,time,motion}){
+   if(post.name!==style)setHand(style);
+   post.u.uReef.value.set(dive,motion?time:-1,motion?dive:0);
+   post.u.uShaftCenter.value.set(origin.x,origin.z);
+   sunDir.subVectors(sun.position,sun.target.position).normalize();
+   const shadow=sun.shadow,sc=shadow.camera,texel=(sc.right-sc.left)/shadow.mapSize.width;
+   shadow.normalBias=Math.min(.02,.72*texel);
+   shadow.bias=-Math.min(.018,.6*texel)/(sc.far-sc.near);
+   W.uShadeBias.value=shadow.bias-shadow.normalBias*sunDir.y/(sc.far-sc.near);
+   W.uSunShadow.value=Math.min(1,shadow.intensity/.75);
+   drawWebGL(measureFixtures(),rays,base,night,shaft);
+  }
   function breeze(t,span){
    U.uTime.value=t;U.uTurb.value=.19;U.uSpan.value=span;
    U.uBend.value.set(.088+.046*Math.sin(t*.93),0,.043*Math.cos(t*.45));
-   F.uSunV.value.copy(sun.position).normalize().transformDirection(camera.matrixWorldInverse);
-   F.uThru.value=.38;
+   F.uSunV.value.subVectors(sun.position,sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);
+   F.uThru.value=Math.min(.62,sun.intensity*.19);
   }
   return {scene,camera,renderer,controls,sun,canvas,growTree,breeze,seeded,glowTex,nature,GT,skyFor,
-   ripples:W.tRip,groundNoise:fbm,shared:o=>o===canopyDepth||isShared(o),loaded:()=>texturesIn};
+   draw,dressSurfaces,configure,get quality(){return quality;},resize:sizeSurface,buildSettlement,cascadeMaterial,patina,rim,
+   liquid,reflect,waterShadow:water.onBeforeRender,wake,groundNoise:fbm,shared:o=>o===liquid||o===canopyDepth||isShared(o),loaded:()=>texturesIn};
  }
  const walk=app.walker=createWalker({
   camera,controls,host,ground:GROUND_Y,site:()=>env,
@@ -2733,6 +2839,23 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    frameBox=box;fit(true,entering?kitDir:undefined);}}
  function leaveKit(){kitE=0;kitOff=new Map();capS=1;baseDisc.position.y=BASE_Y+.025;stem.position.y=(BASE_Y+.05)/2;stem.visible=roots.visible=true;baseDisc.visible=document.body.dataset.mode==='print';}
 
+ function drawWebGL(lampCount,rays,base,night,shaft){
+  if(post.on){
+   post.u.uLampCount.value=lampCount;
+   post.u.uBase.value=base;
+   post.u.uShaft.value=shaft;
+   post.u.uNear.value=camera.near;post.u.uFar.value=camera.far;renderer.setRenderTarget(post.rt);renderer.render(scene,camera);
+   post.u.uShadowDepth.value=sun.shadow.map?.texture||null;
+   post.u.uRays.value=post.u.uShadowDepth.value?rays:0;
+   post.u.uNight.value=night;
+   if(post.u.uRays.value>0){
+    post.u.uLightWidth.value=sun.shadow.camera.right-sun.shadow.camera.left;
+    post.u.uRaySteps.value=12+Math.round((quality.steps||16)*1.5);
+    renderer.setRenderTarget(post.volume);renderer.render(post.scattering,post.cam);
+   }
+   if(post.u.uPaint.value>0){renderer.setRenderTarget(post.paint);renderer.render(post.easel,post.cam);}renderer.setRenderTarget(null);renderer.render(post.stage,post.cam);}else renderer.render(scene,camera);
+ }
+ function createPost(){
  // The post pass uses scene depth for contact shading, shafts of light and ink outlines.
  // Old tale runs a smoothing pass first, then maps the brushwork to mineral colours.
  const V3=(x,y,z)=>new THREE.Vector3(x,y,z),HANDS={photo:{ao:.35,grain:0},
@@ -2771,7 +2894,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    volume=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,format:THREE.RGFormat,depthBuffer:false}),
    u={tVolume:{value:volume.texture},tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
     uSunShadow:W.uSunShadow,uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uReef:{value:new THREE.Vector3()},uRays:{value:0},uRayTint:{value:sun.color},uRaySun:{value:sunDir},uLightWidth:{value:36},uRaySteps:{value:32},
-    uFixture:{value:fixtures},uLampCount:{value:0},uNight:{value:0},uAO:{value:0},uShaft:{value:0},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
+    uFixture:{value:fixtures},uLampCount:{value:0},uNight:{value:0},uAO:{value:0},uShaft:{value:0},uShaftCenter:{value:new THREE.Vector2()},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
     uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uRelief:{value:0},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
   const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',noise=`float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -2880,6 +3003,7 @@ uniform mat4 uSunSpace;
 uniform sampler2D uShadowDepth;
 uniform float uRays;
 uniform float uAO,uShaft,uBase,uNight;
+uniform vec2 uShaftCenter;
 uniform vec4 uFixture[24];
 uniform int uLampCount;
 uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uRelief,uBloom,uSharp,uMap,uGain;uniform vec3 uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
@@ -2930,7 +3054,7 @@ float shaftLight(vec2 uv,float distanceToSurface){
 vec3 skylight(vec2 uv,float depth){
  vec3 dir=(uProjectionInv*vec4(uv*2.-1.,1.,1.)).xyz;
  dir=mat3(uEye)*dir/max(.001,-dir.z);
- vec3 start=uEye[3].xyz-vec3(0.,uBase,0.);
+ vec3 start=uEye[3].xyz-vec3(uShaftCenter.x,uBase,uShaftCenter.y);
  float distanceZ=min(depth,42.);
  float stride=distanceZ/22.;
  float energy=0.,jitter=h21(uv/uPx);
@@ -3073,6 +3197,8 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   const stage=new THREE.Scene(),easel=new THREE.Scene();const scattering=new THREE.Scene();stage.add(quad);easel.add(brush);scattering.add(air);return {rt,paint,volume,u,stage,easel,scattering,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),name:'',on:false};})();
  function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;if(!h)return;u.uAO.value=h.ao||0;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uRelief.value=h.relief||0;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
   u.uEdgeCol.value.set(h.edgeCol||'#000000');u.uFarEdge.value.set(h.farEdge||h.edgeCol||'#000000');u.uPaperCol.value.set(h.paperCol||'#ffffff');u.uShadow.value.copy(h.shadow||V3(1,1,1));u.uLight.value.copy(h.light||V3(1,1,1));}
+ return {post,setHand,measureFixtures,fixtures};
+ }
  // Frame loop: runs only while the stage is visible.
  const clock=new THREE.Clock(),tmp=new THREE.Vector3(),q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0);
  let speed=0;
@@ -3237,20 +3363,8 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
     renderer.draw({reef,fixtures,lampCount,scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
      patina,grassMat,flameMat,streaks,falling,ground,islet,style:post.name,snow:frost.value,moss:moss.value,wet:wetSurface.value,base:GROUND_Y+land.position.y,quality,walking:walk.active,rayStrength:rays});
    }catch(error){graphics.failed(error);return;}
-  }else if(post.on){
-   post.u.uLampCount.value=lampCount;
-   post.u.uBase.value=GROUND_Y+land.position.y;
-   post.u.uShaft.value=env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:st.scene?.time==='night'?.42:1):0;
-   post.u.uNear.value=camera.near;post.u.uFar.value=camera.far;renderer.setRenderTarget(post.rt);renderer.render(scene,camera);
-   post.u.uShadowDepth.value=sun.shadow.map?.texture||null;
-   post.u.uRays.value=post.u.uShadowDepth.value?rays:0;
-   post.u.uNight.value=env.sc.stars?1:0;
-   if(post.u.uRays.value>0){
-    post.u.uLightWidth.value=sun.shadow.camera.right-sun.shadow.camera.left;
-    post.u.uRaySteps.value=12+Math.round((quality.steps||16)*1.5);
-    renderer.setRenderTarget(post.volume);renderer.render(post.scattering,post.cam);
-   }
-   if(post.u.uPaint.value>0){renderer.setRenderTarget(post.paint);renderer.render(post.easel,post.cam);}renderer.setRenderTarget(null);renderer.render(post.stage,post.cam);}else renderer.render(scene,camera);
+  }else drawWebGL(lampCount,rays,GROUND_Y+land.position.y,env.sc.stars?1:0,
+    env.place==='cave'&&!env.painted?(env.variant==='mine'?.21:st.scene?.time==='night'?.42:1):0);
   presentStartup();
  }
 
@@ -3331,7 +3445,8 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
  new MutationObserver(sync).observe(host,{attributes:true,attributeFilter:['hidden']});sync();
 }
 
-export function createWoodsStudio(){
+export function createWoodsStudio(preset){
+ app.quality=preset;
  if(!app.woods)throw Error('The editor already owns this render surface.');
  return start();
 }

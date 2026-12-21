@@ -7,6 +7,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  assert(start>=0&&end>start);const fades=read('setkit.js').split('const fades=new WeakMap();')[1].split('export function blocksTree')[0].replaceAll('export function','function ');
  const build=new Function('THREE','createArchitecture','const fades=new WeakMap();'+fades+source.slice(start,end)+'\nreturn buildSettlement;')(T,createArchitecture);
  const intersects=(a,b)=>Math.abs(a.x-b.x)<(a.w+b.w)/2-.02&&Math.abs(a.z-b.z)<(a.d+b.d)/2-.02;
+ const shared=build('city','european',{hazed:m=>m,compact:true,woodsFloor:(x,z)=>x<0&&z<0?1.35:null});
+ const district=shared.g.userData.settlement.districts;
+ assert(district.length>0&&district.every(b=>b.x<0&&b.z<0),'Woods excludes lots belonging to another tree');
+ const facade=shared.g.children.find(m=>m.name.startsWith('District facade'));
+ const a=new T.Matrix4();facade.getMatrixAt(0,a);
+ assert(Math.abs(a.elements[13]-a.elements[5]/2-1.35)<.001,'district facades sit at their local ground level');
+ shared.dispose();
  const summaries=[];
  for(const kind of ['town','city'])for(const compact of [false,true]){
   const s=build(kind,'european',{hazed:m=>m,compact}),meta=s.g.userData.settlement;

@@ -125,6 +125,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  // Exercise the complete near-field surface and its real scene objects.
  const {createHabitats}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/habitats.js'),'utf8')));
 
+ const cutaway=new Set();
+ const woodsGallery=createHabitats(THREE,new THREE.Group(),{seeded,compact:true,nature,woods:true,
+  fadeObstruction:(g,blocked)=>{if(blocked)cutaway.add(g.name);},clearFade:S.clearFade});
+ woodsGallery.build('liminal','gallery',false,flat,()=>true,{variant:'backrooms'});
+ woodsGallery.root.position.set(19,1,-7);woodsGallery.root.scale.set(.42,.93,.42);
+ const corridor=new THREE.Vector3(19,4,-2);
+ woodsGallery.tick(corridor,0,1);
+ for(let i=1;i<=3;i++)assert(cutaway.has('Gallery '+i),'front gallery must clear the local camera on every level');
+ cutaway.clear();woodsGallery.tick(corridor,0,1,true);
+ assert.equal(cutaway.size,0,'walking through a room keeps its walls solid');
+ woodsGallery.build('meadow','clear',false);
  const places=createHabitats(THREE,new THREE.Group(),{seeded,compact:true,nature,fadeObstruction:S.fadeObstruction,clearFade:S.clearFade});
  for(const name of ['cave','rooftop','orbit','aurora']){
   places.build(name,'test',true,()=>({height:0}));
@@ -188,6 +199,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   terrainShadows+section(' const hash2=', ' // The islet in the lake')+
   section(' function buildTerrain(', ' // A campfire')+
   section(' function setGroundAt(', ' function placeSet(')+
+  section('function cascadeMaterial(', '// Each limb waits')+
   section(' const neighbours=', ' const contacts=createMovingBodies')+
   `return place=>{
     const pl=env.pl=PLACE[place]||locations[place].land,c=new THREE.Color(pl.ground);env.place=place;

@@ -58,87 +58,43 @@ function builder(group){
 
 // A cutaway court lets the tree reach the light. The surrounding rooms
 // stay below the uneven ridge, leaving an open ramp on the approach side.
-export function underground(studio,world,seat,sample){
- const vault=seat.palette.route==='vault',variant=seat.setting.variant;
- const room=variant==='backrooms',mine=variant==='mine',ice=variant==='ice';
- const group=new T.Group(),rand=studio.seeded('underground '+seat.id);
- const floor=sample(seat.x,seat.z).height;
- group.position.set(seat.x,floor,seat.z);
- group.name=room?'Atrium':vault?'Sunken tomb':'Cavern mouth';world.add(group);
+export function tomb(world,seat){
+ const group=new T.Group();
+ group.name='Sunken tomb';group.position.set(seat.x,seat.floor,seat.z);world.add(group);
  const volumes=group.userData.walkVolumes=[],build=builder(group),b=build.piece;
- const wall=room?'#cab463':mine?'#886143':vault?'#817267':ice?'#80c8dc':'#635969';
- const detail=room?'#f5eac3':vault?'#bc9252':'#937a62';
- if(vault){
-  b('box',room?'#b39649':'#74655c',0,-.034,0,9.8,.1,9.8);
-  for(let f=0;f<(room?3:1);f++){
-   const h=f*2.32;
-   for(let j=0;j<4;j++){
-    const a=j*PI/2;
-    const slab=(c,x,y,z,w,t,d,lit=false)=>{
-     b('box',c,x*cos(a)+z*sin(a),y+h,z*cos(a)-x*sin(a),w,t,d,a,0,lit);
-    };
-    for(const sign of [-1,1]){
-     const width=j===0?3.65:5,x=(5-width*.5)*sign;
-     slab(wall,x,1.1,4.98,width,2.32,.2);
-     slab(detail,x,2.27,4.05,width,.14,2.18);
-     slab(room?'#fffad2':'#fec674',x,2.18,3.83,.8,.045,.34,true);
-     for(let k=0;k<3;k++)slab(detail,sign*(1.6+k*1.34),1.1,4.85,.033,2.2,.045);
-     if(room){
-      for(let j=0;j<18;j++)slab('#baa459',x+width*((j+.5)/18-.5),1.1,4.865,.022,2.17,.02);
-      slab('#8b7438',x,.064,4.827,width,.128,.07);
-      for(let k=0;k<6;k++)slab('#dcc369',x+width*((k+.5)/6-.5),1.16,4.842,.042,.18,.022);
-     }else{
-      for(let k=0;k<5;k++)slab('#5f5047',x,.12+k*.47,4.872,width,.021,.056);
-      slab('#6c4632',sign*2.85,1.08,4.748,1.24,2.15,.13);
-      slab('#ab7938',sign*2.85,1.16,4.658,.087,2.16,.06);
-     }
-     if(!f)volumes.push([x*cos(a)+4.98*sin(a),0,4.98*cos(a)-x*sin(a),width,2.3,.2,'box',a]);
-    }
-    for(const x of [-2.87,2.87]){
-     slab(wall,x,1.1,3.4,.62,2.28,.66);
-     slab(detail,x,2.06,3.4,.84,.18,.86);
-     if(!f)volumes.push([x*cos(a)+3.4*sin(a),0,3.4*cos(a)-x*sin(a),.62,2.3,.66,'box',a]);
-    }
-   }
-  }
- }else{
-  const shape=studio.nature.rock(3,4);
-  const m=new T.MeshStandardMaterial({color:wall,roughness:.89});
-  const ridge=new T.InstancedMesh(shape,m,42),o=new T.Object3D();
-  for(let i=0;i<42;i++){
-   const a=.65+4.98*(i%21)/20,r=i<21?4.2:4.93;
-   const x=r*sin(a),z=r*cos(a),h=3.45+rand()*2.61;
-   o.position.set(x,1.25,z);o.rotation.set(.12*sin(a),a,.17*cos(a));
-   o.scale.set(1.05+rand()*.26,h*.61,1.12);o.updateMatrix();ridge.setMatrixAt(i,o.matrix);
-   ridge.setColorAt(i,new T.Color().setScalar(.72+rand()*.59));
-  }
-  ridge.castShadow=ridge.receiveShadow=true;group.add(ridge);
-  ridge.userData.walkRock=true;
-  group.userData.walkVolumes=undefined;
-  if(!mine&&variant!=='limestone'){
-   const crystal=new T.InstancedMesh(new T.OctahedronGeometry(1,0),
-    new T.MeshStandardMaterial({color:ice?'#99ebf0':'#c6a2ff',metalness:.22,roughness:.19,emissive:ice?'#1b586d':'#482978'}),50);
-   for(let i=0;i<50;i++){
-    const a=.68+rand()*4.96,r=2.33+rand(),h=.3+1.14*rand();
-    o.position.set(r*sin(a),h*.54,r*cos(a));o.rotation.set(.56*cos(i),a,.65*sin(i));
-    o.scale.set(.18,h,.19);o.updateMatrix();crystal.setMatrixAt(i,o.matrix);
-   }
-   crystal.castShadow=true;crystal.userData.walkRock=true;group.add(crystal);
-  }
+ const wall='#817267',detail='#bc9252';
+ b('box','#74655c',0,-.034,0,9.8,.1,9.8);
+for(let j=0;j<4;j++){
+ const a=j*PI/2;
+ const slab=(c,x,y,z,w,t,d,lit=false)=>{
+  b('box',c,x*cos(a)+z*sin(a),y,z*cos(a)-x*sin(a),w,t,d,a,0,lit);
+ };
+ for(const sign of [-1,1]){
+  const width=j===0?3.65:5,x=(5-width*.5)*sign;
+  slab(wall,x,1.1,4.98,width,2.32,.2);
+  slab(detail,x,2.27,4.05,width,.14,2.18);
+  slab('#fec674',x,2.18,3.83,.8,.045,.34,true);
+  for(let k=0;k<3;k++)slab(detail,sign*(1.6+k*1.34),1.1,4.85,.033,2.2,.045);
+  for(let k=0;k<5;k++)slab('#5f5047',x,.12+k*.47,4.872,width,.021,.056);
+  slab('#6c4632',sign*2.85,1.08,4.748,1.24,2.15,.13);
+  slab('#ab7938',sign*2.85,1.16,4.658,.087,2.16,.06);
+  volumes.push([x*cos(a)+4.98*sin(a),0,4.98*cos(a)-x*sin(a),width,2.3,.2,'box',a]);
  }
+ for(const x of [-2.87,2.87]){
+  slab(wall,x,1.1,3.4,.62,2.28,.66);
+  slab(detail,x,2.06,3.4,.84,.18,.86);
+  volumes.push([x*cos(a)+3.4*sin(a),0,3.4*cos(a)-x*sin(a),.62,2.3,.66,'box',a]);
+ }
+}
  for(let j=0;j<3;j++){
-  const z=3.58+j*1.16,c=room?'#efe7c0':wall;
+  const z=3.58+j*1.16,c=wall;
   for(const x of [-1.39,1.39]){
    b('box',c,x,1.41,z,.34,3.34,.39);
-   if(vault)volumes.push([x,0,z,.34,3.1,.39,'box']);
+   volumes.push([x,0,z,.34,3.1,.39,'box']);
    b('box',detail,x,2.63,z,.55,.21,.47);
-   b('box',room?'#fcffff':'#ffd078',x*.862,1.4,z,.12,.39,.18,0,0,true);
+   b('box','#ffd078',x*.862,1.4,z,.12,.39,.18,0,0,true);
   }
   b('box',c,0,2.96,z,3.8,.36,.6);
- }
- if(mine){
-  for(let j=0;j<14;j++)b('box','#513532',0,.055,1.42+j*.32,1.8,.085,.16);
-  for(const x of [-.57,.57])b('box','#4a4746',x,.15,3.5,.102,.137,4.35);
  }
  build.finish();
 }

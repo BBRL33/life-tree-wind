@@ -1,6 +1,6 @@
 import {createUnderstory} from './understory.js?v=93';
 // The scene owns simulation, growth and camera. Each backend owns its surface.
-const presets={
+export const presets={
  low:   {ratio:.86,pixels:1100000,shadow:1024,mirror:320,density:.46,steps:8,fps:30},
  medium:{ratio:1.16,pixels:2000000,shadow:1536,mirror:512,density:.78,steps:12,fps:45},
  high:  {ratio:1.65,pixels:3200000,shadow:2048,mirror:768,density:1,steps:20,fps:60},

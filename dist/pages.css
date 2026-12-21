@@ -63,6 +63,7 @@ input::placeholder{color:var(--ink-2);opacity:.78}
 .grove-tabs,.grove-tools{padding:4px;gap:3px;background:var(--well);border:1px solid var(--line);border-radius:22px;flex-wrap:nowrap}
 .grove-tabs button,.grove-tools button{font-size:13px;border:0;background:transparent;color:var(--ink);padding:6px 14px;border-radius:18px}
 .grove-tabs button[aria-pressed=true],.grove-tools button:hover:not(:disabled){color:var(--paper);background:var(--brand)}
+.woods-quality select{width:8em;padding:7px 27px 7px 11px;border-radius:12px;font:inherit;color:var(--ink);background-color:var(--well);border:1px solid var(--line)}
 #woodsWorld{height:clamp(420px,60vh,675px);position:relative;overflow:hidden;isolation:isolate;touch-action:none;background:var(--well)}
 #woodsWorld:fullscreen{height:100dvh;width:100vw}
 #woodsWorld.expanded{position:fixed;inset:0;height:100dvh;z-index:80}

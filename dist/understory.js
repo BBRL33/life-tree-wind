@@ -42,8 +42,8 @@ export function layers(place,season,variant){
 
 // Pack by spatial cell as well as species so orbiting can cull whole
 // patches. Each cell uses hysteresis to avoid toggling detail at the cutoff.
-export function createUnderstory(T,land,nature,floor,seeded,dress){
- const group=new T.Group(),library=new Map(),batches=[];
+export function createUnderstory(T,land,nature,floor,seeded,dress,library=new Map()){
+ const group=new T.Group(),batches=[];
  const groundNormal=new T.Vector3(),up=new T.Vector3(0,1,0);
  group.name='Woodland floor';group.position.y=floor;land.add(group);
  const shadeGeometry=new T.PlaneGeometry().rotateX(-Math.PI/2),shadeMat=nature.contact();
@@ -169,5 +169,5 @@ export function createUnderstory(T,land,nature,floor,seeded,dress){
    if(near!==b.near){b.mesh.geometry=b.levels[+near];b.near=near;}
   }
  }
- return {build,update,group,get pending(){return pending;}};
+ return {build,update,group,cancel(){generation++;pending=false;},get pending(){return pending;}};
 }

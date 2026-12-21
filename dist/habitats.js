@@ -1,6 +1,6 @@
 // Local scenery shares the root's ground transform. Keep material and
 // geometry ownership here so switching scenes also releases GPU resources.
-export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature,contacts,pondDepth=0}){
+export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature,contacts,pondDepth=0,woods=false}){
  const root=new T.Group(),obstacles=[],animate=[];
  const eye=new T.Vector3(),ray=new T.Ray(),hit=new T.Vector3();
  const targets=[new T.Vector3(0,.4,0),new T.Vector3(0,6,0),new T.Vector3(2,3,1),new T.Vector3(-2,3,-1)];
@@ -62,7 +62,15 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    const glass=(g,w,h,z,dy,roll=0)=>{
     const p=add(new T.Mesh(box,pane),0,dy,0,g);p.scale.set(w,h,z);p.rotation.z=roll;
    };
-   glass(side,.04,8,22,4);glass(end,16,8,.04,4);
+   const entrance=woods&&sign===1;
+   glass(side,.04,8,22,4);
+   if(entrance){
+    for(const s of [-1,1]){
+     const panel=add(new T.Mesh(box,pane),s*4.98,4,0,end);
+     panel.scale.set(6.04,8,.04);
+    }
+    glass(end,4,4,.04,6);
+   }else glass(end,16,8,.04,4);
    glass(pitch,Math.sqrt(80),.04,22,10,-sign*Math.atan(.5));
    for(let i=-11;i<=11;i+=2){
     ribs.push([0,4,i,.12,8,.12,iron]);
@@ -70,10 +78,13 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
    for(let i=-8;i<=8;i+=2){
     const h=12-.5*Math.abs(i);
+    if(entrance&&!i){bars.push([0,8,0,.12,8,.12,iron]);continue;}
     bars.push([i,h/2,0,.12,h,.12,iron]);
    }
    for(const y of [.5,3.9,8]){
-    ribs.push([0,y,0,.12,.13,22,iron]);bars.push([0,y,0,16,.13,.12,iron]);
+    ribs.push([0,y,0,.12,.13,22,iron]);
+    if(entrance&&y<3)for(const s of [-1,1])bars.push([s*5,y,0,6,.13,.12,iron]);
+    else bars.push([0,y,0,16,.13,.12,iron]);
    }
    for(const u of [-1,0,1])rafters.push([u*3.94,10-sign*u*1.97,0,.1,.1,22,iron]);
    batch(box,frame,ribs,side);batch(box,frame,bars,end);batch(box,frame,rafters,pitch);
@@ -417,13 +428,15 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   }else if(id==='salt'){
    for(let a=-9;a<=9;a++)for(let b=-9;b<=9;b++){
     const x=a*1.73+(b%2)*.865,z=b*1.5;
-    push('hex',x,.016,z,.987,.038,.987,pick(['#e5e0d7','#d5d9db','#efeee6']));
+    if(woods&&!clearance(x,z))continue;
+    push('hex',x,woods?soil(x,z).height+.016:.016,z,.987,.038,.987,pick(['#e5e0d7','#d5d9db','#efeee6']));
    }
   }else if(id==='ruins'||id==='aqueduct'||id==='arch'){
    const arch=id==='arch',ruins=id==='ruins',width=arch?5.1:2.34;
    const z=arch?-5.8:-8,span=arch?1:5;
    for(let j=-span;j<=span;j++){
     const x=(2*j+1)*width,base=soil(x,z).height,h=(arch?5:ruins?2.5+rand()*4:5.5);
+    if(woods&&Math.abs(x)>16)continue;
     cluster(x,z,width,8);
     const low=Math.min(base,h-.4);
     if(arch)blob(x,(h+low)*.5,z,1.74,h-low,1.43,'#ad6244');
@@ -1020,7 +1033,13 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   for(let level=0;level<3;level++)for(let side=0;side<4;side++){
    const y=pitch*level,a=side*Math.PI/2,reach=(span+edge)*.5;
    const g=group(Math.sin(a)*reach,Math.cos(a)*reach,span,pitch,true);
-   g.rotation.y=a;g.userData.enclosure=true;g.name='Gallery '+(level+1);
+   g.rotation.y=a;g.userData.enclosure=!woods;g.name='Gallery '+(level+1);
+   if(woods){
+    // All three floors on this side cut away together in orbit view.
+    const size=new T.Vector3(side%2?span-edge:2*span,3*pitch,side%2?2*edge:span-edge);
+    const middle=new T.Vector3(g.position.x,1.5*pitch,g.position.z);
+    g.userData.slices=[new T.Box3().setFromCenterAndSize(middle,size)];
+   }
    const parts=[],walls=[],tubes=[],short=[];
    const depth=span-edge,width=side%2?edge*2:span*2;
    const panel=(x,b,z,w,h,d,c)=>parts.push([x,y+b,z-reach,w,h,d,c]);
@@ -1036,9 +1055,12 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    };
    panel(0,pitch-.087,reach,width,.168,depth,ceiling);
    panel(0,pitch-.009,reach,width,.029,depth,'#998549');
-   paper(0,span-.19,width,.3);
+   const open=woods&&!level&&!side;
+   if(open)for(const s of [-1,1])paper(s*(width/4+1.5),span-.19,width/2-3,.3);
+   else paper(0,span-.19,width,.3);
    for(let i=-2;i<=2;i++){
     const x=i*3.17;
+    if(open&&!i)continue;
     paper(x+.71,edge+.62,.52,.94);
     paper(x-.61+(level%2)*.77,edge+4.11,.19,4.91);
     if((side+level+i)%2===0)paper(x+.21,edge+6.4,1.78,.23);
@@ -1067,7 +1089,9 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    panels.push([x,3*pitch-.087,z,edge/5-.012,.18,edge/5-.012,ceiling]);
    if(i%3===0&&j%3===0)bulbs.push([x,3*pitch-.21,z,1.2,.069,.48,'#fff9d9']);
   }
-  roof.userData.enclosure=true;
+  // Woods also has an overhead view. Only the centre ceiling panel
+  // occludes the tree from above. In Walk the entire room stays enclosed.
+  roof.userData.enclosure=!woods;
   batch(unit,trim,panels,roof);batch(unit,steady,bulbs,roof);
   // Keep a continuous backing behind the seams between tile panels.
   const liner=[[0,pitch*3+.09,0,36.4,.184,36.4,ceiling]];
@@ -1075,7 +1099,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    liner.push([s*18.08,pitch*1.5,0,.2,pitch*3+.2,36.4,dark],
     [0,pitch*1.5,s*18.08,36.4,pitch*3+.2,.2,dark]);
   }
-  batch(unit,trim,liner).name='Atrium enclosure';
+  if(!woods)batch(unit,trim,liner).name='Atrium enclosure';
   add(new T.PointLight('#ffedaa',27,18),0,7.49,0);
   const flicker=add(new T.PointLight('#fff5c2',12,6),-3.17,5.27,8.42);
   animate.push(t=>{
@@ -1700,7 +1724,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    mesh.castShadow=type!=='light'&&type!=='tarmac';
   }
  }
- function roof(random,night,architecture,variant){
+ function roof(random,night,architecture,variant,skyline){
   const boxes=[],lights=[],towers=[],lit=night?1:.55;
   const glazing=[[],[],[]],equipment=[],louvres=[],cylinders=[];
   const facadeRandom=seeded('roof details '+architecture);
@@ -1757,114 +1781,120 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
   }
   const box=(...r)=>boxes.push(r);
-  // The terrace ends at a parapet. The tower continues down to the
-  // streets, with the neighbouring rooftops at different elevations.
-  box(0,-46.22,0,18,92,16,'#304050');
-  box(0,-.13,0,18.3,.24,16.3,'#969799');
-  for(let i=-8;i<9;i++)for(let j=-7;j<8;j++)
-   box(i,-.025,j,.987,.05,.987,(i+j)%2?'#adaeac':'#b6b6b2');
-  for(const s of [-1,1]){
-   box(0,.24,s*7.8,18,.5,.34,'#73828b');box(s*8.8,.24,0,.35,.5,16,'#73828b');
-   for(const y of [.75,1.04]){
-    box(0,y,s*7.8,17.7,.052,.052,'#283844');box(s*8.8,y,0,.052,.052,15.6,'#283844');
-   }
-   for(let i=-8;i<=8;i+=2){
-    box(i,.75,s*7.8,.06,.64,.06,'#314553');box(s*8.8,.75,i,.06,.64,.06,'#314553');
-    box(i,.399,s*7.624,.637,.139,.089,'#263844');
-    box(i,.47,s*7.604,.668,.026,.156,'#354b58');
-    lights.push([i,.395,s*7.57,.52,.053,.028,'#ffcc79']);
-   }
-  }
-  for(const [r,h,y,c] of [[1.78,.22,.1,'#616974'],[1.86,.09,.23,'#b0b6b5'],[1.64,.04,.29,'#504136']])
-   add(new T.Mesh(new T.CylinderGeometry(r,r,h,48),solid(c)),0,y,0);
-  const steel='#526169',rim='#b1beb8',dark='#28363d';
-  const access=group(-5.98,-5.09,2.6,4.7,true),hut=[];
-  access.name='Rooftop access';
-  hut.push([0,1.58,0,3.57,3.16,2.9,'#9a9a92'],[0,3.22,0,3.78,.19,3.08,steel],
-   [0,3.36,0,3.92,.09,3.21,rim],[-.32,1.18,1.48,1.39,2.36,.18,dark],
-   [-.32,1.18,1.58,1.23,2.18,.09,'#4e6766'],[-.28,1.69,1.637,.79,.55,.032,'#9eb9b1'],
-   [.11,1.08,1.65,.22,.066,.091,rim],[-.32,.056,1.71,1.56,.12,.62,'#777e78']);
-  for(let j=0;j<7;j++)hut.push([1.06,1.78+j*.088,1.5,.54,.058,.092,steel]);
-  for(const y of [.19,2.81])hut.push([0,y,0,3.66,.12,2.98,rim]);
-  for(const k of [-1,1]){
-   hut.push([k*1.72,1.6,1.52,.063,3.23,.066,steel],[1.84,1.92,-.53+k*.31,.068,3.91,.076,steel]);
-   for(let n=0;n<11;n++)if(k===1)hut.push([1.85,.36+n*.33,-.53,.079,.049,.64,steel]);
-  }
-  batch(new T.BoxGeometry(),solid('#ffffff'),hut,access);
-  const vents=[],ducts=[],herbs=[],grasses=[],flowers=[],canes=[];
-  for(const z of [-4.92,-2.96,-1]){
-   const x=6.99;
-   box(x,.65,z,1.8,1.21,1.67,'#86918f');box(x,1.26,z,1.88,.12,1.78,rim);
-   box(x,.66,z+.848,1.53,.87,.043,dark);
-   for(let j=0;j<10;j++)box(x,.27+j*.083,z+.88,1.51,.028,.082,steel);
-   vents.push([x,1.34,z,.663,.061,.663,dark],[x,1.43,z,.13,.09,.13,steel]);
-   for(let j=-6;j<=6;j++){
-    const d=j*.09;
-    box(x+d,1.396,z,.021,.025,2*Math.sqrt(.41-d*d),rim);
-   }
-   for(let j=0;j<6;j++)box(x,1.379,z,.087,.014,1.19,steel,0,j*Math.PI/6);
-   ducts.push([x-1.31,.39,z,.094,.89,.094,steel,Math.PI/2]);
-  }
-  for(const x of [5.21,5.47])ducts.push([x,.39,-3.55,.088,6.57,.088,steel,0,0,Math.PI/2]);
-  for(const x of [-7.79,7.79])for(const z of [3.28,5.92]){
-   box(x,.34,z,1.42,.66,2.42,steel);box(x,.66,z,1.26,.087,2.27,'#524437');
-   for(let j=0;j<4;j++)box(x,.17+j*.128,z,1.48,.096,2.46,'#986948');
-   // Rooted, branching sprays surround taller seeded grasses. Each bed
-   // has its own planting pattern, independent of the skyline seed.
-   const plant=seeded('terrace '+x+' '+z);
-   for(let j=0;j<9;j++){
-    const u=x+(j%2?.27:-.27)+plant()*.1,v=z-1+j*.244;
-    const h=.37+plant()*.35;
-    herbs.push([u,.70,v,.34,h,.36,j%3?'#72a15a':'#588450',0,plant()*tau]);
-   }
-   for(let j=0;j<26;j++){
-    const u=x+plant()*1.1-.55,v=z+plant()*2-.99,h=.42+plant()*.62;
-    grasses.push([u,.696,v,.24,h,.28,j%3?'#799447':'#b3af62',0,plant()*tau]);
-    if(j%3)continue;
-    const top=.72+h*.84,dx=.08*(plant()-.5);
-    canes.push([u+dx/2,(top+.7)/2,v,.006,top-.7,.006,'#4b693b',-dx/(top-.7)]);
-    flowers.push([u+dx,top,v,.086,.089,.086,j%2?'#ede3bc':'#d6adcf',plant()*.38,plant()*tau]);
-   }
-   for(const a of [-1,1])for(const b of [-1,1]){
-    box(x+a*.723,.35,z+b*1.2,.062,.71,.06,dark);
-    box(x+a*.684,.676,z+b*.59,.096,.055,1.19,rim);
-   }
-  }
-  if(variant==='detail'){
-   // Boardwalk and two coin-operated viewing scopes.
-   for(let j=-17;j<=17;j++)box(j*.254,.055,-6.28,.24,.104,2.52,'#9b7556');
-   for(const x of [-2.62,2.62]){
-    vents.push([x,.24,-6.38,.38,.22,.38,steel],[x,.89,-6.38,.086,1.48,.086,rim],[x,1.39,-6.38,.21,.31,.21,steel]);
-    for(const s of [-1,1]){
-     const u=x+s*.16;
-     ducts.push([u,1.7,-6.38,.162,.67,.162,rim,0,0,Math.PI/2],[u,1.7,-6.71,.128,.08,.128,dark,0,0,Math.PI/2],
-      [u,1.7,-6.01,.087,.14,.087,dark,0,0,Math.PI/2]);
+  const steel='#526169';
+  if(!skyline)terrace();
+  function terrace(){
+   // The terrace ends at a parapet. The tower continues down to the
+   // streets, with the neighbouring rooftops at different elevations.
+   box(0,-46.22,0,18,92,16,'#304050');
+   box(0,-.13,0,18.3,.24,16.3,'#969799');
+   for(let i=-8;i<9;i++)for(let j=-7;j<8;j++)
+    box(i,-.025,j,.987,.05,.987,(i+j)%2?'#adaeac':'#b6b6b2');
+   for(const s of [-1,1]){
+    box(0,.24,s*7.8,18,.5,.34,'#73828b');box(s*8.8,.24,0,.35,.5,16,'#73828b');
+    for(const y of [.75,1.04]){
+     box(0,y,s*7.8,17.7,.052,.052,'#283844');box(s*8.8,y,0,.052,.052,15.6,'#283844');
+    }
+    for(let i=-8;i<=8;i+=2){
+     box(i,.75,s*7.8,.06,.64,.06,'#314553');box(s*8.8,.75,i,.06,.64,.06,'#314553');
+     box(i,.399,s*7.624,.637,.139,.089,'#263844');
+     box(i,.47,s*7.604,.668,.026,.156,'#354b58');
+     lights.push([i,.395,s*7.57,.52,.053,.028,'#ffcc79']);
     }
    }
-  }
-  for(const [kind,rows] of [['shrub',herbs],['grass',grasses],['flower',flowers]]){
-   batch(nature.plant(kind,2),nature.leaves(),rows).name='Terrace '+kind;
-  }
-  batch(new T.CylinderGeometry(.55,1,1,7),solid('#ffffff'),canes).name='Flower stems';
-  if(night){
-   for(const x of [-6.8,6.8]){
-    const light=new T.SpotLight('#ffce91',6.8,5,1.07,.77,2);
-    add(light,x,.52,7.51);add(light.target,x,0,6.12);
+   for(const [r,h,y,c] of [[1.78,.22,.1,'#616974'],[1.86,.09,.23,'#b0b6b5'],[1.64,.04,.29,'#504136']])
+    add(new T.Mesh(new T.CylinderGeometry(r,r,h,48),solid(c)),0,y,0);
+   const rim='#b1beb8',dark='#28363d';
+   const access=group(-5.98,-5.09,2.6,4.7,true),hut=[];
+   access.name='Rooftop access';
+   hut.push([0,1.58,0,3.57,3.16,2.9,'#9a9a92'],[0,3.22,0,3.78,.19,3.08,steel],
+    [0,3.36,0,3.92,.09,3.21,rim],[-.32,1.18,1.48,1.39,2.36,.18,dark],
+    [-.32,1.18,1.58,1.23,2.18,.09,'#4e6766'],[-.28,1.69,1.637,.79,.55,.032,'#9eb9b1'],
+    [.11,1.08,1.65,.22,.066,.091,rim],[-.32,.056,1.71,1.56,.12,.62,'#777e78']);
+   for(let j=0;j<7;j++)hut.push([1.06,1.78+j*.088,1.5,.54,.058,.092,steel]);
+   for(const y of [.19,2.81])hut.push([0,y,0,3.66,.12,2.98,rim]);
+   for(const k of [-1,1]){
+    hut.push([k*1.72,1.6,1.52,.063,3.23,.066,steel],[1.84,1.92,-.53+k*.31,.068,3.91,.076,steel]);
+    for(let n=0;n<11;n++)if(k===1)hut.push([1.85,.36+n*.33,-.53,.079,.049,.64,steel]);
    }
-   add(new T.PointLight('#ffce91',2,3.5),-6.27,2.58,-3.25);
-   box(-6.27,2.62,-3.45,.65,.18,.165,dark);
-   lights.push([-6.27,2.56,-3.363,.54,.081,.063,'#ffe6b5']);
+   batch(new T.BoxGeometry(),solid('#ffffff'),hut,access);
+   const vents=[],ducts=[],herbs=[],grasses=[],flowers=[],canes=[];
+   for(const z of [-4.92,-2.96,-1]){
+    const x=6.99;
+    box(x,.65,z,1.8,1.21,1.67,'#86918f');box(x,1.26,z,1.88,.12,1.78,rim);
+    box(x,.66,z+.848,1.53,.87,.043,dark);
+    for(let j=0;j<10;j++)box(x,.27+j*.083,z+.88,1.51,.028,.082,steel);
+    vents.push([x,1.34,z,.663,.061,.663,dark],[x,1.43,z,.13,.09,.13,steel]);
+    for(let j=-6;j<=6;j++){
+     const d=j*.09;
+     box(x+d,1.396,z,.021,.025,2*Math.sqrt(.41-d*d),rim);
+    }
+    for(let j=0;j<6;j++)box(x,1.379,z,.087,.014,1.19,steel,0,j*Math.PI/6);
+    ducts.push([x-1.31,.39,z,.094,.89,.094,steel,Math.PI/2]);
+   }
+   for(const x of [5.21,5.47])ducts.push([x,.39,-3.55,.088,6.57,.088,steel,0,0,Math.PI/2]);
+   for(const x of [-7.79,7.79])for(const z of [3.28,5.92]){
+    box(x,.34,z,1.42,.66,2.42,steel);box(x,.66,z,1.26,.087,2.27,'#524437');
+    for(let j=0;j<4;j++)box(x,.17+j*.128,z,1.48,.096,2.46,'#986948');
+    // Rooted, branching sprays surround taller seeded grasses. Each bed
+    // has its own planting pattern, independent of the skyline seed.
+    const plant=seeded('terrace '+x+' '+z);
+    for(let j=0;j<9;j++){
+     const u=x+(j%2?.27:-.27)+plant()*.1,v=z-1+j*.244;
+     const h=.37+plant()*.35;
+     herbs.push([u,.70,v,.34,h,.36,j%3?'#72a15a':'#588450',0,plant()*tau]);
+    }
+    for(let j=0;j<26;j++){
+     const u=x+plant()*1.1-.55,v=z+plant()*2-.99,h=.42+plant()*.62;
+     grasses.push([u,.696,v,.24,h,.28,j%3?'#799447':'#b3af62',0,plant()*tau]);
+     if(j%3)continue;
+     const top=.72+h*.84,dx=.08*(plant()-.5);
+     canes.push([u+dx/2,(top+.7)/2,v,.006,top-.7,.006,'#4b693b',-dx/(top-.7)]);
+     flowers.push([u+dx,top,v,.086,.089,.086,j%2?'#ede3bc':'#d6adcf',plant()*.38,plant()*tau]);
+    }
+    for(const a of [-1,1])for(const b of [-1,1]){
+     box(x+a*.723,.35,z+b*1.2,.062,.71,.06,dark);
+     box(x+a*.684,.676,z+b*.59,.096,.055,1.19,rim);
+    }
+   }
+   if(variant==='detail'){
+    // Boardwalk and two coin-operated viewing scopes.
+    for(let j=-17;j<=17;j++)box(j*.254,.055,-6.28,.24,.104,2.52,'#9b7556');
+    for(const x of [-2.62,2.62]){
+     vents.push([x,.24,-6.38,.38,.22,.38,steel],[x,.89,-6.38,.086,1.48,.086,rim],[x,1.39,-6.38,.21,.31,.21,steel]);
+     for(const s of [-1,1]){
+      const u=x+s*.16;
+      ducts.push([u,1.7,-6.38,.162,.67,.162,rim,0,0,Math.PI/2],[u,1.7,-6.71,.128,.08,.128,dark,0,0,Math.PI/2],
+       [u,1.7,-6.01,.087,.14,.087,dark,0,0,Math.PI/2]);
+     }
+    }
+   }
+   for(const [kind,rows] of [['shrub',herbs],['grass',grasses],['flower',flowers]]){
+    batch(nature.plant(kind,2),nature.leaves(),rows).name='Terrace '+kind;
+   }
+   batch(new T.CylinderGeometry(.55,1,1,7),solid('#ffffff'),canes).name='Flower stems';
+   if(night){
+    for(const x of [-6.8,6.8]){
+     const light=new T.SpotLight('#ffce91',6.8,5,1.07,.77,2);
+     add(light,x,.52,7.51);add(light.target,x,0,6.12);
+    }
+    add(new T.PointLight('#ffce91',2,3.5),-6.27,2.58,-3.25);
+    box(-6.27,2.62,-3.45,.65,.18,.165,dark);
+    lights.push([-6.27,2.56,-3.363,.54,.081,.063,'#ffe6b5']);
+   }
+   const conduits=batch(new T.CylinderGeometry(1,1,1,24),solid('#ffffff',{metalness:.48,roughness:.46}),ducts);
+   conduits.name='Conduits';
+   // Horizontal services and the viewing scopes have sideways axes.
+   conduits.userData.walkVolumes=ducts.map(([x,y,z,r,length,,,rz])=>
+    [x,y-r,z,rz?length:2*r,2*r,rz?2*r:length,'box']);
+   batch(new T.CylinderGeometry(1,1,1,16),solid('#ffffff'),vents).name='Terrace fittings';
   }
-  const conduits=batch(new T.CylinderGeometry(1,1,1,24),solid('#ffffff',{metalness:.48,roughness:.46}),ducts);
-  conduits.name='Conduits';
-  // Horizontal services and the viewing scopes have sideways axes.
-  conduits.userData.walkVolumes=ducts.map(([x,y,z,r,length,,,rz])=>
-   [x,y-r,z,rz?length:2*r,2*r,rz?2*r:length,'box']);
-  batch(new T.CylinderGeometry(1,1,1,16),solid('#ffffff'),vents).name='Terrace fittings';
   for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
    if(!i&&!j)continue;
    const x=i*16+(random()-.5)*3,z=j*15+(random()-.5)*3,r=Math.hypot(x,z);
-   const w=6+random()*5,d=6+random()*5,y=(r<23?-5:r<42?13:33)-random()*58;
+   const w=6+random()*5,d=6+random()*5,top=(r<23?-5:r<42?13:33)-random()*58;
+   const y=skyline?skyline(x,z,w,d,top):top;
+   if(y==null)continue;
    const historic=architecture==='european';
    const tint=historic?new T.Color('#96745e').lerp(new T.Color('#efd8ad'),random()):new T.Color('#1d3047').lerp(new T.Color('#728598'),random()*.7);
    const style=historic?2:random()<.57?0:1;
@@ -1912,21 +1942,22 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     return night?[13+reflected*.25,24+reflected*.29,36+reflected*.4]:[54+reflected,87+reflected,112+reflected];
    });
    const skin=new T.BoxGeometry();
-   const mesh=batch(skin,new T.MeshBasicMaterial({map,fog:false}),rows);
-   mesh.name='Curtain wall';mesh.castShadow=false;mesh.userData.walkVolumes=[];
+   const mesh=batch(skin,new T.MeshBasicMaterial({map,fog:!!skyline}),rows);
+   mesh.name='Curtain wall';mesh.castShadow=!!skyline;
+   mesh.userData.walkVolumes=skyline?rows.map(([x,y,z,w,h,d])=>[x,y-h/2,z,w,h,d,'box']):[];
   }
   // These buildings are entirely outside the playable terrace. Their
   // thousands of trim pieces must never become player blockers.
   const city=add(new T.Group());
   city.name='Rooftop skyline';city.userData.walkVolumes=[];
-  const fittings=solid('#ffffff',{fog:false,roughness:.64,metalness:.18});
+  const fittings=solid('#ffffff',{fog:!!skyline,roughness:.64,metalness:.18});
   if(equipment.length)batch(new T.BoxGeometry(),fittings,equipment,city).name='Parapets and facade frames';
   if(louvres.length)batch(new T.BoxGeometry(),fittings,louvres,city).name='Vent grilles';
   if(cylinders.length)batch(new T.CylinderGeometry(1,1,1,18),fittings,cylinders,city).name='Cooling fans and water tanks';
-  batch(nature.masonry(),solid('#ffffff'),boxes);
-  batch(new T.BoxGeometry(),solid('#ffffff',{fog:false}),towers,city);
-  batch(new T.BoxGeometry(),new T.MeshBasicMaterial({color:new T.Color().setScalar(lit),fog:false}),lights,city);
-  add(new T.Mesh(new T.CircleGeometry(204,48).rotateX(-Math.PI/2),solid('#1d2734',{fog:false})),0,-91,0);
+  if(boxes.length)batch(nature.masonry(),solid('#ffffff'),boxes);
+  if(towers.length)batch(new T.BoxGeometry(),solid('#ffffff',{fog:!!skyline}),towers,city);
+  if(lights.length)batch(new T.BoxGeometry(),new T.MeshBasicMaterial({color:new T.Color().setScalar(lit),fog:!!skyline}),lights,city);
+  if(!skyline)add(new T.Mesh(new T.CircleGeometry(204,48).rotateX(-Math.PI/2),solid('#1d2734',{fog:false})),0,-91,0);
  }
  function cavern(random,variant){
   const ice=variant==='ice',mine=variant==='mine',lime=variant==='limestone';
@@ -1937,6 +1968,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   // The narrowing upper rings leave an opening directly over the crown.
   for(let i=0;i<18;i++){
    const a=i*tau/18,x=Math.sin(a),z=Math.cos(a);
+   if(woods&&z>.78)continue;
    const g=group(12*x,12*z,3.8,18,true),rows=[];
    for(let j=0;j<6;j++){
     const inset=j<3?random():1+(j-3)*2.1;
@@ -2120,9 +2152,9 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   build(place,key,night,sample=()=>({height:0,land:true}),clearance=()=>true,options={}){
    clear();const random=seeded(key+' '+place);
    const variant=options.variant||(place==='city'?'square':'');
-   if(place==='rooftop')roof(random,night,options.architecture,variant);
+   if(place==='rooftop')roof(random,night,options.architecture,variant,options.skyline);
    if(place==='town'){
-    neighbourhood(true,random,night);
+    if(!woods)neighbourhood(true,random,night);
     station(night,variant);
    }
    if(place==='cave')cavern(random,variant);

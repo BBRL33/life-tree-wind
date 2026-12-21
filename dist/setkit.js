@@ -657,7 +657,7 @@ export function clearFade(group){
  for(const m of f.copies.values())m.dispose();
  fades.delete(group);
 }
-export function fadeObstruction(group,blocked,dt=1/60,minimum=.05){
+export function fadeObstruction(group,blocked,dt=1/60,minimum=.05,instant=false){
  let f=fades.get(group);if(!blocked&&!f)return;
  if(!f){
   f={alpha:1,copies:new Map(),objects:[]};fades.set(group,f);
@@ -721,7 +721,7 @@ export function fadeObstruction(group,blocked,dt=1/60,minimum=.05){
   });
  }
  const goal=blocked?minimum:1;
- f.alpha+=(goal-f.alpha)*(1-Math.exp(-Math.min(dt,.08)*(blocked?12:9)));
+ f.alpha=instant?goal:f.alpha+(goal-f.alpha)*(1-Math.exp(-Math.min(dt,.08)*(blocked?12:9)));
  if(Math.abs(f.alpha-goal)<.002)f.alpha=goal;
  if(f.alpha===1){clearFade(group);return;}
  for(const [m,c] of f.copies){c.opacity=m.opacity*f.alpha;if(c.uniforms?.opacity)c.uniforms.opacity.value=c.opacity;c.color?.copy(m.color);c.emissiveIntensity=m.emissiveIntensity;}

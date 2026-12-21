@@ -82,9 +82,9 @@ $('addLocal').onclick=()=>{
  }catch(e){say(e.message);}
 };
 try{$('addLocal').hidden=!DodonaLibrary.list().length;}catch{}
-function selectTree(id){
+function selectTree(id,zoom=true){
  $('from').value=id;
- window.woodsStage?.select(id);
+ window.woodsStage?.select(id,zoom);
  for(const b of $('trees').querySelectorAll('.tree-pick'))b.setAttribute('aria-pressed',String(b.dataset.id===id));
  if($('to').value===id&&woods.trees.length>1)$('to').value=woods.trees.find(t=>t.id!==id).id;
  for(const g of $('grove').querySelectorAll('.woods-tree'))g.setAttribute('aria-pressed',String(g.dataset.id===id));
@@ -94,7 +94,7 @@ function render(){
  const n=woods.trees.length;
  $('count').textContent=n===1?'1 tree':n+' trees';
  $('connections').textContent=woods.links.length===1?'1 connection':woods.links.length+' connections';
- $('guide').textContent=n<2?'Add two or more trees to make a connection.':'Select a tree to choose where Walk and playback start.';
+ $('guide').textContent=n<2?'Add two or more trees to make a connection.':'Select a tree for a closer look and to start Walk or playback there.';
  $('from').disabled=$('dockKit').disabled=$('exportWoods').disabled=!n;
  $('to').disabled=$('meaning').disabled=n<2;
  const oldFrom=$('from').value,oldTo=$('to').value;$('title').value=woods.title;$('key').value=woods.key;$('tempo').value=woods.tempo;$('trees').replaceChildren();$('links').replaceChildren();$('from').replaceChildren();$('to').replaceChildren();$('grove').replaceChildren();if(woods.trees.length){const xs=woods.trees.map(t=>t.x),ys=woods.trees.map(t=>t.y),x=Math.min(...xs)-170,y=Math.min(...ys)-210;$('grove').setAttribute('viewBox',`${x} ${y} ${Math.max(...xs)-x+170} ${Math.max(...ys)-y+95}`);}$('empty').hidden=!!woods.trees.length;$('play').disabled=!woods.trees.length;$('connect').disabled=woods.trees.length<2;
@@ -114,7 +114,7 @@ function render(){
  number.textContent=woods.trees.indexOf(tree)+1;name.textContent=tree.design.title;
  label.append(number,name);const remove=document.createElement('button');remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+tree.design.title);remove.onclick=()=>{if(confirm('Remove '+tree.design.title+' and its connections from these woods?')){woods=W.remove(woods,tree.id);save();say('Tree removed from the collection.');}};row.append(label,remove);$('trees').append(row);for(const id of ['from','to']){const o=document.createElement('option');o.value=tree.id;o.textContent=tree.design.title;$(id).append(o);}}
  if(woods.trees.some(t=>t.id===oldFrom))$('from').value=oldFrom;if(woods.trees.some(t=>t.id===oldTo))$('to').value=oldTo;else if(woods.trees.length>1)$('to').selectedIndex=1;
- if(n)selectTree($('from').value);
+ if(n)selectTree($('from').value,false);
  drawWorld();
 }
 for(const key of Object.keys(Mu.KEYS)){const o=document.createElement('option');o.value=key;o.textContent=Mu.keyName(key);$('key').append(o);}

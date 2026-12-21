@@ -4,6 +4,7 @@ import {arrange,buildWorld} from './woods-world.js?v=93';
 
 import {createWalker,collectWalkShapes} from './walk.js?v=93';
 import {createWalkBody} from './walk-body.js?v=93';
+import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=93';
 import {entryFor} from './woods-routes.js?v=93';
 
 const $=id=>document.getElementById(id),V=T.Vector3;
@@ -12,6 +13,9 @@ function dispose(root,shared){
  const resources=new Set();
  root.traverse(o=>{
   if(o.isInstancedMesh)resources.add(o);
+  for(const mat of [].concat(o.material||[])){
+   if(mat.map?.userData.habitat||mat.userData.wildlife&&mat.map)resources.add(mat.map);
+  }
   for(const item of [o.geometry,o.customDepthMaterial,...[].concat(o.material||[])]){
    if(item&&!shared(item))resources.add(item);
   }
@@ -22,7 +26,7 @@ function dispose(root,shared){
 }
 
 export function mount(selectTree){
- const studio=createWoodsStudio();
+ const studio=createWoodsStudio(woodsQuality());
  const {renderer,scene,camera,controls,sun,canvas}=studio;
  const host=$('woodsWorld'),pins=$('grovePins'),loading=$('woodsLoading');
  let seats=[],world=new T.Group(),links=new T.Group(),selection=null,sounding=null;
@@ -30,24 +34,26 @@ export function mount(selectTree){
  let ticks=[],elapsed=0,last=0,span=6,range=14,center=new V(),size=new V();
  let motion=!window.DodonaUI.reduced();
  const hemisphere=new T.HemisphereLight('#fff9ef','#9eab9a',1.76);
- scene.add(world,links,sun,sun.target,hemisphere);
+ scene.add(world,links,sun,sun.target,hemisphere,studio.rim);
  sun.intensity=2.36;sun.color.set('#fff2d6');sun.shadow.bias=-.00025;sun.shadow.normalBias=.028;
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
+ let lighting,flight,portrait,portraitRange;
  renderer.toneMappingExposure=1.13;
  camera.fov=39;camera.near=.08;camera.far=360;
  Object.assign(controls,{minDistance:2,maxPolarAngle:Math.PI*.48,enablePan:true,enableDamping:true,zoomSpeed:.95});
  const pointer=new T.Vector2(),ray=new T.Raycaster();
  let press,field,area,body,settingsHome;
- const settings=$('settingsMenu'),ride=$('ride'),sea=new T.Color('#12667a'),orbit=new T.Color('#212140');
+ const settings=$('settingsMenu'),ride=$('ride');
+ qualityControl(settings,studio,invalidate);
  const selected=()=>seats.find(s=>s.id===selection)||seats[0];
  const walker=createWalker({
   camera,controls,host:$('stage3d'),ground:0,
   site:()=>({pl:{},entry:entryFor(selected()),trunkRadius:0,mapRadius:250}),
   surface:(x,z)=>field.walkSurface(x,z),
+  splash:studio.wake.splash,
   blocked:(x,z)=>field.blocked(x,z),
   colliders:range=>collectWalkShapes(T,world,range),
   contact(p,feet,h,dt,push){
-   for(const s of seats)if(s.contacts&&Math.hypot(s.x-p.x,s.z-p.z)<6){
+   for(const s of seats)if(s.contacts&&Math.hypot(s.x-p.x,s.z-p.z)<13){
     s.contacts.resolve({get x(){return p.x-s.x;},get z(){return p.z-s.z;}},feet,h,dt,push);
    }
   },
@@ -56,11 +62,11 @@ export function mount(selectTree){
     settingsHome=settings.parentNode;settings.removeAttribute('popover');$('pauseSettings').append(settings);
    }
    if(!body){body=createWalkBody(T);scene.add(body.root);}
-   links.visible=false;press=null;invalidate();
+   flight=null;links.visible=false;press=null;invalidate();
   },
   pose:s=>body.pose(s),
   deactivate(){
-   body.exit();links.visible=true;area=null;ride.hidden=true;
+   body.exit();links.visible=!portrait;area=null;ride.hidden=true;
    field.transport.reset();host.classList.remove('submerged');
    if(settingsHome){settingsHome.append(settings);settings.setAttribute('popover','auto');}
    caption();invalidate();
@@ -78,19 +84,15 @@ export function mount(selectTree){
  window.addEventListener('keydown',e=>{
   if(walker.active&&!walker.paused&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==='e')board();
  });
- function surroundings(){
+ function surroundings(dt){
   const {x,y,z}=camera.position,{transport}=field;
   const seat=walker.active?field.walkSurface(x,z).seat:null;
   const dive=seat?.palette.reef?T.MathUtils.smoothstep(-y,0,.84):0;
   const stop=walker.active?transport.near(camera.position):null;
-  const space=seat?.stop?.kind==='ship'?T.MathUtils.smoothstep(y,5,14):0;
+  const focused=walker.active?null:portrait;
+  field.walking=walker.active;
+  const space=(seat||focused)?.stop?.kind==='ship'?T.MathUtils.smoothstep(y,5,14):0;
   field.space.value=space;field.waterDepth.value=dive;
-  scene.fog.color.copy(field.mist).lerp(sea,dive).lerp(orbit,space);
-  scene.fog.density=T.MathUtils.lerp(walker.active?.031:.66/(range+17),.157,dive)+.052*space;
-  hemisphere.color.set('#fff9ef').lerp(sea,dive*.6).lerp(orbit,space*.62);
-  hemisphere.intensity=1.79-.53*dive;
-  sun.shadow.intensity=window.DodonaUI.shadowStrength()*.86;
-  sun.intensity=2.36-.63*space-.34*dive;
   if(area!==seat||host.classList.contains('submerged')!==(dive>0)){
    area=seat;host.classList.toggle('submerged',dive>0);caption();
   }
@@ -100,6 +102,7 @@ export function mount(selectTree){
    const hint=matchMedia('(pointer: coarse)').matches?action:'E · '+action;
    if(ride.textContent!==hint)ride.textContent=hint;
   }
+  return lighting({walking:walker.active,dt,motion,time:elapsed,dive,space,area,range,focused});
  }
  canvas.addEventListener('pointerdown',e=>{press=e.isPrimary&&e.button===0?[e.clientX,e.clientY]:null;});
  canvas.addEventListener('click',e=>{
@@ -138,7 +141,7 @@ export function mount(selectTree){
   for(const s of seats){
    v.copy(s.anchor).project(camera);
    const x=(.5+v.x/2)*w,y=(.5-v.y/2)*h;
-   s.pin.hidden=v.z>1||v.z< -1||x<0||x>w||y<0||y>h;
+   s.pin.hidden=!!portrait||v.z>1||v.z< -1||x<0||x>w||y<0||y>h;
    s.pin.style.transform='translate('+Math.round(x-13)+'px,'+Math.round(y-13)+'px)';
    s.pin.style.zIndex=s.id===(sounding||selection)?'2':'1';
   }
@@ -155,8 +158,47 @@ export function mount(selectTree){
   }
   caption();
  }
+ // Frame the saved crown rather than the surrounding buildings. Clicking
+ // a pin a second time returns to the overview without changing playback.
+ function frameTree(s,animate=true){
+  if(!field||!previousKey||!shown||walker.active||!s)return;
+  if(portrait===s&&animate){fit();return;}
+  const box=s.bounds.clone().applyMatrix4(s.model.matrixWorld),extent=box.getSize(new V());
+  const target=box.getCenter(new V());
+  const inside=s.palette.inside,reef=s.palette.reef;
+  const reach=Math.max(5,Math.max(extent.y+1.13,extent.x/camera.aspect+1.4)*1.61+extent.z*.28);
+  const bearing=s.stop?-.43:s.site.falls||s.site.cliffFalls?-.32:.19;
+  const direction=new V(inside?0:bearing,inside?.08:reef?1.23:.21,1).normalize();
+  // Look out from the entrance rather than down through a cave roof.
+  const distance=inside?Math.min(reach,Math.max(3.8,extent.y*.72+extent.z*.25)):reef?Math.max(reach,11):reach;
+  let fov=39;
+  if(inside){
+   target.x=s.x;target.z=s.z;
+   const span=Math.max(extent.y+.65,extent.x/camera.aspect+.45);
+   fov=T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(span*.55/(distance-.24*extent.z))),62,99);
+  }
+  const end=target.clone().addScaledVector(direction,distance);
+  end.y=Math.max(end.y,s.floor+2);
+  portrait=s;portraitRange=Math.max(20,end.distanceTo(target)*1.4);links.visible=false;
+  flight={start:camera.position.clone(),look:controls.target.clone(),end,target,from:camera.fov,fov,k:animate&&motion?0:1};
+  invalidate();
+ }
+ function advanceCamera(dt){
+  if(flight){
+   const f=flight;
+   f.k=Math.min(1,f.k+dt*1.24);
+   const k=T.MathUtils.smoothstep(f.k,0,1);
+   camera.position.lerpVectors(f.start,f.end,k);
+   camera.fov=T.MathUtils.lerp(f.from,f.fov,k);camera.updateProjectionMatrix();
+   camera.position.y+=Math.sin(k*Math.PI)*2.65;
+   controls.target.lerpVectors(f.look,f.target,k);
+   if(f.k===1)flight=null;
+  }
+  controls.update();
+ }
  function fit(){
   if(!seats.length||!host.clientWidth||!field||walker.active)return;
+  portrait=flight=null;links.visible=true;camera.fov=39;camera.updateProjectionMatrix();
   const box=new T.Box3();
   for(const t of seats){
    box.union(t.bounds.clone().applyMatrix4(t.model.matrixWorld));
@@ -172,23 +214,25 @@ export function mount(selectTree){
   camera.position.set(.045,tilt,1).normalize().multiplyScalar(range).add(center);
   controls.update();
   const reach=Math.max(size.x,size.z,size.y)*.76+7;
-  sun.target.position.copy(center);sun.position.copy(center).addScaledVector(new V(-.62,1,.57),reach+10);
-  Object.assign(sun.shadow.camera,{left:-reach,right:reach,top:reach,bottom:-reach,near:.5,far:reach*4+36});
-  sun.shadow.camera.updateProjectionMatrix();scene.fog.density=.46/(range+17);
+  field.center=center;field.reach=reach;
   invalidate();
  }
  function resize(){
   const w=host.clientWidth,h=host.clientHeight;
   if(!w||!h)return;
-  renderer.setSize(w,h,false);
+  studio.resize();
   camera.aspect=w/h;camera.updateProjectionMatrix();
-  fit();invalidate();
+  if(portrait&&!walker.active)frameTree(portrait,false);
+  else fit();
+  invalidate();
  }
  function clear(){
   if(walker.active)walker.exit();
+  for(const release of field?.cleanup||[])release();
+  studio.wake.clear();
   serial++;previousKey=null;field=null;$('walk').disabled=true;
   dispose(world,studio.shared);dispose(links,studio.shared);
-  seats=[];ticks=[];pins.replaceChildren();loading.hidden=false;
+  portrait=flight=null;seats=[];ticks=[];pins.replaceChildren();loading.hidden=false;
   cancelAnimationFrame(raf);raf=0;
  }
  async function update(woods){
@@ -196,7 +240,7 @@ export function mount(selectTree){
   if(previousKey===key){connect(woods);return;}
   clear();
   const ticket=serial,plans=arrange(woods.trees.map(t=>({...window.TreeModel.sceneOf(t.design),x:t.x,y:t.y})));
-  const budget=Math.min(7200,Math.round(22400/woods.trees.length));
+  const budget=Math.min(26000,Math.floor((matchMedia('(max-width: 820px)').matches?52000:112000)/woods.trees.length));
   loading.textContent='Growing the woods…';
   // Give bark, leaf veins and ground tiles time to arrive on a cold load.
   for(let n=0;!studio.loaded()&&ticket===serial&&n<70;n++)await new Promise(resolve=>setTimeout(resolve,25));
@@ -205,17 +249,24 @@ export function mount(selectTree){
    loading.textContent='Growing tree '+(i+1)+' of '+plans.length+'…';
    const tree=studio.growTree(t.design,budget);
    const bounds=new T.Box3().setFromObject(tree.model),extent=bounds.getSize(new V());
-   const scale=Math.min(1.55,(tree.setting.place==='reef'?4.77:8.3)/Math.max(1,extent.y),7.55/Math.max(1,extent.x,extent.z));
+   const interior=tree.setting.variant==='backrooms'||tree.setting.place==='cave';
+   const height=tree.setting.place==='reef'?4.77:interior?6.55:8.3;
+   const scale=Math.min(1.55,height/Math.max(1,extent.y),(interior?5.25:7.55)/Math.max(1,extent.x,extent.z));
    tree.model.scale.setScalar(scale);tree.model.name=t.design.title;
    world.add(tree.model);
+   const leafMeshes=tree.model.children.filter(m=>m.isInstancedMesh&&m.instanceMatrix.count>2200);
    const pin=document.createElement('button');pin.textContent=i+1;
    pin.title=t.design.title;pin.setAttribute('aria-label','Start with '+t.design.title);
    pin.onclick=()=>selectTree(t.id);
-   seats.push({...tree,...plans[i],id:t.id,kind:t.design.tree,title:t.design.title,bounds,pin,phase:i*2.4});
+   seats.push({...tree,...plans[i],id:t.id,kind:t.design.tree,title:t.design.title,bounds,pin,leafMeshes,phase:i*2.4});
    await turn();
   }
   if(ticket!==serial)return;
   field=buildWorld(studio,world,seats,ticks);
+  loading.textContent='Planting the forest floor…';
+  await field.ready;
+  if(ticket!==serial)return;
+  lighting=atmosphere(studio,field,seats,hemisphere);
   $('walk').disabled=false;
   span=Math.max(3,...seats.map(s=>s.span));
   world.updateMatrixWorld(true);
@@ -231,21 +282,35 @@ export function mount(selectTree){
   raf=0;
   if(!shown||!inView||document.hidden)return;
   const dt=Math.min(.1,(now-last)/1000||.016);
-  if(!dirty&&!walker.active&&now-last<42){raf=requestAnimationFrame(frame);return;}
+  if(!dirty&&!walker.active&&now-last<1000/studio.quality.fps-1){raf=requestAnimationFrame(frame);return;}
   last=now;dirty=false;
   if(!seats.length||previousKey===null)return;
   if(motion)elapsed+=dt;
   if(walker.active){
    walker.move(dt);body.show(window.DodonaUI.walkBody());
-  }else controls.update();
-  camera.updateMatrixWorld();surroundings();
+  }else advanceCamera(dt);
+  if(portrait&&!flight&&!walker.active&&camera.position.distanceTo(controls.target)>portraitRange){
+   portrait=null;links.visible=true;camera.fov=39;camera.updateProjectionMatrix();
+  }
+  camera.updateMatrixWorld();const effects=surroundings(dt);
   studio.breeze(elapsed,span);
   for(const tick of ticks)tick(elapsed,motion?dt:0);
   if(!walker.active)project();
-  renderer.render(scene,camera);
+
+  for(const s of seats){
+   const d=camera.position.distanceTo(s.anchor);
+   const density=portrait===s?1:1-T.MathUtils.smoothstep(d,10,36);
+   for(const m of s.leafMeshes){
+    const limit=studio.quality.density*(2200+23800*density);
+    m.count=Math.min(m.instanceMatrix.count,Math.round(limit));
+   }
+  }
+  if(field.water)studio.reflect(field.water,field,elapsed,motion?dt:0);
+  studio.draw(effects);
   loading.hidden=true;
   if(!raf&&(motion||walker.active||dirty||!studio.loaded()))raf=requestAnimationFrame(frame);
  }
+ controls.addEventListener('start',()=>{flight=null;});
  controls.addEventListener('change',invalidate);
  new ResizeObserver(resize).observe(host);
  if('IntersectionObserver' in window)new IntersectionObserver(entries=>{
@@ -254,6 +319,6 @@ export function mount(selectTree){
  document.addEventListener('visibilitychange',invalidate);
  window.addEventListener('dodona-preferences',()=>{motion=!window.DodonaUI.reduced();invalidate();});
  resize();
- return {update,clear,fit,walker,get walking(){return walker.active;},select(id){selection=id;caption();},playing(id){sounding=id;caption();},
+ return {update,clear,fit,walker,get walking(){return walker.active;},select(id,zoom=false){selection=id;caption();if(zoom)frameTree(selected());},playing(id){sounding=id;caption();},
   visible(show){if(shown===show)return;shown=show;if(show)resize();}};
 }

@@ -2,6 +2,9 @@
 
 ## V4 · Wildlife and expanded locations
 
+- Woods now shares the viewer’s WebGL lighting, shadows, water reflections and story filters. Select a tree or its number to move closer. Use Show all trees to return to the whole landscape.
+- Added local weather, animated wildlife, detailed planting, waterfalls, city blocks and rooftop skylines. Cave walls and atrium galleries clear the orbit camera and stay solid in Walk.
+- Added Render quality to Woods settings. Distant trees use fewer leaves to keep larger collections manageable.
 - Woods brings up to 12 saved trees into one walkable 3D landscape. Select a tree to choose a starting point, or switch to Map for the story connections and shared music.
 - Joined the 54 locations with blended terrain, shorelines, paths and entrances. A coral shelf sits beneath a lake you can walk into and out of. Follow an open passage into caves, tombs and the Backrooms.
 - Added a rooftop elevator, a sky lift and spacecraft for lunar and alien trees. Press E or tap the ride button near a landing to travel in either direction.
