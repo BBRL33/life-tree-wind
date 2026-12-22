@@ -4,6 +4,12 @@
 
 V5 is the default branch for Dodona. The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
 
+### Light and materials · December 22, 2026
+
+- In WebGPU, nearby streetlights cast individual shadows and rain brings out reflections in the pavement. Backlit leaves transmit sunlight, and distant hills pick up the colour of the sky. Try **High** with the **Photo** or **Realistic** filter.
+- Bright windows, lanterns and waterfalls gained finer detail. Lights spread more smoothly and objects sit more convincingly on the ground in both WebGPU and WebGL, including Woods.
+- The [rendering notes](RENDERING.md) explain the research, quality settings and frame timing checks, with scenes to try.
+
 ### Thematic development · December 22, 2026
 
 - Each story can introduce a second theme, develop it through shorter fragments or longer notes and later combine it with the first. The melody can enter after the accompaniment. Repeated images in the text help place the returns.

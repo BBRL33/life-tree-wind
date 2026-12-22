@@ -1960,6 +1960,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     if(type==='drain'){material.userData.finish='effluent';material.emissive.set('#83d633');material.roughness=.17;}
    }
    if(type==='coachwork'||type==='windscreen'){material.metalness=.28;material.roughness=type==='windscreen'?.15:.36;}
+   if(type==='tarmac')material.userData.street=true;
    if(type==='rock'||type==='butte')material.userData.mineral=true;
    const mesh=batch(geometry,material,rows,g);mesh.name=type;
    if(['coachwork','windscreen','dome'].includes(type))mesh.userData.walkKind='box';

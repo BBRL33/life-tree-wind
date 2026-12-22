@@ -11,6 +11,8 @@ struct Frame {
  waterState:vec4f, cones:array<vec4f,8>,
  shading:vec4f, // direct strength, sky reduction, depth bias, normal bias
  lightingDistance:f32, // 0 preserves the automatic scatter and bloom ranges
+ focalPixels:f32, outdoor:f32,
+ lampVP:array<mat4x4f,8>,lampWeight:array<vec4f,2>,
 }
 @group(0) @binding(0) var<uniform> f:Frame;
 fn project(p:vec4f)->vec4f{return vec4f(p.xy,(p.z+p.w)*.5,p.w);}
@@ -61,6 +63,7 @@ struct ObjectInfo {
 @group(2) @binding(0) var depthMap:texture_depth_2d;
 @group(2) @binding(1) var depthSampler:sampler_comparison;
 @group(2) @binding(2) var reflectionTex:texture_2d<f32>;
+@group(2) @binding(3) var lampAtlas:texture_depth_2d;
 struct Input {
  @location(0) p:vec3f,@location(1) n:vec3f,@location(2) uv:vec2f,@location(3) rgbS:vec4f,
  @location(4) col0:vec4f,@location(5) col1:vec4f,@location(6) col2:vec4f,@location(7) col3:vec4f,
@@ -193,6 +196,7 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  // Material coordinates precede the model transform, wind and sway.
  out.restNormal=v.n;
  out.rest=v.p*vec3f(length(m[0].xyz),length(m[1].xyz),length(m[2].xyz))+v.col3.xyz;
+ if(mode==39){out.rest=v.col3.xyz;}
  out.color=vec4f(color,opacity);out.path=s;out.id=id;return out;
 }
 @vertex fn vertex(v:Input,@builtin(instance_index) id:u32)->Fragment{return transform(v,drawIndex,f.vp);}
@@ -217,6 +221,23 @@ fn occlusion(p:vec3f,n:vec3f)->f32{
 }
 fn lighting(p:vec3f,n:vec3f)->f32{
  return 1.-f.shading.x*occlusion(p,n);
+}
+fn lampVisibility(i:u32,p:vec3f,n:vec3f)->f32{
+ let weight=f.lampWeight[i/4u][i%4u];
+ if(weight<=0.){return 1.;}
+ let q=f.lampVP[i]*vec4f(p+n*.019,1.);
+ if(q.w<=0.){return 1.;}
+ let st=screen(q);let z=q.z/q.w*.5+.5;
+ let edge=min(st,1.-st);
+ if(z<=0.||z>=1.||any(edge<vec2f(.012))){return 1.;}
+ let center=(vec2f(f32(i%3u),f32(i/3u))+st)/3.;
+ let px=1./f32(textureDimensions(lampAtlas).x);
+ var visibility=0.;
+ for(var k=0;k<4;k++){
+  let offset=(vec2f(f32(k%2),f32(k/2))-.5)*px*1.72;
+  visibility+=textureSampleCompareLevel(lampAtlas,depthSampler,center+offset,z-.0013);
+ }
+ return 1.-weight*f.shading.x*.93*(1.-.25*visibility)*smoothstep(.012,.06,min(edge.x,edge.y));
 }
 fn depthClouds(d:vec3f)->f32{
  let st=d.xz/max(.12,d.y+.13)+vec2f(.006*f.eye.w,.0008*f.eye.w);
@@ -302,6 +323,37 @@ fn eruption(v:Fragment,front:bool)->vec4f{
  }
  if(trans>.998){discard;}
  return vec4f(col/(1.-trans),1.-trans);
+}
+// Smith masking with a GGX distribution. Include the angular size of
+// the source so tiny wet facets have a finite highlight at grazing angles.
+fn directBRDF(n:vec3f,v:vec3f,l:vec3f,base:vec3f,f0:vec3f,rough:f32,width:f32)->vec3f{
+ let nl=sat(dot(n,l));let nv=max(.035,dot(n,v));
+ if(nl<=0.){return vec3f(0.);}
+ let h=normalize(l+v+vec3f(1e-7));let nh=sat(dot(n,h));
+ let fresnel=f0+(1.-f0)*pow(1.-sat(dot(h,v)),5.);
+ let a=min(1.,rough*rough+width);
+ let a2=a*a;let denom=1.-nh*nh*(1.-a2);
+ let ggx=a2/max(1e-6,3.141593*denom*denom);
+ let k=.125*(rough+1.)*(rough+1.);
+ let smith=.25/(mix(nl,1.,k)*mix(nv,1.,k));
+ return ((1.-fresnel)*base*.31831+min(vec3f(2.8),fresnel*ggx*smith))*nl;
+}
+fn roomLight(at:vec3f,uv:vec2f)->vec3f{
+ let room=fract(dot(at,vec3f(.7823,.3367,.5111)));let heat=fract(room*17.3);
+ let hem=.57+.56*fract(room*5.67);
+ let shade=1.-.74*smoothstep(hem-.012,hem+.012,uv.y);
+ let folds=mix(1.,.69+.17*cos(uv.x*35.+room*20.),smoothstep(.16,.45,abs(uv.x-.5)));
+ let lamp=1.-smoothstep(.06,.72,length(uv-vec2f(.2+.6*heat,.57)));
+ return mix(vec3f(1.,.71,.46),vec3f(.76,1.01,1.48),heat*heat)*shade*folds*(.52+room*.8)*(.43+1.28*lamp);
+}
+fn reflectedLight(ray:vec3f,rough:f32)->vec3f{
+ let skyColor=mix(f.horizon.rgb,f.zenith.rgb,sat(ray.y));
+ var environment=skyColor;
+ if(f.zenith.w>.5){
+  let uv=vec2f(atan2(ray.z,ray.x)*.159155+.5,.5+asin(clamp(ray.y,-1.,1.))*.31831);
+  environment=textureSampleLevel(skyTex,repeatSampler,uv,1.+rough*7.).rgb;
+ }
+ return mix(.32*f.bounce.rgb,environment,smoothstep(-.26,.24,ray.y));
 }
 fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  let o=objects[v.id];let mode=i32(o.flags.x);
@@ -412,18 +464,25 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   return vec4f(mix(c,f.horizon.rgb,smoothstep(38.,186.,dist)),1.);
  }
  if(mode==9){
-  let st=vec2f(uv.x*.43,uv.y*.78-t*.72);
-  let flow=current(st);let fine=current(st*vec2f(1.72,1.15)+flow.xy*.23);
-  let spray=textureSampleLevel(grain,repeatSampler,uv*vec2f(.42,1.25)-vec2f(.0,t*.84)+fine.xy*.073,1.);
-  let filament=.5+.5*sin(uv.x*35.+flow.y*10.+fine.x*6.+(uv.y-t*.82)*8.);
-  let split=smoothstep(.025,.24,abs(uv.x+.78)+.083*fine.z)*smoothstep(.03,.29,abs(uv.x-1.11)+.11*flow.y);
-  let sheet=.35*fine.z+.43*spray.g+.22*filament;
-  let stream=smoothstep(.27,.69,fine.r*.41+flow.b*.59);
   let plunge=smoothstep(.02,.27,uv.y);
-  let froth=.44*smoothstep(.42,1.,uv.y)+mix(.16,.69,plunge)*smoothstep(.37,.81,sheet)+.1*flow.w;
-  c=mix(c,vec3f(.91,.97,1.),sat(froth))*f.horizon.w;
-  c*=.77+.23*flow.y;
-  alpha*=mix(1.,split*smoothstep(.18,.7,sheet+.14+froth*.29)*(.46+.54*stream),plunge)*(1.-smoothstep(1.39,1.96,abs(uv.x)+.44*(fine.z-.5)));
+  // Compress the travel-time coordinate as the sheet accelerates away
+  // from the lip. Thin entrained foam stretches along that same curve.
+  let elapsed=select(uv.y*1.7,1.31*(sqrt(max(uv.y,0.)+.081)-.2846),uv.y>0.);
+  let st=vec2f(uv.x*.43,elapsed*.78-t*.63);
+  let flow=current(st);let fine=current(st*vec2f(1.72,1.15)+flow.xy*.23);
+  let foamUV=vec2f(uv.x*.44,elapsed*.22-t*.18)+.018*fine.xy;
+  let spray=textureSampleLevel(grain,repeatSampler,foamUV,1.4);
+  let streak=textureSampleLevel(grain,repeatSampler,foamUV*vec2f(2.74,1.41)+.053*spray.gb,1.45);
+  let filament=smoothstep(.32,.68,streak.b*.7+spray.g*.3);
+  let split=smoothstep(.025,.24,abs(uv.x+.78)+.083*fine.z)*smoothstep(.03,.29,abs(uv.x-1.11)+.11*flow.y);
+  let sheet=.26*fine.z+.35*spray.g+.39*filament;
+  let stream=smoothstep(.27,.69,fine.r*.41+flow.b*.59);
+  let froth=.53*smoothstep(.48,1.,uv.y)+mix(.15,.9,plunge)*smoothstep(.28,.8,sheet)+.08*flow.w;
+  let thin=smoothstep(.22,.31,c.r);
+  c=mix(mix(c,f.water.rgb,.34),vec3f(.88,.96,1.),sat(froth))*f.horizon.w;
+  c*=(.76+.22*spray.b+.12*flow.y)*mix(vec3f(.72),vec3f(1.),lighting(p,vec3f(0.,1.,0.)));
+  alpha*=mix(1.,split*smoothstep(.16,.71,sheet+.11+froth*.24)*(.39+.61*stream),plunge)*
+   (1.-smoothstep(1.39,1.96,abs(uv.x)+.44*(fine.z-.5)))*mix(1.,.21+.64*filament,thin);
   return vec4f(c,alpha);
  }
  if(mode==10){
@@ -514,21 +573,39 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   if(mode==38){coat+=.68*f.system.z*smoothstep(.32,.49,abs(uv.y-.5)+.06*(detail.g-.5));}
  }
  c=mix(c,vec3f(.81,.89,.96)*(.94+.14*detail.b),coat);
- let l=f.sun.xyz;let halfDir=normalize(view+l);
- let soaked=f.ambient.w*(1.-coat)*sat(.46+.61*abs(n.y)+.65*(detail.x-.5));
- c*=1.-.23*soaked;
- let rough=clamp(o.emit.w*(1.-.68*soaked),.13,1.);let metal=o.params.x;
- let d=sat(dot(n,l));let blocked=occlusion(p,surfaceNormal);
+ let l=f.sun.xyz;
+ let pavement=mode==30||mode==37||mode==38;
+ let glass=mode==39;
+ let soaked=f.ambient.w*(1.-coat)*sat(.32+.64*abs(n.y)+.87*(detail.x-.5));
+ let grainScale=select(.17,.34,rock||pavement||mode==19);
+ let textureWeight=select(grainScale,0.,glass||leaf);
+ // Surface grain remains fixed to the asset. Rough and sloping faces
+ // break up the rain film, while flat stone holds larger glossy patches.
+ let film=soaked*select(.61,1.,pavement);
+ let puddle=film*smoothstep(.24,.64,detail.g+.19*detail.x);
+ let slope=detail*2.-1.;
+ n=normalize(n+textureWeight*.29*(slope-dot(slope,n)*n)*(1.-.67*puddle));
+ c*=1.-.32*soaked;
+ let dry=mix(o.emit.w,.85,coat)+textureWeight*(detail.b-.53);
+ let rough=clamp(dry*(1.-.57*film-.25*puddle)+.052*smoothstep(8.,42.,dist),.19,1.);
+ let metal=o.params.x*(1.-coat);
+ let blocked=occlusion(p,surfaceNormal);
  let visibility=1.-f.shading.x*blocked;
  let f0=mix(vec3f(.036),c,metal);
- let fresnel=f0+(1.-f0)*pow(1.-sat(dot(halfDir,view)),5.);
- let a2=pow(rough,4.);let nh=sat(dot(n,halfDir));
- let factor=nh*nh*(a2-1.)+1.;
- let specular=fresnel*a2/max(.0005,12.566*factor*factor);
- let indirect=mix(f.bounce.rgb,f.ambient.rgb,n.y*.5+.5)*(1.-f.shading.y*blocked);
- var lit=c*indirect+(c*(1.-metal)*.3183+specular)*d*f.sunshine.rgb*visibility;
+ let diffuse=c*(1.-metal);
+ let incident=mix(f.bounce.rgb,f.ambient.rgb,sat(.53+.47*n.y));
+ let indirect=incident*(1.-f.shading.y*blocked);
+ let contact=mix(.78,1.,smoothstep(.0,.55,p.y-f.fog.z));
+ var lit=diffuse*indirect*select(1.,contact,leaf||woody||mode==1);
+ lit+=directBRDF(n,view,l,diffuse,f0,rough,.023+.064*f.fog.w)*f.sunshine.rgb*visibility;
  if(leaf){
-  lit+=c*vec3f(1.,.93,.64)*(.083+.39*pow(sat(dot(-view,l)),3.)+.13*sat(dot(-n,l)))*visibility;
+  // Only the backlit portion transmits. Use the actual illuminant so
+  // overcast, moonlight, the sun and nearby lanterns stay distinct.
+  let back=sat(.24-.76*dot(n,l));let forward=pow(sat(dot(-view,l)),4.);
+  let thickness=mix(.51,1.,smoothstep(.09,.84,tex.g*.61+detail.g*.39));
+  let scatter=(.16+.38*forward)*back*visibility*thickness;
+  lit+=c*vec3f(1.09,1.,.72)*f.sunshine.rgb*scatter;
+  lit+=c*f.ambient.rgb*(.19+.31*sat(-n.y))*(1.-.74*blocked);
  }
  for(var i=0u;i<u32(f.sun.w);i++){
   let delta=f.lights[i*2].xyz-p;
@@ -540,8 +617,11 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
    let axis=f.cones[i];
    cone=smoothstep(lamp.w,max(lamp.w+.0001,axis.w),dot(-direction,axis.xyz));
   }
-  let energy=lamp.rgb*cone*(1.-smoothstep(.15,1.,len/f.lights[i*2].w))/max(select(.18,1.,lamp.w>0.),len*len);
-  lit+=c*energy*(.12+.29*sat(dot(n,direction)));
+  if(cone<=0.||len>=f.lights[i*2].w){continue;}
+  let energy=lamp.rgb*lampVisibility(i,p,surfaceNormal)*cone*(1.-smoothstep(.15,1.,len/f.lights[i*2].w))/max(select(.18,1.,lamp.w>0.),len*len);
+  let brdf=directBRDF(n,view,direction,diffuse,f0,rough,.036+.14/max(.5,len));
+  let scatter=select(.072,.13+.19*sat(dot(-n,direction)),leaf);
+  lit+=energy*(diffuse*scatter+brdf);
  }
  // The night sky catches leaf edges and the backs of dark branches.
  if(f.atmosphere.z>.5){
@@ -549,22 +629,58 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   let edge=pow(1.-sat(dot(n,view)),2.);
   lit+=c*vec3f(.23,.31,.46)*sat(dot(moon,n))*(.55+edge);
  }
- if(soaked>.05||metal>.15){
+ if(rough<.7||metal>.15){
   let ray=reflect(-view,n);
-  let reflectedSky=mix(f.horizon.rgb,f.zenith.rgb,sat(ray.y));
-  lit+=reflectedSky*(metal+soaked*.46)*fresnel*sat(ray.y+.4)*(1.-rough);
+  let fresnel=f0+(max(vec3f(1.-rough),f0)-f0)*pow(1.-sat(dot(n,view)),5.);
+  let strength=(1.-smoothstep(.38,.79,rough))*(1.-.68*blocked)*(.4+.6*f.outdoor);
+  lit+=reflectedLight(ray,rough)*strength*fresnel;
  }
  if(mode==35){
   let rim=1.-abs(dot(n,view));
   alpha*=.14+.86*rim;
   lit+=vec3f(.38,.74,.9)*rim;
  }
- lit+=o.emit.rgb;
+ var emission=o.emit.rgb;
+ if(glass){emission*=roomLight(v.rest,uv);}
+ if(mode==40){
+  let center=pow(sat(dot(view,surfaceNormal)),1.8);
+  let rib=1.-.39*pow(.5+.5*cos(uv.y*125.664),3.)*(1.-smoothstep(.012,.043,abs(du.y)+abs(dv.y)));
+  lit*=.21;
+  emission*=rib*(.14+1.28*center)*mix(vec3f(.9,.46,.32),vec3f(1.,1.66,1.48),center);
+ }
+ lit+=emission;
  var haze=smoothstep(f.fog.x,f.fog.y,dist);
  if(mode==3||mode==28||mode==19||mode==7){haze=.24*smoothstep(14.,49.,dist);}
  else if(f.effects.y>0.){haze*=.55;}
  if(o.flags.w<.5){haze=.2*smoothstep(16.,68.,dist)+.61*smoothstep(35.,f.bounce.w,dist);}
+ if(f.outdoor>.5){
+  // Height-weighted extinction, with extra forward scattering looking
+  // toward the sun. The focus distance keeps the hero readable in orbit.
+  let range=max(.0,dist-max(0.,f.fog.x+2.));
+  let low=exp(-.062*max(0.,.5*(p.y+f.eye.y)-f.fog.z));
+  let optical=range*(.005+.008*f.fog.w)*(.37+.63*low);
+  let sunward=pow(sat(dot(-view,l)),8.)*(1.-.83*f.fog.w);
+  let air=mix(f.horizon.rgb,f.zenith.rgb,.34+.28*sat(-view.y))+
+    .061*f.sunshine.rgb*sunward;
+  let amount=1.-(1.-haze)*exp(-optical);
+  return vec4f(mix(lit,mix(air,f.horizon.rgb,haze),amount),alpha);
+ }
  return vec4f(mix(lit,f.horizon.rgb,haze),alpha);
+}
+// Only opaque, level paving may tag the HDR alpha channel. Blending a
+// transparent foreground layer then attenuates the tag by its coverage.
+@fragment fn opaque(v:Fragment,@builtin(front_facing) front:bool)->@location(0) vec4f{
+ let c=surface(v,false,front);
+ let mode=i32(objects[v.id].flags.x);
+ var mask=0.;
+ if((mode==30||mode==37||mode==38)&&f.ambient.w>.5&&f.outdoor>.5&&v.normal.y>.97){
+  let p=v.world.xz;
+  let pools=textureSampleLevel(grain,repeatSampler,p*.37,1.).rgb;
+  let grit=textureSampleLevel(grain,repeatSampler,p*2.19,1.).rgb;
+  let cover=smoothstep(.29,.72,.52*pools.g+.28*pools.b+.2*grit.x);
+  mask=(.25+.75*cover)*f.ambient.w*(1.-f.system.z)*select(1.,.64,mode==30);
+ }
+ return vec4f(c.rgb,1.-mask);
 }
 @fragment fn paint(v:Fragment,@builtin(front_facing) front:bool)->@location(0) vec4f{return surface(v,false,front);}
 @fragment fn mirrorPaint(v:Fragment,@builtin(front_facing) front:bool)->@location(0) vec4f{return surface(v,true,front);}
@@ -575,6 +691,17 @@ export const finish=globals+`
 @group(0) @binding(3) var shadow:texture_depth_2d;
 @group(0) @binding(4) var linear:sampler;
 @group(0) @binding(5) var volume:texture_2d<f32>;
+@group(0) @binding(6) var nearby:texture_2d<f32>;
+@group(0) @binding(7) var glow:texture_2d<f32>;
+@group(0) @binding(8) var multiDepth:texture_depth_multisampled_2d;
+@fragment fn resolveDepth(@builtin(position) coord:vec4f)->@builtin(frag_depth) f32{
+ let xy=vec2i(coord.xy);
+ // Select a real surface. Averaging sky and leaf depth would invent
+ // geometry and cast a dark fringe across fine branches.
+ let a=textureLoad(multiDepth,xy,0);let b=textureLoad(multiDepth,xy,1);
+ let c=textureLoad(multiDepth,xy,2);let d=textureLoad(multiDepth,xy,3);
+ return min(min(max(a,b),max(c,d)),max(min(a,b),min(c,d)));
+}
 
 @vertex fn quad(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
  return vec4f(f32((i<<1u)&2u)*2.-1.,f32(i&2u)*2.-1.,0.,1.);
@@ -606,13 +733,166 @@ fn caustic(p:vec2f)->f32{
  return exp(-22.*min(a.x,a.y))*(.32+.68*noise(w*.6));
 }
 fn rayRange()->f32{return select(38.,f.lightingDistance,f.lightingDistance>0.);}
+// Work in scene-linear radiance. A smooth knee on the brightest channel
+// preserves the hue of a warm lamp. Range belongs to the emitter.
 fn bloomAt(uv:vec2f)->vec3f{
- var light=max(vec3f(0.),sampleColor(uv)-.77);
+ let rgb=max(vec3f(0.),sampleColor(uv));
+ let peak=max(max(rgb.r,rgb.g),rgb.b);
+ let soft=clamp(peak-.45,0.,.8);
+ var light=rgb*(min(6.,max(soft*soft*.625,peak-.85))/max(.001,peak));
  if(f.lightingDistance>0.&&any(light>vec3f(0.))){
   let d=length(positionAt(uv)-f.eye.xyz);
   light*=1.-smoothstep(.8*f.lightingDistance,f.lightingDistance,d);
  }
  return light;
+}
+@fragment fn extractGlow(@builtin(position) coord:vec4f)->@location(0) vec4f{
+ let uv=coord.xy/ceil(f.size.xy*.5);
+ let o=.51/f.size.xy;let j=vec2f(o.x,-o.y);
+ return vec4f(.25*(bloomAt(uv-o)+bloomAt(uv+o)+bloomAt(uv-j)+bloomAt(uv+j)),1.);
+}
+@fragment fn reduceGlow(@builtin(position) coord:vec4f)->@location(0) vec4f{
+ let size=vec2f(textureDimensions(image));let uv=coord.xy/ceil(size*.5);
+ let o=1./size;let j=vec2f(o.x,-o.y);
+ let ring=sampleColor(uv+o)+sampleColor(uv-o)+sampleColor(uv+j)+sampleColor(uv-j);
+ return vec4f(sampleColor(uv)*.5+ring*.125,1.);
+}
+@fragment fn expandGlow(@builtin(position) coord:vec4f)->@location(0) vec4f{
+ let uv=coord.xy/vec2f(textureDimensions(image));
+ let o=.63/vec2f(textureDimensions(glow));let j=vec2f(o.x,-o.y);
+ let wide=textureSampleLevel(glow,linear,uv+o,0.).rgb+textureSampleLevel(glow,linear,uv-o,0.).rgb+
+          textureSampleLevel(glow,linear,uv+j,0.).rgb+textureSampleLevel(glow,linear,uv-j,0.).rgb;
+ return vec4f(mix(sampleColor(uv),wide*.25,.73),1.);
+}
+fn pixelAt(uv:vec2f)->vec3f{
+ return positionAt((clamp(floor(uv*f.size.xy),vec2f(0.),f.size.xy-1.)+.5)/f.size.xy);
+}
+// Reconstruct each tangent from the side closest to the receiver.
+// A depth break at the edge of a roof must not tilt the street normal.
+fn tangentAt(uv:vec2f,p:vec3f,offset:vec2f)->vec3f{
+ let a=p-pixelAt(uv-offset);let b=pixelAt(uv+offset)-p;
+ return select(a,b,dot(b,b)<dot(a,a));
+}
+// Trace just the first part of the ray to a nearby fixture. Thin depth
+// slabs and a viewport fade keep off-screen objects from casting walls.
+fn lampContact(p:vec3f,n:vec3f,dist:f32)->f32{
+ if(f.sun.w<.5||dist>35.||f.size.w<20.){return 0.;}
+ var strongest=0.;var total=0.;var ray=vec3f(0.);
+ for(var i=0u;i<u32(f.sun.w);i++){
+  let source=f.lights[2*i];let lamp=f.lights[2*i+1];
+  if(f.cones[i].w<0.||f.lampWeight[i/4u][i%4u]>.5){continue;}
+  let delta=source.xyz-p;
+  let span=max(.01,length(delta));
+  let cone=f.cones[i];
+  let pattern=select(1.,smoothstep(lamp.w,max(lamp.w+.0001,cone.w),dot(-delta/span,cone.xyz)),lamp.w>0.);
+  let power=dot(lamp.rgb,vec3f(.3,.6,.1))*sat(dot(n,delta)/span)*
+    pattern*(1.-smoothstep(.18,1.,span/source.w))/max(.2,span*span);
+  total+=power;
+  if(power>strongest){strongest=power;ray=delta*(min(1.6,span*.87)/span);}
+ }
+ if(strongest<.042){return 0.;}
+ var amount=0.;
+ for(var i=1;i<=9;i++){
+  let t=f32(i)/9.;
+  let at=p+n*(.012+.0009*dist)+ray*(.37*t+.63*t*t);
+  let clip=f.vp*vec4f(at,1.);let uv=screen(clip);
+  let border=min(uv,1.-uv);
+  if(clip.w<=0.||any(border<=vec2f(0.))){break;}
+  let hit=pixelAt(uv);
+  let gap=length(at-f.eye.xyz)-length(hit-f.eye.xyz);
+  let bias=.009+dist*.0012;
+  let occluder=smoothstep(bias,2.*bias,gap)*(1.-smoothstep(.29,.64,gap));
+  amount=max(amount,occluder*(1.-.72*t)*smoothstep(0.,.025,min(border.x,border.y)));
+ }
+ return amount*strongest/(.19+total)*(1.-smoothstep(22.,35.,dist));
+}
+// Half-resolution, world-radius horizon search. Keep the highest blocker
+// per direction and use its colour as a bounded diffuse return. No
+// frame-dependent rotation or history buffers when the camera moves.
+@fragment fn contactLight(@builtin(position) coord:vec4f)->@location(0) vec4f{
+ let uv=(floor(coord.xy*f.size.xy/ceil(f.size.xy*.5))+.5)/f.size.xy;
+ let p=positionAt(uv);let dist=length(p-f.eye.xyz);
+ if(dist>67.){return vec4f(1.,1.,1.,min(dist,999.));}
+ let dx=tangentAt(uv,p,vec2f(1.,0.)/f.size.xy);
+ let dy=tangentAt(uv,p,vec2f(0.,1.)/f.size.xy);
+ let face=cross(dy,dx);
+ let n=face*inverseSqrt(max(1e-18,dot(face,face)))*select(-1.,1.,dot(face,f.eye.xyz-p)>0.);
+ let radius=clamp(f.focalPixels*1.14/max(.1,dist),4.,52.);
+ var shade=0.;var bleed=vec3f(0.);
+ let spokes=select(6,8,f.size.w>=20.);let count=select(2,3,f.size.w>=20.);
+ for(var i=0;i<spokes;i++){
+  let a=(f32(i)+.21)*6.283185/f32(spokes);let dir=vec2f(cos(a),sin(a))/f.size.xy;
+  var horizon=0.;var at=uv;
+  for(var j=0;j<count;j++){
+   let s=f32(j)/f32(count-1);
+   let sampleUV=uv+dir*(1.65+radius*s*s*(.71+.13*f32(i%3)));
+   if(any(sampleUV<=vec2f(0.))||any(sampleUV>=vec2f(1.))){continue;}
+   let offset=pixelAt(sampleUV)-p;let len=max(.0001,length(offset));
+   let h=sat((dot(n,offset)-.0035)/len-.045)*(1.-smoothstep(.12,1.4,len));
+   if(h>horizon){horizon=h;at=sampleUV;}
+  }
+  shade+=horizon;
+  bleed+=horizon*min(vec3f(1.6),sampleColor(at));
+ }
+ let amount=1./f32(spokes);
+ let occ=min(.66,shade*amount*1.85);
+ let strength=select(.76,1.,f.effects.x==1.)*(1.-smoothstep(32.,67.,dist));
+ let direct=.63*f.shading.x*lampContact(p,n,dist);
+ let ao=mix(vec3f(1.),vec3f(1.-occ)+bleed*(amount*.58),strength);
+ return vec4f(ao*(1.-direct),dist);
+}
+fn ambientAt(uv:vec2f,d:f32)->vec3f{
+ if(d>=67.||f.size.w<12.){return vec3f(1.);}
+ let size=vec2f(textureDimensions(nearby));let st=uv*size-.5;
+ let origin=vec2i(floor(st));let w=fract(st);
+ var value=vec3f(.007);var weights=.007;
+ for(var i=0;i<4;i++){
+  let k=vec2i(i%2,i/2);
+  let tap=textureLoad(nearby,clamp(origin+k,vec2i(0),vec2i(size)-1),0);
+  let v=1.-abs(w-vec2f(k));let gap=(tap.w-d)/(.076+.011*d);
+  let weight=(v.x*v.y+.075)/(1.+gap*gap);
+  value+=weight*tap.xyz;weights+=weight;
+ }
+ return value/weights;
+}
+// Trace the wet film against opaque camera depth, then refine the first
+// crossing. Misses retain the analytic sky lobe from the material pass.
+fn wetStreet(c:vec3f,uv:vec2f,p:vec3f,d:f32)->vec3f{
+ let wet=1.-textureSampleLevel(image,linear,uv,0.).a;
+ if(wet<.04||d>46.){return c;}
+ let view=(p-f.eye.xyz)/max(.001,d);
+ let slope=vec2f(noise(p.xz*13.),noise(p.zx*7.3))-.5;
+ let n=normalize(vec3f(slope.x*.029,1.,slope.y*.032));
+ let ray=reflect(view,n);
+ if(ray.y<=.01){return c;}
+ let start=p+vec3f(0.,.037,0.);
+ var previous=0.;var gap=-.05;
+ for(var j=1;j<=24;j++){
+  let t=f32(j);let travel=.087*t+.037*t*t;
+  let pos=start+ray*travel;let clip=f.vp*vec4f(pos,1.);let pixel=screen(clip);
+  if(clip.w<=0.||any(pixel<=vec2f(0.))||any(pixel>=vec2f(1.))){break;}
+  let next=length(pos-f.eye.xyz)-length(positionAt(pixel)-f.eye.xyz);
+  if(next>0.&&gap<=0.&&next<travel-previous+.65){
+   var lo=previous;var hi=travel;
+   for(var k=0;k<4;k++){
+    let mid=(lo+hi)*.5;let pt=start+ray*mid;
+    let visible=positionAt(screen(f.vp*vec4f(pt,1.)));
+    if(distance(visible,f.eye.xyz)<distance(pt,f.eye.xyz)){hi=mid;}else{lo=mid;}
+   }
+   let at=start+ray*hi;let hit=screen(f.vp*vec4f(at,1.));
+   let error=distance(positionAt(hit),at);
+   let border=min(hit,1.-hit);
+   let confidence=(1.-smoothstep(.15,.55,error))*smoothstep(.0,.057,min(border.x,border.y))*
+     (1.-smoothstep(13.,24.,hi))*(1.-smoothstep(28.,46.,d));
+   let blur=(.83+.22*hi)*(1.36-.73*wet)/f.size.xy;
+   let b=vec2f(blur.x,-blur.y);
+   let reflection=.36*sampleColor(hit)+.16*(sampleColor(hit-blur)+sampleColor(hit+blur)+sampleColor(hit-b)+sampleColor(hit+b));
+   let fresnel=.19+.61*pow(1.-sat(-view.y),4.);
+   return mix(c,min(reflection,vec3f(3.)),confidence*wet*fresnel);
+  }
+  previous=travel;gap=next;
+ }
+ return c;
 }
 // Match the WebGL light-space march. R stores scattered light, G stores
 // the distance the ray travelled before hitting the visible surface.
@@ -729,42 +1009,36 @@ fn submerged(color:vec3f,p:vec3f,d:f32)->vec3f{
  let px=1./f.size.xy;let uv=diveUV(coord.xy*px);
  let original=sampleColor(uv);var c=original;
  let p=positionAt(uv);let eye=f.eye.xyz;let d=length(p-eye);
- let n=normalize(cross(dpdy(p),dpdx(p))+vec3f(.000001));
  let styleId=i32(f.effects.x);
  let seed=hash(floor(coord.xy));
  let centreDepth=d;
  var contour=0.;var gradient=vec2f(0.);
- var edge=0.;var sum=vec3f(0.);var halo=vec3f(0.);
- var indirect=vec3f(0.);var shade=0.;
+ var edge=0.;var sum=vec3f(0.);
  for(var i=0;i<8;i++){
   let a=f32(i)*2.4;let delta=vec2f(cos(a),sin(a))*px;
   let tap=sampleColor(uv+delta*1.14);
   sum+=tap;
   gradient+=vec2f(cos(a),sin(a))*(luminance(tap)-luminance(original));
   edge=max(edge,abs(luminance(original)-luminance(tap)));
-  if(styleId==1||styleId==2){halo+=bloomAt(uv+delta*(4.+f32(i)*1.7));}
-  let pt=uv+delta*clamp(30./max(1.,d),1.3,6.)*(1.+.46*f32(i));
-  let v=positionAt(pt)-p;
   if(styleId==2&&i%2==0){
    let adjacent=length(positionAt(uv+delta*1.1)-eye);
    contour=max(contour,abs(adjacent-centreDepth)/max(.5,centreDepth));
   }
-  let weight=sat((dot(v,n)-.013)/max(.001,length(v)))*(1.-smoothstep(.19,1.36,length(v)));
-  shade+=weight;indirect+=weight*min(vec3f(1.45),sampleColor(pt));
  }
  sum*=.125;
- let realism=select(.46,1.,styleId==1);
  if(styleId<2){
-  c=c*(1.-min(.54,shade*.24*realism))+indirect*sqrt(max(c,vec3f(.024)))*.083;
   // Sample along the local edge rather than moving all geometry between
   // frames. Retain isolated thin highlights with a low blend weight.
   let axis=vec2f(-gradient.y,gradient.x)/max(.0001,length(gradient));
   let across=px*axis*.81;
   let filtered=.5*(sampleColor(uv+across)+sampleColor(uv-across));
   c+=((filtered-original)*.36+(sum-original)*.14)*smoothstep(.028,.24,edge);
-  c=max(c,vec3f(0.));
+  c=max(c,vec3f(0.))*mix(ambientAt(uv,d),vec3f(1.),smoothstep(.45,1.,luminance(original)));
+  if(f.ambient.w>.5&&f.outdoor>.5&&f.size.w>=20.){c=wetStreet(c,uv,p,d);}
  }
- if(styleId==1||styleId==2){c+=halo*.021;}
+ if(styleId<=2&&f.size.w>=12.){
+  c+=textureSampleLevel(glow,linear,uv,0.).rgb*select(.115,.33,styleId==1);
+ }
  if(f.waterState.z>0.){
   c=submerged(c,p,d)+shaftLight(uv,d)*f.effects.y*vec3f(.42,.91,1.);
  }else if(f.effects.y>0.){
@@ -838,10 +1112,21 @@ fn submerged(color:vec3f,p:vec3f,d:f32)->vec3f{
   c=mix(c,vec3f(.96,.87,.64),smoothstep(.36,.83,ink))*(1.-.48*smoothstep(.075,.22,edge));
   c+=.021*(seed-.5);
  }
- if(styleId==1){c=mix(vec3f(luminance(c)),c,1.08)*(1.-.27*dot(uv-.5,uv-.5));}
+ if(styleId==1){
+  let y=max(luminance(c),0.);
+  // Work on luminance to avoid clipping individual colours. Gentle
+  // contrast in the middle, with a floor for moonlit bark.
+  c=mix(vec3f(y),c,1.055)*mix(.86,1.17,smoothstep(.018,.36,y));
+  c*=1.-.31*dot(uv-.5,uv-.5);
+ }
  c=max(c*f.effects.w,vec3f(0.));
  let peak=max(c.x,max(c.y,c.z));let mapped=select(peak,1.-.0576/max(.24,peak-.52),peak>.76);
  c*=mapped/max(.0001,peak);
+ if(styleId<2){
+  // Hot filaments approach white gradually, keeping coloured glass
+  // and paper distinct from the source behind them.
+  c=mix(c,vec3f(mapped),.6*(1.-exp(-.29*(peak-mapped))));
+ }
  let shown=pow(c,vec3f(.454545));
  return vec4f(shown,1.);
 }`;

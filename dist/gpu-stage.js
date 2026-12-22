@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=96';
+import {scene,field,finish} from './gpu-shaders.js?v=97';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -20,12 +20,12 @@ async function makeStage(T,d,failed){
  const V=GPUShaderStage.VERTEX,F=GPUShaderStage.FRAGMENT,B=GPUBufferUsage,U=GPUTextureUsage;
  const group=(layout,resources)=>d.createBindGroup({layout,entries:resources.flatMap((resource,binding)=>resource?[{binding,resource}]:[])});
  const layout=entries=>d.createBindGroupLayout({entries:entries.map((item,binding)=>({binding,visibility:V|F,...item}))});
- const sampler=d.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',addressModeU:'repeat',addressModeV:'repeat'});
+ const sampler=d.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',maxAnisotropy:4,addressModeU:'repeat',addressModeV:'repeat'});
  const clamp=d.createSampler({minFilter:'linear',magFilter:'linear'});
  const comparison=d.createSampler({compare:'less-equal',minFilter:'linear',magFilter:'linear'});
  const global=layout([{buffer:{}},{buffer:{type:'read-only-storage'}},{sampler:{}},{texture:{}},{texture:{}},{texture:{}}]);
  const perDraw=layout([{texture:{}},{texture:{}},{buffer:{hasDynamicOffset:true,minBindingSize:4}}]);
- const light=layout([{texture:{sampleType:'depth'}},{sampler:{type:'comparison'}},{texture:{}}]);
+ const light=layout([{texture:{sampleType:'depth'}},{sampler:{type:'comparison'}},{texture:{}},{texture:{sampleType:'depth'}}]);
  const pipelineLayout=d.createPipelineLayout({bindGroupLayouts:[global,perDraw,light]});
  const build=async(code,label)=>{
   const module=d.createShaderModule({code,label});
@@ -36,28 +36,52 @@ async function makeStage(T,d,failed){
  const [module,flow,post]=await Promise.all([build(scene,'Grove'),build(field,'Wind and eddies'),build(finish,'Light')]);
  const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}};
  const pipes={};
- const make=(name,entryPoint,fragment,transparent=false,depthWrite=true)=>{
+ const make=(name,entryPoint,fragment,transparent=false,depthWrite=true,samples=1)=>{
   const depthOnly=name==='depth';
   return d.createRenderPipelineAsync({label:name,layout:pipelineLayout,
    vertex:{module,entryPoint,buffers:vertexSlots},
    fragment:{module,entryPoint:fragment,targets:depthOnly?[]:[{format:hdr,blend:transparent?blend:undefined}]},
    primitive:{topology:'triangle-list',cullMode:'none'},
+   multisample:{count:samples},
    depthStencil:{format:z,depthWriteEnabled:depthWrite,depthCompare:'less-equal',depthBias:depthOnly?2:0,depthBiasSlopeScale:depthOnly?1.2:0}
   }).then(p=>pipes[name]=p);
  };
- const [compute,final,scattering]=await Promise.all([
+ const screenPass=(entryPoint,target=hdr)=>d.createRenderPipelineAsync({label:entryPoint,layout:'auto',
+  vertex:{module:post,entryPoint:'quad'},fragment:{module:post,entryPoint,targets:[{format:target}]}});
+ const [compute,final,scattering,contacts,extract,reduce,expand,resolveDepth]=await Promise.all([
   d.createComputePipelineAsync({layout:'auto',compute:{module:flow,entryPoint:'flow'}}),
-  d.createRenderPipelineAsync({layout:'auto',vertex:{module:post,entryPoint:'quad'},fragment:{module:post,entryPoint:'composite',targets:[{format}]}}),
-  d.createRenderPipelineAsync({layout:'auto',vertex:{module:post,entryPoint:'quad'},fragment:{module:post,entryPoint:'scatterSun',targets:[{format:'rg16float'}]}}),
+  screenPass('composite',format),screenPass('scatterSun','rg16float'),screenPass('contactLight'),
+  screenPass('extractGlow'),screenPass('reduceGlow'),screenPass('expandGlow'),
+  d.createRenderPipelineAsync({label:'Resolve camera depth',layout:'auto',
+   vertex:{module:post,entryPoint:'quad'},fragment:{module:post,entryPoint:'resolveDepth',targets:[]},
+   depthStencil:{format:z,depthWriteEnabled:true,depthCompare:'always'}}),
+  make('solid4','vertex','opaque',false,true,4),make('alpha4','vertex','paint',true,false,4),
   make('depth','shadowVertex','shadow'),make('mirror','reflectVertex','mirrorPaint'),
-  make('mirrorAlpha','reflectVertex','mirrorPaint',true,false),make('solid','vertex','paint'),make('alpha','vertex','paint',true,false)
+  make('mirrorAlpha','reflectVertex','mirrorPaint',true,false),make('solid','vertex','opaque'),make('alpha','vertex','paint',true,false)
  ]);
  function upload(data,usage){
   const buf=d.createBuffer({size:Math.max(4,Math.ceil(data.byteLength/4)*4),usage:usage|B.COPY_DST});
   if(data.length)d.queue.writeBuffer(buf,0,data);
   return buf;
  }
- const frame=new Float32Array(280),uniforms=upload(frame,B.UNIFORM);
+ const frame=new Float32Array(416),uniforms=upload(frame,B.UNIFORM);
+ const spots=Array.from({length:8},()=>({camera:new T.PerspectiveCamera(),vp:new T.Matrix4(),
+  frustum:new T.Frustum(),buffer:upload(frame,B.UNIFORM)}));
+ // A blossom that spans one or two texels in a lamp's depth map can
+ // contain hundreds of visible triangles. Use its fitted silhouette in
+ // those tiles only, retaining every stem transform and wind phase.
+ const lampShapes=new WeakMap();
+ function flowerShadow(g){
+  if(!lampShapes.has(g)){
+   if(!g.boundingBox)g.computeBoundingBox();
+   const size=g.boundingBox.getSize(new T.Vector3()),center=g.boundingBox.getCenter(new T.Vector3());
+   const shape=new T.OctahedronGeometry(1,0);
+   shape.scale(.56*size.x,.56*size.y,.56*size.z);
+   shape.translate(center.x,center.y,center.z);
+   lampShapes.set(g,shape);
+  }
+  return geometry(lampShapes.get(g));
+ }
  const texture=(w,h,format,usage=U.TEXTURE_BINDING|U.RENDER_ATTACHMENT)=>d.createTexture({size:[w,h],format,usage});
  const wind=texture(256,256,'rgba8unorm',U.TEXTURE_BINDING|U.STORAGE_BINDING).createView();
  const windGroup=group(compute.getBindGroupLayout(0),[{buffer:uniforms},wind]);
@@ -176,21 +200,64 @@ async function makeStage(T,d,failed){
   copies.set(o,{buf,num,rev,at:sequence,data:aCenter?data:null});return buf;
  }
  let targets,ratio=1,running=false,raf=0,disposed=false,inFlight=0;
- function allocate(q){
+ function allocate(q,styleId){
   const w=canvas.width,h=canvas.height,s=q.shadow,r=q.mirror;
-  const key=[w,h,s,r].join();
+  const contact=styleId<2&&q.steps>=12;
+  const levels=styleId>2||q.steps<12?0:q.steps>=20?5:4;
+  // Cap additional multisample storage at about 100 MiB. Do not jitter
+  // the camera, and leave the mirror and shadow map single-sampled.
+  const msaa=q.steps>=20&&w*h<=2200000;
+  const key=[w,h,s,r,contact,levels,msaa].join();
   if(targets?.key===key)return;
   if(targets)for(const t of targets.list)t.destroy();
   const list=[texture(w,h,hdr),texture(w,h,z),texture(s,s,z),texture(r,r,hdr),texture(r,r,z),
    texture(Math.ceil(w/2),Math.ceil(h/2),'rg16float')];
   const [image,depth,shadow,mirror,mirrorDepth,volume]=list.map(t=>t.createView());
-
-  targets={key,list,image,depth,shadow,mirror,mirrorDepth,volume,
-   direct:group(light,[shadow,comparison,mirror]),reflected:group(light,[shadow,comparison,blank]),
+  let multisample=null;
+  if(msaa){
+   const attachment=(format,usage)=>{
+    const tex=d.createTexture({format,size:[w,h],sampleCount:4,usage});
+    list.push(tex);return tex.createView();
+   };
+   const color=attachment(hdr,U.RENDER_ATTACHMENT);
+   const samples=attachment(z,U.RENDER_ATTACHMENT|U.TEXTURE_BINDING);
+   const inputs=d.createBindGroup({layout:resolveDepth.getBindGroupLayout(0),entries:[{binding:8,resource:samples}]});
+   multisample={color,samples,inputs};
+  }
+  const passes=[];
+  function screenTarget(width,height,pipeline,resources){
+   const target=texture(width,height,hdr);list.push(target);
+   const view=target.createView();
+   passes.push({view,pipeline,inputs:group(pipeline.getBindGroupLayout(0),resources)});
+   return view;
+  }
+  const frame={buffer:uniforms},halfW=Math.ceil(w/2),halfH=Math.ceil(h/2);
+  const nearby=contact?screenTarget(halfW,halfH,contacts,[frame,image,depth,null,clamp]):blank;
+  // Each target has a single writer. No pass reads its own attachment.
+  // Odd dimensions keep the last row and column throughout the pyramid.
+  let glow=blank;
+  if(levels){
+   const pyramid=[];
+   for(let i=0;i<levels;i++){
+    const width=Math.ceil(w/2**(i+1)),height=Math.ceil(h/2**(i+1));
+    glow=screenTarget(width,height,i?reduce:extract,i?[null,glow,null,null,clamp]:[frame,image,depth,null,clamp]);
+    pyramid.push({width,height,glow});
+    if(Math.min(width,height)<3)break;
+   }
+   for(let i=pyramid.length-2;i>=0;i--){
+    const layer=pyramid[i];
+    glow=screenTarget(layer.width,layer.height,expand,[null,layer.glow,null,null,clamp,null,null,glow]);
+   }
+  }
+  const tileSize=q.steps>=28?512:q.steps>=20?384:1;
+  const atlas=texture(tileSize*3,tileSize*3,z);list.push(atlas);
+  const lamps=atlas.createView();
+  targets={key,list,image,depth,shadow,mirror,mirrorDepth,volume,passes,multisample,lamps,tileSize,
+   direct:group(light,[shadow,comparison,mirror,lamps]),reflected:group(light,[shadow,comparison,blank,lamps]),
    // The shadow pass needs an independent placeholder to avoid a read/write conflict.
-   shadowGroup:group(light,[depth,comparison,blank]),
+   shadowGroup:group(light,[depth,comparison,blank,depth]),
    scatter:group(scattering.getBindGroupLayout(0),[{buffer:uniforms},null,depth,shadow]),
-   finish:group(final.getBindGroupLayout(0),[{buffer:uniforms},image,depth,shadow,clamp,volume])};
+   finish:group(final.getBindGroupLayout(0),[frame,image,depth,shadow,clamp,volume,nearby,glow])};
  }
 
  const vp=new T.Matrix4(),inv=new T.Matrix4(),lightVP=new T.Matrix4(),mirrorVP=new T.Matrix4();
@@ -199,7 +266,8 @@ async function makeStage(T,d,failed){
  function draw(stage){
   const {scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
    patina,grassMat,flameMat,streaks,falling,ground,islet,style,snow,moss,wet,base,quality,rayStrength}=stage;
-  allocate(quality);sequence++;
+  const styleId=({photo:0,real:1,anime:2,russian:3,qinglu:4,print:5})[style]??0;
+  allocate(quality,styleId);sequence++;
   scene.updateMatrixWorld(true);camera.updateMatrixWorld();
   sun.shadow.updateMatrices(sun);
   const sc=sun.shadow.camera;
@@ -216,9 +284,37 @@ async function makeStage(T,d,failed){
   frame.set(W.uWake.value,204);
   frame.set([W.uSunShadow.value,.90*sun.shadow.intensity**2,sun.shadow.bias,sun.shadow.normalBias],272);
   frame[276]=stage.lightingDistance||0;
+  frame[277]=.5*canvas.height*camera.projectionMatrix.elements[5];
+  frame[278]=+(styleId<2&&!env.painted&&!env.pl.cave&&!env.pl.cosmic&&!env.pl.interior&&!['moon','reef'].includes(env.pl.biome));
   frame.set([W.uRain.value,W.uIce.value,stage.reef.x,stage.reef.y],236);
   frame.set(vp.elements);frame.set(inv.copy(vp).invert().elements,16);
   frame.set(lightVP.elements,32);frame.set(mirrorVP.elements,48);
+  // The strongest spotlights already have a stable place in this frame's
+  // light list. Project their cones into separate tiles of one depth map.
+  // Cull casters in light space, independently of the playable camera.
+  const activeSpots=[];
+  frame.fill(0,408);
+  if(quality.steps>=20&&styleId<2&&sun.shadow.intensity>0){
+   const data=stage.fixtures;
+   for(let i=0;i<stage.lampCount;i++){
+    const k=i*12,cut=data[k+7];
+    if(cut<.18||data[k+3]<=1)continue;
+    const spot=spots[i],cam=spot.camera;
+    cam.position.fromArray(data,k);
+    const weight=1-T.MathUtils.smoothstep(cam.position.distanceTo(camera.position),26,48);
+    if(weight<=0)continue;
+    cam.up.set(0,0,1);
+    if(Math.abs(data[k+10])>.98)cam.up.set(0,1,0);
+    cam.lookAt(tmp.fromArray(data,k+8).add(cam.position));
+    cam.fov=2*Math.acos(cut)*180/Math.PI;cam.near=.49;cam.far=data[k+3];
+    cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    spot.vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+    spot.frustum.setFromProjectionMatrix(spot.vp);
+    frame.set(spot.vp.elements,280+i*16);frame[408+i]=weight;
+    spot.index=i;activeSpots.push(spot);
+   }
+  }
+  const lampMasks=new Map();
   const draws=[];
   function classify(o,m){
    if(o===sky)return 5;if(o===backdrop)return 6;if(o===water)return 8;
@@ -243,6 +339,8 @@ async function makeStage(T,d,failed){
    if(m.userData.herb)return 28;
    if(m.userData.paving)return 30;
    if(m.userData.street)return m.map?38:37;
+   if(m.userData.glazing)return 39;
+   if(m.userData.lantern)return 40;
    if(m.userData.gem)return 17;
    if(m.userData.mineral)return 11;
    if(m.userData.finish==='oxide')return 31;
@@ -260,7 +358,12 @@ async function makeStage(T,d,failed){
    const visible=loose||frustum.intersectsObject(o);
    const cast=o.castShadow&&(loose||lightFrustum.intersectsObject(o));
    const refl=water.visible&&o!==water&&(loose||mirrorFrustum.intersectsObject(o));
-   if(!visible&&!cast&&!refl)return;
+   let mask=0;
+   if(o.castShadow&&o.isMesh)for(const spot of activeSpots){
+    if(loose||spot.frustum.intersectsObject(o))mask|=1<<spot.index;
+   }
+   if(mask)lampMasks.set(o,mask);
+   if(!visible&&!cast&&!refl&&!mask)return;
    const g=o.isPoints||o.isSprite?quad:o.geometry;
    const num=g.isInstancedBufferGeometry?g.instanceCount:o.isPoints?Math.min(o.geometry.attributes.position.count,o.geometry.drawRange.count):o.count??1;
    if(!num||!g.attributes.position.count)return;
@@ -286,7 +389,6 @@ async function makeStage(T,d,failed){
    }
   });
   draws.sort((a,b)=>a.alpha-b.alpha||a.order-b.order||(a.alpha?b.dist-a.dist:a.dist-b.dist));
-  const styleId=({photo:0,real:1,anime:2,russian:3,qinglu:4,print:5})[style]??0;
   frame.set([
    ...camera.position.toArray(),U.uTime.value,...sunDir.toArray(),stage.lampCount,
    ...xyz(sun.color,sun.intensity),K.uFlash.value,...xyz(hemi.color,hemi.intensity*.32),wet,
@@ -318,6 +420,7 @@ async function makeStage(T,d,failed){
    const normal=mode===8?W.tRip.value:m.normalMap;
    rec.bind=materialGroup(map,normal);
    rec.mesh=geometry(g);rec.inst=instances(o,num);rec.offset=i*256;
+   if(mode===2&&num>256&&rec.count>36&&lampMasks.has(o))rec.lampShape=flowerShadow(g);
    let color=m.color||u?.tint?.value||u?.spark?.value||u?.uColor?.value;
    if(mode===25)color=A.uA.value;
    const rgb=mode===13?[3.4,1.1,.13]:mode===21?[1,1,.37]:color?xyz(color):[1,1,1];
@@ -329,26 +432,59 @@ async function makeStage(T,d,failed){
     (m.size??.061)*.5,0,0,0],i*STRIDE+16);
   }
   if(draws.length)d.queue.writeBuffer(modelBuffer,0,models,0,draws.length*STRIDE);
-  const globals=group(global,[{buffer:uniforms},{buffer:modelBuffer},sampler,wind,view(K.tSky.value),view(patina)]);
+  const skyView=view(K.tSky.value),grainView=view(patina);
+  const globalFor=buffer=>group(global,[{buffer},{buffer:modelBuffer},sampler,wind,skyView,grainView]);
+  const globals=globalFor(uniforms);
   const cmd=d.createCommandEncoder(),work=cmd.beginComputePass();
   work.setPipeline(compute);work.setBindGroup(0,windGroup);work.dispatchWorkgroups(32,32);work.end();
+  function geometryDraw(pass,r,shape=null){
+   pass.setBindGroup(1,r.bind,[r.offset]);pass.setVertexBuffer(0,shape?.v??r.mesh.v);pass.setVertexBuffer(1,r.inst);
+   if(shape){pass.draw(24,r.num);return;}
+   if(r.mesh.indices){pass.setIndexBuffer(r.mesh.indices,'uint32');pass.drawIndexed(r.count,r.num,r.start);}
+   else pass.draw(r.count,r.num,r.start);
+  }
+  if(activeSpots.length){
+   const pass=cmd.beginRenderPass({label:'Local shadow atlas',colorAttachments:[],
+    depthStencilAttachment:{view:targets.lamps,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
+   const side=targets.tileSize;
+   pass.setPipeline(pipes.depth);pass.setBindGroup(2,targets.shadowGroup);
+   for(const spot of activeSpots){
+    const i=spot.index;
+    // Reuse the sun's vertex path, including wind, growth and cutouts.
+    frame.set(spot.vp.elements,32);d.queue.writeBuffer(spot.buffer,0,frame);
+    pass.setViewport(i%3*side,Math.floor(i/3)*side,side,side,0,1);
+    pass.setBindGroup(0,globalFor(spot.buffer));
+    for(const r of draws)if(lampMasks.get(r.o)&(1<<i))geometryDraw(pass,r,r.lampShape);
+   }
+   pass.end();
+  }
   function render(mask,target,depth,passLight){
-   const pass=cmd.beginRenderPass({label:mask,colorAttachments:target?[{view:target,loadOp:'clear',storeOp:'store',clearValue:[...xyz(horizon),1]}]:[],
-    depthStencilAttachment:{view:depth,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
+   const ms=mask==='visible'&&targets.multisample;
+   const pass=cmd.beginRenderPass({label:mask,colorAttachments:target?[{view:ms?ms.color:target,resolveTarget:ms?target:undefined,
+    loadOp:'clear',storeOp:ms?'discard':'store',clearValue:[...xyz(horizon),1]}]:[],
+    depthStencilAttachment:{view:ms?ms.samples:depth,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
    let last=null;
    for(const r of draws){
     if(!r[mask])continue;
-    const pipe=mask==='cast'?pipes.depth:mask==='refl'?(r.alpha?pipes.mirrorAlpha:pipes.mirror):r.alpha?pipes.alpha:pipes.solid;
+    const pipe=mask==='cast'?pipes.depth:mask==='refl'?(r.alpha?pipes.mirrorAlpha:pipes.mirror):
+     ms?(r.alpha?pipes.alpha4:pipes.solid4):r.alpha?pipes.alpha:pipes.solid;
     if(pipe!==last){pass.setPipeline(pipe);pass.setBindGroup(0,globals);pass.setBindGroup(2,passLight);last=pipe;}
-    pass.setBindGroup(1,r.bind,[r.offset]);pass.setVertexBuffer(0,r.mesh.v);pass.setVertexBuffer(1,r.inst);
-    if(r.mesh.indices){pass.setIndexBuffer(r.mesh.indices,'uint32');pass.drawIndexed(r.count,r.num,r.start);}
-    else pass.draw(r.count,r.num,r.start);
+    geometryDraw(pass,r);
    }
    pass.end();
+   if(ms){
+    const resolve=cmd.beginRenderPass({label:resolveDepth.label,colorAttachments:[],
+     depthStencilAttachment:{view:depth,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
+    resolve.setPipeline(resolveDepth);resolve.setBindGroup(0,ms.inputs);resolve.draw(3);resolve.end();
+   }
   }
   render('cast',null,targets.shadow,targets.shadowGroup);
   if(water.visible)render('refl',targets.mirror,targets.mirrorDepth,targets.reflected);
   render('visible',targets.image,targets.depth,targets.direct);
+  for(const {view,pipeline,inputs} of targets.passes){
+   const pass=cmd.beginRenderPass({label:pipeline.label,colorAttachments:[{view,loadOp:'clear',storeOp:'store'}]});
+   pass.setPipeline(pipeline);pass.setBindGroup(0,inputs);pass.draw(3);pass.end();
+  }
   if(rayStrength>0){
    const air=cmd.beginRenderPass({label:'Sunlight scattering',colorAttachments:[{view:targets.volume,loadOp:'clear',storeOp:'store'}]});
    air.setPipeline(scattering);air.setBindGroup(0,targets.scatter);air.draw(3);air.end();

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {presets} from './graphics.js?v=96';
+import {presets} from './graphics.js?v=97';
 
 const {lerp,smoothstep}=T.MathUtils;
 const C=T.Color,V=T.Vector3;

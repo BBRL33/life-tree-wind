@@ -19,6 +19,42 @@ async function rendering(){
  // Exercise the actual WebGPU draw-list filters for a faded wall, a
  // camera-culled tree, and a deliberately invisible material.
  const stage=read('gpu-stage.js');
+ // Exercise the actual render-target allocator without a browser. Every
+ // read must follow its writer, including on mobile and odd-sized views.
+ const allocation=new Function(`
+  const canvas={},hdr='rgba16float',z='depth24plus',U={RENDER_ATTACHMENT:1,TEXTURE_BINDING:2};
+  const texture=(w,h,format)=>({w,h,format,createView(){return this;},destroy(){this.released=true;}});
+  const d={createTexture:({size,format})=>texture(...size,format),createBindGroup:x=>x};
+  const group=(_,inputs)=>inputs,blank={},uniforms={},clamp={},light={},comparison={};
+  const pipeline={getBindGroupLayout:()=>null};
+  const resolveDepth=pipeline,contacts=pipeline,reduce=pipeline,expand=pipeline,extract=pipeline,scattering=pipeline,final=pipeline;
+  let targets;
+  ${stage.slice(stage.indexOf('function allocate('),stage.indexOf('const vp=new T.Matrix4()'))}
+  return (width,height,steps,style=1)=>{
+   Object.assign(canvas,{width,height});
+   allocate({steps,shadow:steps*100,mirror:512},style);
+   return targets;
+  };
+ `)();
+ const wide=allocation(1001,737,20);
+ assert(wide.multisample);
+ assert.equal(wide,allocation(1001,737,20),'retain targets on steady frames');
+ assert.deepEqual(wide.passes.map(p=>p.view.w),[501,501,251,126,63,32,63,126,251,501]);
+ const pending=new Set(wide.passes.map(p=>p.view));
+ for(const pass of wide.passes){
+  assert(!pass.inputs.some(input=>pending.has(input)),'never sample an unfinished or current attachment');
+  pending.delete(pass.view);
+ }
+ assert.equal(wide.finish[6],wide.passes[0].view);
+ assert.equal(wide.finish[7],wide.passes.at(-1).view);
+ assert(!wide.shadowGroup.includes(wide.lamps),'the lamp atlas cannot sample itself');
+ assert(!allocation(2560,1440,28).multisample,'cap the cost of a high pixel count');
+ assert(wide.list.every(item=>item.released),'resize frees the entire old pyramid');
+ assert.equal(allocation(850,583,12).passes.length,8);
+ assert.equal(allocation(850,583,8).passes.length,0);
+ assert.equal(allocation(850,583,20,2).passes.length,9,'anime retains glow and omits contact shading');
+ assert.equal(allocation(850,583,20,5).passes.length,0,'no photographic post passes for print');
+ assert(allocation(1,1,20).list.every(r=>r.w>0&&r.h>0));
  const gather=new Function('o','visible','cast','refl',`
   const g=o.geometry,draws=[],mode=0,num=1,water={},classify=()=>mode;
   const camera={position:{}},tmp={setFromMatrixPosition(){return this;},distanceToSquared(){return 0;}};

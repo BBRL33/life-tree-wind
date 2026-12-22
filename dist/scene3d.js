@@ -4,19 +4,19 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=96';
-import {createWalker,collectWalkShapes} from './walk.js?v=96';
-import {createWalkBody} from './walk-body.js?v=96';
+import {createDrift,createWake} from './water-drift.js?v=97';
+import {createWalker,collectWalkShapes} from './walk.js?v=97';
+import {createWalkBody} from './walk-body.js?v=97';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=96';
-import {createHabitats} from './habitats.js?v=96';
-import {createLandmarks} from './landmarks.js?v=96';
-import {createWildlife,createMovingBodies} from './wildlife.js?v=96';
-import {createNature} from './nature.js?v=96';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=96';
-import {createArchitecture} from './architecture.js?v=96';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=97';
+import {createHabitats} from './habitats.js?v=97';
+import {createLandmarks} from './landmarks.js?v=97';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=97';
+import {createNature} from './nature.js?v=97';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=97';
+import {createArchitecture} from './architecture.js?v=97';
 
-import {initGraphics} from './graphics.js?v=96';
+import {initGraphics} from './graphics.js?v=97';
 if(window.LifeTree)window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree||{woods:true},M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -335,20 +335,25 @@ function cascadeMaterial(nature,rushTime){
    vec2 waviness=turbulence(vec2(uv.x*.49,uv.y*1.15-uRush*.8),uRush*.5,vec2(0.,.36)).rg-.5;
    transformed.xz+=waviness*(.034+.29*smoothstep(0.,1.,uv.y));`);
   shader.fragmentShader=nature.advect+'varying vec2 vRush;uniform float uRush;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   float t=vRush.y-uRush*.82;
+   float elapsed=vRush.y>0.?1.31*(sqrt(vRush.y+.081)-.2846):vRush.y*1.7;
+   float t=elapsed-uRush*.82;
    vec2 st=vec2(vRush.x*.51,t*.73);
    vec4 field=turbulence(st,uRush*.62,vec2(.016,.67));
    vec4 streaks=turbulence(st*vec2(3.1,1.4)+field.rg*.21,uRush*.83,vec2(0.,.65));
-   float filament=.5+.5*sin(vRush.x*35.+field.g*10.+streaks.r*6.+t*8.);
+   vec2 foamUV=vec2(vRush.x*.44,t*.22)+.018*streaks.xy;
+   vec4 rivulets=turbulence(foamUV,uRush*.42,vec2(.016,.23));
+   float filament=smoothstep(.32,.68,rivulets.b*.7+streaks.g*.3);
    float split=smoothstep(.025,.24,abs(vRush.x+.78)+.083*streaks.b)*smoothstep(.03,.29,abs(vRush.x-1.11)+.11*field.g);
-   float sheet=.32*field.r+.46*streaks.b+.22*filament;
+   float sheet=.26*field.r+.35*streaks.b+.39*filament;
    float spray=smoothstep(.27,.69,streaks.r*.41+field.b*.59);
    float plunge=smoothstep(.02,.27,vRush.y);
-   float foam=.44*smoothstep(.42,1.,vRush.y)+mix(.16,.69,plunge)*smoothstep(.37,.81,sheet)+.1*field.a;
+   float foam=.53*smoothstep(.48,1.,vRush.y)+mix(.15,.9,plunge)*smoothstep(.28,.8,sheet)+.08*field.a;
    float margin=1.-smoothstep(1.39,1.96,abs(vRush.x)+.44*(field.b-.5));
+   float thin=smoothstep(.22,.31,diffuseColor.r);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.96,1.),min(1.,foam));
    diffuseColor.a*=mix(1.,split*smoothstep(.18,.7,sheet+.14+foam*.29)*(.46+.54*spray),plunge)*margin;
    diffuseColor.rgb*=.77+.23*field.g;
+   diffuseColor.a*=mix(1.,.21+.64*filament,thin);
    if(diffuseColor.a<.035)discard;`);
  };
  return material;
@@ -777,7 +782,7 @@ float surfaceSun(){
   vec2 w=max(vec2(0.),1.5-abs(p-texel));
   w*=w;
   float k=w.x*w.y;
-  shade+=k*step(unpackRGBAToDepth(texture2D(uShadeMap,p*uShadePixel)),q.z+uShadeBias);
+  shade+=k*step(unpackRGBAToDepth(textureLod(uShadeMap,p*uShadePixel,0.)),q.z+uShadeBias);
   total+=k;
  }
  return 1.-uSunShadow*coverage*shade/total;
@@ -2960,6 +2965,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    post.u.uShadowDepth.value=sun.shadow.map?.texture||null;
    post.u.uRays.value=post.u.uShadowDepth.value?rays:0;
    post.u.uNight.value=night;
+   if(post.u.uBloom.value>.001)post.bloom();
    if(post.u.uRays.value>0){
     post.u.uLightWidth.value=sun.shadow.camera.right-sun.shadow.camera.left;
     post.u.uRaySteps.value=12+Math.round((quality.steps||16)*1.5);
@@ -2970,8 +2976,8 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  function createPost(){
  // The post pass uses scene depth for contact shading, shafts of light and ink outlines.
  // Old tale runs a smoothing pass first, then maps the brushwork to mineral colours.
- const V3=(x,y,z)=>new THREE.Vector3(x,y,z),HANDS={photo:{ao:.35,grain:0},
-  real:{ao:.72,sharp:.58,sat:1.13,con:1.11,vig:.17,bloom:.18,grain:.16},
+ const V3=(x,y,z)=>new THREE.Vector3(x,y,z),HANDS={photo:{ao:.56,grain:0,bloom:.115},
+  real:{ao:.9,sharp:.24,sat:1.08,con:1.065,vig:.17,bloom:.33,grain:.075},
   qinglu:{paint:3.4,map:1,edge:1,gain:1.08,edgeCol:'#1b1e20',farEdge:'#a37a26',paper:.8,paperCol:'#e6cf9f',sat:1.05,con:1.02,vig:.15,grain:.3},
   russian:{sat:.48,con:.94,shadow:V3(1,.93,.83),light:V3(1.14,1,.8),vig:.52,grain:1.03},
   anime:{poster:6,edge:.57,edgeCol:'#192239',farEdge:'#4b6386',sat:1.21,con:.99,bloom:.13,
@@ -3100,7 +3106,7 @@ void main(){
    // Open water scatters light even outside the tree's shadow map.
    vec3 at=eye+dir*t;
    float vis=1.;
-   if(coverage>0.)vis-=uSunShadow*coverage*step(unpackRGBAToDepth(texture2D(uShadowDepth,q.xy)),q.z-.0003);
+   if(coverage>0.)vis-=uSunShadow*coverage*step(unpackRGBAToDepth(textureLod(uShadowDepth,q.xy,0.)),q.z-.0003);
    float light=aperture(seaCoord(at));
    float transmission=exp(-.047*(14.+uBase-at.y)-.076*t);
    energy+=vis*(.006+.49*light)*transmission*smoothstep(.08,1.15,t);
@@ -3108,10 +3114,10 @@ void main(){
   }
   if(coverage<=0.)continue;
   float depth=q.z-.0003;
-  if(unpackRGBAToDepth(texture2D(uShadowDepth,q.xy))<depth)continue;
+  if(unpackRGBAToDepth(textureLod(uShadowDepth,q.xy,0.))<depth)continue;
   // A bright opening beside a blocker creates a narrow shaft. A fully
   // exposed clearing only gets the weak, broad scattering component.
-  float shade=1.-step(depth,unpackRGBAToDepth(texture2D(uShadowDepth,q.xy+offset)));
+  float shade=1.-step(depth,unpackRGBAToDepth(textureLod(uShadowDepth,q.xy+offset,0.)));
   float y=eye.y+dir.y*t-uBase;
   float mist=(1.-smoothstep(4.,14.,y))*smoothstep(-.4,.6,y);
   energy+=coverage*mist*(.004+.091*shade)*smoothstep(.15,1.8,t)/(1.+.075*t);
@@ -3122,7 +3128,62 @@ void main(){
  gl_FragColor=vec4(.72*(1.-exp(-energy*stride*phase)),d,0.,1.);
 }`}));
   air.frustumCulled=false;
-  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader,fragmentShader:glsl(`uniform sampler2D tColor,tPaint,tDepth;
+  // HDR light pyramid shared by WebGL and the connected Woods stage.
+  // Keep all targets linear until the main pass applies the selected look.
+  u.tGlow={value:null};
+  const glowScene=new THREE.Scene(),layers=[],camera2D=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  const inputs={tSource:{value:null},tWide:{value:null},tDepth:u.tDepth,uProjectionInv:u.uProjectionInv,
+   uLightingDistance:u.uLightingDistance,uOperation:{value:0}};
+  const glowQuad=new THREE.Mesh(brush.geometry,new THREE.ShaderMaterial({uniforms:inputs,depthWrite:false,depthTest:false,vertexShader,fragmentShader:`
+   varying vec2 vUv;
+   uniform sampler2D tSource,tWide,tDepth;
+   uniform mat4 uProjectionInv;
+   uniform int uOperation;
+   uniform float uLightingDistance;
+   vec3 sourceAt(vec2 uv){
+    vec3 color=max(vec3(0.),texture2D(tSource,uv).rgb);
+    float peak=max(color.r,max(color.g,color.b)),soft=clamp(peak-.45,0.,.8);
+    color*=min(6.,max(.625*soft*soft,peak-.85))/max(.001,peak);
+    if(uLightingDistance>0.&&peak>.45){
+     vec4 view=uProjectionInv*vec4(uv*2.-1.,texture2D(tDepth,uv).r*2.-1.,1.);
+     color*=1.-smoothstep(.8*uLightingDistance,uLightingDistance,length(view.xyz/view.w));
+    }
+    return color;
+   }
+   void main(){
+    vec2 uv=vUv;
+    vec2 o=(uOperation==0?.51:1.)/vec2(textureSize(tSource,0));
+    if(uOperation==2)o=.63/vec2(textureSize(tWide,0));
+    vec2 j=vec2(o.x,-o.y);vec3 c;
+    if(uOperation==0)c=.25*(sourceAt(uv+o)+sourceAt(uv-o)+sourceAt(uv+j)+sourceAt(uv-j));
+    else{
+     vec3 ring=texture2D(tWide,uv+o).rgb+texture2D(tWide,uv-o).rgb+texture2D(tWide,uv+j).rgb+texture2D(tWide,uv-j).rgb;
+     c=mix(texture2D(tSource,uv).rgb,.25*ring,uOperation==2?.73:.5);
+    }
+    gl_FragColor=vec4(c,1.);
+   }`}));
+  glowQuad.frustumCulled=false;glowScene.add(glowQuad);
+  function bloom(){
+   const steps=quality.steps||12,levels=steps>=20?5:steps>=12?4:3;
+   let k=0;
+   function pass(op,source,wide,w,h){
+    const dst=layers[k++]??=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false});
+    dst.setSize(w,h);inputs.uOperation.value=op;inputs.tSource.value=source.texture;inputs.tWide.value=wide.texture;
+    renderer.setRenderTarget(dst);renderer.render(glowScene,camera2D);
+    return dst;
+   }
+   let light=rt;
+   for(let i=0;i<levels;i++){
+    light=pass(i?1:0,light,light,Math.ceil(light.width/2),Math.ceil(light.height/2));
+    if(Math.min(light.width,light.height)<3)break;
+   }
+   for(let i=k-2;i>=0;i--){
+    const src=layers[i];light=pass(2,src,light,src.width,src.height);
+   }
+   while(layers.length>k)layers.pop().dispose();
+   u.tGlow.value=light.texture;
+  }
+  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader,fragmentShader:glsl(`uniform sampler2D tColor,tPaint,tDepth,tGlow;
 #include <packing>
 uniform mat4 uEye,uProjectionInv;
 uniform sampler2D tVolume;
@@ -3137,38 +3198,34 @@ uniform vec4 uFixture[24];
 uniform int uLampCount;
 uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uBloom,uSharp,uMap,uGain;uniform vec3 uInkFog,uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
 ${noise}${seaLight}
-float lin(vec2 uv){float z=texture2D(tDepth,uv).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
+float lin(vec2 uv){float z=textureLod(tDepth,uv,0.).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
 // Opposed depth samples cancel the slope of a continuous surface.
 vec3 viewAt(vec2 uv,float z){
  vec3 p=(uProjectionInv*vec4(uv*2.-1.,1.,1.)).xyz;
  return p*(z/max(.001,-p.z));
-}
-// Fade the bright sample itself, so its halo can still cross a silhouette.
-vec3 bloomAt(vec2 uv){
- vec3 light=max(texture2D(tColor,uv).rgb-.85,0.);
- if(uLightingDistance>0.&&any(greaterThan(light,vec3(0.)))){
-  float d=length(viewAt(uv,lin(uv)));
-  light*=1.-smoothstep(.8*uLightingDistance,uLightingDistance,d);
- }
- return light;
 }
 // Gather a diffuse bounce from visible nearby surfaces while sampling AO.
 // Reject distant silhouettes and samples behind the receiving surface.
 float contact(vec2 uv,float z,vec3 p,vec3 n,out vec3 bounce){
  bounce=vec3(0.);
  float darkness=0.;
- float stepPx=clamp(95./z,2.,12.);
- for(int i=0;i<5;i++){
-  float a=2.4*float(i);
-  vec2 v=vec2(cos(a),sin(a))*uPx*stepPx*(.46+.24*float(i));
-  vec2 delta=z-vec2(lin(uv+v),lin(uv-v));
-  vec2 local=clamp(delta/(.018*z+.021),-1.,1.)*(1.-smoothstep(.32,1.27,abs(delta)));
-  darkness+=clamp(local.x+local.y-.045,0.,1.);
-  vec3 offset=viewAt(uv+v,z-delta.x)-p;
-  float weight=max(0.,dot(n,offset)-.008)*inversesqrt(.0001+dot(offset,offset));
-  bounce+=min(texture2D(tColor,uv+v).rgb,vec3(1.7))*weight*(1.-smoothstep(.31,1.65,length(offset)));
+ float radius=clamp(.48/(uPx.y*uProjectionInv[1][1]*z),4.,36.);
+ for(int i=0;i<6;i++){
+  float a=1.047198*(float(i)+.22);
+  vec2 axis=vec2(cos(a),sin(a))*uPx,hit=uv;
+  float horizon=0.;
+  for(int j=0;j<2;j++){
+   float r=j==0?1.8:radius*(.47+.21*float(i%3));
+   vec2 at=(floor((uv+axis*r)/uPx)+.5)*uPx;
+   if(any(lessThan(at,vec2(0.)))||any(greaterThan(at,vec2(1.))))continue;
+   vec3 offset=viewAt(at,lin(at))-p;float len=max(.0001,length(offset));
+   float h=max(0.,(dot(n,offset)-.004)/len-.05)*(1.-smoothstep(.12,1.4,len));
+   if(h>horizon){horizon=h;hit=at;}
+  }
+  darkness+=horizon;
+  bounce+=min(textureLod(tColor,hit,0.).rgb,vec3(1.6))*horizon;
  }
- return darkness*.2*(1.-smoothstep(26.,62.,z));
+ return min(.7,darkness*.31)*(1.-smoothstep(30.,62.,z));
 }
 // Upsample across equal depths only. A tiny foreground twig must not
 // borrow bright air from the distant tree behind it.
@@ -3290,15 +3347,15 @@ vec3 submerged(vec3 c,vec3 pos){
 }
 void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(uv);
  if(uSharp>0.){vec3 b=(texture2D(tColor,uv+ex).rgb+texture2D(tColor,uv-ex).rgb+texture2D(tColor,uv+ey).rgb+texture2D(tColor,uv-ey).rgb)*.25;c=max(c+(c-b)*uSharp,0.);}
- if(uBloom>0.){vec3 g=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.785;vec2 o=vec2(cos(a),sin(a));g+=bloomAt(uv+o*uPx*7.)+bloomAt(uv+o*uPx*17.)*.6;}c+=g/8.*uBloom;}
  float d=lin(uv),sky=step(uFar*.55,d),e=0.,l0=lum(c);
  vec3 pos=viewAt(uv,d);
  vec3 face=cross(dFdx(pos),dFdy(pos));
  if(uAO>0.&&d<62.){
   vec3 bounce;
   float ao=contact(uv,d,pos,face*inversesqrt(max(.000000000001,dot(face,face))),bounce);
-  c=c*(1.-uAO*ao)+bounce*(.036*uAO)*sqrt(max(c,vec3(.03)));
+  c*=1.-uAO*ao*(1.-smoothstep(.45,1.,l0))*(1.-min(vec3(.56),bounce*.15));
  }
+ if(uBloom>.001)c+=texture2D(tGlow,uv).rgb*uBloom;
  if(uReef.x>0.)c=submerged(c,pos);
  if(uRays>0.)c+=shaftLight(uv,length(pos))*uRays*(uReef.x>0.?vec3(.42,.91,1.):uRayTint*vec3(1.,.97,.85));
  if(uShaft>0.)c+=skylight(uv,d)*uShaft;
@@ -3351,7 +3408,7 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   c+=grain*uGrain*.035*sqrt(clamp(lum(c),0.,1.));
  }
  gl_FragColor=vec4(max(c,0.),1.);`)}));quad.frustumCulled=false;
-  const stage=new THREE.Scene(),easel=new THREE.Scene();const scattering=new THREE.Scene();stage.add(quad);easel.add(brush);scattering.add(air);return {rt,paint,volume,u,stage,easel,scattering,cam:new THREE.OrthographicCamera(-1,1,1,-1,0,1),name:'',on:false};})();
+  const stage=new THREE.Scene(),easel=new THREE.Scene();const scattering=new THREE.Scene();stage.add(quad);easel.add(brush);scattering.add(air);return {rt,paint,volume,u,stage,easel,scattering,bloom,cam:camera2D,name:'',on:false};})();
  function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;if(!h)return;u.uAO.value=h.ao||0;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
   u.uEdgeCol.value.set(h.edgeCol||'#000000');u.uFarEdge.value.set(h.farEdge||h.edgeCol||'#000000');u.uPaperCol.value.set(h.paperCol||'#ffffff');u.uShadow.value.copy(h.shadow||V3(1,1,1));u.uLight.value.copy(h.light||V3(1,1,1));}
  // Blend the same grading controls used by individual trees. Paint and

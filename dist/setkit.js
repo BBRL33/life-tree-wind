@@ -2,7 +2,7 @@
    Every part is real geometry in the same world as the tree: the same sun lights it, it casts and takes the same shadows, the same haze and the same
    painting hand fall on it. Units are the stage's: 1 is about a metre beside the tree. A part is built facing +z with its feet on y = 0. */
 import * as THREE from 'three';
-import {createArchitecture} from './architecture.js?v=96';
+import {createArchitecture} from './architecture.js?v=97';
 
 const TONES={wood:'#8a6a48',white:'#e8e2d4',red:'#a5382c',blue:'#3f6c92',green:'#4f7b5c',yellow:'#d0a640',grey:'#8c8e8b',black:'#2e2d2c'};
 // Where a part may stand, seen from the front of the stage: x to the right, z toward the viewer.
@@ -219,7 +219,20 @@ export function makeSet({hazed,glowTex,seeded}){
   stone(t){const g=G(),s=new THREE.Shape();s.moveTo(-.32,0);s.lineTo(-.32,.75);s.absarc(0,.75,.32,Math.PI,0,true);s.lineTo(.32,0);s.closePath();const geo=new THREE.ExtrudeGeometry(s,{depth:.14,bevelEnabled:true,bevelSize:.015,bevelThickness:.015,bevelSegments:2});geo.translate(0,0,-.07);const m=sh(new THREE.Mesh(geo,stone()));m.rotation.z=.03;g.add(m);box(g,.9,.1,.4,stone(),0,.05,0);
    const rnd=seeded('stone');for(let i=0;i<5;i++){const x=-.2+rnd()*.4,z=.22+rnd()*.12;rod(g,[x,.1,z],[x+.03,.3,z],.006,mat('#4f7b5c',.9));ball(g,.035,mat(i%2?'#f1ece0':'#e7c35a',.8),x+.03,.31,z);}return{g,w:1,d:.7};},
   lantern(t){
-   const g=G(),m=mat('#5a4636',.8),rim=brass(),string=mat('#48382a'),paper=glowing(tone(t,'red'),'#ff5a2a',.25,2.4);
+   const g=G(),m=mat('#5a4636',.8),rim=brass(),string=mat('#48382a'),paper=glowing(tone(t,'red'),'#ff652e',.14,2.05);
+   paper.userData.lantern=true;
+   const before=paper.onBeforeCompile,key=paper.customProgramCacheKey();
+   paper.customProgramCacheKey=()=>key+'-paper-shade';
+   paper.onBeforeCompile=function(shader,renderer){
+    before.call(this,shader,renderer);
+    shader.vertexShader='varying float vFold;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFold=uv.y;');
+    shader.fragmentShader='varying float vFold;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+     float glow=pow(max(0.,dot(normalize(vViewPosition),normal)),1.8);
+     float rib=1.-.39*pow(.5+.5*cos(vFold*125.664),3.)*(1.-smoothstep(.012,.043,fwidth(vFold)));
+     outgoingLight=.2*reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+
+       totalEmissiveRadiance*rib*(.14+1.28*glow)*mix(vec3(.9,.46,.32),vec3(1.,1.66,1.48),glow);
+     #include <opaque_fragment>`);
+   };
    rod(g,[0,0,0],[0,2.6,0],.04,m);rod(g,[-.6,2.5,0],[.6,2.5,0],.03,m);
    lathe(g,[[.112,0],[.087,.126],[.048,.16],[.046,.36]],rim);
    for(const s of [-1,1]){
@@ -232,7 +245,7 @@ export function makeSet({hazed,glowTex,seeded}){
     lathe(l,ribs,paper);
     for(const y of [-.17,.17])cyl(l,.096,.096,.034,rim,0,y,0,24);
     rod(l,[0,.17,0],[0,.39,0],.006,string);ball(l,.031,rim,0,-.207,0);
-    cyl(l,.012,.028,.176,paper,0,-.314,0,14);
+    cyl(l,.012,.028,.176,mat(tone(t,'red'),.75),0,-.314,0,14);
     add(g,l,s*.52,2.1,0);
     lamp(l,'#ff9a5a',0,-.14,0,3.35,0,5);
     anim.push(tm=>{l.rotation.z=Math.sin(tm*1.3+s)*.07;l.position.x=s*.52+Math.sin(l.rotation.z)*.39;});

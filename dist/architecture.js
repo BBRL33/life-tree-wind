@@ -33,7 +33,35 @@ export function createArchitecture({hazed=m=>m,seeded}){
     if(id==='glass'){options.roughness=.22;options.metalness=.35;options.envMapIntensity=.8;}
     if(id==='litglass'){options.roughness=.35;options.metalness=.12;options.emissive='#ffd395';options.emissiveIntensity=.02;}
     if(id==='shadow')options.roughness=1;
-    const m=hazed(new THREE.MeshStandardMaterial(options));materials.set(id,m);if(id==='litglass')night.push(k=>{m.emissiveIntensity=.02+1.4*k;});}return materials.get(id);}
+    const m=hazed(new THREE.MeshStandardMaterial(options));
+    if(id==='glass'||id==='litglass')m.userData.glazing=true;
+    if(id==='litglass'){
+     // Keep the geometry and the single instanced draw. Choose a room from
+     // the pane's local transform, so changing camera or lamp time cannot
+     // move the shade or change the colour temperature of a room.
+     const before=m.onBeforeCompile,key=m.customProgramCacheKey();
+     m.customProgramCacheKey=()=>key+'-lit-pane';
+     m.onBeforeCompile=function(shader,renderer){
+      before.call(this,shader,renderer);
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vRoom;')
+       .replace('#include <project_vertex>',`#include <project_vertex>
+       vRoom=vec3(uv,.5);
+       #ifdef USE_INSTANCING
+        vRoom.z=fract(dot(instanceMatrix[3].xyz,vec3(.7823,.3367,.5111)));
+       #endif`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vRoom;')
+       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        float room=vRoom.z,heat=fract(room*17.3);
+        float hem=.57+.56*fract(room*5.67);
+        float shade=1.-.74*smoothstep(hem-.012,hem+.012,vRoom.y);
+        float folds=mix(1.,.69+.17*cos(vRoom.x*35.+room*20.),smoothstep(.16,.45,abs(vRoom.x-.5)));
+        float lamp=1.-smoothstep(.06,.72,length(vRoom.xy-vec2(.2+.6*heat,.57)));
+        totalEmissiveRadiance*=mix(vec3(1.,.71,.46),vec3(.76,1.01,1.48),heat*heat)
+          *shade*folds*(.52+room*.8)*(.43+1.28*lamp);`);
+     };
+     night.push(k=>{m.emissiveIntensity=.02+1.75*k;});
+    }
+    materials.set(id,m);}return materials.get(id);}
   function geometry(id){if(!geometries.has(id)){let geo;if(id==='box')geo=new THREE.BoxGeometry(1,1,1);else if(id==='cylinder')geo=new THREE.CylinderGeometry(1,1,1,10);else if(id==='arch')geo=new THREE.TorusGeometry(1,.09,5,18,Math.PI);else if(id==='ball')geo=new THREE.SphereGeometry(1,9,7);else if(id==='cone')geo=new THREE.ConeGeometry(1,1,12);geometries.set(id,geo);}return geometries.get(id);}
   function put(shape,mat,size,pos,color,rotation=[0,0,0]){const key=shape+':'+mat;if(!batches.has(key))batches.set(key,{shape,mat,items:[]});batches.get(key).items.push({size,pos,color,rotation});}
   const box=(mat,size,pos,color,rotation)=>put('box',mat,size,pos,color,rotation);
