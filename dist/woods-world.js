@@ -1,15 +1,15 @@
 import * as T from 'three';
-import {createHabitats} from './habitats.js?v=93';
-import {createLandmarks} from './landmarks.js?v=93';
-import {createMovingBodies} from './wildlife.js?v=93';
-import {routeFor,elevated,passage,tomb,transit,onLanding} from './woods-routes.js?v=93';
-import {sceneryFor,groundLife} from './woods-places.js?v=93';
-import {backdrop,outerTerrain,finishRoutes,trails} from './woods-scenery.js?v=93';
-import {doorViews,cavernShell} from './woods-passages.js?v=93';
-import {joinHabitats,cableLayout} from './woods-links.js?v=93';
-import {corridors,crossings,shapeCorridors,fallsCenter,lipHeight,reserved,buildCorridors} from './woods-corridors.js?v=93';
-import {iceShelf} from './woods-ice.js?v=93';
-import {makeSet} from './setkit.js?v=93';
+import {createHabitats} from './habitats.js?v=94';
+import {createLandmarks} from './landmarks.js?v=94';
+import {createMovingBodies} from './wildlife.js?v=94';
+import {routeFor,elevated,passage,tomb,transit,onLanding} from './woods-routes.js?v=94';
+import {sceneryFor,groundLife} from './woods-places.js?v=94';
+import {backdrop,outerTerrain,finishRoutes,trails} from './woods-scenery.js?v=94';
+import {doorViews,cavernShell} from './woods-passages.js?v=94';
+import {joinHabitats,cableLayout} from './woods-links.js?v=94';
+import {corridors,crossings,shapeCorridors,fallsCenter,lipHeight,reserved,buildCorridors} from './woods-corridors.js?v=94';
+import {iceShelf} from './woods-ice.js?v=94';
+import {makeSet} from './setkit.js?v=94';
 
 const {sin,cos,hypot,max,min,abs,PI}=Math,ss=T.MathUtils.smoothstep;
 const V=T.Vector3,C=T.Color;
@@ -77,6 +77,31 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
  const courts=seats.filter(s=>s.palette.inside);
  const volcanoes=seats.filter(s=>s.setting.place==='volcano');
  const streets=seats.filter(s=>['town','city','greenhouse','courtyard','zen','west','liminal','salt'].includes(s.setting.place)&&!s.palette.inside);
+ const urban=seats.filter(s=>['city','town','rooftop'].includes(s.setting.place));
+ const pitch=realm==='rooftop'?6:7.8;
+ const metropolis=theme==='city'||realm==='rooftop';
+ const streetMap=(metropolis||urban.length)&&realm!=='reef'&&realm!=='space'&&!indoor;
+ // The same world-space lots locate distant towers, avenues and their
+ // sidewalks. Local stations, crossings and existing roads take priority.
+ function pavement(x,z,s,height,line){
+  const {place,variant}=s.setting,dx=abs(x-s.x),dz=z-s.z,r=hypot(dx,dz);
+  const town=place==='town',roof=place==='rooftop',city=place==='city';
+  const reach=metropolis?1:town||roof||city?1-ss(r,36,50):0;
+  const clear=ss(height,.06,.36)*(1-ss(height,1.3,2.1));
+  const grid=reach*clear*(roof?ss(max(dx,abs(dz)),3.65,4.48):
+   town||city?ss(max(dx,abs(dz+.95)),7.16,8.23):ss(r,8*scale,13*scale));
+  const style=town?(variant==='detail'?1:.84)*(metropolis?1-ss(r,8.2,13.2):1):0;
+  const link=clear*(metropolis?1:town||city||roof?1-ss(r,7,12):0)*
+   (roof?ss(r,5.52,6.37):city||town?ss(r,3.56,4.28):ss(r,4.22,6.3));
+  const distance=line?.distance??pathAt(x,z,line);
+  return [grid,style,distance<2.35?link:0,distance];
+ }
+ function onStreet(x,z,margin=0){
+  if(!streetMap)return false;
+  const [grid,,link,distance]=pavement(x,z,nearest(x,z),field.heightAt(x,z));
+  const curb=t=>abs(t-pitch*Math.round(t/pitch))>pitch/2-.99-margin;
+  return grid>.1&&(curb(x)||curb(z))||link>.1&&distance<1.42+margin;
+ }
  function nearest(x,z){
   const [a,b]=warp(x,z);
   let one,d1=Infinity;
@@ -89,15 +114,18 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
  function warp(x,z){
   return [x+3*(noise(x*.28,z*.24,4)-.45),z+3*(noise(z*.27+36,x*.22,4)-.45)];
  }
- function sample(x,z){
+ function sample(x,z,line){
   const broad=noise(x*.17+17,z*.19,4),grain=noise(x*1.4,z*1.4,3);
   if(realm==='reef'){
    // One seabed with shallow sand channels between the coral heads.
    const seat=nearest(x,z),d=hypot(x-seat.x,z-seat.z);
    const channel=(1-ss(pathAt(x,z)+.17*(grain-.5),.46,1.57))*ss(d,2.66,4.33);
    const shelf=ss(d,2.61,6),sand=.71+grain*.29+.065*sin(z*6+sin(x)*4)+.24*channel;
-   return {seat,height:-lakeDepth+shelf*(.65*(broad-.46)+.26*(grain-.5))-
-    1.67*ss(d,9,19)*broad-.16*channel,color:[.205*sand,.399*sand,.395*sand],cover:[0,.87,.13,0]};
+   const reef=shelf*(1-channel)*ss(broad+.12*sin(z*.85+x*.48),.32,.68);
+   return {seat,height:-lakeDepth+shelf*(.65*(broad-.46)+.26*(grain-.5))+
+    reef*(.41+.16*grain)-1.67*ss(d,9,19)*broad-.16*channel,
+    color:[(.29-.19*reef+.16*channel)*sand,(.47-.21*reef+.1*channel)*sand,(.42-.17*reef)*sand],
+    cover:[0,1-reef,reef,0]};
   }
   const [u,v]=warp(x,z);
   let nearestDistance=Infinity,total=0,y=0,r=0,g=0,b=0,dominant,high=-1;
@@ -212,7 +240,8 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
    const gray=(color[0]+color[1]+color[2])/3;
    color[0]=gray;color[1]=gray;color[2]=gray*1.12;
   }
-  const path=pathAt(x,z);
+  const path=pathAt(x,z,line);
+  if(line)line.distance=path;
   if(path<2.6){
    const edge=path+.21*(grain-.45)+.2*(broad-.45);
    const nearDeck=routes.decks.has(dominant);
@@ -239,7 +268,7 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
   }
   const stop=transport.upper;
   if(stop)return {land:true,height:stop.high,seat:stop.seat};
-  if(field.network)return {land:true,height:field.network.height,seat:nearest(x,z)};
+  if(field.network)return {land:true,height:field.network.height+(field.network.grade?.(x,z)||0),seat:nearest(x,z)};
   const wet=routes.water(x,z);
   const seat=wet?.edge<.32?wet.route.seat:nearest(x,z),height=field.heightAt(x,z),p=seat.palette;
   const sea=realm!=='reef'&&theme==='coast'&&hypot(x-seat.x,z-seat.z)>9*scale;
@@ -274,7 +303,8 @@ export function landscape(seats,noise,vent=null,theme=null,scale=1,plan={},edges
   return x<left||x>right||z<back||z>front;
  }
  const walkDiameter=max(250,2*hypot(max(abs(left),abs(right))+8,max(abs(back),abs(front))+32));
- const field={nearest,sample,pathAt,routes,reserved:(x,z,r)=>reserved(routes,x,z,r),pairs:plan.pairs,walkSurface,blocked,transport,scale,theme,realm,indoor,label,lunar,walkDiameter,heightAt:(x,z)=>sample(x,z).height};
+ const field={nearest,sample,pathAt,routes,reserved:(x,z,r)=>reserved(routes,x,z,r),pairs:plan.pairs,walkSurface,blocked,transport,scale,theme,realm,indoor,label,lunar,walkDiameter,heightAt:(x,z)=>sample(x,z).height,
+  pitch,pavement:streetMap?pavement:null,onStreet};
  return field;
 }
 
@@ -386,6 +416,7 @@ function ground(studio,seats,world,field,ticks){
  const fringeCells=44,padding=2*fringeCells;
  const nx=Math.ceil(w*resolution)+padding,nz=Math.ceil(d*resolution)+padding;
  const pos=[],cols=[],uv=[],ix=[],water=[],flow=[],current=[],cover=[];
+ const streets=[],districts=[];
  const axis=(i,n,span)=>{
   const k=i-n/2,fringe=max(0,abs(k)-(n-padding)/2)/fringeCells;
   return k*span/(n-padding)+Math.sign(k)*156*fringe**2.91;
@@ -393,7 +424,13 @@ function ground(studio,seats,world,field,ticks){
  const centerX=(max(...xs)+min(...xs))/2,centerZ=(max(...zs)+min(...zs))/2;
  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
   const x=centerX+axis(i,nx,w),z=centerZ+axis(j,nz,d);
-  const {height:h,color,seat,cover:weights,river}=sample(x,z),p=seat.palette;
+  const line=field.pavement?{x:3,z:3,along:0}:null;
+  const {height:h,color,seat,cover:weights,river}=sample(x,z,line),p=seat.palette;
+  if(field.pavement){
+   const [grid,setts,link,distance]=field.pavement(x,z,seat,h,line);
+   streets.push(line.x,line.z,line.along,link);
+   districts.push(grid,setts,distance,0);
+  }
   const bay=field.realm!=='reef'&&field.theme==='coast'&&hypot(x-seat.x,z-seat.z)>9*field.scale;
   const dir=river&&field.routes.water(x,z)?.d;
   current.push(dir?.x??0,dir?.z??1);
@@ -411,6 +448,10 @@ function ground(studio,seats,world,field,ticks){
  attr('position',pos,3);attr('color',cols,3);attr('uv',uv,2);geo.setIndex(ix);geo.computeVertexNormals();
  const soil=new T.MeshStandardMaterial({vertexColors:true,roughness:1});
  attr('cover',cover,4);
+ if(field.pavement){
+  attr('street',streets,4);attr('district',districts,4);
+  soil.defines.CITY_BLOCKS=1;
+ }
  // Plants, animals and feet all sample the actual triangles. The middle
  // of this non-uniform grid has a constant spacing, making lookup O(1).
  // The distant band gets coarser. Place background models on its actual
@@ -433,15 +474,36 @@ function ground(studio,seats,world,field,ticks){
   return u+v<1?at(k)*(1-u-v)+at(k+1)*u+at(k+L)*v:
    at(k+1)*(1-v)+at(k+L)*(1-u)+at(k+1+L)*(u+v-1);
  };
+ if(field.pavement){
+  // Bake the diffuse contribution onto nearby pavement vertices once.
+  // Distant streets remain lit beyond the live point light budget.
+  field.streetLight=(x,y,z)=>{
+   const light=geo.attributes.district,r=2.67;
+   const loX=max(0,Math.floor(cell(x-centerX-r,nx,w))),hiX=min(nx,Math.ceil(cell(x-centerX+r,nx,w)));
+   const loZ=max(0,Math.floor(cell(z-centerZ-r,nz,d))),hiZ=min(nz,Math.ceil(cell(z-centerZ+r,nz,d)));
+   for(let j=loZ;j<=hiZ;j++)for(let i=loX;i<=hiX;i++){
+    const k=j*(nx+1)+i,dx=x-pos[k*3],dz=z-pos[k*3+2],dy=y-pos[k*3+1];
+    const t=max(0,1-(dx*dx+dz*dz)/(r*r));
+    light.setW(k,min(1,light.getW(k)+t*t*ss(dy,.34,1.44)));
+   }
+  };
+ }
  const terrain=mesh(world,geo,soil);
  terrain.name='Shared terrain';terrain.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
  soil.userData.skipFinish=true;
- const tiles={earth:{value:null},snow:{value:null},sand:{value:null},rock:{value:null}};
+ const tiles={earth:{value:null},snow:{value:null},sand:{value:null},rock:{value:null},seaTime:{value:0}};
  soil.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,tiles);
   shader.vertexShader='attribute vec4 cover; varying vec4 vCover; varying vec2 vSoil;\n'+
    shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCover=cover;vSoil=position.xz;');
+  if(field.pavement)shader.vertexShader='attribute vec4 street;attribute vec4 district;varying vec4 vStreet;varying vec4 vDistrict;\n'+
+   shader.vertexShader.replace('vSoil=position.xz;','vSoil=position.xz;vStreet=street;vDistrict=district;');
   shader.fragmentShader=`varying vec4 vCover;varying vec2 vSoil;uniform sampler2D earth,snow,sand,rock;
+   uniform float seaTime;
+   #ifdef CITY_BLOCKS
+    varying vec4 vStreet;
+    varying vec4 vDistrict;
+   #endif
    `+shader.fragmentShader.replace('#include <map_fragment>',`
     vec2 uv0=vSoil*.37;
     vec4 fill=vCover;
@@ -460,6 +522,49 @@ function ground(studio,seats,world,field,ticks){
     base=mix(base,.67+ice*.46,fill.x);
     diffuseColor.rgb*=mix(base,pavement,fill.w);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.22,.176)*(.4+grit*2.),faces*(1.-fill.x*.85)*.73);
+    #ifdef CITY_BLOCKS
+     // The road surface shares the terrain triangles, including the
+     // approach to each bridge. No floating decals or coplanar faces.
+     float blockPitch=${field.pitch.toFixed(2)};
+     vec2 avenues=abs(fract(vSoil/blockPitch)-.5)*blockPitch;
+     float grid=min(avenues.x,avenues.y),crossing=max(avenues.x,avenues.y);
+     float d=vDistrict.z,setts=vDistrict.y;
+     float halfLane=mix(1.11,.87,setts);
+     float local=d-halfLane,mainRoad=grid-.79;
+     float aa=clamp(length(fwidth(vSoil))*.52,.008,.14);
+     float curb=min(local+(1.-vStreet.w)*3.,mainRoad+(1.-vDistrict.x)*3.);
+     float streetWeight=1.-smoothstep(.325-aa,.325+aa,curb);
+     float lane=1.-smoothstep(-aa,aa,curb);
+     float lineDistance=local<mainRoad||vDistrict.x<.5?max(length(vStreet.xy),d-.084):grid;
+     float lengthwise=local<mainRoad||vDistrict.x<.5?vStreet.z:(avenues.x<avenues.y?vSoil.y:vSoil.x);
+     float straight=smoothstep(1.,1.24,crossing);
+     float dash=step(.46,fract(lengthwise*.68))*(1.-smoothstep(.014,.032+aa,lineDistance));
+     float edge=1.-smoothstep(.015,.031+aa,abs(curb+.108));
+     float zebra=(1.-smoothstep(.115,.13+aa,abs(crossing-1.16)))*
+      step(.43,fract(grid*5.))*(1.-smoothstep(.61,.67,grid))*vDistrict.x*smoothstep(1.5,1.9,d);
+     float junction=smoothstep(.13,.63,abs(local-mainRoad)+1.-min(vStreet.w,vDistrict.x));
+     float markings=max(zebra,max(edge,dash)*junction*min(1.,.046/aa)*max(straight,1.-vDistrict.x));
+     vec3 tar=vec3(.068,.079,.095)*(.71+grit*1.33);
+     tar=mix(tar,vec3(.89,.78,.51),markings*.88);
+     vec2 brick=vSoil*vec2(3.56,6.96);
+     brick.x+=.5*mod(floor(brick.y),2.);
+     vec2 border=abs(fract(brick)-.5);
+     float mortar=smoothstep(.405,.488,max(border.x,border.y))*max(0.,1.-aa*9.);
+     float clay=fract(sin(dot(floor(brick),vec2(12.13,4.57)))*1528.);
+     vec3 paving=mix(vec3(.27,.146,.085),vec3(.48,.291,.162),clay)*(.64+grit)*(1.-mortar*.62);
+     vec3 sidewalk=vec3(.43,.424,.385)*pavement;
+     sidewalk*=.64+.36*smoothstep(.02,.08,curb);
+     vec3 road=mix(sidewalk,mix(tar,paving,setts),lane);
+     diffuseColor.rgb=mix(diffuseColor.rgb,road,streetWeight*(1.-fill.x*.29));
+     totalEmissiveRadiance+=diffuseColor.rgb*vec3(.57,.329,.136)*vDistrict.w;
+    #endif
+    #ifdef REEF_FLOOR
+     vec2 q=vSoil*2.6;
+     q+=sin(q.yx*1.15+seaTime)+.58*sin(q.yx*1.86-seaTime);
+     float lace=pow(1.-abs(sin(q.x+seaTime)*cos(q.y-seaTime)),9.);
+     diffuseColor.rgb*=vec3(.82,.9,.91)+vec3(.31,.54,.56)*lace;
+     diffuseColor.rgb*=.96+.04*sin(vSoil.x*23.+6.*sin(vSoil.y*1.75)+4.*dune);
+    #endif
    `);
  };
  function tile(){
@@ -468,7 +573,11 @@ function ground(studio,seats,world,field,ticks){
   if(mat&&!soil.normalMap){soil.normalMap=mat.nor;soil.normalScale.setScalar(.76);soil.needsUpdate=true;}
  }
  tile();ticks.push(tile);
- if(field.realm==='reef')return;
+ if(field.realm==='reef'){
+  soil.defines.REEF_FLOOR=1;
+  ticks.push(t=>{tiles.seaTime.value=t*.57;});
+  return;
+ }
  if(field.theme==='coast'||seats.some(t=>t.palette.liquid)){
   const shore=[],out=[],visible=[],L=nx+1;
   const bounds=new Map(),frustum=new T.Frustum(),vp=new T.Matrix4(),point=new V();
@@ -605,7 +714,7 @@ function dress(studio,seats,world,field,ticks,scale){
   const rocks=seat.offworld||pl.rocks||p.peak>4||p.dry||crystal;
   const grassTint=p.ice?'#dce3d8':s.season==='autumn'?'#edac57':p.dry?'#c6ac73':'#97bd69';
   function plant(kind,x,z,size,tint,variant,stretch=1){
-   if(field.reserved(x,z,kind==='grass'||kind==='flower'?0:size*.22))return;
+   if(field.reserved(x,z,kind==='grass'||kind==='flower'?0:size*.22)||field.onStreet(x,z,size*.14))return;
    if(pathAt(x,z)<(kind==='grass'||kind==='flower'?.45:1.38))return;
    const h=sample(x,z).height;
    if(h<.035)return;
@@ -740,14 +849,41 @@ function precipitation(world,seat,rand,ticks){
  });
 }
 
+// Scatter along both banks of the actual links, then over the outer
+// shelf. Assign each patch once, even where two reef gardens meet.
+export function reefGardens(studio,field,seats){
+ const random=studio.seeded('coral banks'),occupied=new Set();
+ const gardens=new Map(seats.map(s=>[s,[]]));
+ function patch(x,z){
+  const s=field.nearest(x,z),d=hypot(x-s.x,z-s.z);
+  if(d<4.22||field.pathAt(x,z)<1.49)return;
+  const key=Math.floor(x/1.63)*10000+Math.floor(z/1.63);
+  if(occupied.has(key)||occupied.size>=320)return;
+  occupied.add(key);
+  gardens.get(s).push({x:x-s.x,z:z-s.z,size:.49+random()**1.5*1.18});
+ }
+ for(const line of field.pathAt.lines||[])for(let i=1;i<line.length;i+=2){
+  const a=line[i-1],b=line[i],d=hypot(a.x-b.x,a.z-b.z)||1;
+  for(const side of [-1,1]){
+   const r=side*(1.84+random()*1.36);
+   patch(b.x+r*(b.z-a.z)/d,b.z-r*(b.x-a.x)/d);
+  }
+ }
+ for(let i=0;i<135;i++)for(const s of seats){
+  const a=i*2.4+random()*.21,d=4.18+random()**1.45*19;
+  patch(s.x+d*sin(a),s.z+d*cos(a));
+ }
+ return gardens;
+}
 function reef(studio,world,seat,field,ticks){
  const contacts=seat.contacts=createMovingBodies(()=>-lakeDepth);
  const kit=createHabitats(T,world,{seeded:studio.seeded,nature:studio.nature,compact:true,
-  pondDepth:lakeDepth,contacts,fadeObstruction:()=>{},clearFade:()=>{}});
+  pondDepth:lakeDepth,contacts,shelf:field.gardens?.get(seat),fadeObstruction:()=>{},clearFade:()=>{}});
  kit.root.position.set(seat.x,-lakeDepth,seat.z);
- kit.build('reef',seat.id,false,(x,z)=>({height:field.sample(seat.x+x,seat.z+z).height+lakeDepth,land:true}),
-  (x,z)=>hypot(x,z)<4.6&&(abs(x)>1.85||z<-.62),seat.setting);
+ kit.build('reef',seat.id,false,(x,z)=>({height:field.heightAt(seat.x+x,seat.z+z)+lakeDepth,land:true}),
+  (x,z)=>hypot(x,z)<4.6&&(field.gardens?field.pathAt(seat.x+x,seat.z+z)>1.38:abs(x)>1.85||z<-.62),seat.setting);
  ticks.push((t,dt)=>{contacts.step(dt);kit.tick(studio.camera.position,dt,t,true);});
+ if(field.gardens)return;
  // Rippling bands of refracted light follow the actual bottom of the lake.
  const floor=new T.PlaneGeometry(11,11,64,64);
  floor.rotateX(-PI/2);
@@ -870,6 +1006,7 @@ export function buildWorld(studio,root,seats,ticks,theme='woodland',scale=1,plan
  studio.scene.fog=new T.FogExp2(bottom,.011);
  if(field.indoor)sky.visible=false;
  if(!field.indoor&&direct!=='skyland')ground(studio,seats,world,field,ticks);
+ if(direct==='reef')field.gardens=reefGardens(studio,field,seats);
  joinHabitats(studio,world,seats,field,ticks,edges);
  buildCorridors(studio,world,field);
  dress(studio,seats,world,field,ticks,scale);

@@ -1,6 +1,6 @@
 // Local scenery shares the root's ground transform. Keep material and
 // geometry ownership here so switching scenes also releases GPU resources.
-export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature,contacts,pondDepth=0,woods=false}){
+export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature,contacts,pondDepth=0,woods=false,shelf=null}){
  const root=new T.Group(),obstacles=[],animate=[];
  const eye=new T.Vector3(),ray=new T.Ray(),hit=new T.Vector3();
  const targets=[new T.Vector3(0,.4,0),new T.Vector3(0,6,0),new T.Vector3(2,3,1),new T.Vector3(-2,3,-1)];
@@ -247,6 +247,18 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
    if(i%4===0)wreck.push([x,floor+.01,z,.31,.21,pondDepth?.41+rand()*.72:1.5+rand()*2.9,'#715a43',.24,a,.18]);
   }
+  for(const {x,z,size:r} of shelf||[]){
+   const angle=rand()*tau;
+   for(let j=0;j<5;j++){
+    const a=j*2.4+angle,d=.32+r*rand()*.65,u=x+d*Math.sin(a),v=z+d*Math.cos(a);
+    const y=soil(u,v).height,b=r*(.13+rand()*.37);
+    rock.push([u,y-.11*b,v,b,b*.82,b*1.22,j%2?'#45676b':'#567367',.21,a]);
+    if(j<3){
+     const h=r*(.63+1.29*rand());
+     kelp.push([u,y-.08,v,h*.68,h,h*.68,j%2?'#80b475':'#309881',0,a]);
+    }
+   }
+  }
   const stone=solid('#ffffff');stone.userData.mineral=true;
   if(rock.length)batch(nature.rock(12,4),stone,rock).name='Reef scree';
   if(wreck.length)batch(nature.masonry(),solid('#ffffff'),wreck).name='Sunken timbers';
@@ -279,7 +291,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   // its own moving lane. The path and tail beat never depend on the eye.
   const pose=new T.Object3D(),here=new T.Vector3(),ahead=new T.Vector3();
   for(let j=0;j<(compact?4:7);j++){
-   const school=add(new T.Group()),radius=pondDepth?2.03+.32*j:5.6+j*3.2,dir=j%2?-1:1;
+   const school=add(new T.Group()),radius=shelf&&j>1?3.1*j:pondDepth?2.03+.32*j:5.6+j*3.2,dir=j%2?-1:1;
    school.name='Reef shoal';
    const {geo,skin,name}=types[j%3],speed=1.04+j*.075;
    const swimmers=Array.from({length:pondDepth?4:j>3?5:8},(_,k)=>({
@@ -290,7 +302,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    for(const f of swimmers){
     const r=f.size*.24;
     f.body=contacts?.add(types[j%3].name,r,.32*f.size,-r,r,2,
-     (x,z)=>Math.hypot(x,z)>1.4&&(!pondDepth||Math.hypot(x,z)<4.1)&&soil(x,z).height+r<f.body.y);
+     (x,z)=>Math.hypot(x,z)>1.4&&(!pondDepth||Math.hypot(x,z)<(shelf?11:4.1))&&soil(x,z).height+r<f.body.y);
    }
    const mesh=batch(geo,skin,swimmers.map(()=>[0,0,0,1,1,1,'#ffffff']),school);
    mesh.name=name;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -671,13 +683,16 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     const y=soil(x,z).height;
     spots.push({x,y,z,size});
    }
+   for(const {x,z,size} of shelf||[])spots.push({x,z,size,y:soil(x,z).height});
    for(let j=0;j<8;j++){
     const rows=[];
     for(let i=j;i<spots.length;i+=8){
      const {x,y,z,size}=spots[i];
      rows.push([x,y-.018,z,size,size*(.82+.53*rand()),size,pick(['#db604b','#cf6c89','#ffb644','#a76dbe','#ed9280','#53bcb5']),0,rand()*tau]);
-     earth(x,z,size*1.6,y);
-     blob(x,y-size*.16,z,.69*size,size*.46,.63*size,pick(['#4d7772','#7f755b','#715361']),0,rand()*tau);
+     if(!shelf||Math.hypot(x,z)<4.22){
+      earth(x,z,size*1.6,y);
+      blob(x,y-size*.16,z,.69*size,size*.46,.63*size,pick(['#4d7772','#7f755b','#715361']),0,rand()*tau);
+     }
     }
     if(rows.length){
      const colony=batch(coral(j%4),skeleton,rows);
@@ -2129,7 +2144,8 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   }
   for(let i=-cols;i<=cols;i++)for(let j=-rows;j<=rows;j++){
    if(!i&&!j&&!skyline)continue;
-   const x=i*16+(random()-.5)*3,z=j*15+(random()-.5)*3,r=skyline?.range?.(x,z)??Math.hypot(x,z);
+   const lot=i=>skyline?i*skyline.step:i*16+Math.sign(i)*3;
+   const x=lot(i)+(random()-.5)*.7,z=lot(j)+(random()-.5)*.7,r=skyline?.range?.(x,z)??Math.hypot(x,z);
    const w=6+random()*5,d=6+random()*5,top=(r<23?-5:r<42?13:33)-random()*58;
    const y=skyline?skyline(x,z,w,d,top):top;
    if(y==null)continue;
@@ -2200,7 +2216,45 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   if(boxes.length)batch(nature.masonry(),solid('#ffffff'),boxes);
   if(towers.length)batch(new T.BoxGeometry(),solid('#ffffff',{fog:!!skyline}),towers,city);
   if(lights.length)batch(new T.BoxGeometry(),new T.MeshBasicMaterial({color:new T.Color().setScalar(lit),fog:!!skyline}),lights,city);
-  if(!skyline)add(new T.Mesh(new T.CircleGeometry(204,48).rotateX(-Math.PI/2),solid('#1d2734',{fog:false})),0,-91,0);
+  if(!skyline){
+   // The garden tower occupies a wider central parcel. A continuous
+   // carriageway under raised blocks leaves real gaps for side streets.
+   const courses=[],paint=[],traffic=[],beacons=[];
+   const streetY=-73;
+   const street=add(new T.Group(),0,streetY,0,city);
+   street.name='Avenues below the roof';
+   courses.push([0,-.3,0,340,.6,340,'#333d48']);
+   for(let i=-cols;i<=cols;i++)for(let j=-rows;j<=rows;j++){
+    const x=i*16+Math.sign(i)*3,z=j*16+Math.sign(j)*3;
+    const w=i?12:18.5,d=j?12:18.5;
+    courses.push([x,.083,z,w,.166,d,'#92979b'],[x,.181,z,w-.43,.065,d-.43,'#68747d']);
+    for(const side of [-1,1]){
+     const a=x+side*(w*.5-.41),b=z+side*(d*.5-.41);
+     courses.push([a,1.18,b,.096,2.13,.096,'#485059']);
+     beacons.push([a,2.31,b,.29,.21,.29,night?'#ffbd70':'#a69d83']);
+    }
+    for(const along of [true,false]){
+     if(along?j===rows:i===cols)continue;
+     const extent=along?w:d;
+     const road=(u,v,l,width,y,h,c,bin)=>bin.push(along?
+      [x+u,y,z+d*.5+2+v,l,h,width,c]:[x+w*.5+2+v,y,z+u,width,h,l,c]);
+     for(let k=-extent/2+.91;k<extent/2;k+=2.35)road(k,0,1.18,.076,.022,.034,'#dfc585',paint);
+     for(const s of [-1,1]){
+      road(0,s*1.74,extent,.058,.022,.035,'#c2c3bd',paint);
+      if((i+j)%3===0)for(let k=-4;k<=4;k++)road(s*(extent/2-.54),k*.39,.76,.193,.024,.034,'#dad5be',paint);
+      if(random()<.55)continue;
+      const at=(random()-.5)*6,shade=random()<.32?'#983f33':random()<.5?'#d9d5c0':'#465669';
+      road(at,s*.91,2.13,.96,.28,.47,shade,traffic);
+      road(at,s*.91,1.23,.81,.607,.312,'#334050',traffic);
+      road(at,s*.91,.93,.82,.793,.062,shade,traffic);
+      for(const k of [-1,1])road(at+s*1.07,s*.91+k*.31,.09,.21,.36,.108,'#fff0b0',beacons);
+     }
+    }
+   }
+   const material=solid('#ffffff',{fog:false});
+   for(const rows of [courses,paint,traffic])batch(new T.BoxGeometry(),material,rows,street).castShadow=false;
+   batch(new T.BoxGeometry(),new T.MeshBasicMaterial({fog:false}),beacons,street);
+  }
  }
  function cavern(random,variant){
   const ice=variant==='ice',mine=variant==='mine',lime=variant==='limestone';

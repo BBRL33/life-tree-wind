@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {builder} from './woods-routes.js?v=93';
+import {builder} from './woods-routes.js?v=94';
+import {galleryNetwork} from './woods-galleries.js?v=94';
 
 const {min,max,abs,hypot,sin,cos,PI,round}=Math;
 const {smoothstep:ss,lerp}=T.MathUtils;
@@ -20,7 +21,7 @@ export function sharedLayout(points,realm){
 // Each link has a destination door. Record just the openings actually
 // traversed so parallel galleries don't silently merge along their sides.
 export function floorPlan(seats,realm,pairs){
- const [pitch,r]=block[realm],occupied=new Set(),cells=new Map();
+ const [pitch,r]=block[realm],occupied=new Set(),cells=new Map(),lines=[];
  const doors=seats.map(s=>{
   const i=round(s.x/pitch),j=round(s.z/pitch);
   for(let x=i-r;x<=i+r;x++)for(let z=j-r;z<=j+r;z++)occupied.add(key(x,z));
@@ -34,16 +35,22 @@ export function floorPlan(seats,realm,pairs){
  function entrance(door){
   const c=put(door);c.door=true;c.open[2]=true;
  }
- function route(door,target){
+ function route(door,target,link){
   const queue=[door],seen=new Set([key(door.x,door.z)]);
   for(let i=0;i<queue.length;i++){
    let p=queue[i];
    if(target?p.x===target.x&&p.z===target.z:get(p.x,p.z)){
+    const line=[p];
     while(p.parent){
+     put(p.parent).link??=link;
+     put(p).link??=link;
      put(p.parent).open[p.dir]=true;
      put(p).open[(p.dir+2)%4]=true;
      p=p.parent;
+     line.push(p);
     }
+    if(link[0]>link[1])line.reverse();
+    lines.push(line.map(({x,z})=>({x:x*pitch,z:z*pitch})));
     entrance(door);
     if(target)entrance(target);
     return;
@@ -58,10 +65,10 @@ export function floorPlan(seats,realm,pairs){
   }
  }
  if(pairs){
-  for(const [i,j] of pairs)route(doors[i],doors[j]);
+  for(const [i,j] of pairs)route(doors[i],doors[j],[i,j]);
  }else if(seats.length>1){
   entrance(doors[0]);
-  for(const door of doors.slice(1))route(door);
+  for(let i=1;i<doors.length;i++)route(doors[i],null,[i,0]);
  }
  const half=pitch*(r+.5);
  function contains(x,z){
@@ -78,22 +85,23 @@ export function floorPlan(seats,realm,pairs){
    return max(dx,abs(dz))<(realm==='tomb'?4.57:half-.29);
   });
  }
- return {cells,pitch,half,contains};
+ return {cells,pitch,half,contains,get,directions,lines};
 }
 
 function corridors(studio,world,seats,field,ticks){
  const realm=field.realm,roof=realm==='rooftop',office=realm==='backrooms',tomb=realm==='tomb';
- const {cells,pitch:w,half,contains}=floorPlan(seats,realm,field.pairs),y=seats[0].altitude;
- field.network={contains,height:y,cells,pitch:w};
+ const plan=floorPlan(seats,realm,field.pairs),{cells,pitch:w,half,contains}=plan,y=seats[0].altitude;
+ field.network={contains,height:y,cells,pitch:w,lines:plan.lines};
  const route=new T.Group(),cover=new T.Group();
- route.name=roof?'Rooftop footbridges':office?'Fluorescent passages':tomb?'Burial galleries':'Mine tunnels';
+ route.name=roof?'Rooftop footbridges':office?'Fluorescent passages':tomb?'Burial galleries':'Cavern passages';
  route.userData.walkVolumes=[];route.position.y=y;route.add(cover);world.add(route);
  const deck=builder(route),lid=builder(cover),b=deck.piece;
  const rand=studio.seeded('corridors '+realm);
  const edge=w*.5,height=office?2.47:2.85,stone=tomb?'#897960':'#594c42';
  const wall=office?'#cdb969':stone,trim=office?'#6b5234':tomb?'#80532e':'#543827';
  const metal='#304756',cap='#9bafbd',light=roof?'#95f8ff':office?'#fffcd3':'#ffc474';
- for(const c of cells.values()){
+ if(realm==='cave')galleryNetwork(studio,route,cover,seats,field,plan,b,lid.piece);
+ else for(const c of cells.values()){
   const x=c.x*w,z=c.z*w;
   const base=roof?'#465662':office?'#997938':stone;
   b('box',base,x,-.126,z,w,.25,w);
@@ -142,29 +150,14 @@ function corridors(studio,world,seats,field,ticks){
      }
     }else{
      for(let k=0;k<6;k++)for(let j=0;j<3;j++){
-      const shade=tomb?rand()<.5?'#998567':'#87745e':rand()<.5?'#6a5b4e':'#584e47';
+      const shade=rand()<.5?'#998567':'#87745e';
       piece(shade,(j-1)*w/3,.24+k*.467,edge-.098,w/3-.017,.448,.055+rand()*.094);
      }
      for(const sign of [-1,1])piece(trim,sign*(edge-.12),height/2,edge-.15,.17,height,.17);
-     if(tomb){
-      piece('#c69953',0,2.26,edge-.22,w,.094,.075);
-      for(let k=-3;k<=3;k++){
-       piece('#987846',k*.26,2.02,edge-.19,.138,.138,.049,false,.785);
-       piece('#287568',k*.26,2.02,edge-.22,.073,.073,.023,false,.785);
-      }
-     }else{
-      const place=field.nearest(x,z).setting.variant;
-      for(let k=0;k<8;k++){
-       const t=(rand()-.5)*(w-.13),r=.09+.19*rand(),h=.19+rand()*.44;
-       const gem=place==='ice'||place==='crystal';
-       const colour=place==='ice'?'#88c4d7':gem?'#648b88':'#8f785e';
-       b(gem?'quartz':'pod',colour,x+u*(edge-.197)+v*t,h*.34,z+v*(edge-.197)-u*t,r,h,r,a,t*.27);
-       b('quartz',stone,x+u*(edge-.34)+v*t,height-.13,z+v*(edge-.34)-u*t,.149,h*.91,.12,0,PI);
-      }
-      if(place==='mine')for(const post of [-1,1]){
-       piece('#826044',post*.68,1.27,edge-.167,.142,2.6,.167);
-       piece('#524338',post*.68,1.74,edge-.172,.163,.104,.201);
-      }
+     piece('#c69953',0,2.26,edge-.22,w,.094,.075);
+     for(let k=-3;k<=3;k++){
+      piece('#987846',k*.26,2.02,edge-.19,.138,.138,.049,false,.785);
+      piece('#287568',k*.26,2.02,edge-.22,.073,.073,.023,false,.785);
      }
      piece(light,0,1.61,edge-.242,.139,.31,.137,true);
      for(const h of [1.423,1.796])piece(trim,0,h,edge-.235,.24,.096,.24);
@@ -173,9 +166,9 @@ function corridors(studio,world,seats,field,ticks){
   }
  }
  if(!roof){
-  if(!office&&cells.size){
+  if(tomb&&cells.size){
    // A hand-height pool of soft light moves between successive sconces.
-   const glow=new T.PointLight(tomb?'#ffad52':'#c2bb99',0,5);
+   const glow=new T.PointLight('#ffad52',0,5);
    route.add(glow);
    ticks.push(()=>{
     const {x,z}=studio.camera.position;
@@ -191,11 +184,11 @@ function corridors(studio,world,seats,field,ticks){
   backdrop.renderOrder=-10;world.add(backdrop);
   ticks.push(()=>{cover.visible=!!field.walking;backdrop.position.copy(studio.camera.position);});
   for(const s of seats){
+   if(realm==='cave')continue;
    const {x,z}=s;
    if(!office){
     b('box',stone,x,-.107,z,half*2,.208,half*2);
-    // Cave vaults and tomb walls belong to their rooms. Only the flat
-    // tomb ceiling comes off with the shared corridor's overhead cutaway.
+    // The tomb ceiling comes off with the corridor's overhead cutaway.
     if(tomb)lid.piece('box','#534335',x,8,z,10.31,.25,10.31);
    }
    if(s.solo||seats.length===1)b('box',wall,x,height/2,z+half-.06,w+.12,height,.15);
@@ -265,60 +258,48 @@ export function onIsland(seat,x,z){
 
 function gondolas(studio,world,seats,field,edges){
  const line=new T.Group(),build=builder(line),b=build.piece;
- line.name='Island gondolas';line.userData.walkVolumes=[];world.add(line);
+ line.name='Island ziplines';line.userData.walkVolumes=[];world.add(line);
  field.network={height:10.4,contains:(x,z)=>seats.some(s=>onIsland(s,x,z))};
- const dark='#2c4650',cream='#f3ddad',brass='#bb7c3b';
+ const wood='#805033',grain='#b78454',cord='#d1b17c';
  for(const [a,d] of edges){
   const span=hypot(a.x-d.x,a.z-d.z),sag=min(1.76,.045*span);
-  const along=(u,h=0,shift=0)=>new T.Vector3(lerp(a.x,d.x,u)+a.v*shift,
-   a.y+h-4*sag*u*(1-u),lerp(a.z,d.z,u)-a.u*shift);
-  const angle=Math.atan2(a.u,a.v);
-  for(const side of [-1,1]){
-   const points=Array.from({length:41},(_,i)=>along(i/40,3.84,side*.29));
-   const cable=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),56,.029,8,false),
-    new T.MeshStandardMaterial({color:dark,metalness:.62,roughness:.48}));
-   cable.castShadow=true;line.add(cable);
-  }
+  const along=(u,h=0)=>new T.Vector3(lerp(a.x,d.x,u),a.y+h-4*sag*u*(1-u),lerp(a.z,d.z,u));
+  const angle=Math.atan2(d.x-a.x,d.z-a.z);
+  const points=Array.from({length:41},(_,i)=>along(i/40,2.81));
+  const cable=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),56,.028,9,false),
+   new T.MeshStandardMaterial({color:'#7a5337',roughness:.93}));
+  cable.castShadow=true;line.add(cable);
   for(const stop of [a,d]){
    const {x,y,z,u,v}=stop,rot=Math.atan2(u,v);
-   const slab=(c,t,h,r,w,size,l,lit=false)=>b('box',c,x+v*t+u*r,y+h,z-u*t+v*r,w,size,l,rot,0,lit);
-   slab(dark,0,-.19,-.42,2.54,.26,2.96);
-   for(let i=0;i<12;i++)slab(i%2?'#b88954':'#bf955b',0,-.035,.93-i*.246,2.48,.073,.232);
-   for(const s of [-1,1]){
-    slab(brass,s*1.12,1.99,.08,.15,4.12,.18);
-    slab(dark,s*1.12,.58,-.5,.094,1.29,2.43);
-    slab(cream,s*1.12,1.22,-.5,.131,.065,2.47);
-    slab('#89f2cf',s*1.12,1.79,-.026,.126,.38,.085,true);
-    slab(dark,s*.29,3.93,0,.15,.31,.86);
+   const slab=(c,t,h,r,w,size,l,roll=0)=>b('box',c,x+v*t+u*r,y+h,z-u*t+v*r,w,size,l,rot,roll);
+   for(const sign of [-1,1]){
+    slab(wood,sign*.71,-.137,-.46,.18,.215,3.14);
+    slab(wood,sign*1.01,1.36,0,.17,3.29,.19);
+    slab(grain,sign*.76,2.56,0,.104,.78,.118,sign*.78);
+    for(let j=0;j<5;j++)slab(cord,sign*1.01,2.65+j*.051,0,.224,.038,.25);
+    for(let j=0;j<3;j++)slab(cord,sign*1.01,.23+j*.052,0,.199,.043,.224);
    }
-   slab(dark,0,4.1,0,2.86,.17,.94);
-   slab(brass,0,4.22,0,3,.093,1.08);
-   slab('#fff0b7',0,4,-.47,2.03,.071,.084,true);
+   for(let i=0;i<12;i++)slab(i%3?'#b78454':'#a67145',0,-.035,.93-i*.246,2.29+.091*sin(i*3.7),.073,.229);
+   slab(wood,0,2.908,0,2.73,.176,.195);
   }
-  // One physical cabin per line. If a visitor starts at the other dock
-  // the empty car approaches first, then carries them across.
-  const car=new T.Group();car.name='Cable car';car.rotation.y=angle;
+  // The grip follows the sag of the rope. Keep it above eye level.
+  const car=new T.Group();car.name='Wooden zipline handle';car.rotation.y=angle;
   car.userData.walkVolumes=[];world.add(car);
   const cab=builder(car),part=cab.piece;
-  part('box',dark,0,-.083,0,1.85,.15,1.95);
-  part('box','#b69253',0,-.009,0,1.74,.02,1.93);
-  for(const s of [-1,1]){
-   part('box','#973c27',s*.86,.41,0,.108,.79,1.93);
-   for(const z of [-.91,.91])part('round',brass,s*.86,1.23,z,.096,2.46,.096);
-   for(const y of [.18,.71,1.16])part('box',cream,s*.86,y,0,.141,.057,1.94);
-   part('box',dark,0,3.64,s*.36,.85,.16,.17);
-   part('box',dark,0,3.12,s*.36,.11,1.11,.15);
-   for(const t of [-1,1])part('pod',brass,s*.29,3.87,t*.36,.19,.29,.29);
-   part('box','#ffe2a1',0,2.36,s*.74,1.4,.059,.096,0,0,true);
+  part('round',wood,0,2.02,0,.07,.91,.07,0,PI/2);
+  part('round','#563922',0,2.86,0,.186,.091,.186,0,PI/2);
+  for(const side of [-1,1]){
+   part('round',cord,side*.151,2.44,0,.043,.89,.043,0,side*.22);
+   for(let i=0;i<5;i++)part('round',cord,side*(.204+.021*i),2.02,0,.086,.017,.086,0,PI/2);
   }
-  part('box','#973c27',0,2.45,0,1.96,.168,2.13);
-  part('box',cream,0,2.57,0,1.84,.095,2.02);cab.finish();
+  cab.finish();
   let parked=0;
   const reset=()=>{parked=0;car.position.copy(along(0));};
   reset();
   for(const [index,stop] of [a,d].entries()){
    stop.reset=reset;
    stop.go=walker=>{
+    const destination=index?a:d;
     const pickup=parked!==index?min(2.4,span/10):0;
     const travel=2.67+span/5.2,duration=pickup+travel+1.1;
     return walker.board(duration,(u,start)=>{
@@ -326,8 +307,8 @@ function gondolas(studio,world,seats,field,edges){
      const t=ss(time,pickup+.51,pickup+.51+travel),exit=ss(time,duration-.59,duration);
      const at=time<pickup?lerp(parked,index,ss(time,0,pickup)):lerp(index,1-index,t);
      car.position.copy(along(at));
-     return {x:lerp(start.x,car.position.x,entry)+stop.u*exit*1.37,
-      y:lerp(start.y,car.position.y,entry),z:lerp(start.z,car.position.z,entry)+stop.v*exit*1.37};
+     return {x:lerp(start.x,car.position.x,entry)-destination.u*exit*1.37,
+      y:lerp(start.y,car.position.y,entry),z:lerp(start.z,car.position.z,entry)-destination.v*exit*1.37};
     },()=>{parked=1-index;});
    };
   }

@@ -508,7 +508,11 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  }else{c*=.79+.44*detail.g;}
  if(mode==4&&o.tint.a<1.){alpha*=mix(.09,1.,smoothstep(.15,1.,o.tint.a));}
  // Snow settles on stationary scenery, not on a moving wing or tyre.
- let coat=select(smoothstep(.22,.66,select(n.y,abs(n.y),leaf)+.66*(detail.g-.5))*f.system.z,0.,mode==36);
+ var coat=select(smoothstep(.22,.66,select(n.y,abs(n.y),leaf)+.66*(detail.g-.5))*f.system.z,0.,mode==36);
+ if(mode==37||mode==38){
+  coat*=.054+.13*detail.r;
+  if(mode==38){coat+=.68*f.system.z*smoothstep(.32,.49,abs(uv.y-.5)+.06*(detail.g-.5));}
+ }
  c=mix(c,vec3f(.81,.89,.96)*(.94+.14*detail.b),coat);
  let l=f.sun.xyz;let halfDir=normalize(view+l);
  let soaked=f.ambient.w*(1.-coat)*sat(.46+.61*abs(n.y)+.65*(detail.x-.5));

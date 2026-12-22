@@ -4,19 +4,19 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=93';
-import {createWalker,collectWalkShapes} from './walk.js?v=93';
-import {createWalkBody} from './walk-body.js?v=93';
+import {createDrift,createWake} from './water-drift.js?v=94';
+import {createWalker,collectWalkShapes} from './walk.js?v=94';
+import {createWalkBody} from './walk-body.js?v=94';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=93';
-import {createHabitats} from './habitats.js?v=93';
-import {createLandmarks} from './landmarks.js?v=93';
-import {createWildlife,createMovingBodies} from './wildlife.js?v=93';
-import {createNature} from './nature.js?v=93';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=93';
-import {createArchitecture} from './architecture.js?v=93';
+import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=94';
+import {createHabitats} from './habitats.js?v=94';
+import {createLandmarks} from './landmarks.js?v=94';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=94';
+import {createNature} from './nature.js?v=94';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=94';
+import {createArchitecture} from './architecture.js?v=94';
 
-import {initGraphics} from './graphics.js?v=93';
+import {initGraphics} from './graphics.js?v=94';
 if(window.LifeTree)window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree||{woods:true},M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -91,7 +91,7 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
   }else if(woods){
    size=size.slice();pos=pos.slice();
    for(const i of [0,2]){
-    const low=Math.max(-20,pos[i]-size[i]/2),high=Math.min(i===2?9:20,pos[i]+size[i]/2);
+    const low=Math.max(-20,pos[i]-size[i]/2),high=Math.min(i===2?13:20,pos[i]+size[i]/2);
     if(high<=low)return;
     pos[i]=(low+high)*.5;size[i]=high-low;
    }
@@ -100,13 +100,35 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  const box=(id,w,h,d,x,y,z,rotation)=>part('box',id,[w,h,d],[x,y,z],rotation),round=(id,r,h,x,y,z)=>part('round',id,[r,h,r],[x,y,z]);
  const paved=(w,d,x,z)=>{box('paving',w,.14,d,x,.07,z);};
  const road=(x,z,w,d)=>{box('road',w,.095,d,x,.026,z);roadPlan.push({x,z,w,d});};
+ mat('road').userData.street=true;
+ mat('mark').userData.street=true;
+ if(town&&variant==='detail'){
+  // Staggered fired-clay setts at the café. Tile short runs so each
+  // section retains the same brick scale in the full and miniature town.
+  const data=new Uint8Array(128*128*4);
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+   const row=y>>4,u=(x+16*(row%2))%128,brick=(u>>5)+row*4;
+   const joint=u%32<2||y%16<2,t=joint?.32:.85+.16*Math.sin(brick*48)+.08*Math.sin(4.71*x+8.7*y);
+   data.set([84*t,49*t,30*t,255],4*(y*128+x));
+  }
+  const tex=new THREE.DataTexture(data,128,128);
+  tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;tex.needsUpdate=true;
+  mat('road').map=tex;mat('road').color.set('#ffffff');
+  mat('road').addEventListener('dispose',()=>tex.dispose());
+ }
  const curb=(x,z,w,d)=>box('curb',w,.16,d,x,.08,z);
  const segments=(lo,hi,crossings,gap)=>{const out=[];let from=lo;for(const at of [...crossings].sort((a,b)=>a-b)){if(at+gap<lo||at-gap>hi)continue;if(at-gap>from)out.push([from,at-gap]);from=Math.max(from,at+gap);}if(from<hi)out.push([from,hi]);return out;};
  // Paving carries all buildings and streets; no meadow survives between them.
  box('joint',220,.025,220,0,-.014,0);
  if(town){
-  road(0,10,210,5.8);paved(210,1.9,0,6.05);paved(210,1.8,0,13.85);curb(0,7.08,210,.13);curb(0,12.92,210,.13);
-  for(let x=-100;x<100;x+=3.2)box('mark',1.55,.012,.08,x,.08,10);
+  if(variant==='detail'){
+   for(let i=-17;i<=17;i++)road(i*6,10,6,5.8);
+  }else{
+   road(0,10,210,5.8);
+   for(let x=-100;x<100;x+=3.2)box('mark',1.55,.012,.08,x,.08,10);
+  }
+  paved(210,1.9,0,6.05);paved(210,1.8,0,13.85);curb(0,7.08,210,.13);
+  if(!woods)curb(0,12.92,210,.13);
   // A single continuous railway through the town, with a properly supported
   // rail section, sleepers, ballast and platforms on both sides of the line.
   box('ballast',210,.07,3.8,0,.035,-10.25);
@@ -123,7 +145,18 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
   // allowed to run beneath a building merely to complete a decorative grid.
   for(const z of [-28,-10,32]){road(0,z,210,5.8);for(const [a,b]of segments(-105,105,[-27,27,...(z===-28?[]:[-10.9,10.9])],4.85))for(const side of [-1,1]){paved(b-a,1.8,(a+b)/2,z+side*3.85);curb((a+b)/2,z+side*2.98,b-a,.16);}}
   for(const x of [-27,27]){for(const [lo,hi] of segments(-105,105,[-28,-10,32],2.9))road(x,(lo+hi)/2,5.8,hi-lo);for(const [a,b]of segments(-105,105,[-28,-10,32],4.85))for(const side of [-1,1]){paved(1.8,b-a,x+side*3.85,(a+b)/2);curb(x+side*2.98,(a+b)/2,.16,b-a);}}
-  for(const x of [-10.9,10.9]){road(x,11,5.5,36.2);for(const side of [-1,1]){paved(1.7,35.8,x+side*3.65,11);curb(x+side*2.84,11,.14,36);}}
+  for(const x of [-10.9,10.9]){
+   road(x,11,5.5,36.2);
+   for(const side of [-1,1]){
+    const end=woods&&side*x<0?7.1:28.9;
+    paved(1.7,end+6.9,x+side*3.65,(end-6.9)/2);curb(x+side*2.84,(end-7)/2,.14,end+7);
+   }
+  }
+  if(woods){
+   road(0,10,16.3,5.8);
+   for(const side of [-1,1])for(let j=-3;j<=3;j++)
+    box('mark',.179,.014,1.91,side*6+j*.39,.081,10);
+  }
   for(const z of [-28,-10,32])for(let x=-100;x<100;x+=3.2)if(![-27,27,-10.9,10.9].some(v=>Math.abs(v-x)<4))box('mark',1.55,.012,.08,x,.08,z);
   for(const x of [-27,27])for(let z=-100;z<100;z+=3.2)if(![-28,-10,32].some(v=>Math.abs(v-z)<4))box('mark',.08,.012,1.55,x,.08,z);
   // Drain gratings, gutters and access covers sit above the finished road.
@@ -171,6 +204,44 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  if(town)for(const side of [-1,1]){const b=factory.house('plain',{architecture,architectureSeed:'town:cottage:'+side});b.g.position.set(side*14,0,1);g.add(b.g);b.g.updateMatrixWorld(true);blocks.push(b);buildingBounds.push({g:b.g,bounds:new THREE.Box3().setFromObject(b.g)});paved(2.1,2.4,side*14,5.1);}
  // Beyond the close shopfronts, batch the outer floors and cornices.
  if(skylineOnly)pit.removeFromParent();
+ if(!town&&!woods){
+  // Connect the outer office blocks to the existing arterials. Split
+  // streets around shopfronts and previously built junctions, including
+  // the extra rear row on desktop.
+  function avenue(horizontal,at,lo,hi){
+   const spans=[];
+   const exclude=(x,z,w,d)=>{
+    if(Math.abs(at-(horizontal?z:x))>=2+(horizontal?d:w)/2)return;
+    const a=horizontal?x:z,r=(horizontal?w:d)/2;
+    spans.push([a-r,a+r]);
+   };
+   for(const r of roadPlan)exclude(r.x,r.z,r.w,r.d);
+   for(const {bounds:b} of buildingBounds)exclude((b.min.x+b.max.x)/2,(b.min.z+b.max.z)/2,b.max.x-b.min.x+.6,b.max.z-b.min.z+.6);
+   function lay(a,b){
+    if(b-a<.06)return;
+    const u=(b+a)/2;
+    if(horizontal)road(u,at,b-a,4);else road(at,u,4,b-a);
+    for(let k=a+1.6;k<b-1.2;k+=3.5){
+     if(horizontal)box('mark',1.68,.012,.09,k,.08,at);
+     else box('mark',.09,.012,1.68,at,.08,k);
+    }
+   }
+   let start=lo;
+   for(const [a,b] of spans.sort((a,b)=>a[0]-b[0])){
+    lay(start,Math.min(a,hi));start=Math.max(start,b);
+    if(start>=hi)return;
+   }
+   lay(start,hi);
+  }
+  for(const s of [-1,1]){
+   for(const z of [-28,-10,32])avenue(true,z,s<0?-152:105,s<0?-105:152);
+   for(let k=50;k<=150;k+=20)avenue(true,k*s,-152,152);
+  }
+  for(const s of [-1,1]){
+   for(let k=50;k<=150;k+=20)avenue(false,k*s,-152,152);
+   for(const x of [-27,-10,10,27])avenue(false,x,s<0?-152:32,s<0?-50:152);
+  }
+ }
  const districts=[],windows=[];
  if(!town||woods){
   let state=143;
@@ -200,13 +271,14 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
    colors['facade'+i]='#ffffff';
    const m=mat('facade'+i);m.map=maps[0];windows.push({m,maps});
   }
+  const [ox,oz]=woodsFloor?.offset||[0,0];
   for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++){
-   const x=i*20+rand()*1.8-.9,z=j*20+rand()*1.8-.9;
+   const x=i*20+ox+rand()*.6-.3,z=j*20+oz+rand()*.6-.3;
    if(Math.abs(x)<34&&Math.abs(z)<48)continue;
-   const w=12+rand()*4,d=10+rand()*4,h=(14+rand()*13+(Math.abs(i)+Math.abs(j)>6?rand()*19:0))*(town?.48:1);
+   const w=11+rand()*2.8,d=10+rand()*3.7,h=(14+rand()*13+(Math.abs(i)+Math.abs(j)>6?rand()*19:0))*(town?.48:1);
    const overlaps=b=>x+w/2+.49>b.min.x&&x-w/2-.49<b.max.x&&z+d/2+.49>b.min.z&&z-d/2-.49<b.max.z;
    if(buildingBounds.some(({bounds})=>overlaps(bounds))||
-    roadPlan.some(r=>Math.abs(x-r.x)<(w+r.w)/2+.4&&Math.abs(z-r.z)<(d+r.d)/2+.4))continue;
+    !woods&&roadPlan.some(r=>Math.abs(x-r.x)<(w+r.w)/2+.4&&Math.abs(z-r.z)<(d+r.d)/2+.4))continue;
    if(woods){
     districtBase=woodsFloor(x,z,w,d);
     if(districtBase==null)continue;
@@ -1773,7 +1845,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
     const gem=!!m.userData.gem,rock=!!m.userData.mineral,box=o.geometry.type==='BoxGeometry';
     const plant=!!m.userData.foliage,leafy=m===canopyMat||plant||m.userData.herb;
     const finish=m.userData.finish;
-    const kind=finish||(m.userData.paving?'paving':gem?'gem':rock?'stone':box?'edge':plant?'plant':leafy?'crown':'other');
+    const kind=finish||(m.userData.street?'street':m.userData.paving?'paving':gem?'gem':rock?'stone':box?'edge':plant?'plant':leafy?'crown':'other');
     m.customProgramCacheKey=()=>key+'-surface-'+kind;
     m.onBeforeCompile=function(shader,renderer){
      prior.call(this,shader,renderer);
@@ -1857,6 +1929,7 @@ void main(){vec2 q=vUv;float x=abs(q.x-.5)*2.,n=n2(vec2(q.x*4.,q.y*3.-uTime*2.6)
         vec3 powder=texture2D(uGrains,rockUV*.87).rgb;
         float facing=${leafy?'abs(up)':'up'};
         float coat=smoothstep(.23,.63,facing+.69*(powder.g-.5)+.24*(powder.b-.5)-.25*(1.-uFrost))*uFrost;
+        ${m.userData.street?`coat*=.054+.13*powder.r+${m.map?'.68*smoothstep(.32,.49,abs(vPanel.y-.5)+.06*(powder.g-.5))':'0.'};`:''}
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.805,.892,.985)*(.93+.14*powder.b),coat);
        }
       }`);

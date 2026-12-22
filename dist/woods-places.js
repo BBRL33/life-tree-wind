@@ -1,9 +1,9 @@
 import * as T from 'three';
-import {createHabitats} from './habitats.js?v=93';
-import {createUnderstory} from './understory.js?v=93';
-import {createWildlife,createMovingBodies} from './wildlife.js?v=93';
-import {fadeObstruction,clearFade} from './setkit.js?v=93';
-import {collectWalkShapes} from './walk.js?v=93';
+import {createHabitats} from './habitats.js?v=94';
+import {createUnderstory} from './understory.js?v=94';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=94';
+import {fadeObstruction,clearFade} from './setkit.js?v=94';
+import {collectWalkShapes} from './walk.js?v=94';
 
 const {abs,hypot,min,max}=Math;
 const green=new Set(['bamboo','orchard','sunflowers','paddies','vineyard','tea']);
@@ -51,7 +51,9 @@ function street(studio,group,seat,field){
  // Only extend a street where the entire footprint belongs to the city.
  // Keep the front approach and neighbouring districts open.
  function woodsFloor(x,z,w,d){
-  if(z>0&&abs(x)<48||hypot(x,z)*scale>49)return null;
+  const distance=hypot(x,z)*scale;
+  if(z>0&&z<51&&abs(x)<23||distance>49)return null;
+  if(field.theme==='city'&&field.roofs.length&&distance>21*field.scale)return null;
   let low=Infinity,high=-Infinity;
   for(const a of [-.5,.5])for(const b of [-.5,.5]){
    const u=seat.x+scale*(x+a*w),v=seat.z+scale*(z+b*d);
@@ -63,6 +65,8 @@ function street(studio,group,seat,field){
   if(low<0||high-low>.72)return null;
   return (low-seat.floor)/scale-.18;
  }
+ // Every district shares a block origin, even after a layout edit.
+ woodsFloor.offset=[seat.x,seat.z].map(n=>(Math.round(n/field.pitch)*field.pitch-n)/scale);
  const town=studio.buildSettlement(s.place,s.architecture,{
   hazed:m=>m,seeded:studio.seeded,glowTex:studio.glowTex,groundTextures:studio.GT,
   compact:true,variant:s.variant,woodsFloor
@@ -91,7 +95,7 @@ export function sceneryFor(studio,world,seat,field,ticks){
  // grid, window atlas and set of street elevations for the entire view.
  if(roof&&field.roofs[0]!==seat)return;
  const scale=roof?.33:atrium?.42:cave?.47:volcano?.315:id==='orbit'?.27:
-  id==='town'?.39:id==='city'?.75:id==='greenhouse'?.64:
+  id==='town'||id==='city'?.39:id==='greenhouse'?.64:
   ['waste','liminal','west','apocalypse','ruins','arch','aqueduct'].includes(id)?.43:green.has(id)?.68:.78;
  const high=roof?.29:atrium?.93:cave?.58:id==='greenhouse'?.78:scale;
  const floor=volcano?.46:seat.floor;
@@ -133,8 +137,9 @@ export function sceneryFor(studio,world,seat,field,ticks){
  let lamps=p.night;
  if(roof){
   const lots=field.theme==='city'?field.plots:field.roofs;
-  skyline.width=Math.ceil((max(...lots.map(s=>abs(s.x)))+58)/(16*scale));
-  skyline.depth=Math.ceil((max(...lots.map(s=>abs(s.z)))+58)/(15*scale));
+  skyline.step=(field.pitch||6)/scale;
+  skyline.width=Math.ceil((max(...lots.map(s=>abs(s.x)))+58)/(skyline.step*scale));
+  skyline.depth=Math.ceil((max(...lots.map(s=>abs(s.z)))+58)/(skyline.step*scale));
   skyline.gardens=field.roofs.map(s=>[s.x/scale,s.z/scale]);
   skyline.range=(x,z)=>min(...field.roofs.map(s=>hypot(x-s.x/scale,z-s.z/scale)));
   const fraction=field.roofs.filter(s=>s.palette.night).length/field.roofs.length;
@@ -238,6 +243,7 @@ export function groundLife(studio,world,seats,field,ticks){
   };
   const clearance=(x,z)=>{
    if(s.variant==='mine'&&studio.nature.mineReserve(x/.47,z/.47,.54))return false;
+   if(!p.raised&&!p.inside&&field.pavement&&field.onStreet(seat.x+x,seat.z+z,.18))return false;
    if(field.reserved(seat.x+x,seat.z+z,.27)||field.pathAt(seat.x+x,seat.z+z)<.93||seat.docks?.some(d=>abs(x*d.v-z*d.u)<1.21&&x*d.u+z*d.v>0))return false;
    if(((p.raised||p.inside)&&hypot(x,z)>3.47)||!available(seat,x,z))return false;
    return hypot(x,z)<8.2*field.scale&&field.nearest(seat.x+x,seat.z+z)===seat&&(!p.reef||hypot(x,z)>5.55);

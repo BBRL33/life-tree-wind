@@ -14,11 +14,21 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const a=new T.Matrix4();facade.getMatrixAt(0,a);
  assert(Math.abs(a.elements[13]-a.elements[5]/2-1.35)<.001,'district facades sit at their local ground level');
  shared.dispose();
+ for(const woods of [false,true]){
+  const cafe=build('town','plain',{hazed:m=>m,variant:'detail',woodsFloor:woods?()=>null:null});
+  const lane=cafe.g.getObjectByName('District road');
+  assert(lane.material.userData.street&&lane.material.map.isDataTexture,'winter café roads retain their setts');
+  assert(lane.count>=7,'staggered paving repeats at street scale');
+  cafe.dispose();
+ }
  const summaries=[];
  for(const kind of ['town','city'])for(const compact of [false,true]){
   const s=build(kind,'european',{hazed:m=>m,compact}),meta=s.g.userData.settlement;
   if(kind==='city'){
    assert(meta.districts.length>100,'the skyline extends beyond nearby buildings');
+   assert(meta.roads.some(r=>Math.abs(r.x)>65&&r.d>10),'outer blocks have cross streets');
+   for(const b of meta.districts)for(const road of meta.roads)
+    assert(!intersects({...b,w:b.width,d:b.depth},road),'avenue clears each outer facade');
    for(let i=0;i<12;i++)assert(meta.districts.some(b=>Math.cos(Math.atan2(b.z,b.x)-i*Math.PI/6)>.98),
     'distant buildings fill the view at '+i*30+' degrees');
   }

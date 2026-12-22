@@ -21,7 +21,7 @@ export function routeFor(s){
 export function entryFor(seat){
  const {x,z,palette:p,stop}=seat;
  if(seat.direct){
-  const hint={rooftop:'Follow the lit walkways between rooftops.',skyland:'Walk to a cable platform and press E or tap to ride to the next island.',
+  const hint={rooftop:'Follow the lit walkways between rooftops.',skyland:'Walk to the wooden frame and press E or tap to zipline to the next island.',
    backrooms:'Follow the fluorescent passages to the other atriums.',cave:'Follow the lanterns through the connecting tunnels.',
    tomb:'Follow the stone galleries between tombs.',space:'Follow the mineral trails between trees.',reef:'Walk across the seabed to the other trees.'};
   return {x,z,angle:0,radius:.3+max(.095,seat.trunkRadius-.24)*seat.model.scale.x,hint:seat.solo?'You start beside the tree.':hint[seat.direct]};

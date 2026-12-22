@@ -405,6 +405,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  }
  terrainCaster(live.ground);
  assert(!live.scene.getObjectByName('Root soil'),'no separate hill covering the ground under the tree');
+ // A set can share one buffer across thousands of instances. Check each
+ // distinct buffer on first use and still check every instance transform.
+ const checkedGeometry=new WeakSet();
  function loadScene(place,variant,settings={}){
   const s=model.sceneOf(model.plant({scene:{place,variant,placeBy:'you',...settings}}));
   live.setScene(s);live.dressSurfaces(live.scene);
@@ -432,6 +435,21 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   live.habitat.tick(new THREE.Vector3(3,4,17),.016,4);
   live.scene.updateMatrixWorld(true);
   live.scene.traverseVisible(o=>{
+   if(o.geometry){
+    const g=o.geometry,where=place+' '+variant+' '+(o.name||o.parent?.name||g.type);
+    if(!checkedGeometry.has(g)){
+     for(const [attribute,data] of Object.entries(g.attributes)){
+      assert(data.array.every(Number.isFinite),where+' invalid '+attribute);
+     }
+     if(g.index)assert(!g.index.array.some(i=>i>=g.attributes.position.count),where+' index out of bounds');
+     checkedGeometry.add(g);
+    }
+    for(const m of Array.isArray(o.material)?o.material:[o.material]){
+     if(m.map)assert(g.attributes.uv,where+' missing texture coordinates');
+     if(o.isMesh&&m.isMeshStandardMaterial)assert(g.attributes.normal,where+' missing normals');
+     assert(m.opacity>=0&&m.opacity<=1,where+' invalid opacity');
+    }
+   }
    if(o.isInstancedMesh)assert(o.instanceMatrix.array.subarray(0,16*o.count).every(Number.isFinite),place+' '+variant);
    assert(o.matrixWorld.elements.every(Number.isFinite),place+' '+variant+' invalid transform for '+o.name);
    if(o.isLight)assert(Number.isFinite(o.intensity)&&o.intensity>=0,place+' '+variant+' invalid light');
@@ -493,6 +511,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    }
    if(place==='rooftop'){
     assert(find('Curtain wall')&&find('Rooftop access'));
+    assert(find('Avenues below the roof')?.children.some(m=>m.count>500),'street grid below roof level');
     live.habitat.root.traverse(mesh=>{
      if(mesh.name!=='Curtain wall')return;
      const {index,attributes:{normal}}=mesh.geometry;

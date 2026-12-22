@@ -66,8 +66,10 @@
   article.className='saved-tree';
   article.innerHTML=`<a class="card-art">Loading preview…</a>
    <div class="card-info"><h2></h2><p></p>
-   <div class="card-actions"><a class="edit btn primary">Edit</a><a class="view btn">View</a>
-   <button class="add-woods btn" title="Add to Woods">＋ Woods</button>
+   <div class="card-actions">
+   <a class="edit btn"><svg class="ic" aria-hidden="true"><use href="/controls.svg#edit"/></svg>Edit</a>
+   <a class="view btn"><svg class="ic" aria-hidden="true"><use href="/controls.svg#view"/></svg>View</a>
+   <button class="add-woods btn" title="Add to Woods"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Woods</button>
    <button class="delete-tree btn"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg></button></div></div>`;
   const find=s=>article.querySelector(s),title=design.title||'Untitled tree';
   const art=find('.card-art');
@@ -156,7 +158,7 @@
   const [title,text,image]=lessons[n];
   $('stepNumber').textContent='Tutorial · '+(n+1)+' / '+lessons.length;
   $('lessonTitle').textContent=title;$('lessonText').textContent=text;
-  $('lessonImage').src='previews/'+image+'.webp?v=93';$('lessonBack').disabled=!n;
+  $('lessonImage').src='previews/'+image+'.webp?v=94';$('lessonBack').disabled=!n;
   $('lessonNext').textContent=n===lessons.length-1?'Got it':'Next';
   if(!$('tutorial').open)$('tutorial').showModal();
   $('lessonNext').focus();

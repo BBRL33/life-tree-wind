@@ -18,7 +18,7 @@ button:disabled,select:disabled{cursor:default;opacity:.48}
 button{border-radius:13px;padding:10px 15px;background:var(--field);border:1px solid var(--line);font-weight:500}
 button:hover:not(:disabled),.page-nav nav a:hover{background:var(--well)}
 button.primary-action{border-color:transparent}
-input:not([type=checkbox]){width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+input:not([type=checkbox],[type=range]){width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
 input::placeholder{color:var(--ink-2);opacity:.78}
 .page-nav,main{width:min(1230px,92vw);margin:auto}
 .page-nav,.page-nav nav,.intro,.actions,.wordmark,.map header,.tree-row,.link-row{display:flex;align-items:center;justify-content:space-between;gap:10px}

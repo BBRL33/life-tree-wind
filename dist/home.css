@@ -12,7 +12,8 @@ body.home-page{display:block;min-height:100dvh;padding-bottom:24px}
 .library-tools label{display:flex;align-items:center;gap:12px;color:var(--ink-2);font-size:13px;white-space:nowrap}
 .library-tools input{font-size:14px;max-width:320px;color:var(--ink)}
 .library-tools label:first-child span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-.library-tools select{min-width:158px}
+.library-tools label:last-child{flex:none}
+.library-tools label:last-child select{min-width:158px}
 #homeStatus:empty,#helperStatus:empty{display:none}
 #homeStatus:not(:empty){margin:20px 0}
 #collection,.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:22px 0}
@@ -25,8 +26,16 @@ body.home-page{display:block;min-height:100dvh;padding-bottom:24px}
 .card-info,.steps article{padding:20px}
 .card-info h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-info p{font-size:13px;margin:4px 0 16px}
-.card-actions{justify-content:start;gap:6px}
-.card-actions .btn{font-size:13px;padding:9px 14px;min-height:37px;justify-content:center}
+.card-actions{justify-content:start;gap:6px;container-type:inline-size}
+.card-actions .btn{font-size:13px;padding:8px 10px;gap:5px;min-height:38px;justify-content:center;white-space:nowrap}
+.card-actions :is(.edit,.view){flex:1;color:var(--brand)}
+@container (max-width:295px){
+ .card-actions .btn{padding-inline:6px;gap:3px}
+ .card-actions .btn .ic{width:15px;height:15px}
+}
+@container (max-width:256px){
+ .card-actions :is(.view,.edit) .ic{display:none}
+}
 .card-actions .delete-tree{margin-left:auto;padding:9px;color:var(--ink-2)}
 .delete-tree:hover{color:var(--danger,#a54738)}
 .steps article{padding:24px;background:color-mix(in srgb,var(--surface) 78%,transparent)}
@@ -102,4 +111,9 @@ footer button{font-size:12px;background:transparent;white-space:nowrap}
  .sheet-dialog{padding:18px}
  .dialog-actions .btn{flex:auto;font-size:13px}
  .library-tools input{font-size:13px}
+}
+@media(max-width:396px){
+ .library-tools{display:grid;grid-template-columns:1fr;gap:8px}
+ .library-tools input{max-width:none}
+ .library-tools label:last-child span{display:inline}
 }

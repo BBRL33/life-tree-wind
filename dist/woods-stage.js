@@ -1,12 +1,12 @@
 import * as T from 'three';
-import {createWoodsStudio} from './scene3d.js?v=93';
-import {arrange,buildWorld,landscape,palette} from './woods-world.js?v=93';
+import {createWoodsStudio} from './scene3d.js?v=94';
+import {arrange,buildWorld,landscape,palette} from './woods-world.js?v=94';
 
-import {createWalker,collectWalkShapes} from './walk.js?v=93';
-import {createWalkBody} from './walk-body.js?v=93';
-import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=93';
-import {sharedLayout} from './woods-links.js?v=93';
-import {entryFor} from './woods-routes.js?v=93';
+import {createWalker,collectWalkShapes} from './walk.js?v=94';
+import {createWalkBody} from './walk-body.js?v=94';
+import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=94';
+import {sharedLayout} from './woods-links.js?v=94';
+import {entryFor} from './woods-routes.js?v=94';
 
 const $=id=>document.getElementById(id),V=T.Vector3;
 const turn=()=>new Promise(resolve=>setTimeout(resolve,0));
@@ -119,7 +119,7 @@ export function mount(selectTree){
   if(legend.hidden!==walker.riding)legend.hidden=walker.riding;
   ride.hidden=!stop||walker.riding||walker.paused;
   if(!ride.hidden){
-   const action=stop.kind==='cable'?'Gondola to '+stop.other.title:transport.upper?'Return to the ground':stop.kind==='ship'?'Fly to '+window.TreeModel.PLACES[stop.seat.setting.place].name:'Take the '+stop.name+' up';
+   const action=stop.kind==='cable'?'Zipline to '+stop.other.title:transport.upper?'Return to the ground':stop.kind==='ship'?'Fly to '+window.TreeModel.PLACES[stop.seat.setting.place].name:'Take the '+stop.name+' up';
    const hint=matchMedia('(pointer: coarse)').matches?action:'E · '+action;
    if(ride.textContent!==hint)ride.textContent=hint;
   }
@@ -173,11 +173,15 @@ export function mount(selectTree){
    const a=seats.find(t=>t.id===edge.from),b=seats.find(t=>t.id===edge.to);
    if(!a||!b)continue;
    const mid=a.anchor.clone().lerp(b.anchor,.5);mid.y+=Math.min(3,a.anchor.distanceTo(b.anchor)*.16);
-   const path=field.pathAt.lines?.[i];
+   const path=(field.network?.lines||field.pathAt.lines)?.[i];
    let curve=new T.QuadraticBezierCurve3(a.anchor,mid,b.anchor);
    if(path){
     const [u,v]=field.pairs[i];
-    const points=path.map(({x,z})=>new V(x,Math.max(.74,field.heightAt(x,z)+.19),z));
+    const points=path.map(({x,z})=>{
+     const y=field.network?field.walkSurface(x,z).height+.21:
+      field.realm==='reef'?field.heightAt(x,z)+.21:Math.max(.74,field.heightAt(x,z)+.19);
+     return new V(x,y,z);
+    });
     const ends=[seats[Math.max(u,v)].anchor,seats[Math.min(u,v)].anchor];
     if(points[0].distanceTo(ends[0])>.04)points.unshift(ends[0]);
     if(points.at(-1).distanceTo(ends[1])>.04)points.push(ends[1]);
@@ -401,9 +405,10 @@ export function mount(selectTree){
    });
    terrain=landscape(plots,studio.groundNoise,studio.nature.vent,plan.theme,scale,plan);
   }
-  if(!terrain?.pathAt.lines)return;
+  const lines=terrain?.network?.lines||terrain?.pathAt.lines;
+  if(!lines)return;
   const {decks,crossings}=terrain.routes;
-  return {seats:plots,lines:terrain.pathAt.lines,pairs:plan.pairs,spans:new Set([...decks.values(),...crossings])};
+  return {seats:plots,lines,pairs:plan.pairs,spans:new Set([...decks.values(),...crossings])};
  }
  return {update,clear,fit,walker,routeMap,get walking(){return walker.active;},select(id,zoom=false){selection=id;caption();if(zoom)frameTree(selected());},playing(id){sounding=id;caption();},
   visible(show){if(shown===show)return;shown=show;if(show)resize();}};

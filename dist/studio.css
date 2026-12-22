@@ -11,7 +11,7 @@
 #switchTemplate .ic{width:18px;height:18px;color:var(--brand)}
 #switchTemplate:hover{background:var(--glass-solid)}
 #switchTemplate:active{transform:scale(.97)}
-@media(min-width:901px) and (max-width:1250px),(min-width:540px) and (max-width:650px),(max-width:449px){
+@media(min-width:901px) and (max-width:1250px),(min-width:540px) and (max-width:810px),(max-width:449px){
  #switchTemplate{font-size:13px;padding:0 10px;gap:6px}
  #switchTemplate span span{display:none}
 }
@@ -76,7 +76,7 @@
  .workspace-actions{grid-area:1/2;justify-self:end;gap:6px}
  #saveExit,#switchTemplate{height:42px}
  .bar{grid-template-columns:minmax(0,1fr) auto}
- .bar .tools .cluster:last-child{grid-area:2/2}
+ .bar .tools .mode-tools{grid-area:2/2}
  .bar .tools .cluster:first-child{grid-area:2/1}
  .bar .views{grid-area:3/1;justify-self:start}
  .bar .views button{padding-inline:11px}
@@ -93,8 +93,13 @@
 @media(min-width:540px) and (max-width:900px){
  .bar{grid-template-columns:minmax(0,1fr) auto auto}
  .bar .tools .cluster:first-child{grid-area:2/1}
- .bar .tools .cluster:last-child{grid-area:1/3}
+ .bar .tools .mode-tools{grid-area:1/3;width:278px}
+ .bar .mode-tools :is(.icon-btn,.text-btn){flex:1;padding:0}
+ .bar .mode-tools .text-btn{min-width:51px;font-size:13px}
  .bar .views{grid-area:2/3;justify-self:end}
+}
+@media(min-width:540px) and (max-width:740px){
+ .bar .tools .mode-tools{width:186px}
 }
 @media(max-width:400px){
  #saveExit{font-size:13px;padding-inline:11px}
@@ -105,10 +110,9 @@
  #listenPanel,#toggleMusic,#scoreClose{display:none!important}
  #scoreBody,#pageScroll{display:block!important;position:static!important;visibility:visible!important}
 }
-html[data-page=editor] #viewerTools{display:none}
+html[data-page=editor] #viewerTools,html[data-page=viewer] #editorTools{display:none}
 html[data-page=viewer],html[data-page=viewer] body{height:100%;overflow:hidden}
-[data-page=viewer] .bar{visibility:hidden}
-[data-page=viewer] body:not(.mouse-locked) .bar .workspace-name{visibility:visible}
+[data-page=viewer] :is(.bar .views,.scene-tools,.mouse-locked .bar){visibility:hidden}
 [data-page=viewer] #treeTitle{pointer-events:none}
 [data-page=viewer] .bar .identity{pointer-events:none}
 [data-page=viewer] :is(.inspector,.dock,#stageHint,#stageTip,#stageLabels,#scoreToggle,#scoreWrap,.now-playing,#guide,.settings-anchor,#windTransport){display:none!important}
@@ -116,42 +120,33 @@ html[data-page=viewer],html[data-page=viewer] body{height:100%;overflow:hidden}
 [data-page=viewer] .transport{position:fixed;left:50%;top:auto;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px}
 [data-page=viewer] .transport .play{width:auto;padding:0 15px;height:41px}
 [data-page=viewer] .play-label{display:inline}
-#viewerTools{position:fixed;z-index:13;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;display:flex;justify-content:flex-end;gap:8px;pointer-events:none}
-#viewerTools>*{pointer-events:auto}
-#viewerTools>button{display:flex;align-items:center;gap:8px;border-radius:25px;padding:0 17px;height:43px;text-decoration:none;color:var(--ink);font-weight:500}
-#viewerTools>button:hover,#viewerTools #walk[aria-pressed=true]{background:var(--brand);color:var(--paper)}
+.bar{padding-top:max(var(--edge),env(safe-area-inset-top))}
+#viewerTools #walk[aria-pressed=true]{background:var(--brand);color:var(--paper)}
+#viewerTools #walk:disabled{opacity:.48}
 #reading{color:var(--ink);background:var(--surface);inset:72px 16px auto auto;width:min(375px,90vw);border:1px solid var(--line);box-shadow:var(--float);border-radius:20px;padding:20px;max-height:72dvh;overflow:auto}
 #viewerStory{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:15px;line-height:1.65}
 /* The mode switch stays in the upper right on both surfaces. */
-.bar #viewMode,#viewerTools #editMode{
- background:var(--brand);color:var(--paper);border:none;display:inline-flex;
- height:38px;align-items:center;gap:7px;border-radius:25px;padding:0 14px;font-weight:550;
+.bar .mode-link{
+ position:relative;width:128px;height:36px;min-height:36px;flex:none;
+ gap:7px;border-radius:var(--r-pill);padding:0;font-weight:550;white-space:nowrap;
 }
-.bar #viewMode:hover,#viewerTools #editMode:hover{background:color-mix(in srgb,var(--brand) 85%,var(--base))}
-#viewerTools #editMode{height:43px}
-#viewerTools #viewerSettings{width:43px;justify-content:center;padding:0}
-#viewerSettings .ic{width:20px;height:20px}
-#walkHints{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);padding:12px 16px;border-radius:24px;pointer-events:none;width:max-content;max-width:93vw;text-align:center;line-height:1.55}
+.bar .mode-link .ic{width:18px;height:18px}
+#walkHints{position:fixed;z-index:13;left:50%;bottom:96px;transform:translateX(-50%);padding:12px 16px;border-radius:24px;pointer-events:none;width:max-content;max-width:93vw;text-align:center;line-height:1.55}
 .walking .stage3d{touch-action:none}
 .walking .stage3d canvas{cursor:crosshair}
-.mouse-locked #viewerTools>:not(#walkHints),.mouse-locked .transport{visibility:hidden}
+.mouse-locked .transport{visibility:hidden}
 .mouse-locked #walkHints{bottom:28px}
-@media(max-width:1150px){
- .bar #viewMode{width:36px;height:36px;padding:0;justify-content:center}
- .bar #viewMode span{display:none}
+@media(min-width:901px) and (max-width:1150px),(max-width:740px){
+ .bar .mode-link{width:36px}
+ .bar .mode-link span{display:none}
 }
-@media(max-width:900px){
- #viewerTools{top:max(70px,calc(54px + env(safe-area-inset-top)))}
+@media(max-width:539px){
+ .bar .workspace-name{display:flex;grid-area:1/1/2/-1}
+ .bar .identity{flex:1}
+ .bar #viewerTools .text-btn{padding-inline:9px}
  #reading{inset:120px 12px auto auto;max-height:calc(100dvh - 140px)}
 }
 @media(max-width:610px){
  #walkHints{font-size:12px}
- #viewerTools{left:10px;right:10px;gap:5px}
- #viewerTools>button,#viewerTools #editMode{height:39px;padding-inline:10px;font-size:13px}
- #viewerTools #viewerSettings{width:39px}
  #pauseMenu{padding:18px}
-}
-@media(max-width:380px){
- #viewerTools>button,#viewerTools #editMode{padding-inline:6px}
- #viewerTools #viewerSettings{width:34px}
 }

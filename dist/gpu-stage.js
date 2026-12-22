@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=93';
+import {scene,field,finish} from './gpu-shaders.js?v=94';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -242,6 +242,7 @@ async function makeStage(T,d,failed){
    if(m.userData.foliage)return 4;
    if(m.userData.herb)return 28;
    if(m.userData.paving)return 30;
+   if(m.userData.street)return m.map?38:37;
    if(m.userData.gem)return 17;
    if(m.userData.mineral)return 11;
    if(m.userData.finish==='oxide')return 31;

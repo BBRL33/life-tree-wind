@@ -278,7 +278,7 @@ function rank(n,g){let p=design.nodes.find(v=>v.id===n.parent);while(p&&M.output
 function look(item,withDeco=true){const n=item.node,gi=M.girth(design,n,design.print,layout),ord=rank(n,gi),tb=M.tubes(n,design.print,gi),deco=[];if(withDeco){decorate(n,item,tb,null,true,ord,deco);decorate(n,item,tb,null,false,ord,deco);}return {gi,ord,tb,deco,bark:mix(BARK[ord],M.TYPES[n.type].bark,n.type==='failure'||n.type==='sadness'?.45:.18)};}
 /* Space the floating panels take from each edge of the stage. Both views centre the tree in what is left. */
 function insets(){const s=document.querySelector('.canvas-wrap').getBoundingClientRect(),o={l:0,r:0,t:0,b:0};
- for(const e of document.querySelectorAll('[data-inset]')){if(e.dataset.open==='false'||viewer&&e.closest('.bar'))continue;const r=e.getBoundingClientRect();if(!r.width||r.bottom<=s.top||r.top>=s.bottom||r.right<=s.left||r.left>=s.right)continue;const k=e.dataset.inset;o[k]=Math.max(o[k],k==='l'?r.right-s.left:k==='r'?s.right-r.left:k==='t'?r.bottom-s.top:s.bottom-r.top);}
+ for(const e of document.querySelectorAll('[data-inset]')){if(e.dataset.open==='false'||viewer&&e.classList.contains('views'))continue;const r=e.getBoundingClientRect();if(!r.width||r.bottom<=s.top||r.top>=s.bottom||r.right<=s.left||r.left>=s.right)continue;const k=e.dataset.inset;o[k]=Math.max(o[k],k==='l'?r.right-s.left:k==='r'?s.right-r.left:k==='t'?r.bottom-s.top:s.bottom-r.top);}
  return {...o,w:s.width,h:s.height};}
 // Project the same growth field as the living tree. Keep the physical
 // layout in millimetres for export, the Build drawing, and all tuning.
@@ -476,12 +476,12 @@ $('printer').onchange=()=>{
 };
 for(const k of ['bore','wall','clearance','bedX','bedY','bedZ']){const input=$(k);let editing=false;input.onfocus=()=>{editing=false;};input.oninput=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)||value===design.print[k])return;if(!editing){checkpoint();editing=true;}if(k.startsWith('bed'))delete design.print.printer;design.print[k]=value;dirty();updateAll(false);};input.onchange=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)){input.value=design.print[k];toast('Use a value within the displayed range.');}};}
 function assemblySvg(){const src=$('tree').cloneNode(true);src.querySelectorAll('.port,.highlight,.voice-branch').forEach(e=>e.remove());src.setAttribute('xmlns',NS);src.setAttribute('width','1000');src.setAttribute('height','1200');const style=document.createElementNS(NS,'style');style.textContent='.tube{fill:none;stroke-linecap:round;stroke-linejoin:round}.seam{fill:none;stroke:#eee;stroke-width:1}.node-label{font-size:7px;fill:#344}.node-number{font-size:6px;fill:white}';src.prepend(style);return new XMLSerializer().serializeToString(src);}
-function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=93');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
+function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=94');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
 for(const s of M.SCALES)$('printScale').appendChild(Object.assign(document.createElement('option'),{value:s.k,textContent:s.k===1?s.name:`${s.name} · ${s.k*100}%`}));
 $('printScale').onchange=()=>{checkpoint();design.print.scale=Number($('printScale').value);dirty();updateAll(false);};
 $('foliage').onchange=()=>{checkpoint();design.print.foliage=$('foliage').checked;dirty();updateAll(false);};
 // Check the print: the worker measures every part (air channel, walls, joints, overhangs) and says what it found.
-$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=93');
+$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=94');
  w.onmessage=e=>{const data=e.data;if(data.progress){box.textContent=data.progress;return;}busy=false;w.terminate();if(data.error){box.textContent='The check failed: '+data.error;return;}const c=data.check,list=(items,cls)=>{const ul=document.createElement('ul');if(cls)ul.className=cls;for(const t of items)ul.appendChild(Object.assign(document.createElement('li'),{textContent:t}));return ul;},head=t=>Object.assign(document.createElement('h4'),{textContent:t});
   box.replaceChildren(...(c.problems.length?[head(`${c.problems.length} thing${c.problems.length===1?'':'s'} to fix before printing`),list(c.problems,'bad')]:[head('Nothing found that would stop a print')]),head('What was measured'),list(c.fine),Object.assign(document.createElement('p'),{className:'hint',textContent:'Measured from the same solids the STL files are cut from. It cannot tell how your printer and filament behave: print the socket fit test before the kit.'+(JSON.stringify(design)!==asked?' The tree has changed since this check.':'')}));};
  w.postMessage({design,mode:'check'});};
@@ -1101,6 +1101,7 @@ setTimeout(()=>{kindToast=true;},1500);
 let editorLabels=showKinds,editorView='scene',editorMode='story';
 function switchWorkspace(next){
  if(saving||viewer===next||(!next&&sharedId!==null&&!resident))return;
+ const keyboard=$(next?'viewMode':'editMode').matches(':focus-visible');
  if(next){
   editorLabels=showKinds;editorView=stageView;editorMode=mode;
   closeGuide();choose(null);setMode('story');setScore(false);
@@ -1125,7 +1126,10 @@ function switchWorkspace(next){
  setView(viewer?'scene':editorView);
  if(!viewer)setScore(stageView!=='print'&&scoreFor[mode]);
  window.scrollTo(0,0);
- requestAnimationFrame(()=>{syncSegs();refit();});
+ requestAnimationFrame(()=>{
+  syncSegs();refit();
+  if(keyboard)$(viewer?'editMode':'viewMode').focus({preventScroll:true});
+ });
 }
 // Keep the renderer and workspace open when browsing untouched templates.
 let browseTemplates;
@@ -1189,7 +1193,6 @@ async function startWorkspace(){
  try{
   if(viewer){
    showKinds=false;syncKinds();$('tree').inert=true;$('treeTitle').readOnly=true;
-   $('viewerTools').hidden=false;
    document.title='Dodona · Viewer';
   }
   if(sharedId!==null){

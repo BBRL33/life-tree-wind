@@ -33,6 +33,14 @@
 :root :is(.btn.primary,.play,.primary-action,.example-open):hover{background:color-mix(in srgb,var(--brand) 75%,var(--base));color:var(--paper)}
 :root[data-theme=dark] :is(#score [data-eighth]:hover,#score .abcjs-playing){color:#ffad76}
 :root[data-theme=dark] .node-number{fill:white}
+/* All pages, including Woods and Card, use the same preference controls. */
+input[type=range]{--p:50%;appearance:none;-webkit-appearance:none;width:100%;height:24px;margin:0;padding:0;border:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--brand) var(--p),var(--well-2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--white);box-shadow:0 0 0 .5px var(--line),0 1px 2px var(--shadow-thumb,#15231f40),0 4px 10px -2px var(--shadow-far,#15231f30);transition:transform var(--dur-1,140ms)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--well-2)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--brand)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:var(--white);box-shadow:0 0 0 .5px var(--line),0 1px 2px var(--shadow-thumb,#15231f40)}
 :root[data-theme=dark] input[type=range]::-webkit-slider-thumb{background:var(--brand)}
 :root[data-theme=dark] input[type=range]::-moz-range-thumb{background:var(--brand)}
 :root[data-theme=dark] .bud-row.sounding{background:#574128}
@@ -57,6 +65,8 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
  html[data-theme] body select,select::picker(select){appearance:base-select}
  html[data-theme] body select{display:flex;align-items:center;justify-content:space-between;background:var(--field);padding-right:10px}
  select::picker-icon{content:'';width:14px;height:14px;flex:none;background:var(--chevron) center/contain no-repeat;transition:rotate .18s}
+ html[data-theme] body select::picker-icon{margin-left:4px}
+ html[data-theme] body select{overflow:hidden;white-space:nowrap}
  select:open::picker-icon{rotate:180deg}
  select::picker(select){
   margin-block:5px;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:14px;
@@ -146,7 +156,7 @@ html body select option:disabled{color:var(--ink-2);opacity:.6}
 
  .bar{grid-template-columns:minmax(0,1fr) auto;gap:7px}
  .tools .cluster:first-child{grid-area:2/1;justify-self:start}
- .tools .cluster:last-child{grid-area:1/2;justify-self:end}
+ .tools .mode-tools{grid-area:1/2;justify-self:end}
  .bar .views button,.bar .text-btn{padding:0 11px}
  .bar .views{justify-self:end}
  .bar .workspace-name{width:100%}

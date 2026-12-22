@@ -13,6 +13,9 @@ V5 is the default branch for Dodona. The first shared 3D world for Woods landed 
 
 ### Follow the paths
 
+- Connected caverns mix winding rock tunnels and timbered mine galleries. Their slopes, rails and map lines follow the same routes. Lantern light stays with each fixture as you walk.
+- City streets run between blocks and below rooftop gardens. Station cafés have brick paving. The shared reef has coral banks, kelp and sand channels between the trees.
+- Floating islands use wooden zipline handles. Press E or tap at a platform to ride.
 - Trails follow the saved links, even after rearranging a wood. Map and 3D use the same routes and crossings. River bridges, logs, stepping stones, obsidian causeways and refinery catwalks meet the paths on both banks.
 - Railways and rivers extend beyond the walk boundary. Waterfalls join the downstream channel. Winter ice fractures into drifting pieces that respond to contact with the walker.
 - Cave, mine and tomb entrances have lined stairways. The Backrooms doorway shows the space beyond it. Fixed black frames at close viewing angles and reduced stalls when crossing thresholds.
@@ -20,6 +23,8 @@ V5 is the default branch for Dodona. The first shared 3D world for Woods landed 
 
 ### Rendering and controls
 
+- View mode and Edit mode share a toolbar position, button style and keyboard behaviour. Home uses the same eye and pencil icons on saved trees.
+- Settings sliders share a single design across all pages. Home gives search and sorting separate rows on narrow phones.
 - Added independent lighting distance controls for WebGL and WebGPU, plus a render quality control in Woods.
 - Unified rooftop skylines, enclosed elevator cabins and corrected roof surfaces. Stabilized painted views during camera movement and reduced distant foliage detail in large woods.
 

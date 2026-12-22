@@ -15,10 +15,11 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  const routes=Function('T',source('woods-routes.js')+'\nreturn {builder,routeFor,routes,elevated,passage,entryFor,transit,onLanding};')(T);
  const passages=Function('T','builder',source('woods-passages.js')+
   '\nreturn {cavernShell,adornEntrance,stair,doorViews};')(T,routes.builder);
- const links=Function('T','builder',source('woods-links.js')+
-  '\nreturn {sharedLayout,floorPlan,cableLayout,onIsland,joinHabitats};')(T,routes.builder);
- const {arrange,palette,landscape,lakeDepth,ground,waterfall}=Function('T','routeFor','transit','onLanding','trails','outerTerrain',...Object.keys(corridors),source('woods-world.js')+
-  '\nreturn {arrange,palette,landscape,lakeDepth,ground,waterfall};')(T,routes.routeFor,routes.transit,routes.onLanding,trails,outerTerrain,...Object.values(corridors));
+ const galleries=Function('T',source('woods-galleries.js')+'\nreturn galleryNetwork;')(T);
+ const links=Function('T','builder','galleryNetwork',source('woods-links.js')+
+  '\nreturn {sharedLayout,floorPlan,cableLayout,onIsland,joinHabitats};')(T,routes.builder,galleries);
+ const {arrange,palette,landscape,lakeDepth,ground,waterfall,reefGardens}=Function('T','routeFor','transit','onLanding','trails','outerTerrain',...Object.keys(corridors),source('woods-world.js')+
+  '\nreturn {arrange,palette,landscape,lakeDepth,ground,waterfall,reefGardens};')(T,routes.routeFor,routes.transit,routes.onLanding,trails,outerTerrain,...Object.values(corridors));
  const studio={groundNoise:noise,seeded:()=>()=>.37,GT:{},nature:{rock:()=>new T.BoxGeometry()}};
  function seats(woods){
   const plans=woods.trees.map(t=>({...model.sceneOf(t.design),x:t.x,y:t.y}));
@@ -132,7 +133,68 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  const onlyPair=links.floorPlan(roofSeats,'rooftop',[[0,2]]);
  assert.equal([...onlyPair.cells.values()].filter(c=>c.door).length,2);
  assert.equal(links.floorPlan(roofSeats,'rooftop',[]).cells.size,0);
- const reefs=[0,1].map(i=>({x:i*22,z:0,setting:{place:'reef'},palette:{reef:true}}));
+ {
+  const w=examples.build('galleries'),plan=W.setting(w),plots=seats(w);
+  const points=links.sharedLayout(plots,plan.realm);
+  plots.forEach((s,i)=>Object.assign(s,points[i],{direct:plan.realm,altitude:-13,stop:null}));
+  const f=landscape(plots,noise,null,plan.theme,1,plan),scene=new T.Group();
+  links.joinHabitats(studio,scene,plots,f,[],[]);
+  const {cells,centre,pitch}=f.network;
+  scene.updateMatrixWorld(true);
+  const floor=scene.getObjectByName('Undulating gallery floor');
+  const lamps=[];
+  scene.traverse(o=>{if(o.isPointLight&&o.name==='Gallery lantern')lamps.push(o);});
+  assert(lamps.length>1,'pools of light come from fixtures along the passage');
+  for(const light of lamps){
+   const {x,y,z}=light.position;
+   const h=y-f.network.grade(x,z);
+   assert(Math.min(Math.abs(h-.51),Math.abs(h-1.57))<1e-4,'lamp stays with its support on sloping ground');
+  }
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+  assert.equal(f.network.lines.length,plan.pairs.length);
+  for(const [i,path] of f.network.lines.entries()){
+   const [a,b]=plan.pairs[i].slice().sort((a,b)=>b-a);
+   assert(Math.abs(path[0].x-plots[a].x)<1&&Math.abs(path.at(-1).x-plots[b].x)<1);
+   assert(path.every(p=>!f.blocked(p.x,p.z)),'map stays inside the tunnel');
+  }
+  assert.equal(new Set([...cells.values()].map(c=>c.mine)).size,2,'both gallery types');
+  let rise=0,bend=0;
+  for(const c of cells.values()){
+   const [x,z]=centre(c.x,c.z);
+   assert(!f.blocked(x,z));
+   rise=Math.max(rise,Math.abs(f.walkSurface(x,z).height+13));
+   bend=Math.max(bend,Math.hypot(x-c.x*pitch,z-c.z*pitch));
+   for(const [i,[dx,dz]] of [[0,1],[1,0],[0,-1],[-1,0]].entries()){
+    if(!c.open[i])continue;
+    let prior=f.walkSurface(x,z).height;
+    for(let k=1;k<=20;k++){
+     const [u,v]=centre(c.x+dx*k/20,c.z+dz*k/20),h=f.walkSurface(u,v).height;
+     assert(!f.blocked(u,v)&&Math.abs(h-prior)<.11,'continuous graded passage');
+     if(k===7){
+      ray.ray.origin.set(u,h+1,v);
+      const hit=ray.intersectObject(floor,false)[0];
+      assert(hit&&Math.abs(hit.point.y-h)<.042,'the walker follows the rendered bed');
+     }
+     prior=h;
+    }
+   }
+  }
+  assert(rise>.35&&bend>.48);
+  for(const name of ['Undulating gallery floor','Vaults','Stratified passage walls']){
+   const g=scene.getObjectByName(name).geometry;
+   assert(g.attributes.position.array.every(Number.isFinite));
+  }
+ }
+ const reefs=[0,1].map(i=>({x:i*22,z:0,direct:'reef',setting:{place:'reef'},palette:{reef:true}}));
+ const linkedSea=landscape(reefs,noise,null,'coast',1,{realm:'reef',pairs:[[0,1]]});
+ const gardens=reefGardens(studio,linkedSea,reefs);
+ let centreBanks=0;
+ for(const [s,garden] of gardens)for(const p of garden){
+  const x=s.x+p.x,z=s.z+p.z;
+  assert(linkedSea.pathAt(x,z)>=1.49);
+  if(x>7&&x<15&&Math.abs(z)<5)centreBanks++;
+ }
+ assert(centreBanks>=4,'coral on both sides of the passage between reefs');
  const sharedSea=landscape(reefs,noise,null,'coast',1,{realm:'reef'});
  for(let x=0;x<22;x+=.15){
   const sample=sharedSea.walkSurface(x,0);assert(sample.dive&&sample.height<-5&&sample.water===0);
@@ -141,7 +203,10 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
  const cables=links.cableLayout(islands);
  assert.equal(cables.length,2);
  const aerial=landscape(islands.map(s=>({...s,setting:{},palette:{}})),noise,null,'woodland',1,{realm:'skyland'},cables);
- links.joinHabitats({...studio,nature:{...studio.nature,plant:()=>new T.BoxGeometry(),leaves:()=>new T.MeshStandardMaterial()}},new T.Group(),islands,aerial,[],cables);
+ const cableScene=new T.Group();
+ links.joinHabitats({...studio,nature:{...studio.nature,plant:()=>new T.BoxGeometry(),leaves:()=>new T.MeshStandardMaterial()}},cableScene,islands,aerial,[],cables);
+ assert.equal(cableScene.children.filter(c=>c.name==='Wooden zipline handle').length,cables.length);
+ assert(!cableScene.getObjectByName('Cable car'));
  for(const edge of cables)for(const stop of edge.slice().reverse()){
   const p={x:stop.x,y:stop.y+1.62,z:stop.z};
   assert(aerial.transport.ride({board(time,move,done){
@@ -152,6 +217,23 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    done();return true;
   }},p));
   assert(links.onIsland(stop.other,p.x,p.z)&&!aerial.blocked(p.x,p.z));
+ }
+ // Shared street surfaces use the same lot spacing as their facades.
+ {
+  const district=seats(examples.build('crossings'));
+  const city=landscape(district,noise,null,'city',1,{pairs:[[0,1],[1,2],[0,2]]});
+  const [station,square]=district;
+  assert(city.pavement(station.x,station.z+5,station,.46)[1]>.9,'brick at the café');
+  assert(city.pavement(square.x,square.z+5,square,.46)[1]===0,'asphalt at the city');
+  assert(city.onStreet(city.pitch*5.5,city.pitch*4),'roads pass between blocks');
+  assert(!city.onStreet(city.pitch*5,city.pitch*4),'building lots stay out of the road');
+  const parent=new T.Group();
+  for(const s of district)s.climate={};
+  ground(studio,district,parent,city,[]);
+  const block=parent.getObjectByName('Shared terrain').geometry.attributes.district;
+  city.streetLight(square.x,2.61,square.z+5);
+  assert.equal(block.itemSize,4);
+  assert(block.array.some((x,i)=>i%4===3&&x>.95),'light reaches the pavement');
  }
  // Two different times of day must not create a visible district seam.
  const sharedCity=[];

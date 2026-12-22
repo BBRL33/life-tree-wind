@@ -94,8 +94,7 @@
   host.innerHTML=`
    <button type="button" id="settingsBtn" popovertarget="settingsMenu" aria-label="Settings">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-     <path d="m9.5 4 .8-2h3.4l.8 2 2 .9 2.2-.7 2.4 2.5-.8 2.2.8 1.8 1.5.8v2.8l-2 .8-1 2 .6 2-2.5 2.2-2-.8-1.8.6-1 1.4H10l-.8-2-2-.9-2 .6-2.3-2.4.8-2-.8-2-1.6-1V10l2-.9 1-2-.5-2L6.3 3l2 .9Z"/>
-     <circle cx="12" cy="12" r="3.6"/>
+     <use href="/controls.svg#settings"/>
     </svg><span>Settings</span>
    </button>
    <section id="settingsMenu" aria-labelledby="settingsHeading" popover>

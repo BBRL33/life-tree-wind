@@ -10,6 +10,17 @@ for(const page of [html,read('home.html'),read('card.html'),read('woods.html')])
  assert.match(page,/href="appearance\.css\?v=/);
 }
 const home=read('home.html');
+const symbols=read('controls.svg');
+for(const name of ['view','edit']){
+ const button=html.match(new RegExp('<button id="'+name+'Mode"[^>]*>[\\s\\S]*?</button>'))?.[0];
+ assert(button?.includes('class="btn primary mode-link"'),name+' shares the workspace button style');
+ const label=name==='view'?'View mode':'Edit mode';
+ assert(button.includes('aria-label="'+label+'"')&&button.includes('<span>'+label+'</span>'),name+' remains named in the compact header');
+ const href='/controls.svg#'+name;
+ assert(button.includes(href)&&read('home.js').includes(href)&&symbols.includes('id="'+name+'"'),name+' uses the same symbol across pages');
+}
+assert.equal((html.match(/class="glass cluster mode-tools"/g)||[]).length,2);
+assert(html.includes('/controls.svg#settings')&&read('appearance.js').includes('/controls.svg#settings'));
 const startDialog=home.split('id="startDialog"')[1].split('</dialog>')[0];
 assert.match(startDialog,/<button id="exploreFirst">[\s\S]*?Browse examples/);
 assert.doesNotMatch(home,/id="(?:exampleShelf|allExamples)"/);

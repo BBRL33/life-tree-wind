@@ -34,7 +34,7 @@ const GROVES=[
   trees:['moon-detail','signal','orbit-detail'],links:['Across the basin','Unfamiliar constellations'],size:'spacious',shape:'bend'},
  {id:'skyline-path',title:'Above the avenue',about:'Cross a lit footbridge from a high garden to a rooftop table for one.',key:'F',tempo:88,
   trees:['skyline','rooftop-detail'],links:['An evening invitation'],shape:'pair'},
- {id:'cableway',title:'The last gondola',about:'Ride a cable car between two islands above the clouds. Press E or tap at the platform.',key:'C',tempo:98,
+ {id:'cableway',title:'The last gondola',about:'Glide between two islands above the clouds. Press E or tap to take the wooden zipline handle.',key:'C',tempo:98,
   trees:['ink','skyland-detail'],links:['Room for one more'],size:'expansive',shape:'pair'},
  {id:'galleries',title:'Beyond the lanterns',about:'Follow the lamps through crystal, limestone and ice to an old mine.',key:'D',tempo:74,
   trees:['echo','cave-limestone','cave-ice','cave-mine'],links:['Resonance','Stillness','The last shift'],shape:'arc'},
