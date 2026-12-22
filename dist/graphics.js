@@ -1,4 +1,4 @@
-import {createUnderstory} from './understory.js?v=95';
+import {createUnderstory} from './understory.js?v=96';
 // The scene owns simulation, growth and camera. Each backend owns its surface.
 export const presets={
  low:   {ratio:.86,pixels:1100000,shadow:1024,mirror:320,density:.46,steps:8,fps:30},
@@ -51,7 +51,7 @@ export async function initGraphics(T){
    timer=setTimeout(()=>{expired=true;reject(Error('WebGPU startup timed out'));},12000);
   });
   const start=async()=>{
-   const {createStage}=await import('./gpu-stage.js?v=95');
+   const {createStage}=await import('./gpu-stage.js?v=96');
    if(expired||ticket!==pending)return;
    candidate=await createStage(T,e=>{if(gpu&&candidate===gpu)failed(e);});
    if(expired||ticket!==pending){candidate.dispose();return;}

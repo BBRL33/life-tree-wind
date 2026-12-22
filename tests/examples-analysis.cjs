@@ -80,6 +80,7 @@ console.log('PASS all examples reproduce their original trees, sheet music and M
 // chord and compare concert octaves, grace notes and performed bar lengths.
 const ABC=require('../dist/vendor/abcjs/abcjs-basic-min.js');
 const openingRhythms=new Set(),melodyRhythms=new Set();
+const placements=new Map(),endingRhythms=new Set(),forms=new Set(),entrances=new Set();
 const rhythm=bar=>bar.map(e=>e.ps?e.len:-e.len);
 const oldRun=[1.5,.5,1,1,.5,.5,1,2].join();
 let oldRunCount=0;
@@ -87,6 +88,29 @@ let oldRunCount=0;
 // A half-note rest starts a new line. Count repeated notes separately
 // from steps so parking on one pitch cannot improve the step rate.
 let intervals=0,steps=0,leaps=0,afterLeap=0,recoveries=0,large=0;
+function checkDevelopment(s,id){
+ const {form,subject,development}=s.formPlan;
+ forms.add(form);entrances.add(s.composition.phrasing);
+ const locations=s.returns.map(x=>x.bar).join();
+ placements.set(locations,(placements.get(locations)||0)+1);
+ const lead=s.parts[0];
+ endingRhythms.add(lead.bars.slice(-4).map(bar=>rhythm(bar).join()).join('/'));
+ const a=lead.bars[s.coda].filter(e=>e.ps).at(-1).ps[0],z=lead.bars[s.coda+1][0].ps[0];
+ const pitch=(note,b)=>Mu.midi(note.p,note.acc,s.key)+12*lead.shift[b];
+ assert(Math.abs(pitch(a,s.coda)-pitch(z,s.coda+1))<=7,id+' approaches the final pitch in register');
+ const occupied=new Set(s.returns.flatMap(x=>[x.bar,x.bar+1]));
+ const pattern=subject.map(e=>e.p===null?-e.len:e.len);
+ assert(development.length>=2&&development[0].kind==='statement',id+' develops a contrasting idea');
+ for(const {bar,section,kind} of development){
+  const block=s.notes.get(s.sections[section].node);
+  assert(!occupied.has(bar)&&!block.edited,id+' leaves returns and edits intact');
+  assert.equal(s.where[bar],section);
+  occupied.add(bar);
+  const actual=rhythm(s.parts[block.voice].bars[bar]);
+  if(['statement','inversion','sequence'].includes(kind))assert.deepEqual(actual,pattern,id+' keeps the identifying rhythm of B');
+  if(kind==='diminution')assert.deepEqual(actual,[...pattern,...pattern].map(n=>n/2),id+' compresses B into two beats');
+ }
+}
 function countMotion(s){
  let last=null,delta=0,gap=0;
  for(let b=0;b<s.bars;b++){
@@ -118,6 +142,7 @@ for(const ex of EX){
  const s=Mu.score(d,M.leafSteps(M.layout(d))),sheet=ABC.parseOnly(Mu.abc(d,s))[0];
  assert.deepEqual(s.theme,Mu.storyTheme(d),ex.id+' uses the live melody generator');
  countMotion(s);
+ checkDevelopment(s,ex.id);
  assert(!s.phraseChosen,ex.id+' follows the dramatic form');
  assert.equal(s.parts[0].prog[0],ex.plan.music.lead,ex.id+' opening soloist');
  const preview=Mu.settings({...M.plant(ex.plan),nodes:ex.entries.map(e=>({...e,note:e.text}))});
@@ -229,6 +254,10 @@ for(const ex of EX){
  }
 }
 assert(oldRunCount<=3,'the dotted run, including the wind rest variant, must stay rare');
+assert(forms.size>=4&&entrances.size===3,'the library uses a variety of entries and development plans');
+assert(placements.size>=25&&Math.max(...placements.values())<EX.length*.25,'no single refrain schedule dominates');
+assert(endingRhythms.size>=60,'the ending rhythm responds to each piece');
+console.log('PASS development', {forms:forms.size,schedules:placements.size,openings:openingRhythms.size,endings:endingRhythms.size});
 assert(steps/intervals>.4&&leaps/intervals>.07,'the tune mixes stepwise lines with expressive leaps');
 assert(large/intervals<.03,'sixths and wider jumps are occasional');
 assert(recoveries/afterLeap>.28,'leaps often resolve with an opposite step');

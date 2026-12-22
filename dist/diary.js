@@ -165,6 +165,17 @@ function phraseArc(reading){
   Object.assign(reading.analysis.arc[i],{role,tension:e.tension});
  }
 }
+// The first breath can shape even a one-sentence miniature.
+function phrasingOf(first){
+ const opening=storyKey(first).split(/[.!?。！？]/)[0];
+ const lengthOf=s=>(s.replace(/[㐀-鿿]/g,' $& ').match(/[\p{L}\p{N}]+/gu)||[]).length;
+ const clause=opening.split(/[,，:：—]/)[0];
+ // A light run-in to the first image can act as an anacrusis even
+ // without a comma. Follow the clause boundary before sentence length.
+ const leadIn=/^(?:by|at|on|in|as|if|when|while|before|after|until|with|during|for|from|there (?:was|were)|it was)\b/i.test(opening.trim());
+ return leadIn||clause!==opening&&lengthOf(clause)<=6?'pickup':
+  lengthOf(clause)<=11||/^[^.!?。！？]*[?？]/.test(first)?'broad':'flowing';
+}
 // The subject suggests an ensemble. When several voices would fit,
 // choose among them reproducibly from the whole text. An explicitly
 // named instrument or musical tradition has priority.
@@ -179,6 +190,16 @@ function orchestration(text,reading,explicit,culture,key,tempo){
  const pair=/\b(sisters?|brothers?|friends?|both|each other|together|we two|the two of us|neighbou?r)\b/.test(low);
  const playful=/\b(laugh\w*|playing|jokes?|dance\w*|smile\w*|game|funny|video|birthdays?|song|sang|singers?)\b/.test(low);
  const maker=/\b(apprentice|craft|tools?|paint\w*|baked?|bread|hands|workshop|carved|cooking|teacher|notebook)\b/.test(low);
+ const phrasing=phrasingOf(a[0]?.text||text);
+ const gesture=pulse?'marching':grief?'falling':urgent?'leaping':pair?'rocking':
+  intimate?'hesitant':playful?'leaping':maker?'circling':pick(['rising','circling','falling'],'contour');
+ if(a.length<5){
+  // Preserve a choice or obstacle the short reading already identified.
+  // Leave automatic instrumentation to the shape of the growing tree.
+  const source=reading.composition;
+  const composition={...source,gesture:source.gesture==='circling'?gesture:source.gesture,phrasing,textSeed:seed};
+  return {composition,key,tempo,theme:null,...(explicit?{ensemble:explicit}:{})};
+ }
  const idiom=/\bjazz\b/.test(low)?'jazz':/\b(erhu|pipa|yangqin|guzheng|dizi)\b|二胡|琵琶|古筝/.test(low)?'silk':null;
  const instrument=/\b(?:fiddle|accordion|harmonica|banjo|recorder)\b/.test(low)?'folk':
   /\b(?:vibraphone|saxophone)\b/.test(low)?'jazz':
@@ -201,8 +222,6 @@ function orchestration(text,reading,explicit,culture,key,tempo){
   ensemble==='folk'&&/\b(child|children|kids?|cousin|school|games?|birthday)\b/.test(low)?74:
   pick(leads,'lead').program);
  const solo=ensemble==='piano'&&!/\b(two pianos|four hands|dream\w*|nightmare)\b/.test(low);
- const gesture=pulse?'marching':grief?'falling':urgent?'leaping':pair?'rocking':
-  intimate?'hesitant':playful?'leaping':maker?'circling':pick(['rising','circling','falling'],'contour');
  const last=a.at(-1).text;
  const open=/\b(never|still (?:don['’]t|wonder|miss|wait|haven['’]t)|waiting|unanswered|unresolved|no longer|not yet|nightmare)\b|未解|还在等/i.test(last);
  const ending=open?'open':grief||pair||a.some(e=>e.type==='failure')?'transformed':'resolved';
@@ -210,12 +229,6 @@ function orchestration(text,reading,explicit,culture,key,tempo){
   hesitant:'breaths between entries',rising:'a climbing line',circling:'a turning figure'};
  const development=/[㐀-鿿]/.test(text)?'开头的动机在转折处展开，最后让熟悉的旋律重新出现。':
   'Begin with '+variation[gesture]+', develop the tune at the turning point and '+({open:'leave the last reply open.',transformed:'bring it back with a changed ending.',resolved:'settle on the home chord.'})[ending];
- // Hear the first breath of the story as the opening rhythm. Keep the
- // instrumentation seed independent of how the reading divides the prose.
- const opening=storyKey(a[0]?.text||text).split(/[.!?。！？]/)[0];
- const lengthOf=s=>(s.replace(/[㐀-鿿]/g,' $& ').match(/[\p{L}\p{N}]+/gu)||[]).length;
- const clause=opening.split(/[,，:：—]/)[0];
- const phrasing=clause!==opening&&lengthOf(clause)<=5?'pickup':lengthOf(opening)<=8?'broad':'flowing';
  const composition={...reading.composition,gesture,ending,development,phrasing,textSeed:seed};
  const pace=tempo+(pulse||urgent?8:intimate||grief?-8:0);
  return {composition,key,tempo:culture?tempo:Math.min(132,Math.max(58,pace)),ensemble,lead,...(solo?{solo}:{})};
@@ -251,7 +264,7 @@ function generate(text){
  const ensemble=chooseEnsemble(text)||(culture?.strength>=.58?culture.ensemble:null);
  const scene=chooseScene(text),reading=Narrative.offline(text,entries);
  if(entries.length>=5)phraseArc(reading);
- const music=entries.length>=5?orchestration(text,reading,ensemble,culture,key,pace):
+ const music=entries.length?orchestration(text,reading,ensemble,culture,key,pace):
   {composition:reading.composition,key,tempo:pace,theme:null,...(ensemble?{ensemble}:{})};
  return {entries:reading.entries,plan:{analysis:reading.analysis,title:null,
   ...(getModel()?.isBonsai(text)?{form:'bonsai'}:{}),music,

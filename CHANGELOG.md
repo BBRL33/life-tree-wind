@@ -4,6 +4,12 @@
 
 V5 is the default branch for Dodona. The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
 
+### Thematic development · December 22, 2026
+
+- Each story can introduce a second theme, develop it through shorter fragments or longer notes and later combine it with the first. The melody can enter after the accompaniment. Repeated images in the text help place the returns.
+- The final phrase approaches the tuned leaf in its actual octave. Across all 116 examples, the chord sequences and 153 printed leaf pitches stayed the same. The composer leaves hand-edited notes in place.
+- The 116 example songs now use 93 opening rhythms and 34 different schedules for returning to the opening. The [listening guide](MUSIC.md) gives exact bars to compare and explains how to run the new music audit.
+
 ### Music · December 22, 2026
 
 - The lead now plans a line across changes of instrument. Short fragments of the opening return inside phrases, while longer rests and held notes mark stronger endings.

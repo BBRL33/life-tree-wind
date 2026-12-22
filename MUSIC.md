@@ -1,16 +1,62 @@
 # How Dodona shapes a melody
 
-## Three passages to try
+## Four passages to try
 
 In **Home → New tree → Browse examples**, open a story and follow the melody in the score. Bar numbers below start at one and include the introduction.
 
 | Story | Bars | Listen for |
 | --- | --- | --- |
-| The Room of Soft Clocks | 9–16 | In bar 11 the fast piano line starts E–D–C–D, then E–C–D–E. The two groups share an ending and change the way they get there. |
-| Above the Rain | 7–14 | The violin restates the opening. In bar 9 it moves from C up to D and back to C, leaving the piano room to make the harmony move. |
-| The Last Train | 7–14 | Listen to the offbeat against the walking bass. The lead moves through the middle of the passage and leaves space after the final B. |
+| The Room of Soft Clocks | 21–28 | In bars 22 and 23 the piano plays two quarters, two eighths and a quarter. The second statement changes register and turns back up at the end. Listen for the same rhythm returning in bar 31. |
+| Above the Rain | 7–14 | After the opening returns, the violin waits an eighth note in bars 9 and 10. The same rhythm moves to another part of the violin's range. The opening and this answer share a bar at 40. |
+| The Last Train | 45–52 | Follow the bass under the returning theme. In bars 51 and 52 the lead climbs C♯–E–F♯–A♯–B. The semitone into the last B is the destination of the whole climb. |
+| The Second Moon | 15–22 | A return of the opening in bar 15 leads to a changed version of the second idea in bar 17. Listen for its first half repeated in bar 18. |
 
-## How the research informed the composer
+## Composing a second idea
+
+Each score has two kinds of continuity. The opening comes back recognizably. A contrasting idea, called B here, changes over a longer stretch of music. The chord sequence, bar count and pitches of the physical pipes stay fixed during this work. These decisions happen inside the composer, without a library of prewritten songs or a lookup by story title.
+
+### From prose to musical time
+
+[Bruce Hayes's study of textsetting](https://brucehayes.org/Textsetting/) describes competing pressures from stress, syllable density and phrase boundaries. Dodona is instrumental. It borrows the idea of balancing constraints, using short connecting words, word length and punctuation as rough timing cues. The opening clause can invite a pickup, a broader statement or continuous motion. The score tries legal ways to divide the bar across the notes of the opening gesture. A pickup leaves the downbeat to the ensemble and borrows one eighth from a longer note.
+
+The research on [accent salience in tonal music](https://pmc.ncbi.nlm.nih.gov/articles/PMC6449458/) connects melodic emphasis with the size and position of a leap. Dodona gives a longer note a better chance at the landing of a fourth or fifth. This duration preference is a compositional decision. The word grouping is a heuristic, particularly for languages with different stress and word-boundary conventions.
+
+### Form, repetition and surprise
+
+[Mark Richards's corpus study of film themes](https://www.mtosmt.org/issues/mto.16.22.1/mto.16.22.1.richards.html) distinguishes themes built from statements and responses, repeated mottoes and more continuous development. Dodona has four arrangements of its own. Dialogue alternates the foreground with a supporting player. Ostinato lets the accompaniment repeat B's rhythm. Arch gives greater weight to middle returns. Continuous writing allows a longer absence before the opening returns.
+
+[Gold and colleagues](https://pubmed.ncbi.nlm.nih.gov/31636112/) found that predictability, uncertainty and liking had a nonlinear relationship in their experiments. A useful design question is how much a listener can anticipate when the next return arrives. Dodona compares complete schedules, rewarding entries near a repeated image in the text and allowing gaps around new material. It protects edits, tuned notes and the approach to the climax. The spacing preferences are artistic choices. The engine does not estimate a listener's pleasure.
+
+### Developing variation and counterpoint
+
+[Keith Salley discusses how a later gesture can recall an earlier one through changes in pitch and duration](https://mtosmt.org/issues/mto.15.21.4/mto.15.21.4.salley.html). In Dodona the widest interval of the opening points B in the opposite direction. Its rhythm comes from the prose around a contrasting event. Later the composer can turn its intervals upside down, take just the head of the phrase, fit two copies into one bar, or stretch a fragment to fill the bar. A later phrase can join the opening and B. The melody planner adapts these shapes to the chord and the player's range. Inversion is a target contour, so the realized notes can differ from an exact interval inversion.
+
+[David Huron's account of voice leading and auditory streams](https://www.musanim.com/articles/Huron.ToneAndVoice.2001.pdf) links the separation of voices to onset timing, register and pitch movement. An answering instrument tries several entry times and favors spaces in the lead. The pitch search discourages crossing and moving together in perfect fifths or octaves. The piano reduction still checks the notes assigned to each hand.
+
+### Approaching a fixed last pitch
+
+[Kyle Hutchinson and Matthew Poon](https://www.mtosmt.org/ojs/index.php/mto/article/view/842) analyze how the upper voice helps define a cadence. The previous composer often led to scale degree two regardless of which note the final pipe would sound. Dodona now searches from the end of the reprise to the actual final pitch in its sounding octave. Where the last note is free, a transformed ending can delay the tonic by holding the second degree over the change of bass.
+
+## Comparing the two V5 performances
+
+The baseline is commit `bb0a679`. The same 116 stories supply 5,422 bars. All 116 lead sequences and MIDI performances changed. All chord sequences and 153 physical leaf pitches matched. The four arrangements share the existing meter and story-block lengths. Stories with similar arcs can still have the same large-scale proportions.
+
+| Measure | Earlier | Revised |
+| --- | ---: | ---: |
+| Different opening melodies over two bars, ignoring transposition | 116 | 116 |
+| Different opening rhythms over two bars | 74 | 93 |
+| Different schedules for returning to the opening | 16 | 34 |
+| Songs sharing the most common schedule | 63 | 19 |
+| Different rhythms over the last four bars | 45 | 84 |
+| Final approaches wider than a perfect fifth | 50 | 0 |
+| Average rhythmic overlap with the nearest other piece | 19.8% | 16.6% |
+| Highest rhythmic overlap between two pieces | 40.0% | 36.5% |
+
+Run `node tools/music-audit.cjs` for the current library. Supply a path to a trusted checkout as an argument to measure that version. The script takes all two-bar windows with at least five melody attacks and keeps the distinct patterns of durations and rests for each piece. It divides the number of shared patterns by the number in the union, then finds each piece's closest match. This measure ignores pitch, timbre and the order of windows. It cannot establish authorship, guarantee uniqueness for unseen texts or decide whether a listener prefers the result.
+
+The audit also generates music directly from 60 stories outside the gallery, once from short retellings and again from longer ones. Even a single event now gets a phrased opening. Each set produced 60 different lead melodies and 59 different openings. The short readings of *The Last Leaf* and *The Overcoat* share their first two bars. The longer readings of *The Nightingale and the Rose* and *Bei Ying* do too. This comparison keeps rests, durations and the first pitch of each lead attack, measured relative to the first sounding note in the piece.
+
+## Foundations of the melody planner
 
 ### Remembering a tune
 
@@ -38,7 +84,7 @@ The broken-chord part plays fewer attacks under a busy line or a returning theme
 
 The stories in `dist/examples.js` contain the source text and musical choices. Dodona builds a fresh score, encodes MIDI, then uses the bundled sampled instruments for playback and WAV export. Woods rebuilds each score in its shared key and tempo. No separate library of song recordings needs to be synced. A WAV or MIDI file downloaded before this change keeps its original performance.
 
-Measured across 116 example scores and 5,422 bars, comparing V5 commit `f9f3d4b` with the December 22 music revision.
+The earlier melody-planning study compared V5 commits `f9f3d4b` and `bb0a679`. These historical figures describe the first revision, before adding the second idea.
 
 | Lead movement | Earlier | Revised |
 | --- | ---: | ---: |

@@ -176,6 +176,69 @@ const GESTURES={
  marching: [[0,0,4,2],[0,0,2,4],[-3,-3,0,2],[2,2,4,3]]
 };
 function compositionOf(design){const a=design.analysis||{},m=design.music?.composition||{},active=!!a.centralIdea||(design.nodes||[]).some(n=>n.role),identity=String(m.identity||a.centralIdea||design.title||''),gesture=Object.hasOwn(GESTURES,m.gesture)?m.gesture:'circling';return {active,identity,gesture,phrasing:m.phrasing,development:String(m.development||''),ending:['resolved','open','transformed'].includes(m.ending)?m.ending:'transformed'};}
+// An instrumental reading of the prose. Word length and punctuation are
+// timing cues, not a pronunciation dictionary. Group short connecting
+// words with the following word, and leave room at a clause boundary.
+const weakWord=/^(?:a|an|the|and|or|of|in|on|to|for|as|it|is|was|by|at|i|we|my|our|his|her|he|she|they|that|had|s)$/i;
+function speechGroups(text){
+ const words=String(text||'').normalize('NFC').toLowerCase()
+  .match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[\p{L}\p{M}\p{N}])+|[,;:!?，。：；！？.…—]+/gu)||[];
+ const groups=[];
+ let light=0;
+ for(const word of words){
+  if(!/[\p{L}\p{N}]/u.test(word)){
+   if(groups.length)groups.at(-1).pause=/[.!?。！？…]/.test(word)?1.4:.85;
+  }else if(weakWord.test(word))light+=.44;
+  else{
+   groups.push({word,weight:1+Math.min(1.2,light)+Math.min(1,(word.length-1)*.14),pause:0});
+   light=0;
+  }
+ }
+ return groups;
+}
+// Fit an existing melodic gesture to the stresses of the first line.
+// Compare all legal distributions of eight eighths among its attacks.
+// The old rhythm breaks close ties. The strong notes can now syncopate
+// across beat three instead of always restarting halfway through.
+function setToSpeech(theme,text,phrasing){
+ const words=speechGroups(text),n=theme.length;
+ if(words.length<2||n<3)return theme;
+ const weights=words.map(x=>x.weight+x.pause),sum=weights.reduce((a,b)=>a+b);
+ const targets=[0];
+ for(let j=1;j<n;j++){
+  const k=j*words.length/n,index=Math.floor(k);
+  targets.push(8*(weights.slice(0,index).reduce((a,b)=>a+b,0)+weights[index]*(k-index))/sum);
+ }
+ let best=Infinity,result=theme;
+ function explore(j,at,cost,notes){
+  const left=n-j-1;
+  for(let len=1;len<=Math.min(4,8-at-left);len++){
+   if(at+len+4*left<8)continue;
+   const [p,old]=theme[j],stress=words[Math.floor(j*words.length/n)];
+   const across=at<4&&at+len>4;
+   const displacement=Math.abs(at-targets[j]);
+   let c=cost+.75*displacement+.42*Math.abs(old-len);
+   if(at%2&&stress.weight>2)c+=.42;
+   if(stress.pause&&len===1)c+=.8;
+   // Give a prominent leap time to register. A fifth or more can
+   // carry a dotted quarter, even against a run of short syllables.
+   if(j){
+    const leap=Math.abs(p-theme[j-1][0]);
+    if(leap>=3&&len===1)c+=1.6;
+    if(leap>=4&&len<3)c+=.94;
+   }
+   if(across&&!([0,2,4].includes(mod7(p))))c+=1.35;
+   if(j===0)c+=phrasing==='pickup'?1.65*(len-1):phrasing==='broad'&&len<2?1.4:0;
+   if(j===n-1&&phrasing==='broad'&&len===1)c+=1.1;
+   if(c>=best)continue;
+   const next=[...notes,[p,len]];
+   if(!left){best=c;result=next;}
+   else explore(j+1,at+len,c,next);
+  }
+ }
+ explore(0,0,0,[]);
+ return result;
+}
 // A motif has a named contour and a distinctive rhythm. Its identity comes from the story, so rebuilding a tree with new node IDs cannot compose a different piece.
 function storyTheme(design,composition=compositionOf(design)){
  // For readings composed from prose, editorial notes and the displayed
@@ -206,7 +269,9 @@ function storyTheme(design,composition=compositionOf(design)){
   const gap=to-from,mid=from+Math.sign(gap)*(Math.abs(gap)===1?2:1);
   return [[from,lengths[0]],[mid,lengths[1]],[to,lengths[2]]];
  }
- return [...pair(a,b,head),...pair(c,d,tail)];
+ const theme=[...pair(a,b,head),...pair(c,d,tail)];
+ const first=phrasing&&design.nodes?.find(n=>n.note&&n.type!=='leaf');
+ return first?setToSpeech(theme,first.note,phrasing):theme;
 }
 // Two-beat cells, in eighths. Keep the theme's accents when the tune
 // accelerates. A run can compress the whole theme into two beats or
@@ -512,36 +577,78 @@ function blockEvents(n,notes){const longest=notes.reduce((b,x,i)=>x.p!==null&&(b
  return notes.map((x,i)=>{if(x.p===null)return {ps:null,len:x.len};const e={ps:[{p:x.p,acc:x.acc}],len:x.len};if(n.bloom==='flowers'&&i===longest)e.grace={p:x.p+1,acc:0};if(n.bloom==='fruit'&&i===last)e.ps.push({p:x.p+7,acc:x.acc});return e;});}
 // Build a short reply in sounding pitch. A busy tune gets a sustained
 // counterline. When it slows, the other player picks up its opening gesture.
-function melodicReply(key,chords,players,main,b,program,call,previous,answer,syncopated,soft){
+// Put the answer in the spaces left by the foreground. The same
+// subject can enter early or late, on either side of a held note.
+function answerRhythm(bar,subject,fallback){
+ const attacks=new Set(),releases=new Set();
+ let pos=0;
+ for(const e of bar){
+  if(e.ps)attacks.add(pos);
+  if(!e.ps||e.len>=3)releases.add(pos+(e.ps?1:0));
+  pos+=e.len;
+ }
+ const rhythm=subject.map(e=>e.p===null?-e.len:e.len);
+ const options=[fallback,rhythm];
+ for(const delay of [1,2,3]){
+  const line=[-delay];let left=8-delay;
+  for(const duration of rhythm)if(duration>0&&left){
+   const len=Math.min(left,duration);
+   line.push(len);left-=len;
+  }
+  if(left)line.push(-left);
+  if(line.filter(x=>x>0).length>=2)options.push(line);
+ }
+ let best=fallback,least=Infinity;
+ for(const line of options){
+  let t=0,cost=line===fallback?.35:0,count=0;
+  for(const len of line){
+   if(len>0){
+    if(attacks.has(t))cost+=1.8;
+    if(releases.has(t))cost-=1.25;
+    count++;
+   }
+   t+=Math.abs(len);
+  }
+  cost+=.6*Math.abs(count-(attacks.size>=5?2:3));
+  if(cost<least){least=cost;best=line;}
+ }
+ return best;
+}
+function melodicReply(key,chords,players,main,b,program,call,previous,answer,syncopated,soft,subject){
  const sounding=[],line=[];
  for(const part of players){
   let t=0;
   for(const e of part.bars[b]){
    for(const x of e.ps||[]){
     const pitch=midi(x.p,x.acc,key)+12*part.shift[b];
-    sounding.push({from:t,to:t+e.len,pitch});
+    sounding.push({from:t,to:t+e.len,pitch,lead:part===main});
     if(part===main)line.push(pitch);
    }
    t+=e.len;
   }
  }
  if(!line.length)return;
- const busy=line.length>4,pattern=soft?[-2,2,2,2]:busy?(answer?[4,3,-1]:[-1,3,4]):
+ const busy=line.length>4,base=soft?[-2,2,2,2]:busy?(answer?[4,3,-1]:[-1,3,4]):
   syncopated?(answer?[3,1,-1,2,-1]:[-1,2,1,3,-1]):answer?[3,1,2,-2]:[-2,2,2,2];
+ const echo=subject&&answer;
+ const pattern=echo?answerRhythm(main.bars[b],subject,base):base;
+ if(echo)call=subject.filter(e=>e.p!==null).map(e=>e.p);
  const [lo,hi]=compass(program),middle=line.slice().sort((a,b)=>a-b)[Math.floor(line.length/2)];
  // A low cello can be answered from above. Keep high winds close enough
  // for the two lines to be heard as a duet.
  const violinAbove=program===40&&[0,42].includes(main.prog[b]);
  const center=Math.min(hi-4,74,Math.max(lo+4,55,violinAbove?middle+14:middle<61?middle+8:middle-8));
  const events=[];
- let pos=0,last=previous,index=0;
+ let pos=0,last=previous,index=0,priorLead;
  for(const duration of pattern){
   const len=Math.abs(duration),name=chordAt(chords,pos),overlap=sounding.filter(x=>x.from<pos+len&&x.to>pos);
   let best=null,cost=Infinity;
   if(duration>0&&name){
    const tones=chordTones(name,key),alt=alterOf(name,key);
-   const direction=Math.sign(call[(index+1)%call.length]-call[index%call.length])||1;
-   const goal=last==null?center:last+direction*(answer?3:-3);
+   const interval=call[(index+1)%call.length]-call[index%call.length];
+   const direction=Math.sign(interval)||1;
+   const goal=last==null?center:last+direction*(echo?Math.min(5,Math.abs(interval)*1.7):answer?3:-3);
+   const solo=overlap.find(x=>x.lead)?.pitch;
    for(let p=stepAt(center,key)-7;p<=stepAt(center,key)+7;p++){
     if(!tones.includes(mod7(p)))continue;
     const acc=alt[mod7(p)]||0,pitch=midi(p,acc,key);
@@ -551,15 +658,22 @@ function melodicReply(key,chords,players,main,b,program,call,previous,answer,syn
     const leap=last==null?0:Math.abs(pitch-last);
     // A reply needs a change of pitch. Prefer another chord tone for
     // its next attack, still respecting the player's range and clashes.
-    const weight=Math.abs(pitch-goal)+.44*Math.abs(pitch-center)+
+    let weight=Math.abs(pitch-goal)+.44*Math.abs(pitch-center)+
      (last===pitch?(index>0?14:5):Math.max(0,leap-5)*2)+(gaps.some(g=>[3,4,8,9].includes(g%12))?0:2);
+    if(subject&&solo!=null&&priorLead!=null&&last!=null){
+     const motion=(solo-priorLead)*(pitch-last);
+     if((solo-pitch)*(priorLead-last)<0)weight+=6;
+     if(motion<0)weight-=1.4;
+     if(motion>0&&Math.abs(solo-pitch)===Math.abs(priorLead-last)&&
+        [0,7].includes(Math.abs(solo-pitch)%12))weight+=5;
+    }
     if(weight<cost){cost=weight;best={p,acc,pitch};}
    }
   }
   if(best){
    const {p,acc,pitch}=best;
    events.push({ps:[{p,acc}],len,vel:index===0?.94:pos+len>=7?.87:1.04});
-   last=pitch;index++;
+   last=pitch;priorLead=overlap.find(x=>x.lead)?.pitch;index++;
   }else events.push({ps:null,len});
   pos+=len;
  }
@@ -598,6 +712,200 @@ function pianoAccent(key,chords,part,b,open,left){
   e.accent=true;
   return;
  }
+}
+// Plan thematic time independently of the physical blocks and their
+// harmonic lengths. A repeated image in the prose invites a musical
+// recollection. A turn or a new idea can delay the expected return.
+function thematicPlan(s,drama,lead){
+ const lines=drama.sections.map((_,m)=>speechGroups(lead.get(m).note));
+ const counts=new Map(),vocabulary=lines.map(words=>new Set(words.map(x=>x.word)));
+ for(const words of vocabulary)for(const word of words)counts.set(word,(counts.get(word)||0)+1);
+ const shared=vocabulary.map((words,m)=>{
+  let value=0;
+  for(const word of words){
+   const n=counts.get(word);
+   if(n>1&&vocabulary.slice(0,m).some(set=>set.has(word)))
+    value+=(vocabulary[0].has(word)?1.5:1)*Math.log((lines.length+1)/n);
+  }
+  return Math.min(3,value);
+ });
+ const {gesture,ending}=s.composition;
+ const dialogue=drama.sections.some((_,m)=>lead.get(m).type==='friendship');
+ const form=dialogue||gesture==='rocking'?'dialogue':
+  ['marching','circling'].includes(gesture)?'ostinato':
+  ending==='open'||gesture==='hesitant'?'continuous':'arch';
+ const contrast=drama.sections.findIndex((x,m)=>m>0&&x.bars>=4&&
+  ['desire','pressure','turn'].includes(x.role)&&!SHORT.includes(lead.get(m).type));
+ const source=contrast<0?drama.peak:contrast;
+ // A short motto returns more often than a continuous line. Space the
+ // statements unevenly according to the pace of the corresponding text.
+ const spans={dialogue:[6,10,8],ostinato:[6,6,12],continuous:[10,14,10],arch:[8,14,6]}[form];
+ const pace=lines.map(words=>words.length<2?0:Math.max(-2,Math.min(2,
+  Math.round((words.length-8)/3-words.filter(w=>w.pause).length*.5))));
+ return {form,source,spans,pace,shared,development:[]};
+}
+// Choose a complete path of refrain entries. A locally attractive
+// downbeat must not force an extra refrain right before the reprise.
+function scheduleReturns(slots,plan,end){
+ const states=[];
+ for(const x of slots){
+  const candidates=new Map(),entry=x.k===0;
+  const affinity=entry?plan.shared[x.m]:plan.shared[x.m]*.45;
+  const fit=x.fit*.4-affinity+(x.m===plan.source&&entry?2.5:0);
+  function consider(prev){
+   const count=prev?.count||0,gap=x.b-(prev?.x.b||0);
+   if(gap<(count?5:4))return;
+   const ideal=plan.spans[count%plan.spans.length]+plan.pace[x.m];
+   const cost=(prev?.cost||0)+fit+.19*(gap-ideal)**2+1.5;
+   // The next spacing depends only on the position in the three-part
+   // cycle. Keep the first entry separate for the minimum-return cost.
+   const phase=count?1+count%plan.spans.length:0;
+   if(!candidates.has(phase)||candidates.get(phase).cost>cost)
+    candidates.set(phase,{x,prev,cost,count:count+1});
+  }
+  consider(null);
+  for(const prev of states)consider(prev);
+  states.push(...candidates.values());
+ }
+ let best=null,min=Infinity;
+ for(const path of states){
+  const distance=end-path.x.b;
+  const cost=path.cost+.16*(distance-(plan.form==='continuous'?11:8))**2+
+   (end>=24&&path.count<2?32:0);
+  if(cost<min){best=path;min=cost;}
+ }
+ const entries=[];
+ for(let p=best;p;p=p.prev)entries.push(p.x);
+ return entries.reverse();
+}
+// A second idea grows out of the widest interval of the call. Answer
+// that interval in the opposite direction and shorten it to a step.
+// Its accents belong to the words at the first point of tension.
+function secondSubject(theme,plan,text){
+ const pitches=theme.filter(x=>x.p!==null).map(x=>x.p);
+ const intervals=pitches.slice(1).map((p,i)=>p-pitches[i]);
+ const gap=intervals.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a,0);
+ const dir=gap>0?-1:1,width=Math.min(4,Math.max(2,Math.abs(gap)));
+ const turn=width*dir,step=turn-dir;
+ const seeds={
+  dialogue:[[0,2],[turn,1],[step,1],[-dir,2],[0,2]],
+  ostinato:[[0,1],[step,2],[turn,1],[step,1],[0,3]],
+  continuous:[[0,3],[dir,1],[turn,2],[step,2]],
+  arch:[[0,2],[dir,1],[turn,2],[step,1],[0,2]]
+ };
+ let idea=setToSpeech(seeds[plan.form],text,theme.length>4?'broad':'flowing');
+ if(idea.map(x=>x[1]).join()===theme.map(x=>x.len).join())
+  idea=idea.map(([p],i)=>[p,idea[(i+1)%idea.length][1]]);
+ const line=idea.map(([p,len])=>({p,len}));
+ if(plan.form==='dialogue'&&line[0].len>=2){
+  line[0].len--;line.unshift({p:null,len:1});
+ }
+ return line;
+}
+// Reserve room for a complete response before taking individual bar
+// decisions. Never write over a quotation, a musician's edit or a pipe.
+function developmentBars(plan,drama,lead,notes,refrain){
+ const locations=new Map();
+ let last=-Infinity,previous=null;
+ for(const [m,section] of drama.sections.entries()){
+  const n=lead.get(m),J=section.bars;
+  if(m<plan.source||SHORT.includes(n.type)||notes.get(n.id).edited)continue;
+  const slots=[];
+  for(let k=1;k<J-1;k++){
+   const b=section.start+k;
+   if(refrain.has(b)||m===drama.peak&&Math.abs(k-J/2)<=1)continue;
+   slots.push(b);
+  }
+  if(!slots.length)continue;
+  const place=(b,kind)=>{
+   const event={bar:b,section:m,kind};
+   locations.set(b,event);plan.development.push(event);last=b;previous=kind;
+  };
+  const opening=!previous;
+  const chosen=slots.filter(b=>b>=last+4);
+  const bar=chosen.find(b=>chosen.includes(b+1))??chosen[0];
+  if(bar===undefined)continue;
+  const change=m===drama.peak||section.role==='turn';
+  const restatement=section.role==='resolution'||section.role==='consequence';
+  const kind=opening?'statement':restatement?'reunion':change?'inversion':
+   section.role==='pressure'?'diminution':'sequence';
+  place(bar,kind);
+  if(slots.includes(bar+1))place(bar+1,opening?'sequence':restatement?'augmentation':'fragment');
+  if(change&&J>=12){
+   const after=slots.find(b=>b>=section.start+J/2+2&&b>=last+4);
+   if(after!==undefined)place(after,'augmentation');
+  }
+ }
+ return locations;
+}
+function developSubject(subject,theme,kind){
+ const first=theme.find(e=>e.p!==null).p;
+ function half(line,scale=1){
+  const result=[];
+  let offset=0;
+  for(const e of line){
+   if(offset>=4)break;
+   const len=Math.min(4-offset,e.len*scale);
+   result.push({p:e.p,len});offset+=len;
+  }
+  return result;
+ }
+ const shift=(line,n)=>line.map(e=>({...e,p:e.p===null?null:e.p+n}));
+ const head=half(subject),tail=shift(half(theme),-first);
+ switch(kind){
+  case 'inversion':return subject.map(({p,len})=>({p:p===null?null:-p,len}));
+  case 'diminution':return [...half(subject,.5),...shift(half(subject,.5),1)];
+  case 'augmentation':return head.map(e=>({...e,len:e.len*2}));
+  case 'fragment':return [...head,...shift(head,-1)];
+  case 'reunion':return [...tail,...head];
+  case 'sequence':return shift(subject,2);
+  default:return subject;
+ }
+}
+// The last note may be the resonance of a printed pipe several octaves
+// away from the reprise. Plan the approach between two fixed endpoints.
+// The melodic rhythm of the close comes from the contrasting subject.
+function closeMelody(s,plan,harm,part,b,pinned){
+ const {key}=s,ending=s.composition.ending,finish=part.bars[b+1];
+ const open=ending==='open',z=finish[0].ps[0];
+ const last=part.bars[b-1].filter(e=>e.ps).at(-1)?.ps[0];
+ if(!last)return;
+ const length=Math.min(3,plan.subject.at(-1).len);
+ const distance=z.p+7*part.shift[b+1]-last.p-7*part.shift[b-1];
+ const tonic=mod7(z.p)===0;
+ const delay=tonic&&!pinned&&ending==='transformed'&&plan.form!=='ostinato';
+ const rising=tonic&&!delay&&(distance>=3||distance>=0&&['rising','leaping'].includes(s.composition.gesture));
+ const first=Math.abs(distance)>4||plan.form!=='continuous'?[4-length,length]:[4];
+ const second=open&&Math.abs(distance)<=4?[2,-2]:
+  plan.form==='ostinato'&&Math.abs(distance)<=5?[1,-1,2]:
+  Math.abs(distance)>3||plan.form==='arch'?[length,4-length]:[4];
+ const rhythm=[...first,...second],count=rhythm.filter(n=>n>0).length;
+ const fixed=(x,bar,name)=>({source:{...x,len:2},oct:part.shift[bar],name,
+  aim:x.p+7*part.shift[bar],locked:true,write(){}});
+ const line=[fixed(last,b-1,harm[b-1].at(-1))],bar=[];
+ const range=compass(part.prog[b]),oct=part.shift[b];
+ let index=0,at=0;
+ for(const duration of rhythm){
+  if(duration<0){bar.push({ps:null,len:-duration});at-=duration;continue;}
+  const name=chordAt(harm[b],at),lastAttack=++index===count;
+  const ideal=last.p+7*part.shift[b-1]+Math.round(distance*index/(count+1))-7*oct;
+  const arrival=tonic?z.p+(rising?-1:1):mod7(z.p)===2?z.p+1:z.p;
+  const goal=lastAttack?snap(arrival,chordTones(name,key)):snap(ideal,chordTones(name,key));
+  const note={p:goal,acc:alterOf(name,key)[mod7(goal)]||0};
+  bar.push({ps:[note],len:duration,vel:at===0?.98:lastAttack?.92:.82});
+  line.push({source:{...note,len:duration},name,oct,range,aim:goal+7*oct,
+   weight:lastAttack?1.8:.55,anchor:true,write(p,acc){note.p=p;note.acc=acc;}});
+  at+=duration;
+ }
+ line.push(fixed(z,b+1,home(key)));
+ singLine(line,key);
+ part.bars[b]=bar;
+ const approach=bar.filter(e=>e.ps).at(-1).ps[0];
+ if(delay&&approach.p===z.p+1){
+  finish[0].len=6;
+  finish.unshift({ps:[{...approach}],len:2,vel:.84});
+  plan.cadence='delayed resolution';
+ }else plan.cadence=open?'open':pinned?'voice leaf':approach.p<z.p?'ascending':'descending';
 }
 // Fit the whole line together. A strong beat may move to the nearest
 // chord tone, but preserving the intervals between attacks matters more
@@ -756,11 +1064,11 @@ function phraseLines(s,score,lead,parts,periods,peak,customTheme){
    const over=harm[b].length>1&&at<4&&pos>4.01?chordTones(harm[b][1],key):null;
    const range=compass(P.prog[b]).slice();
    if(e.ps.length>1)range[1]-=12;
-   const call=first||j===0||climax;
+   const call=first||j===0||climax||score.developed.has(b);
    line.push({source,name,oct,range,goal,close,over,locked:locked||customTheme&&call,
     fast:e.len<1,anchor:accents,call,climax:climax&&at===0,repeat:singable&&call,
     scale:!first&&s.culture?.strength>=.58?scale:null,
-    weight:first?1.43:climax&&at===0?3.1:undefined,
+    weight:first?1.43:climax&&at===0?3.1:score.developed.has(b)?1.2:undefined,
     aim:source.p+oct*7,
     write(p,acc){
      if(locked||customTheme&&call)return;
@@ -953,9 +1261,20 @@ function score(design,leafSteps=new Map(),tuneOnly=false){const s=settings(desig
  // the original harmony. Leave the actual dramatic high point for new
  // material. Edited melodies, tuned pipes and cadences retain their space.
  const refrain=new Set();out.returns=[];
+ const plan=drama.active?thematicPlan(s,drama,lead):null;
+ if(plan)out.formPlan=plan;
  if(drama.active){
   // Ornament the reply only after the underlying phrase has set the
   // branch pitches. Rephrasing the tune must not retune a physical pipe.
+  if(s.composition.phrasing==='pickup'&&!validTheme(design.music?.theme)){
+   // Let the ensemble sound the downbeat. Borrow the pickup from
+   // the first sustained note so later accents keep their position.
+   const held=stated[0].find(e=>e.len>=2);
+   if(held){
+    held.len--;
+    stated[0].unshift({p:null,acc:0,len:1});
+   }
+  }
   stated[1]=recallLine(rhythms.answer(stated[1]),harm[1],key,lastPitch(stated[0]),true);
   const slots=[];
   for(let m=0;m<measures;m++){
@@ -969,17 +1288,13 @@ function score(design,leafSteps=new Map(),tuneOnly=false){const s=settings(desig
     slots.push({b,k,m,i,fit:fit+(k%4?2:k?1:0)});
    }
   }
-  for(let prior=0;;){
-   const options=slots.filter(x=>x.b>=prior+(prior?6:4));
-   if(!options.length)break;
-   const distance=x=>Math.abs(x.b-prior-(prior?8:6))+x.fit;
-   const {b,k,m,i}=options.sort((a,z)=>distance(a)-distance(z))[0];
+  for(const {b,k,m,i} of scheduleReturns(slots,plan,reprise>=0?reprise:coda)){
    const A=harm[b].length===1&&harm[b][0]===H?stated[0].map(e=>({...e})):
     recallLine(stated[0],harm[b],key,null,false);
    const B=recallLine(stated[1],harm[b+1],key,lastPitch(A),true);
    i.phrase[k]=A;i.phrase[k+1]=B;
    if(!k){i.notes=A;i.answer=B;}
-   refrain.add(b);refrain.add(b+1);out.returns.push({bar:b,section:m,voice:i.voice});prior=b;
+   refrain.add(b);refrain.add(b+1);out.returns.push({bar:b,section:m,voice:i.voice});
   }
  }
  // A phrase that ends on a long note does not stop there: its last beat walks by step to the first note of the phrase that follows, so one moment leads into the next. Not out of a sadness or a failure, which end where they end, nor into or out of a pause or a leaf.
@@ -1039,6 +1354,8 @@ function score(design,leafSteps=new Map(),tuneOnly=false){const s=settings(desig
  };
  const breathing=new Set(),arrivals=new Set(),figures=new Set();
  const themeCall=contourOf(stated[0]);
+ const developed=plan&&developmentBars(plan,drama,lead,notes,refrain);
+ if(plan)plan.subject=secondSubject(stated[0],plan,lead.get(plan.source).note);
  // Keep the timing (including a pickup or rest) of the first two beats.
  // This fragment can answer itself over the two halves of a new chord.
  const fragment=[];
@@ -1116,7 +1433,18 @@ function score(design,leafSteps=new Map(),tuneOnly=false){const s=settings(desig
      sing(target,x.len,weight*(pos%4?.86:1),pos%4===0||x.len>=2);
     }
    };
-   if(leadsHome&&!beforePeak&&!(peakHere&&k===arrival)&&!last&&harm[b+1].length===1){
+   if(developed.has(b)){
+    const {kind}=developed.get(b);
+    const idea=developSubject(plan.subject,stated[0],kind);
+    const base=nearCls(mod7(head),prior);
+    const mapped=recallLine(idea.map(e=>({...e,p:e.p===null?null:base+e.p})),harm[b],key,prior,true);
+    for(const e of mapped){
+     if(e.p===null){rest(e.len);continue;}
+     const strong=pos===0||pos===4||e.len>=3;
+     const lift=kind==='fragment'||kind==='diminution';
+     sing(e.p,e.len,strong?1.04:lift?.81:.9,strong,{st:lift&&e.len<=1});
+    }
+   }else if(leadsHome&&!beforePeak&&!(peakHere&&k===arrival)&&!last&&harm[b+1].length===1){
     // Save the long preparation for the real cadence. In passing, come
     // into the tonic through scale degree two or the leading tone.
     const target=nearCls(chordDef(nextChord,key).root,prior);
@@ -1357,8 +1685,9 @@ function score(design,leafSteps=new Map(),tuneOnly=false){const s=settings(desig
    }
   }
  }
- if(drama.active)phraseLines(s,{where,harm,notes,starts:start,spans:span,coda,reprise,returns:out.returns},
+ if(drama.active)phraseLines(s,{where,harm,notes,starts:start,spans:span,coda,reprise,returns:out.returns,developed},
   lead,vparts,periodAt,drama.peak,validTheme(design.music?.theme));
+ if(plan)closeMelody(s,plan,harm,vparts[0],coda,ends.has(0));
  // ---- The arrangement under the melody, in the manner of the ensemble and of the moment. One part holds the harmony, moving as little as it can. One keeps it moving in a figure of its own: a harp's or a piano's broken chords, a guitar's picking,
  // a second violin's pulse, a band's after-beats, a jazz pianist's chords. The bass gives each chord its root and goes on toward the next, and a countermelody answers the tune from below. What each of them does in a moment is that moment's manner (MANNER).
  const pad=mk('St',E.pad?.name||'Harmony','pad','treble',E.pad?.snm||''),harp=mk('Hp',E.fig.name,'harp','treble',E.fig.snm),bass=mk('Bs',E.bass.name,'bass','bass',E.bass.snm),col=mk('Co',E.counter.name,'colour','alto',E.counter.snm),
@@ -1690,7 +2019,7 @@ function score(design,leafSteps=new Map(),tuneOnly=false){const s=settings(desig
     const program=[E.counter,...E.leads].map(x=>x.program).find(g=>!busy.has(g)&&(s.ensemble==='duo'||g!==0&&g!==E.bass.program));
     if(program===undefined)continue;
     const reply=melodicReply(key,harm[b],players,main,b,program,call.length?call:themeCall,previous,answer,
-     swing||['song','band'].includes(s.ensemble),soft);
+     swing||['song','band'].includes(s.ensemble),soft,plan?.subject);
     if(!reply)continue;
     for(const p of forks)if(p.prog[b]===program)p.bars[b]=[Z(8)];
     previous=reply.last;
@@ -1701,6 +2030,49 @@ function score(design,leafSteps=new Map(),tuneOnly=false){const s=settings(desig
     pad.dyn[b]*=.58;harp.dyn[b]*=.72;
     if(harp.prog[b]===program||s.ensemble==='quartet'&&program===40)harp.bars[b]=[Z(8)];
    }
+  }
+ }
+ // Orchestrate the two ideas as a pair. Preserve the active player's
+ // existing job and never displace a written cascade or solo entrance.
+ if(plan){
+  const pulse=plan.subject.map((e,i)=>[e.len,e.p===null?null:[0,2,1,2,0,1][i],i?.82:1.06]);
+  for(let b=INTRO;b<coda;b++){
+   const d=where[b],n=lead.get(d);
+   if(!n||SHORT.includes(n.type)||!harm[b][0])continue;
+   const leadPart=vparts[notes.get(n.id).voice],section=drama.sections[d],j=b-start[d];
+   if(d===peak&&Math.abs(j-span[d]/2)<=1)continue;
+   const episode=developed.get(b);
+   if(episode){
+    const lift=episode.kind==='diminution'||episode.kind==='inversion';
+    const fade=episode.kind==='augmentation'||episode.kind==='reunion';
+    const attacks=leadPart.bars[b].filter(e=>e.ps);
+    for(const [i,e] of attacks.entries()){
+     const t=i/Math.max(1,attacks.length-1);
+     e.vel=(e.vel||1)*(fade?1.03-.25*t:lift?.86+.23*t:.95+.13*Math.sin(Math.PI*t));
+    }
+    if(episode.kind==='statement'||fade){
+     for(const p of [pad,harp,col])p.dyn[b]*=.78;
+     if(drums)drums.dyn[b]*=.64;
+    }
+   }
+   if(breathing.has(b)||arrivals.has(b)||figures.has(b)||!sounds(harp.bars[b])||
+      harp.bars[b].some(e=>e.group)||style==='comp'||style==='offbeat')continue;
+   if(plan.form==='ostinato'&&['desire','pressure'].includes(section.role)&&j<span[d]-1){
+    // The accompaniment keeps the rhythm of B under a changing melody.
+    bed(harp,b,pulse,54,.51+.15*section.tension);
+   }else if(plan.form==='dialogue'&&refrain.has(b)&&!sounds(col.bars[b])){
+    // Alternate the lead and the supporting player on successive beats.
+    bed(harp,b,refrain.has(b+1)?[[2,null],[2,1],[2,null],[2,2]]:
+     [[2,2],[2,null],[2,1],[2,null]],56,.56);
+   }else if(plan.form==='continuous'&&episode&&episode.kind==='augmentation'){
+    bed(harp,b,[[4,1],[4,2]],55,.52);
+   }
+  }
+  for(const [i,entry] of out.returns.entries()){
+   const {bar,voice,section}=entry,part=vparts[voice],tension=drama.sections[section].tension;
+   const strength=plan.form==='arch'?Math.sin(Math.PI*(i+1)/(out.returns.length+1)):tension;
+   part.dyn[bar]*=.86+.23*strength;
+   part.dyn[bar+1]*=plan.form==='dialogue'?1.06:.84+.15*strength;
   }
  }
  // Let the identifying rhythm project, especially on its quieter returns.

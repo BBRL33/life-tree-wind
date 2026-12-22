@@ -1,6 +1,22 @@
 'use strict';
 const assert=require('node:assert/strict');
 const M=require('../dist/model.js'),Mu=require('../dist/music.js'),D=require('../dist/diary.js');
+// Even one event gets a phrased opening. Follow it through the saved
+// design into the played part rather than checking the reading alone.
+for(const [text,phrasing,ensemble] of [
+ ['At midnight, I played the solo piano.','pickup','piano'],
+ ['My two friends played the violin and piano.','broad','duo'],
+ ['I stood watching all twelve trains come and go through the station without stopping.','flowing']
+]){
+ const {plan,entries}=D.generate(text),tree=M.plant(plan);
+ assert.equal(entries.length,1);
+ M.grow(tree,entries,{node:null,port:0});
+ const saved=M.validate(JSON.parse(JSON.stringify(tree)));
+ const music=Mu.score(saved,M.leafSteps(M.layout(saved)));
+ assert.equal(music.composition.phrasing,phrasing);
+ assert.equal(!!music.parts[0].bars[0][0].ps,phrasing!=='pickup');
+ if(ensemble)assert.equal(music.ensemble,ensemble);
+}
 /* the chamber ensemble is the plain case; the other ensembles are tested further down */
 const d=M.sample();d.music.ensemble='chamber';const lay=M.layout(d),s=Mu.score(d,M.leafSteps(lay));
 // Every bar is exactly 4/4, the trunk opens on the home chord, and a side path takes a voice that is free: never two blocks in one voice at once.

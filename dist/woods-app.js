@@ -98,7 +98,7 @@ async function drawWorld(){
  if(!woods.trees.length){window.woodsStage?.clear();return;}
  if(!worldView){showRoutes(window.woodsStage?.routeMap(woods));return;}
  try{
-  stagePromise??=import('./woods-stage.js?v=95').then(m=>window.woodsStage=m.mount(selectTree));
+  stagePromise??=import('./woods-stage.js?v=96').then(m=>window.woodsStage=m.mount(selectTree));
   const stage=await stagePromise;
   if(revision!==renderId)return;
   await stage.update(woods);
