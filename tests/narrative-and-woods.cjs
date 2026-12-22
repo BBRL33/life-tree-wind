@@ -27,7 +27,23 @@ const p={...design.print,bedZ:100},node={...M.newNode('growth'),size:1.5};assert
   const pair=X.build(id);assert.equal(pair.trees.length,2);assert.equal(W.setting(pair).realm,realm);
  }
  assert.equal(W.setting(X.build('galleries')).realm,'cave');
- for(const g of X.list){const grove=X.build(g.id);assert.deepEqual(W.validate(JSON.parse(JSON.stringify(grove))),grove);assert.equal(grove.title,g.title);assert(grove.trees.length>=(pairs[g.id]?2:3)&&W.order(grove).length===grove.trees.length);assert.equal(W.conversation(grove).length,grove.trees.length,g.title+' plays every tree');assert.equal(new Set(grove.trees.map(t=>t.design.title)).size,grove.trees.length);}
+ for(const g of X.list){
+  const grove=X.build(g.id),turns=W.conversation(grove);
+  assert.deepEqual(W.validate(JSON.parse(JSON.stringify(grove))),grove);
+  assert.equal(grove.title,g.title);
+  assert(grove.trees.length>=(pairs[g.id]?2:3)&&W.order(grove).length===grove.trees.length);
+  assert.equal(turns.length,grove.trees.length,g.title+' plays every tree');
+  assert.equal(new Set(grove.trees.map(t=>t.design.title)).size,grove.trees.length);
+  for(const {score,midi,seconds,title} of turns){
+   assert.equal(score.key,grove.key);
+   assert.equal(score.tempo,grove.tempo);
+   assert(Number.isFinite(seconds)&&seconds>0,title+' has a valid clock');
+   assert.deepEqual(midi,Mu.midiFile(score),title+' plays the generated arrangement');
+   for(const p of score.hands||score.parts)for(const bar of p.bars){
+    assert(Math.abs(bar.reduce((n,e)=>n+e.len,0)-8)<1e-6,title+' has complete measures');
+   }
+  }
+ }
  for(const g of X.list){
   const saved=W.validate(JSON.parse(JSON.stringify(X.build(g.id))));
   assert(X.isExample(saved),g.title+' can be replaced without prompting after reload');

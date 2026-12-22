@@ -180,7 +180,7 @@ Voice typing uses the browser's speech service; in Chrome, audio is sent to Goog
 
 ## Music
 
-The tree is the score, and the piece is composed in layers, the way a piece is written.
+Each story generates a score when opened. The example library, playback and exports use the same composer. See the [listening guide, research and regression checks](MUSIC.md) for the V5 music update.
 
 **1. Form.**
 - Story moments share musical sections, typically 8–16 bars long. The melody can carry a pickup into the next moment, then change the harmony beneath a returning motif. **Phrases** sets a fixed length of 2, 4, 8 or 16 bars per developed moment. Pauses and Voice leaves remain short.

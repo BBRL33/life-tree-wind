@@ -83,11 +83,41 @@ const openingRhythms=new Set(),melodyRhythms=new Set();
 const rhythm=bar=>bar.map(e=>e.ps?e.len:-e.len);
 const oldRun=[1.5,.5,1,1,.5,.5,1,2].join();
 let oldRunCount=0;
+// Count the actual lead in concert pitch, even when it changes hands.
+// A half-note rest starts a new line. Count repeated notes separately
+// from steps so parking on one pitch cannot improve the step rate.
+let intervals=0,steps=0,leaps=0,afterLeap=0,recoveries=0,large=0;
+function countMotion(s){
+ let last=null,delta=0,gap=0;
+ for(let b=0;b<s.bars;b++){
+  const block=s.sections[s.where[b]],voice=block&&s.notes.get(block.node).voice;
+  const part=s.parts[voice??0];
+  for(const e of part.bars[b]){
+   const note=e.ps?.[0];
+   if(!note){gap+=e.len;continue;}
+   const pitch=Mu.midi(note.p,note.acc,s.key)+12*part.shift[b];
+   if(last!==null&&gap<4){
+    const move=pitch-last,n=Math.abs(move);
+    intervals++;
+    if(n&&n<=2)steps++;
+    if(n>=5)leaps++;
+    if(n>=8)large++;
+    if(Math.abs(delta)>=5){
+     afterLeap++;
+     if(move*delta<0&&n<=2)recoveries++;
+    }
+    delta=move;
+   }else delta=0;
+   last=pitch;gap=0;
+  }
+ }
+}
 for(const ex of EX){
  let seed=21;
  const d=M.plant(ex.plan);M.grow(d,ex.entries,{node:null,port:0},()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296));
  const s=Mu.score(d,M.leafSteps(M.layout(d))),sheet=ABC.parseOnly(Mu.abc(d,s))[0];
  assert.deepEqual(s.theme,Mu.storyTheme(d),ex.id+' uses the live melody generator');
+ countMotion(s);
  assert(!s.phraseChosen,ex.id+' follows the dramatic form');
  assert.equal(s.parts[0].prog[0],ex.plan.music.lead,ex.id+' opening soloist');
  const preview=Mu.settings({...M.plant(ex.plan),nodes:ex.entries.map(e=>({...e,note:e.text}))});
@@ -199,6 +229,10 @@ for(const ex of EX){
  }
 }
 assert(oldRunCount<=3,'the dotted run, including the wind rest variant, must stay rare');
+assert(steps/intervals>.4&&leaps/intervals>.07,'the tune mixes stepwise lines with expressive leaps');
+assert(large/intervals<.03,'sixths and wider jumps are occasional');
+assert(recoveries/afterLeap>.28,'leaps often resolve with an opposite step');
+console.log('PASS melodic motion', {intervals,steps,leaps,large,afterLeap,recoveries});
 assert(melodyRhythms.size>=100,'the library varies both attack timing and breathing room');
 assert(openingRhythms.size>=25,'different rhythms distinguish the refrains even without pitch');
 assert.equal(openings.size,EX.length,'each example has its own two-bar opening');

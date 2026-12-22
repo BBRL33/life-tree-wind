@@ -131,7 +131,7 @@ console.log(`PASS shell: ${ids.size} ids, version ${v}, ${EX.length} examples`);
   scrollTo(x,y){this.scrollLeft=x;this.scrollTop=y;},getBoundingClientRect:()=>({left:0,right:400,width:400,top:0,bottom:250,height:250})});
  get('scoreWrap').dataset.open='true';get('scalePage').value='100';
  const button=get('followPage'),engine={},score={bars:3,measures:3,bpm:Array(12).fill(90)};
- const ctx=vm.createContext({$:get,playback:engine,loadingPlay:false,score,fullScore:true,addEventListener(){}});
+ const ctx=vm.createContext({$:get,Mu,playback:engine,loadingPlay:false,score,fullScore:true,addEventListener(){}});
  vm.runInContext(app.slice(app.indexOf('let cursor8='),app.indexOf('function renderReturns(')),ctx);
  const notes=[40,450,780].map((y,i)=>({setAttribute(){},classList:new Set(),
   getBoundingClientRect(){const left=(i?520:80)-scroll.scrollLeft;return {top:y-scroll.scrollTop,left,right:left+10};}}));

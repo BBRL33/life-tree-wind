@@ -4,6 +4,13 @@
 
 V5 is the default branch for Dodona. The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
 
+### Music · December 22, 2026
+
+- The lead now plans a line across changes of instrument. Short fragments of the opening return inside phrases, while longer rests and held notes mark stronger endings.
+- Jazz piano follows the preceding chord voicing. Faster swing brings the offbeat closer to even eighths. The score cursor uses the same timing as sampled playback.
+- The accompaniment leaves room for busy solos. A longer swell and release connects story moments within a phrase.
+- All 116 example melodies and MIDI performances changed. Each still follows the original chord sequence. Examples and Woods generate audio from the current score when played. See the [listening guide and research notes](MUSIC.md).
+
 ### Explore connected stories
 
 - Explore up to 12 saved trees in a single landscape. Select a tree to start Walk, follow the story connections or switch to Map for an overview.

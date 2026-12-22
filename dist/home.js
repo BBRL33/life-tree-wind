@@ -158,7 +158,7 @@
   const [title,text,image]=lessons[n];
   $('stepNumber').textContent='Tutorial · '+(n+1)+' / '+lessons.length;
   $('lessonTitle').textContent=title;$('lessonText').textContent=text;
-  $('lessonImage').src='previews/'+image+'.webp?v=94';$('lessonBack').disabled=!n;
+  $('lessonImage').src='previews/'+image+'.webp?v=95';$('lessonBack').disabled=!n;
   $('lessonNext').textContent=n===lessons.length-1?'Got it':'Next';
   if(!$('tutorial').open)$('tutorial').showModal();
   $('lessonNext').focus();

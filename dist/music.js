@@ -468,6 +468,44 @@ const stepAt=(m,key)=>Math.round((m-KEYS[key].midi)*7/12),nearCls=(cls,center)=>
 function voicing(name,key,prev,center,pull=1){const c=chordDef(name,key),deg=c.seventh?[2,6,4]:[0,2,4],opts=deg.map(d=>[-7,0,7].map(o=>nearCls(mod7(c.root+d),center)+o));let best=null,cost=1e9;
  for(const x of opts[0])for(const y of opts[1])for(const z of opts[2]){const v=[x,y,z].sort((a,b)=>a-b);if(v[2]-v[0]>8)continue;const k=(prev?v.reduce((t,p,i)=>t+Math.abs(p-prev[i]),0):0)+pull*Math.abs((v[0]+v[1]+v[2])/3-center);if(k<cost){cost=k;best=v;}}
  return best;}
+// Let the bass supply the root. Carry the third and seventh (or sixth)
+// through changes of inversion in actual semitones, including alterations.
+// A ninth can replace a perfect fifth if it fits the key and the soloist.
+function jazzVoicing(name,key,previous,center,final,melody){
+ const c=chordDef(name,key),note=p=>({p,acc:c.alter?.[mod7(p)]||0});
+ const sound=p=>midi(p,note(p).acc,key);
+ const interval=i=>sound(c.root+i)-sound(c.root);
+ const sixth=interval(2)===4&&interval(5)===9&&role(name)!=='D';
+ const top=final?0:c.seventh?6:sixth?5:6;
+ const options=!final&&interval(4)===7&&interval(1)===2?[4,1]:[4];
+ let best,cost=Infinity;
+ for(const fill of options){
+  const degrees=[2,top,fill].map(i=>mod7(c.root+i)).sort((a,b)=>a-b);
+  // Start each inversion once in each plausible octave.
+  for(let low=center-7;low<=center+1;low++){
+   if(!degrees.includes(mod7(low)))continue;
+   const pitches=degrees.map(x=>low+mod7(x-low)).sort((a,b)=>a-b);
+   const keys=pitches.map(sound);
+   if(keys[0]<45||keys[2]>76)continue;
+   let k=Math.abs((keys[0]+keys[2])/2-sound(center))*.62;
+   for(const [j,pitch] of keys.entries()){
+    if(j&&pitch-keys[j-1]===1)k+=4;
+    if(previous){
+     const travel=Math.abs(pitch-previous.keys[j]);
+     k+=travel+Math.max(0,travel-3)*1.3;
+     if(previous.guides.includes(previous.keys[j])&&mod7(pitches[j]-c.root)!==fill)
+      k+=travel<3?-1.2:1.4;
+    }
+    if(melody.some(x=>Math.abs(x-pitch)===1))k+=5;
+   }
+   if(k<cost){
+    best={notes:pitches.map(note),keys,guides:keys.filter((_,i)=>mod7(pitches[i]-c.root)!==fill)};
+    cost=k;
+   }
+  }
+ }
+ return best;
+}
 const same=(a,b)=>!!a&&!!b&&a.length===b.length&&a.every((x,i)=>x.p===b[i].p&&x.acc===b[i].acc),sounds=bar=>bar.some(e=>e.ps);
 // One block's first bar as events: a grace note for flowers, an octave for fruit.
 function blockEvents(n,notes){const longest=notes.reduce((b,x,i)=>x.p!==null&&(b<0||x.len>notes[b].len)?i:b,-1),last=notes.reduce((b,x,i)=>x.p!==null?i:b,-1);
@@ -594,8 +632,151 @@ function recallLine(source,chords,key,from,reply){
  }
  return paths.sort((a,b)=>a.cost-b.cost)[0].notes;
 }
+// A melodic outline says where the music wants to go. Choose actual notes
+// in context, including what comes *after* a passing note or a large leap.
+// Keep two pitches of history. For each pair only its cheapest approach can
+// win, so the search has bounded width even in a long sixteenth-note run.
+function singLine(line,key){
+ const abs=Math.abs,sign=Math.sign;
+ let paths=[{cost:0,last:null,delta:0}],prev=null;
+ for(const slot of line){
+  const {name,source,oct,anchor,locked,range,goal}=slot;
+  const chord=chordDef(name,key),tones=chordTones(name,key),alter=chord.alter||{};
+  const original=source.p,choices=[];
+  const span=locked?0:slot.fast?4:3;
+  for(let p=original-span;p<=original+span;p++){
+   const cls=mod7(p),member=tones.includes(cls),acc=locked?source.acc:alter[cls]||0;
+   const pitch=midi(p,acc,key)+12*oct;
+   if(!locked){
+    if(p< -10||p>17||pitch<range[0]||pitch>range[1])continue;
+    if(!member&&(anchor||source.len>2))continue;
+    if(!member&&source.len>=2&&tones.some(t=>[1,11].includes((pitch-midi(t,alter[t]||0,key)+120)%12)))continue;
+   }
+   // Reserve the direction and rhythm of the call, but give the moving
+   // notes between its accents more freedom than the structural tones.
+   let cost=abs(p-original)*(slot.weight??(anchor?.97:slot.fast?.27:.48));
+   if(!member)cost+=source.len>=2?.79:.25;
+   if(slot.scale&&!slot.scale.includes(cls))cost+=.93;
+   if(goal!=null&&cls!==goal)cost+=slot.close?5.8:1.8;
+   if(slot.over&&!slot.over.includes(cls))cost+=3.6;
+   choices.push({p,acc,cls,pitch,member,cost});
+  }
+  if(!choices.length)choices.push({p:original,acc:source.acc,pitch:midi(original,source.acc,key)+12*oct,
+   cls:mod7(original),member:true,cost:0});
+  const next=[];
+  const change=prev&&prev.name!==name,dominant=change&&
+   ((name===home(key)&&['V','V6','V7','viio'].includes(prev.name))||prev.name==='V7/'+name);
+  const aim=prev?slot.aim-prev.aim:0;
+  // Bucket by the last pitch instead of carrying an entire path for
+  // each alternative spelling of the same interval.
+  const groups=new Map();
+  for(const path of paths){
+   if(!groups.has(path.last))groups.set(path.last,[]);
+   groups.get(path.last).push(path);
+  }
+  for(const x of choices)for(const [last,group] of groups){
+   const delta=last?x.pitch-last.pitch:0,jump=abs(delta);
+   let cost=x.cost;
+   if(last){
+    const singable=jump>0&&jump<=2;
+    const highlight=slot.climax||slot.call&&abs(aim)>=3;
+    cost+=jump*.095+Math.max(0,jump-4)*(highlight?.11:slot.fast?.93:.56)+Math.max(0,jump-7)*1.35;
+    if(!delta)cost+=slot.repeat?.18:slot.fast?2.6:1.42;
+    if(jump===6&&!highlight)cost+=1.5;
+    if(sign(delta)!==sign(aim)&&aim&&abs(aim)<=6)cost+=slot.call?2.65:slot.fast?.27:.65;
+    if(slot.call&&abs(aim)<=6)cost+=abs(x.p+7*oct-last.p-7*prev.oct-aim)*.68;
+    if(!x.member&&!singable)cost+=3.8;
+    if(!last.member)cost+=singable&&x.member?-.6:4.8;
+    if(change){
+     const prior=chordDef(prev.name,key);
+     if(prior.seventh&&last.cls===mod7(prior.root+6))cost+=delta<0&&jump<=2?-1.65:2.75;
+     if(dominant&&last.cls===mod7(chord.root-1))cost+=delta===1?-2.5:4.7;
+     if(dominant&&last.cls===mod7(chord.root+1)&&x.cls===chord.root&&singable)cost-=1.38;
+    }
+   }
+   let best=null,least=Infinity;
+   for(const path of group){
+    let k=path.cost+cost;
+    if(path.prev&&last){
+     const before=path.delta,turned=before*delta<0;
+     if(abs(before)>=5)k+=turned&&jump<=2? -1.4:turned?.38:1.62;
+     if(!delta&&!before)k+=slot.repeat?.42:3.7;
+     if(jump>=4&&abs(before)>=4&&!turned)k+=1.7;
+     if(delta===-before&&jump>2&&!slot.call)k+=.84;
+     if(!last.member&&abs(before)<=2&&jump<=2&&jump)k-=.53;
+    }
+    if(k<least){least=k;best=path;}
+   }
+   next.push({prev:best,last:x,slot,cost:least,delta});
+  }
+  paths=next;prev=slot;
+ }
+ for(let step=paths.reduce((a,b)=>b.cost<a.cost?b:a);step.slot;step=step.prev){
+  const {p,acc}=step.last;
+  step.slot.write(p,acc);
+ }
+}
+
+// The scene, MIDI and print views all use the same performed time.
+// A faster swing straightens the offbeat. Downbeats remain fixed.
+function performed(s,q){
+ return s.swing?q+(s.swingDelay??1/3)*Math.min(q%2,2-q%2):q;
+}
+
+// Follow the foreground across changes of player in *sounding* register.
+// Fixed notes still participate in the search as approach/arrival targets.
+function phraseLines(s,score,lead,parts,periods,peak,customTheme){
+ const {key}=s,{where,harm,notes,starts,spans,coda,reprise,returns}=score;
+ const quotes=new Set(returns.flatMap(x=>[x.bar,x.bar+1]));
+ const scale={shrine:[0,1,3,4,5],silk:[0,1,2,4,5],folk:[0,1,2,4,5]}[s.culture?.feel];
+ const singable=s.composition.gesture==='marching'||s.composition.gesture==='hesitant';
+ let line=[],gap=0;
+ function finish(){if(line.length)singLine(line,key);line=[];}
+ for(let b=0;b<coda;b++){
+  const m=where[b],n=lead.get(m),i=n&&notes.get(n.id),j=b-starts[m];
+  const P=parts[i?.voice??0],oct=P.shift[b],period=periods[m],bar=P.bars[b];
+  const locked=i?.edited||n&&SHORT.includes(n.type)||b===0||b===reprise||
+   quotes.has(b)&&harm[b].length===1&&harm[b][0]===home(key)&&quotes.has(b+1);
+  const first=b<INTRO||b===reprise||quotes.has(b);
+  const climax=m===peak&&j===spans[m]/2;
+  let pos=0;
+  for(const [idx,e] of bar.entries()){
+   const at=pos;pos+=e.len;
+   if(!e.ps){gap+=e.len;continue;}
+   const name=chordAt(harm[b],at);
+   if(!name){finish();continue;}
+   if(gap>=4||period&&b===period.start&&!at||b===reprise&&!at)finish();
+   gap=0;
+   const source={...e.ps[0],len:e.len},accents=at===0||Math.abs(at-4)<1e-6||e.len>=3||e.accent;
+   const long=e.len>=4;
+   const prior=at>=4?harm[b][0]:harm[b-1]?.at(-1);
+   const close=period&&b===period.start+period.bars-1;
+   const resolves=(name===home(key)&&['V','V7','V6'].includes(prior))||prior==='V7/'+name;
+   const goal=resolves&&(long||close)&&!first?chordDef(name,key).root:null;
+   const over=harm[b].length>1&&at<4&&pos>4.01?chordTones(harm[b][1],key):null;
+   const range=compass(P.prog[b]).slice();
+   if(e.ps.length>1)range[1]-=12;
+   const call=first||j===0||climax;
+   line.push({source,name,oct,range,goal,close,over,locked:locked||customTheme&&call,
+    fast:e.len<1,anchor:accents,call,climax:climax&&at===0,repeat:singable&&call,
+    scale:!first&&s.culture?.strength>=.58?scale:null,
+    weight:first?1.43:climax&&at===0?3.1:undefined,
+    aim:source.p+oct*7,
+    write(p,acc){
+     if(locked||customTheme&&call)return;
+     const move=p-source.p;
+     e.ps=e.ps.map(x=>({p:x.p+move,acc}));
+     if(e.grace)e.grace={p:p+1,acc:alterOf(name,key)[mod7(p+1)]||0};
+     const note=i?.phrase[j]?.[idx];
+     if(note){note.p=p;note.acc=acc;}
+    }});
+  }
+ }
+ finish();
+}
+
 // The whole piece. notes: each block's phrase, bar by bar (the first bar is yours to edit). parts: every line that is played, bar by bar. pace and swell: how fast and how loud, beat by beat.
-function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[s.ensemble],key=s.key,mode=modeOf(key),H=home(key),{root,kids,info,voices}=structure(design),measures=info.size?Math.max(...[...info.values()].map(v=>v.depth))+1:0,notes=new Map();
+function score(design,leafSteps=new Map(),tuneOnly=false){const s=settings(design),E=ENSEMBLES[s.ensemble],key=s.key,mode=modeOf(key),H=home(key),{root,kids,info,voices}=structure(design),measures=info.size?Math.max(...[...info.values()].map(v=>v.depth))+1:0,notes=new Map();
  const swing=!!E.swing&&s.culture?.feel!=='bossa';
  const out={...s,swing,mode,measures,voices,chords:[],notes,harm:[],parts:[],sounding:[],intro:INTRO,per:s.phrase,bars:0,total:0,coda:0,starts:[],spans:[],where:[],bpm:[],tempi:[],marks:[],swell:[],clock:[0],sections:[],dramaturgy:{active:s.composition.active,peak:-1,sections:[]}};if(!root)return out;
  const at=new Map(),lead=new Map();for(const n of design.nodes){const i=info.get(n.id);if(!i)continue;if(!at.has(i.depth))at.set(i.depth,[]);at.get(i.depth).push(n);}
@@ -764,6 +945,10 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
    }
   }
   notes.set(n.id,{notes:A,answer:ph[1],phrase:ph,edited,...i,at:b*8,bars:J,anchor});if(leads&&n.type!=='leaf'){const end=endOf(ph);if(end!==null)tune=end;}}
+ // The pipe builder needs just the unornamented pitches. Performance
+ // decisions after this point never change a printed resonance.
+ if(tuneOnly)return out;
+ out.swingDelay=swing?Math.min(.39,Math.max(.22,1/3+(104-s.tempo)*.0021)):0;
  // Bring the two-bar refrain back at phrase boundaries, preferably on
  // the original harmony. Leave the actual dramatic high point for new
  // material. Edited melodies, tuned pipes and cadences retain their space.
@@ -854,6 +1039,15 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
  };
  const breathing=new Set(),arrivals=new Set(),figures=new Set();
  const themeCall=contourOf(stated[0]);
+ // Keep the timing (including a pickup or rest) of the first two beats.
+ // This fragment can answer itself over the two halves of a new chord.
+ const fragment=[];
+ for(let left=4,j=0;left>0&&j<stated[0].length;j++){
+  const e=stated[0][j],len=Math.min(left,e.len);
+  fragment.push({len,p:e.p});left-=len;
+ }
+ const pitched=fragment.filter(e=>e.p!==null);
+ const canEcho=pitched.length>=2&&fragment.every(e=>Number.isInteger(e.len*2));
  // The first bar stays editable. The last keeps its cadence, pickup or
  // written breath. Develop the intervening bars as one connected phrase.
  // Each subdivision ends exactly on its beat, including the last note of a tuplet.
@@ -914,15 +1108,46 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
     (beforePeak||quiet&&k%4===1||k%8===6||k===1&&sec.role==='setup'||still&&k%2===1);
    const nextChord=harm[b+1]?.[0],approach=harm[b].at(-1);
    const leadsHome=nextChord===H&&['V','V7','V6'].includes(approach)||approach==='V7/'+nextChord;
+   const endOfThought=period.start+period.bars-1,close=b===endOfThought;
+   const echo=(base,dir,weight)=>{
+    for(const x of fragment){
+     if(x.p===null){rest(x.len);continue;}
+     const target=base+dir*(x.p-pitched[0].p);
+     sing(target,x.len,weight*(pos%4?.86:1),pos%4===0||x.len>=2);
+    }
+   };
    if(leadsHome&&!beforePeak&&!(peakHere&&k===arrival)&&!last&&harm[b+1].length===1){
-    const target=nearCls(chordTones(nextChord,key)[0],prior);
-    sing(head,3,.92);rest(1);
-    sing(target-1,4,1.02);
-   }else if(resolves&&(!peakHere||k!==arrival)){
+    // Save the long preparation for the real cadence. In passing, come
+    // into the tonic through scale degree two or the leading tone.
+    const target=nearCls(chordDef(nextChord,key).root,prior);
+    const broad=b+1===endOfThought||quiet,dir=(style+b)%2?1:-1;
+    if(!broad&&canEcho)echo(head,1,.93);
+    else if(broad&&style%2===0)sing(head,4,.96);
+    else {sing(head,2+style%2,.95);rest(4-pos);}
+    if(broad)sing(target+dir,4,1.02);
+    else{
+     const split=rush?3:2;
+     sing(target+dir*3,split,.98);
+     sing(target+dir,4-split,.85);
+    }
+   }else if(resolves&&(!peakHere||k!==arrival)&&!(last&&continues(m))){
     const goal=chordTones(chord,key)[0],p=nearCls(goal,prior);
-    sing(p,beforePeak?4:last&&m%2?8:space?4:6,1.06,true,{accent:true});
-    if(pos<8)rest(8-pos);
-    arrivals.add(b);
+    const roomToAnswer=b+3<endOfThought&&(style+b)%3!==0;
+    const continuing=!beforePeak&&!close&&!space&&!last&&!quiet&&(rush||roomToAnswer);
+    if(continuing){
+     // The arrival itself starts the next idea, instead of silencing
+     // the rest of the bar at every local dominant-tonic change.
+     sing(p,4,1.03,true,{accent:true});
+     if(canEcho)echo(p+2,turn,.87);
+     else {sing(p+2,2,.87);sing(p+1,2,.78,false);}
+    }else{
+     const hold=close&&style%2&&!beforePeak?8:space||quiet||beforePeak||!close&&style===0?4:6;
+     sing(p,hold,1.06,true,{accent:true});
+     if(pos<8)rest(8-pos);
+     arrivals.add(b);
+    }
+   }else if(last){
+    prior=lastPitch(original)??prior;continue;
    }else if(space){
     breathing.add(b);
     if(harm[b].length>1){sing(head,4,.88);sing(tail,2,.78);rest(2);}
@@ -937,6 +1162,11 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
      sing(target,duration,pos===0||pos===4?1.07:.84,pos===0||pos===4||duration>=2);
     }
     figures.add(b);
+   }else if(canEcho&&!peakHere&&b===period.start+Math.floor(period.bars/2)){
+    // Fragment and sequence at the hinge of a period. The second
+    // statement reverses the contour when the story changes direction.
+    echo(head,1,1);
+    echo(head+turn*2,sec.role==='turn'?-1:1,.9);
    }else if(J===16&&[4,6,10,12,14].includes(k)&&!beforePeak){
     // A longer line develops one cell over a sequence, then broadens it.
     const inverted=k===6||k===10,anchor=head+(k<8?1:k===10?2:0);
@@ -1127,6 +1357,8 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
    }
   }
  }
+ if(drama.active)phraseLines(s,{where,harm,notes,starts:start,spans:span,coda,reprise,returns:out.returns},
+  lead,vparts,periodAt,drama.peak,validTheme(design.music?.theme));
  // ---- The arrangement under the melody, in the manner of the ensemble and of the moment. One part holds the harmony, moving as little as it can. One keeps it moving in a figure of its own: a harp's or a piano's broken chords, a guitar's picking,
  // a second violin's pulse, a band's after-beats, a jazz pianist's chords. The bass gives each chord its root and goes on toward the next, and a countermelody answers the tune from below. What each of them does in a moment is that moment's manner (MANNER).
  const pad=mk('St',E.pad?.name||'Harmony','pad','treble',E.pad?.snm||''),harp=mk('Hp',E.fig.name,'harp','treble',E.fig.snm),bass=mk('Bs',E.bass.name,'bass','bass',E.bass.snm),col=mk('Co',E.counter.name,'colour','alto',E.counter.snm),
@@ -1141,6 +1373,8 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
  // The piece rises to its strongest moment (the later one, of equals) and eases after it.
  let peak=drama.active?drama.peak:0;if(!drama.active)for(let m=1;m<measures;m++)if((lead.get(m).intensity||2)>=(lead.get(peak).intensity||2))peak=m;const arc=m=>drama.active?.76+.3*drama.sections[m].tension:measures<3?1:.9+.16*(1-Math.abs(m-peak)/Math.max(peak,measures-1-peak,1));
  const kindAt=b=>b<INTRO?'intro':b===bars-1?'final':b>=coda?'coda':where[b]<0?'reprise':lead.get(where[b]).type;
+ let pianoChord=null;
+ const openingChords=[];
  for(let b=0;b<bars;b++){const d=where[b],n=d>=0?lead.get(d):null,type=kindAt(b),W=MANNER[type]||MANNER.growth,j=d>=0?b-start[d]:0,J=d>=0?span[d]:1,second=j%2===1,early=J>CELL&&j<J/2,thin=type==='failure'&&J>CELL&&j===J-1,still=!!W.still,driven=!!W.driven,big=!!n&&type!=='pause'&&(drama.active?d===peak&&(j===Math.floor(J/2)||j===Math.floor(J/2)+1):n.intensity===3||type==='success');
   const level=n?(LEVEL[n.intensity]||LEVEL[2])*(MOOD[type]||1)*arc(d):b<INTRO?.6:type==='reprise'?.8:.74;/* where everyone plays hard (conflict, success, a moment at full strength) the accompaniment gives the tune more room */{const room=driven?.76:big?.86:1;for(const P of below)P.dyn[b]=level*room;}if(d>=0)for(const P of vparts)P.dyn[b]*=arc(d);
   pad.prog[b]=!E.pad?-1:W.pad==='trem'?E.pad.tense:still?E.pad.still:driven&&E.pad.drive||E.pad.program;bass.prog[b]=E.bass.program;harp.prog[b]=type==='conflict'&&E.fig.tense||E.fig.program;col.prog[b]=E.counter.program;if(tutti)tutti.prog[b]=E.tutti.program;if(timp)timp.prog[b]=E.timp.program;
@@ -1167,8 +1401,19 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
    // full: whole chords, struck and rolled. stab: short accented chords in threes across the bar. slow: single tones, a quarter each. fall: the same, downward. roll: one chord rolled and held. Silent in a pause and at the end of a failure.
    const size=c.seventh?4:3,low=nearCls(c.root,cHarp),tone=i=>P(low+2*(i%size)+7*Math.floor(i/size)),hold=ferm?{ferm}:{};
    if(fg==='none')he.push(...quiet);
-   else if(style==='comp'){// A jazz pianist: the third and the seventh of the chord (a sixth where a major chord is at rest, or a borrowed minor one) with the fifth.
-    const major=(midi(c.root+2,c.alter?.[mod7(c.root+2)]||0,key)-midi(c.root,c.alter?.[mod7(c.root)]||0,key)+12)%12===4,top=ferm?0:c.seventh?6:major?(role(name)==='D'?6:5):c.alter?5:6,S=[2,top,4].map(dg=>nearCls(mod7(c.root+dg),cPad)).sort((x,y)=>x-y).map(P),K=(len,o)=>({ps:S,len,...o});
+   else if(style==='comp'){
+    const melody=[];
+    for(const player of vparts){
+     let at=0;
+     for(const e of player.bars[b]){
+      if(at<(k+1)*L&&at+e.len>k*L&&e.len>=2)
+       for(const x of e.ps||[])melody.push(midi(x.p,x.acc,key)+12*player.shift[b]);
+      at+=e.len;
+     }
+    }
+    pianoChord=jazzVoicing(name,key,pianoChord,cPad,ferm,melody);
+    const S=pianoChord.notes,K=(len,o)=>({ps:S,len,...o});
+    if(b<INTRO&&!k)openingChords[b]=S;
     he.push(...(held||fg==='slow'||fg==='fall'?[K(L,{roll:true,...hold})]:fg==='lilt'?(L===8?[K(3),K(3),Z(2)]:[K(3),Z(1)]):fg==='climb'?(L===8?[Z(2),K(2),Z(2),K(2)]:[Z(2),K(2)]):fg==='full'?(L===8?[K(3,{accent:true}),K(3,{accent:true}),K(2)]:[K(3,{accent:true}),K(1)])
      :fg==='stab'?(L===8?[Z(1),K(1,SA),Z(2),K(1,SA),Z(1),K(1,ST),K(1,SA)]:[Z(1),K(1,SA),Z(1),K(1,SA)]):L===8?COMPS[Math.floor(placed()*COMPS.length)].map(([on2,len])=>on2?K(len):Z(len)):k?[Z(1),K(3)]:[K(3),Z(1)]));}
    // A second violin: two notes of the chord.
@@ -1180,9 +1425,22 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
      :fg==='stab'?(L===8?[U(1,SA),Z(2),U(1,SA),Z(2),U(1,SA),Z(1)]:[U(1,SA),Z(2),U(1,SA)]):Array.from({length:L/2},(_,q)=>q%2?U(2,ST):Z(2))));}
    // Broken chords: a harp, a pianist's left hand, a picked guitar (which strums when the moment is at full strength).
    else{const A=(i,len,o)=>({ps:[tone(i)],len,...o}),C5=(len,o)=>({ps:[0,2,3,4,5].map(tone),len,roll:true,...o}),D2=(len,o)=>({ps:[tone(2),tone(3)],len,...o});
+    const flow=()=>{
+     const period=periodAt[d],line=vparts[n?notes.get(n.id).voice:0].bars[b];
+     // Turn the figure around in the second half of a phrase.
+     // Use half as many attacks under a run or a returning theme.
+     const answer=period&&b-period.start>=period.bars/2;
+     const spacious=drama.active&&(line.filter(e=>e.ps).length>=7||refrain.has(b));
+     const pattern=answer?[0,...fig.slice(1).reverse()]:fig;
+     const stride=spacious?2:1;
+     return Array.from({length:L/stride},(_,i)=>{
+      const at=i*stride;
+      return A(pattern[at],stride,{ring:L-at,vel:at===0?.98:at===4?.91:.78});
+     });
+    };
     he.push(...(held?[C5(L,hold)]:fg==='slow'?[0,2,3,4].slice(0,L/2).map((i,q)=>A(i,2,{ring:L-2*q})):fg==='fall'?[4,3,2,0].slice(0,L/2).map((i,q)=>A(i,2,{ring:L-2*q})):fg==='lilt'?(L===8?[A(0,2,{ring:8}),D2(2),A(1,2,{ring:4}),D2(2)]:[A(0,2,{ring:4}),D2(2)])
      :fg==='climb'?(L===8?[0,1,2,3,4,5,6,7]:[0,2,3,5]).map((i,q)=>A(i,1,{ring:L-q})):fg==='full'?(style==='pick'?Array.from({length:L/2},(_,q)=>C5(2,q%2?{}:{accent:true})):L===8?[C5(2,{accent:true}),A(3,1),A(4,1),C5(2),A(4,1),A(5,1)]:[C5(2,{accent:true}),A(3,1),A(4,1)])
-     :fg==='stab'?(L===8?[D2(1,SA),A(0,1,ST),A(0,1,ST),D2(1,SA),A(0,1,ST),A(0,1,ST),D2(1,SA),A(0,1,ST)]:[D2(1,SA),A(0,1,ST),A(0,1,ST),D2(1,SA)]):fig.slice(0,L).map((i,q)=>A(i,1,{ring:L-q}))));}
+     :fg==='stab'?(L===8?[D2(1,SA),A(0,1,ST),A(0,1,ST),D2(1,SA),A(0,1,ST),A(0,1,ST),D2(1,SA),A(0,1,ST)]:[D2(1,SA),A(0,1,ST),A(0,1,ST),D2(1,SA)]):flow()));}
    // An orchestra adds its horns to the harmony where the story is at its strongest, and timpani on the root: on the beat there, a roll on the dominant before the last chord, and the last chord itself.
    if(tutti)te.push(big&&!thin||ferm?{ps:pv[2]>stepAt(67,key)?pv.map(p=>P(p-7)):V,len:L,hold:true,...(type==='success'&&!k?{accent:true}:{})}:quiet[0]);
    if(timp){const tp=P(nearCls(c.root,cTimp));ke.push(...(ferm?[{ps:[tp],len:L}]:type==='coda'&&role(name)==='D'?Array.from({length:L},(_,q)=>({ps:[tp],len:1,vel:.55+.1*q})):big&&!still?Array.from({length:L/2},(_,q)=>q%2?Z(2):{ps:[tp],len:2}):quiet));}});
@@ -1333,13 +1591,17 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
   if(main.prog[b]===42&&bass.prog[b]===42)bass.bars[b]=[Z(8)];
   else bed(bass,b,loud?[[3,0,1.2],[1,null],[2,2],[2,0]]:dance?[[3,0],[1,null],[3,2],[1,null]]:[[8,0]],42,loud?.86:dance?.58:.36+.09*b);
   const degree=chordTones(harm[b][0],key).length;
-  const roll=(b?[0,2,degree,1,2,1]:[0,2,degree,1,2,degree]).map((v,j)=>[[1,1,2,1,1,2][j],v,.78+j*.04]);
+  // Give an active opening more space. Under a slower call, introduce
+  // the broken chords that will return in the verse.
+  const density=main.bars[b].filter(e=>e.ps).length;
+  const rhythm=density>=5?[2,2,4]:density<=2?[1,1,1,1,1,1,2]:b?[2,1,1,2,2]:[1,1,2,1,1,2];
+  const roll=rhythm.map((len,j)=>[len,j===0?0:j===2?degree:fig[j],.76+.2*Math.sin(Math.PI*j/rhythm.length)]);
   bed(harp,b,loud?[[2,1,1.2],[1,null],[1,2],[2,1,1.12],[2,2]]:dance?[[1,null],[2,1],[1,2],[1,null],[2,1],[1,2]]:roll,55,loud?.83:dance?.62:.46+.08*b);
   // Set up the swing feel immediately, with a moving bass, brushed ride
   // and two piano answers in the spaces left by the lead.
   if(dance&&swing){
    bed(bass,b,[[2,0],[2,1],[2,2],[2,1]],43,.72);
-   const comp=voicing(harm[b][0],key,null,cPad).map(p=>({p,acc:alterOf(harm[b][0],key)[mod7(p)]||0}));
+   const comp=openingChords[b];
    const stab=len=>({ps:comp,len,st:true});
    harp.bars[b]=b?[Z(2),stab(2),Z(1),stab(2),Z(1)]:[stab(2),Z(1),stab(2),Z(3)];
    harp.dyn[b]=.72;
@@ -1525,7 +1787,7 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
  // separate from the fractional durations in the engraved parts and MIDI.
  for(const P of vparts)P.bars.forEach((bar,b)=>{
   let pos=0;
-  const grid=x=>Math.ceil(x+(swing?Math.min(x%2,2-x%2)/3:0)-1e-7);
+  const grid=x=>Math.ceil(performed(out,x)-1e-7);
   for(const e of bar){
    const t=grid(pos),len=grid(pos+e.len)-t;
    if(e.ps&&len)for(const x of e.ps)out.sounding.push({t:b*8+t,len,midi:midi(x.p,x.acc,key)});
@@ -1591,13 +1853,25 @@ function score(design,leafSteps=new Map()){const s=settings(design),E=ENSEMBLES[
  // Time is smoothed in log tempo: the same proportional change feels similar
  // at 60 and 120. Look ahead across phrase boundaries so a fast passage can
  // start gathering speed during the preceding release. Preserve steady plateaus.
+ const pulse=swing||['band','song','folk'].includes(s.ensemble);
+ // A single arc over the whole thought, crossing section boundaries.
+ // Let the final beats lengthen and soften, keeping a dance pulse steadier.
+ for(const period of periods){
+  const length=4*period.bars,depth=pulse?.018:.052;
+  for(let j=0;j<length;j++){
+   const beat=4*period.start+j,t=j/(length-1);
+   const rise=Math.sin(Math.PI*t**1.32)**2;
+   const release=.5+.5*Math.cos(Math.PI*Math.min(1,(length-1-j)/5));
+   pace[beat]*=1+depth*(.34*rise-release);
+   swell[beat]*=1+.07*rise-.11*release;
+  }
+ }
  const target=pace.map(x=>Math.log(Math.max(40,Math.min(184,s.tempo*x))));
  const blur=(v,r)=>v.map((_,i)=>{
   let sum=0,w=0;
   for(let j=-r;j<=r;j++){const k=r+1-Math.abs(j);w+=k;sum+=k*v[Math.max(0,Math.min(v.length-1,i+j))];}
   return sum/w;
  });
- const pulse=swing||['band','song','folk'].includes(s.ensemble);
  const path=blur(target,2),cap=Math.log(pulse?1.026:1.036);
  const backward=path.slice();
  for(let i=1;i<path.length;i++)path[i]=Math.max(path[i-1]-cap,Math.min(path[i-1]+cap,path[i]));
@@ -1853,8 +2127,8 @@ function midiFile(s,o={}){const from=Math.max(0,o.from??0),to=Math.min(s.bars-1,
  const vlq=n=>{const v=[n&127];while(n>>=7)v.unshift(n&127|128);return v;},u32=n=>[n>>>24&255,n>>>16&255,n>>>8&255,n&255],put=a=>{for(const x of a)bytes.push(x);};
  const track=evs=>{evs.sort((a,b)=>a.t-b.t||a.o-b.o);const d=[];let t=0;for(const e of evs){const at=Math.max(t,Math.round(e.t));for(const x of vlq(at-t))d.push(x);for(const x of e.d)d.push(x);t=at;}d.push(0,255,47,0);put([77,84,114,107]);put(u32(d.length));put(d);};
  const tempo=(t,bpm)=>{const us=Math.round(6e7/bpm);return {t,o:0,d:[255,81,3,us>>>16&255,us>>>8&255,us&255]};},voicesFirst=s.hands||s.parts.filter(p=>p.kind!=='voice').concat(s.parts.filter(p=>p.kind==='voice')),CH=[0,1,2,3,4,5,6,7,8,10,11,12,13,14,15],balance=ENSEMBLES[s.ensemble]?.mix||{};let free=0;
- // Swing: the second eighth of each beat comes late, two thirds of the way through it.
- const lilt=s.swing?1/3:0,T=q=>(q+lilt*Math.min(q%2,2-q%2))*E,cut=Math.round((o.skip||0)*E);
+  // The score cursor and MIDI share the same tempo-dependent swing.
+ const T=q=>performed(s,q)*E,cut=Math.round((o.skip||0)*E);
  // Re-attack notes still sounding at the seek point. Restore current program,
  // expression and tempo at tick zero, without replaying any earlier attacks.
  const emit=events=>{
@@ -1902,8 +2176,8 @@ function leafNotes(design){
   const {phrasing,...composition}=music.composition;
   design={...design,music:{...music,composition}};
  }
- const s=score(design),out=new Map();for(const n of design.nodes){const i=s.notes.get(n.id);if(n.type!=='leaf'||!i)continue;const last=[...i.notes].reverse().find(x=>x.p!==null);if(last)out.set(n.id,{p:last.p,acc:last.acc,edited:i.edited,key:s.key,hz:hz(last.p,last.acc,s.key)});}return out;}
+ const s=score(design,new Map(),true),out=new Map();for(const n of design.nodes){const i=s.notes.get(n.id);if(n.type!=='leaf'||!i)continue;const last=[...i.notes].reverse().find(x=>x.p!==null);if(last)out.set(n.id,{p:last.p,acc:last.acc,edited:i.edited,key:s.key,hz:hz(last.p,last.acc,s.key)});}return out;}
 function measureAbc(notes,key,chord,program=-1){const seen=new Map();return `X:1\nM:4/4\nL:1/8\n${program>=0?`%%MIDI program ${program}\n`:''}K:${key}\n`+(chord?`"${chordName(chord,key)}"`:'')+notes.map(n=>abcNote(n,key,seen)).join(' ')+' |]';}
 const chordRoot=(name,key)=>{const c=chordDef(name,key),p=mod7(c.root+(c.bass||0));return (midi(p,c.alter?.[p]||0,key)%12+12)%12;};
-return {rng,validLead,leadName,instrumentation,performanceNote,cultureOf,compositionOf,storyTheme,dramaticPlan,WEIGH,chordRoot,chordSteps:chordTones,chordOf,KEYS,keyName,ENSEMBLES,RANGE,MANNER,KIND,fitEnsemble,fitPhrase,FAMILY,LEADS,leadOf,namedLead,NAMED,MOTIFS,THEMES,TEMPLATES,settings,validNotes,validTheme,fit,score,abc,playAbc,midiFile,eighthAt,depthAt,seconds,secondsAt,leafNotes,measureAbc,label,midi,hz,chordName,lastPitch,develop};
+return {rng,performed,validLead,leadName,instrumentation,performanceNote,cultureOf,compositionOf,storyTheme,dramaticPlan,WEIGH,chordRoot,chordSteps:chordTones,chordOf,KEYS,keyName,ENSEMBLES,RANGE,MANNER,KIND,fitEnsemble,fitPhrase,FAMILY,LEADS,leadOf,namedLead,NAMED,MOTIFS,THEMES,TEMPLATES,settings,validNotes,validTheme,fit,score,abc,playAbc,midiFile,eighthAt,depthAt,seconds,secondsAt,leafNotes,measureAbc,label,midi,hz,chordName,lastPitch,develop};
 });

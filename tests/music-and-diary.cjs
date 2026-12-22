@@ -177,7 +177,7 @@ assert.equal(D.chooseTree('We met at school. His hands were rough like pine bark
   const mid=Mu.midiFile(sc),tr=tracks(mid).slice(1),drums=tr.filter(t=>t.ch===9);assert.equal(tr.length,(sc.hands||sc.parts).length);assert.equal(drums.length,band.drums?1:0,id+': drums');assert.equal(!!part('drums'),!!band.drums);
   if(band.drums)assert(drums[0].on.length>20&&drums[0].on.every(n=>[36,37,38,42,44,46,49,51,57].includes(n.note)),id+': only the drums in the sound bank');
   assert.equal(new Set(tr.filter(t=>t.ch!==9&&t.on.length).map(t=>t.ch)).size,tr.filter(t=>t.ch!==9&&t.on.length).length,id+': one channel to a part');
-  // Swing: in jazz the second eighth of a beat comes two thirds of the way through it; everywhere else it is in the middle.
+  // Swing delays the second eighth in this mid-tempo jazz arrangement.
   {const off=tr.flatMap(t=>t.on).filter(n=>n.tick<sc.coda*8*240).map(n=>((n.tick%480)+480)%480).filter(x=>x>120&&x<420),late=off.filter(x=>x>300).length;if(off.length)assert(band.swing?late>off.length*.9:late<off.length*.1,id+': swing '+late+'/'+off.length);assert.equal(!!sc.swing,!!band.swing);}
   // The sheet names the ensemble's own parts, and gives drums a percussion staff.
   const full=Mu.abc(v,sc,true);if(id==='piano')assert.match(full,/%%score \{ P1R P1L \} \{ P2R P2L \}/,'a grand staff per pianist');
@@ -249,6 +249,22 @@ console.log('PASS music: phrases of four and eight bars, tempo that breathes, a 
  const jazz=make();jazz.music.ensemble='jazz';jazz.music.tempo=110;
  const pulse=Mu.score(jazz);
  assert.equal(pulse.opening,'pulse');
+ const faster=Mu.score({...jazz,music:{...jazz.music,tempo:140}});
+ assert(Mu.performed(faster,1)>1&&Mu.performed(faster,1)<Mu.performed(pulse,1),'swing lightens at a faster tempo');
+ for(const time of [0,2,4,6,8])assert.equal(Mu.performed(pulse,time),time,'swing leaves beats fixed');
+ assert.equal(Mu.performed(s,1),1,'straight eighths are unchanged');
+ for(let i=1;i<=32;i++)assert(Mu.performed(pulse,i/4)>Mu.performed(pulse,(i-1)/4),'subdivisions stay ordered');
+ for(const key of Object.keys(Mu.KEYS)){
+  const arrangement=Mu.score({...jazz,music:{...jazz.music,key}});
+  const comp=arrangement.parts.find(p=>p.kind==='harp');
+  let chords=0;
+  for(const [b,bar] of comp.bars.entries())for(const e of bar)if(e.ps?.length===3){
+   const notes=e.ps.map(x=>Mu.midi(x.p,x.acc,key)+12*comp.shift[b]);
+   assert(new Set(notes).size===3&&Math.max(...notes)-Math.min(...notes)<=12,key+' jazz chords fit a hand');
+   chords++;
+  }
+  assert(chords>0,key+' includes piano chords');
+ }
  for(const kind of ['bass','drums','harp'])assert(pulse.parts.find(p=>p.kind===kind).bars[0].some(e=>e.ps),'swing entrance includes '+kind);
  const resolved=make();resolved.music.composition.ending='resolved';
  const reply=Mu.score(resolved);
