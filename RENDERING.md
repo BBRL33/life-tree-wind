@@ -1,4 +1,32 @@
-# Light and materials in Dodona
+# Rendering and movement in Dodona
+
+## First-person movement
+
+To inspect the animation, open **The Last Train**, start **Walk**, then choose **Show body in Walk** in Settings. Look down and walk across the pavement joints. Watch the foot nearest a joint as the body passes over it. Try a quick glance to one side, then a larger turn. The head follows the glance. The shoulders and feet catch up on the larger turn. The head and neck remain visible only to the shadow pass.
+
+### How the movement works
+
+1. **Start with travel.** Ubisoft's [motion matching presentation](https://www.gdcvault.com/play/1022985/) describes choosing motion from a large animation library. [Epic's Lyra sample](https://dev.epicgames.com/documentation/unreal-engine/animation-in-lyra-sample-game-in-unreal-engine) combines distance matching and stride warping. Dodona uses its existing procedural skeleton. It measures distance after collision handling and uses it to advance the legs and camera together. Slipping on ice, jumping and swimming have separate rules.
+2. **Set a plausible pace.** A [review of 35 studies of outdoor walking](https://pubmed.ncbi.nlm.nih.gov/33030707/) reports a fast walking average of 1.72 m/s and about 127 steps per minute. Dodona's default is 1.78 m/s at roughly 127 steps per minute. At the old pace of 3.28 m/s and 108 steps per minute, a single step would have covered 1.82 m. The new jog covers the same distance with about 162 steps per minute. Sprinting still reaches 5.84 m/s.
+3. **Anchor the boot.** [Daniel Holden's foot locking study](https://www.theorangeduck.com/page/inverse-kinematics-foot-locking) discusses contact targets, two-bone inverse kinematics and releasing constraints. Here the stance target stays in world axes as the character moves over it. The ankle rolls around the heel and toe, and the knee bends to meet the target. Each boot samples ground at both ends. A rapid reversal releases the lock and the remaining offset decays over the swing. For a standing pivot, one foot moves while the other supports the body.
+4. **Turn in layers.** [Epic's pose warping documentation](https://dev.epicgames.com/documentation/unreal-engine/pose-warping-in-unreal-engine?lang=en-US) describes distributing rotation through the spine. In Dodona the legs respond to the resolved path and the upper body turns toward the gaze. The neck has a limited range. Acceleration, braking and a change of heading affect the pelvis and chest. Elbows and wrists follow the shoulder with a phase offset.
+5. **Keep aim responsive.** [Léna Piquet's first-person camera study](https://www.froyok.fr/blog/2018-06-true-first-person-camera-in-unreal-engine-4/) covers update order and head stabilization. Dodona keeps aim independent of the animated joints. Small mouse and touch motions apply immediately. Extra motion from a fast sweep is consumed at the next frame, with a limit for extreme spikes. Nothing remains queued after that frame. Sharp movements during pointer capture or a large burst can still be limited deliberately.
+6. **Soften movement around the aim point.** The stair response uses a critically damped spring, as described in [Holden's spring guide](https://www.theorangeduck.com/page/spring-roll-call). A small secondary camera roll follows moving turns. The view levels when you stop. Following [Xbox accessibility guidance on camera movement](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117), both disabling bobbing and enabling reduced motion remove the extra roll, nod, bob, automatic slope tilt and landing dip. Physical jumps and changes in floor height remain visible.
+
+### Contact and camera checks
+
+Measured on December 23, 2026 with the old rig from `3b6907c` and the revised rig. For a fixed-speed, straight, level route, sample at 120 Hz for three seconds and discard the first second. Only compare consecutive frames where heel and toe are both within 14 mm of the ground. Sum the horizontal displacement of a fixed point midway along the sole and divide by the measured contact time.
+
+| Speed | Previous sole drift | Revised sole drift |
+| --- | ---: | ---: |
+| 3.28 m/s | 2.08 m/s | 0.0015 m/s |
+| 5.84 m/s | 1.65 m/s | 0.0019 m/s |
+
+These are measurements of the steady flat part of stance. The swing, heel roll, a sudden stop and turns on uneven terrain have different contact conditions. Shortening a step near a wall and reaching over a sharp ledge can still produce some visible movement.
+
+`node tests/workspace.cjs` checks the rig, flat-foot drift, uphill stance, turn support, camera sensitivity, input bursts, jumps and reduced motion. `node tests/woods-world.cjs` covers the crossings at walking and jogging speeds. `node tests/scene-layout.cjs` checks the starting positions and routes out of all example scenes.
+
+## Light and materials
 
 Start with **WebGPU** and **High** in the editor or viewer. Choose **Photo** or **Realistic** for the full lighting treatment. Compare the same story, weather and camera angle at different settings. Wind and wildlife can move between runs.
 

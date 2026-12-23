@@ -4,19 +4,19 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=99';
-import {createWalker,collectWalkShapes} from './walk.js?v=99';
-import {createWalkBody} from './walk-body.js?v=99';
+import {createDrift,createWake} from './water-drift.js?v=100';
+import {createWalker,collectWalkShapes} from './walk.js?v=100';
+import {createWalkBody} from './walk-body.js?v=100';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,blossomShape,bole,rootWood,joinWood} from './botany.js?v=99';
-import {createHabitats} from './habitats.js?v=99';
-import {createLandmarks} from './landmarks.js?v=99';
-import {createWildlife,createMovingBodies} from './wildlife.js?v=99';
-import {createNature} from './nature.js?v=99';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=99';
-import {createArchitecture} from './architecture.js?v=99';
+import {blade as leafBlade,blossomShape,bole,rootWood,joinWood} from './botany.js?v=100';
+import {createHabitats} from './habitats.js?v=100';
+import {createLandmarks} from './landmarks.js?v=100';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=100';
+import {createNature} from './nature.js?v=100';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=100';
+import {createArchitecture} from './architecture.js?v=100';
 
-import {initGraphics} from './graphics.js?v=99';
+import {initGraphics} from './graphics.js?v=100';
 if(window.LifeTree)window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree||{woods:true},M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -3122,6 +3122,11 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   surface(x,z){
    const deck=habitat.crossingAt(x,z);
    if(deck!==null)return {height:deck+land.position.y,land:true,water:null};
+   // The raised bed is solid all the way across. Small planters can
+   // have coping thinner than the collision threshold for street trim.
+   const pit=settlement?.pit;
+   if(env.pl.urban&&pit?.visible&&Math.abs(x)<=2.47*pit.scale.x&&Math.abs(z)<=2.47*pit.scale.z)
+    return {height:pit.scale.y+land.position.y,land:true,water:null};
    const soil=setGroundAt(x,z);
    // Planting clearances are not barriers. Use the visible footprint of
    // the floor here, leaving walls and curbs to the collision system.
@@ -3885,15 +3890,16 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   }
  };
  new ResizeObserver(resize).observe(host);
- // How often the stage is drawn. Each frame draws the scene twice (the water's mirror, then the view) with shadows, so a stage that is only swaying in the wind
- // is drawn 30 times a second, and anything that moves on purpose (a hand on the stage or the controls, the music, a tree growing, the camera gliding, the
- // assembly guide, the first frames) gets 60. Never more than 60, even on a 120 Hz screen.
+ // Match Woods during first-person movement on High and Ultra. Capping
+ // at 60 on a 144 Hz display can otherwise skip two out of three turns.
+ // Keep the preset limits in orbit and on lower power settings.
  let lastDraw=0,busyUntil=0;const busy=()=>{busyUntil=performance.now()+1500;};
  for(const type of ['pointerdown','pointermove','wheel','keydown'])addEventListener(type,busy,{passive:true,capture:true});controls.addEventListener('change',busy);
  function lively(){const st=app.state();return walk?.active||performance.now()<busyUntil||st.playing>=0||!!reveal||goal.t<1||!!st.guide&&built.kit||!!startup?.open||rings.some(r=>r.mesh.visible);}
  function tick(){
   const t=performance.now(),busy=lively();
-  if(t-lastDraw<(busy?1000/quality.fps:1000/30)-2)return;
+  const walking=walk?.active&&!walk.paused&&quality.fps>=60;
+  if(!walking&&t-lastDraw<(busy?1000/quality.fps:1000/30)-2)return;
   lastDraw=t;frame();graphics?.sample(t,busy);
  }
  let running=false;

@@ -133,7 +133,7 @@ function indexShapes(shapes){
 const maxSlope=Math.tan(80*Math.PI/180)+1e-6;
  // 1.16 m of clearance on land. Keep the boost from the water
  // sufficient to reach a pier from below the surface.
- const standing=1.62,walkSpeed=3.28,runSpeed=5.84,gravity=17.6,jumpSpeed=6.4,swimJumpSpeed=8.05;
+ const standing=1.62,walkSpeed=1.78,jogSpeed=3.28,runSpeed=5.84,gravity=17.6,jumpSpeed=6.4,swimJumpSpeed=8.05;
 export function createWalker({camera,controls,host,surface,blocked,site,ground,activate,deactivate=()=>{},pose=()=>{},contact,collisionLayer,gradeAt,colliders=()=>[],splash=()=>{}}){
  const get=id=>document.getElementById(id);
  const button=get('walk'),hints=get('walkHints'),menu=get('pauseMenu'),keys=new Set();
@@ -146,16 +146,41 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
  let vx=0,vz=0,vy=0,feet=0,grounded=true,water=false,phase=0,bob=0,jump=0;
  let supportY=0,launchY=0,grace=0,launched=false,touchdown=0;
  let stepLag=0,landing=0,landingTime=0,depth=0,onDeck=false,ice=false;
+ let lagVelocity=0,pace=0,effort=0,bank=0,nod=0,grade=0,angleAtFrame=0,turnSpeed=0;
+ let viewMotion=true,jogging=false;
+ function preferences(){
+  const ui=window.DodonaUI;
+  viewMotion=ui?.bobbing?.()!==false&&!ui?.reduced?.();
+  jogging=!!ui?.jogging?.();
+ }
  // Use the resolved ground, including steps and piers. Sample nearby ground
  // separately under each boot so a planted sole can follow uneven terrain.
  function footing(x,z){
-  if(onDeck||!grounded||depth>.45)return feet;
+  if(ride||!grounded||depth>.45)return feet;
   const f=level(x,z);
-  return f?clamp(f.y,feet-.18,feet+.22):feet;
+  let y=f?.y??feet;
+  // The character capsule stops short of a wall, but a swinging boot
+  // reaches farther. Use the solid's actual footprint here and return
+  // null for a stride that would put a toe through a high riser.
+  for(const s of shapes.get(cellId(cell(x),cell(z)))||[]){
+   if(collisionLayer&&s.layer!==activeLayer||s.top<=y||s.bottom>feet+.35||s.surface)continue;
+   const dx=x-s.x,dz=z-s.z;
+   if(Math.abs(dx)>s.reach||Math.abs(dz)>s.reach)continue;
+   const a=dx*s.cs+dz*s.sn,b=dz*s.cs-dx*s.sn;
+   const u=Math.max(0,Math.abs(a)-s.w),v=Math.max(0,Math.abs(b)-s.d);
+   if(u*u+v*v>(s.r-.21)**2)continue;
+   const top=s.kind==='bridge'?s.top+.55*Math.cos(Math.min(1,Math.abs(a)/s.halfWidth)*Math.PI*.5):s.top;
+   if(top>feet+.29)return null;
+   y=Math.max(y,top);
+  }
+  if(y>feet+.29)return null;
+  if(onDeck&&y<feet-.18)return feet;
+  return clamp(y,feet-.18,feet+.22);
  }
  function animate(dt,dx,dz){
   pose({dt,x:camera.position.x,z:camera.position.z,eye:camera.position.y,feet,
-   yaw,pitch,dx,dz,vy,grounded,depth,footing,travelPhase:phase,launched,touchdown,
+   yaw,pitch:camera.rotation.x,dx,dz,vy,grounded,depth,footing,travelPhase:phase,
+   pace,effort,ice,turnSpeed,launched,touchdown,
    clearance:Math.max(0,feet-supportY),jumpSpeed});
   touchdown=0;
  }
@@ -187,16 +212,28 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   return {y:ground+soil.height,wet:false};
  }
  function look(){
-  const grade=gradeAt?.(camera.position.x,camera.position.z)||0;
-  camera.rotation.set(clamp(pitch-grade*Math.cos(yaw),-1.35,1.35),yaw,0,'YXZ');
+  // Aim is independent of the skeleton. Secondary motion never writes
+  // back into pitch or yaw, and looking steeply up or down levels the view.
+  const level=Math.cos(pitch);
+  camera.rotation.set(clamp(pitch+(nod-grade)*level,-1.35,1.35),yaw,bank*level,'YXZ');
   controls.target.set(0,0,-4).applyQuaternion(camera.quaternion).add(camera.position);
  }
- // Pointer lock can report a viewport-sized cursor warp on acquisition,
- // refocus or a monitor crossing. Keep small motion immediate and limit the
- // total turn per rendered frame, even when events arrive in a burst.
- let turnBudget=.18,lastPixels=0,lastTime=-Infinity;
+ // Preserve the angular displacement of normal, fast mouse sweeps. Apply
+ // small movements in the input event, then consume any overflow once per
+ // frame. Never carry leftover mouse input into subsequent frames.
+ let turnBudget=.18,pendingYaw=0,pendingPitch=0,lastPixels=0,lastTime=-Infinity;
+ function turn(){
+  const amount=Math.hypot(pendingYaw,pendingPitch);
+  if(!amount||turnBudget<=0)return;
+  const portion=Math.min(1,turnBudget/amount);
+  yaw+=pendingYaw*portion;pitch=clamp(pitch+pendingPitch*portion,-1.35,1.35);
+  turnBudget=Math.max(0,turnBudget-amount*portion);
+  pendingYaw*=1-portion;pendingPitch*=1-portion;
+  if(pitch*pendingPitch>0&&Math.abs(pitch)>=1.35)pendingPitch=0;
+ }
  function resetLook(){
-  turnBudget=.18;lastPixels=0;lastTime=-Infinity;drag=stick=null;
+  turnBudget=.18;pendingYaw=pendingPitch=turnSpeed=0;angleAtFrame=yaw;
+  lastPixels=0;lastTime=-Infinity;drag=stick=null;
  }
  function reset(){keys.clear();resetLook();vx=vz=jump=0;}
  function notify(text){
@@ -490,6 +527,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   controls.enabled=false;camera.fov=68;camera.near=.045;
   grace=touchdown=0;launched=false;supportY=entry.y;
   feet=entry.y;water=entry.wet;ice=!!entry.ice;depth=water?entry.line-feet:0;onDeck=false;grounded=true;vy=phase=bob=stepLag=landing=landingTime=0;
+  preferences();pace=effort=lagVelocity=bank=nod=grade=0;angleAtFrame=entry.angle;
   camera.position.set(entry.x,feet+standing,entry.z);yaw=entry.angle;pitch=.19;
   look();animate(0,0,0);camera.updateProjectionMatrix();
   button.setAttribute('aria-pressed','true');button.textContent='Pause';
@@ -501,7 +539,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   const forward=Number(keys.has('w'))-Number(keys.has('s'))+(stick?.forward||0);
   const side=Number(keys.has('d'))-Number(keys.has('a'))+(stick?.side||0);
   const sprint=keys.has('shift')||stick?.sprint;
-  const speed=(water?2.34:sprint?runSpeed:walkSpeed)/Math.max(1,Math.hypot(side,forward));
+  const speed=(water?2.34:sprint?runSpeed:jogging?jogSpeed:walkSpeed)/Math.max(1,Math.hypot(side,forward));
   // Reduced traction on the frozen surface. A dry pier or crossing
   // restores normal grip immediately, even over an iced lake.
   // Reuse the resolved floor from the previous physics substep.
@@ -513,7 +551,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   else grace=Math.max(0,grace-dt);
   if(jump>0&&grace>0){
    vy=water?swimJumpSpeed:jumpSpeed;
-   jump=grace=0;grounded=false;launched=true;stepLag=0;
+   jump=grace=0;grounded=false;launched=true;stepLag=lagVelocity=0;
   }
   jump-=dt;
   let floor=travel(p,vx*dt,vz*dt,speed*Math.hypot(side,forward)*dt);
@@ -540,7 +578,13 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   depth=water?floor.line-feet:0;onDeck=!!floor.deck;
   // Smooth steps and curbs only. In flight the eye follows the ballistic arc.
   if(grounded&&wasGrounded)stepLag+=oldFeet-feet;
-  stepLag*=Math.exp(-21*dt);
+  // Critically damp stair height. Start a step with the previous eye
+  // velocity, preserving the ballistic arc on jumps and the actual feet.
+  if(grounded){
+   const v=lagVelocity+33*stepLag,decay=Math.exp(-33*dt);
+   lagVelocity=(lagVelocity-33*v*dt)*decay;
+   stepLag=(stepLag+v*dt)*decay;
+  }else stepLag=lagVelocity=0;
   const stride=Math.hypot(p.x-x,p.z-z);
   if(water){
    wakeDistance+=stride;
@@ -549,15 +593,22 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
     wakeDistance=0;
    }
   }
-  // Same cadence as the feet. A stride advances the camera through one
-  // weight transfer without tying the number of steps to frame rate.
-  const run=clamp((stride/dt-walkSpeed)/(runSpeed-walkSpeed),0,1);
-  if(grounded&&depth<.65)phase=(phase+stride*Math.PI/(1.82+.29*run))%(2*Math.PI);
-  const bobOn=window.DodonaUI?.bobbing?.()!==false;
-  const amplitude=bobOn&&grounded&&!water?Math.min(1.45,stride/(walkSpeed*dt))*.032:0;
-  bob+=(amplitude-bob)*(1-Math.exp(-dt*12));
+  // One half-cycle per step. Derive the cadence from resolved travel so
+  // contact with a wall cannot keep the legs cycling. Let ice carry us.
+  const actual=Math.min(6.4,stride/dt),previous=pace;
+  const drive=ice?Math.min(actual,Math.hypot(side,forward)*1.5):actual;
+  pace+=(drive-pace)*(1-Math.exp(-dt*17));
+  const strideLength=.395+.25*pace;
+  if(grounded&&depth<.65)phase=(phase+drive*dt*Math.PI/strideLength)%(2*Math.PI);
+  const run=clamp((pace-walkSpeed)/(jogSpeed-walkSpeed),0,1);
+  const moving=clamp(pace/walkSpeed,0,1);
+  const forwardWeight=actual>.01?clamp(-((p.x-x)*Math.sin(yaw)+(p.z-z)*Math.cos(yaw))/stride,-1,1):0;
+  const push=grounded?clamp((pace-previous)/dt*.06,-1,1)*forwardWeight:0;
+  effort+=(push-effort)*(1-Math.exp(-dt*11));
+  const amplitude=viewMotion&&grounded&&!water&&!ice?moving*(.017+.012*run):0;
+  bob=viewMotion?bob+(amplitude-bob)*(1-Math.exp(-dt*13)):0;
   // Knee compression and a small rebound move the eye, never the collider.
-  if(!bobOn||!grounded||window.DodonaUI?.reduced?.())landing=0;
+  if(!viewMotion||!grounded)landing=0;
   else if(!wasGrounded){
    landing=clamp((impact-1)*.052,0,.235)*(water?.45:1);
    landingTime=0;
@@ -568,7 +619,17 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
    dip=landing*Math.exp(-13*landingTime)*Math.sin(17*landingTime);
    if(landingTime>.55)landing=0;
   }
-  p.y=feet+standing+stepLag-bob*Math.cos(phase*2-.32-1.4*run)-dip;
+  const load=phase*2-.46-1.14*run;
+  p.y=feet+standing+stepLag-bob*(.88*Math.cos(load)+.12*Math.sin(2*load))-dip;
+  // Let the head absorb most of the shoulder motion. A short lean into
+  // a moving turn and a small nod at braking settle independently of aim.
+  if(!viewMotion){nod=bank=grade=0;return;}
+  const sideSpeed=vx*Math.cos(yaw)-vz*Math.sin(yaw);
+  const lean=grounded&&!water?moving*clamp(turnSpeed*.0035-sideSpeed*.002,-.013,.013):0;
+  bank+=(lean+bob*.10*Math.sin(phase)-bank)*(1-Math.exp(-dt*10));
+  nod+=(-effort*.008-dip*.084+bob*.096*Math.sin(load)-nod)*(1-Math.exp(-dt*16));
+  const slope=gradeAt?.(p.x,p.z)||0;
+  grade+=(slope*.66*Math.cos(yaw)-grade)*(1-Math.exp(-dt*8));
  }
  // Ride a world-space platform with the same camera and pointer lock.
  // The caller owns the vehicle and changes the walkable floor on arrival.
@@ -577,6 +638,7 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   if(!orbit||paused||ride||!grounded)return false;
   const start={x:camera.position.x,y:feet,z:camera.position.z};
   vx=vz=vy=jump=bob=stepLag=landing=depth=0;
+  pace=effort=lagVelocity=bank=nod=grade=0;
   onDeck=true;water=false;ice=false;
   let time=0;
   ride=dt=>{
@@ -594,10 +656,18 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   if(!orbit||paused||dt<=0)return;
   const {x,z}=camera.position;
   const elapsed=Math.min(dt,.12),steps=Math.ceil(elapsed*90);
-  if(ride){turnBudget=.36;ride(elapsed);return;}
+  preferences();
+  if(pendingYaw||pendingPitch){
+   turnBudget=Math.max(0,clamp(elapsed*32,.6,1.05)-Math.abs(yaw-angleAtFrame));
+   turn();
+   pendingYaw=pendingPitch=0;
+  }
+  turnSpeed+=((yaw-angleAtFrame)/elapsed-turnSpeed)*(1-Math.exp(-elapsed*15));
+  angleAtFrame=yaw;
+  turnBudget=clamp(elapsed*23,.15,.44);
+  if(ride){ride(elapsed);return;}
   for(let i=0;i<steps;i++)advance(elapsed/steps);
   look();animate(elapsed,camera.position.x-x,camera.position.z-z);
-  turnBudget=clamp(elapsed*15,.095,.42);
  }
  button.disabled=false;button.onclick=e=>{
   if(orbit)return pause();
@@ -640,12 +710,13 @@ export function createWalker({camera,controls,host,surface,blocked,site,ground,a
   if(!Number.isFinite(pixels)||!pixels)return;
   const now=time??performance.now();
   const recent=now>=lastTime&&now-lastTime<55?lastPixels:0;
-  if(pixels>Math.min(420,Math.max(115,5*recent)))return;
+  if(pixels>Math.min(420,Math.max(210,6*recent)))return;
   lastTime=now;lastPixels=pixels;
-  const rate=Math.min(.0027*(window.DodonaUI?.sensitivity?.()??1),turnBudget/pixels);
-  if(!(rate>0))return;
-  turnBudget-=rate*pixels;
-  yaw-=x*rate;pitch=clamp(pitch-y*rate,-1.35,1.35);look();
+  const rate=.0027*(window.DodonaUI?.sensitivity?.()??1);
+  pendingYaw-=x*rate;pendingPitch-=y*rate;
+  const queued=Math.hypot(pendingYaw,pendingPitch);
+  if(queued>1.2){pendingYaw*=1.2/queued;pendingPitch*=1.2/queued;}
+  turn();look();
  }
  document.addEventListener('mousemove',e=>{
   if(orbit&&!paused&&previousLock&&document.pointerLockElement===host)rotate(e.movementX,e.movementY,e.timeStamp);

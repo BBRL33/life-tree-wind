@@ -36,7 +36,8 @@
  const distance=(value,limit)=>Number.isFinite(value)?Math.max(0,Math.min(limit,Math.round(value/4)*4)):0;
  const shadowDistance=()=>distance(prefs.shadowDistance,80);
  const lightingDistance=()=>distance(prefs.lightingDistance,160);
- window.DodonaUI={shadowStrength,shadowDistance,lightingDistance,reduced,bobbing:()=>prefs.bobbing!==false,walkBody:()=>prefs.walkBody===true,sensitivity};
+ window.DodonaUI={shadowStrength,shadowDistance,lightingDistance,reduced,bobbing:()=>prefs.bobbing!==false,
+  jogging:()=>prefs.jogging===true,walkBody:()=>prefs.walkBody===true,sensitivity};
  function apply(){
   root.dataset.theme=prefs.scheme==='system'?(system.matches?'dark':'light'):prefs.scheme;
   root.dataset.accent=prefs.accent;
@@ -75,6 +76,8 @@
   if(bob)bob.checked=prefs.bobbing!==false;
   const body=document.getElementById('walkBody');
   if(body)body.checked=prefs.walkBody===true;
+  const jogging=document.getElementById('jogging');
+  if(jogging)jogging.checked=prefs.jogging===true;
   const reduce=document.getElementById('reduceMotion');
   if(reduce){reduce.checked=reduced();reduce.disabled=motion.matches;}
   dispatchEvent(new Event('dodona-preferences'));
@@ -117,7 +120,8 @@
     <label class="look-setting" for="cameraSensitivity">Camera sensitivity<output id="sensitivityValue" for="cameraSensitivity">100%</output>
      <input id="cameraSensitivity" type="range" min="20" max="250" step="5" value="100">
     </label>
-    <label class="motion-setting"><input id="viewBobbing" type="checkbox" checked>View bobbing when walking</label>
+    <label class="motion-setting walk-body-setting"><input id="jogging" type="checkbox"><span>Jog by default<small>Move faster between trees. Hold Shift to sprint at either pace.</small></span></label>
+    <label class="motion-setting"><input id="viewBobbing" type="checkbox" checked>View bobbing and lean</label>
     <label class="motion-setting walk-body-setting"><input id="walkBody" type="checkbox"><span>Show body in Walk<small>Your body can cast a shadow either way.</small></span></label>
     <label class="motion-setting"><input id="reduceMotion" type="checkbox">Reduce motion</label>
    </section>`;
@@ -141,6 +145,7 @@
   }
   menu.querySelector('#cameraSensitivity').oninput=e=>{prefs.sensitivity=e.target.valueAsNumber/100;save();};
   menu.querySelector('#walkBody').onchange=e=>{prefs.walkBody=e.target.checked;save();};
+  menu.querySelector('#jogging').onchange=e=>{prefs.jogging=e.target.checked;save();};
   menu.querySelector('#viewBobbing').onchange=e=>{prefs.bobbing=e.target.checked;save();};
   // Move the same settings panel so changing the renderer keeps its live bindings.
   const pause=document.getElementById('pauseSettings');

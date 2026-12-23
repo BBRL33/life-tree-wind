@@ -363,8 +363,9 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
   const controls={target:new T.Vector3()},buttons={},events={};
   const listen=(k,fn)=>{events[k]=fn;},doc={getElementById:id=>buttons[id]??={setAttribute(){}},
    body:{classList:{add(){},remove(){}}},addEventListener:listen};
+  let jog=false;
   const {createWalker,collectWalkShapes}=Function('document','window','setTimeout',source('walk.js')+
-   '\nreturn {createWalker,collectWalkShapes}')(doc,{addEventListener:listen},()=>{});
+   '\nreturn {createWalker,collectWalkShapes}')(doc,{addEventListener:listen,DodonaUI:{jogging:()=>jog}},()=>{});
   function walkIn(field,entry,parent){
    const camera=new T.PerspectiveCamera();
    const walk=createWalker({camera,controls,site:()=>({pl:{},entry,trunkRadius:0}),ground:0,activate(){},
@@ -374,7 +375,10 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    return {p:camera.position,walk,step(n,key){
     const press=on=>events[on?'keydown':'keyup']({key,preventDefault(){}});
     if(key)press(true);
-    for(let i=0;i<n;i++)walk.move(1/60);
+    // Routes were timed at 3.28 m/s. Cover the same distance at walking
+    // pace, but keep the vehicle travel times in real seconds.
+    const frames=key&&!jog?Math.round(n*3.28/1.78):n;
+    for(let i=0;i<frames;i++)walk.move(1/60);
     if(key)press(false);
    }};
   }
@@ -406,7 +410,7 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
   assert.deepEqual(offsets,chips.geometry.attributes.uv.array,'texture stays attached while drifting');
   for(const p of pieces)assert(coast.heightAt(p.x,p.z)<0&&Number.isFinite(p.y));
   const span=f.routes.crossings[0],a=span.axis;
-  for(const kind of ['log','stone','timber','rocks']){
+  for(jog of [true,false])for(const kind of ['log','stone','timber','rocks']){
    const crossing=new T.Group();
    corridors.buildCorridors(kit,crossing,{routes:{roads:[],crossings:[{...span,kind}]}});
    const colliders=collectWalkShapes(T,crossing);
@@ -414,8 +418,12 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    const entry={x:span.x+.8*a.x,z:span.z+.8*a.z,angle:Math.atan2(a.x,a.z),radius:1.98};
    const {p,step}=walkIn(f,entry,crossing);
    step(36,'w'); // Reach the first stone before jumping.
-   if(kind==='rocks'){events.keydown({key:' ',preventDefault(){}});events.keyup({key:' ',preventDefault(){}});}
-   step(63,'w');
+   const hop=()=>{events.keydown({key:' ',preventDefault(){}});events.keyup({key:' ',preventDefault(){}});};
+   if(kind==='rocks')hop();
+   if(kind==='rocks'&&!jog){
+    step(25,'w');assert(p.y>1.81,'a walking jump reaches the middle stone');
+    hop();step(38,'w');
+   }else step(63,'w');
    assert((p.x-span.x)*a.x+(p.z-span.z)*a.z< -1.6&&p.y>1.81,kind+' reaches the opposite bank');
   }
   const nature=sceneryNature;

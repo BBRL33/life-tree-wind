@@ -4,6 +4,13 @@
 
 V5 is the default branch for Dodona. The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
 
+### First-person movement · December 23, 2026
+
+- Walk now defaults to a brisk human pace. Enable **Jog by default** to restore the previous travel speed. Shift still sprints. Both the viewer and Woods use these controls.
+- Boots plant, roll off the toes and adjust to slopes. The hiker takes alternating steps on standing turns. The shoulders, hips and arms respond to acceleration, direction and pace. Raised urban tree beds support both feet.
+- Updated mouse and touch rotation, stair smoothing and camera lean. **View bobbing and lean** and **Reduce motion** control secondary camera effects. High and Ultra allow active first-person turns to follow the display refresh rate.
+- See the [motion study](RENDERING.md#first-person-movement) for references, measurements and test conditions.
+
 ### Ground detail and motion · December 22, 2026
 
 - Forest undergrowth now gathers around logs, stones and fern patches. Deserts have small succulent colonies, and rock fragments collect on banks and stony slopes. Rebuilt both rock models in Blender and varied the grass silhouettes.

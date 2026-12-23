@@ -31,7 +31,7 @@ function setupWoodsLayout(current,apply,openGrove){
   const button=append($('exampleGroves'),'button',null,'wood-card');
   const pictures=append(button,'span',null,'wood-stills');
   for(const id of info.trees.slice(0,3)){
-   const img=append(pictures,'img');img.alt='';img.loading='lazy';img.src='previews/'+id+'.webp?v=99';
+   const img=append(pictures,'img');img.alt='';img.loading='lazy';img.src='previews/'+id+'.webp?v=100';
   }
   append(button,'small',info.trees.length+' trees · '+sizeNames[info.size]);
   append(button,'strong',info.title);

@@ -1,4 +1,4 @@
-import {motorPool} from './vehicles.js?v=99';
+import {motorPool} from './vehicles.js?v=100';
 
 // Local scenery shares the root's ground transform. Keep material and
 // geometry ownership here so switching scenes also releases GPU resources.

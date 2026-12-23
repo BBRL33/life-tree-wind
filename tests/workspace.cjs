@@ -156,7 +156,7 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  const idleX=pelvis.position.x;
  animate({},75);
  assert(Math.abs(pelvis.position.x-idleX)>.005,'subtle idle weight transfer');
- for(const [speed,expected] of [[3.28,1.8],[5.84,2.77]]){
+ for(const [speed,expected] of [[1.78,2.12],[3.28,2.7],[5.84,3.15]]){
   animate({dt:0});
   let steps=0,previous=0;
   for(let i=0;i<240;i++){
@@ -167,6 +167,38 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
   }
   assert(Math.abs(steps/4-expected)<.31,'walking and running cadence');
  }
+ // Track a point halfway along the sole only when heel and toe are
+ // both down. The foot must remain in world space as the root moves.
+ for(const speed of [1.78,3.28,5.84]){
+  animate({dt:0});
+  let prev=null,flat=0,drift=0,high=0;
+  for(let frame=1;frame<=180;frame++){
+   const z=-speed*frame/60;
+   animate({z,dz:-speed/60,pace:speed,travelPhase:(-z*Math.PI/(.395+.25*speed))%(2*Math.PI)});
+   const heel=right.localToWorld(new THREE.Vector3(0,-.091,.06));
+   const toe=right.localToWorld(new THREE.Vector3(0,-.091,-.18));
+   const low=Math.min(heel.y,toe.y);
+   assert(low>-.006,'sole clears the ground');
+   high=Math.max(high,low);
+   const down=Math.max(heel.y,toe.y)<.014;
+   const sole=right.localToWorld(new THREE.Vector3(0,-.091,-.065));
+   if(prev&&down){drift+=Math.hypot(sole.x-prev.x,sole.z-prev.z);flat++;}
+   prev=down?sole:null;
+  }
+  assert(flat>14&&drift*60/flat<.015,'hold contact through stance at '+speed);
+  assert(high>(speed>3?.19:.055),'swing clears the floor');
+ }
+ animate({dt:0,footing:(x,z)=>-.2*z});
+ assert(orientation(right).x>.18,'toe follows an uphill grade');
+ animate({dt:0});
+ let planted=0;
+ for(let i=0;i<27;i++){
+  const a=pos(left),b=pos(right),rotation=root.rotation.y;
+  animate({yaw:2.12});
+  assert(Math.abs(rotation-root.rotation.y)<.09,'the hips cannot snap to the camera');
+  if(Math.min(a.distanceTo(pos(left)),b.distanceTo(pos(right)))<.001)planted++;
+ }
+ assert(planted>18,'one boot supports the body during a pivot');
  const arm=mesh('Left shoulder'),poses=new Set();
  for(let i=0;i<75;i++){
   animate({dz:-5.84/60});
@@ -233,8 +265,8 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
   body:{classList:{toggle(){},add(){},remove(){}}},addEventListener:listen,
   hasFocus:()=>true,elementFromPoint:()=>inputs.pauseMenu,
   exitPointerLock(){this.pointerLockElement=null;listeners.pointerlockchange();}};
- let bobbing=false,sensitivity=1,reduced=false;
- global.window={addEventListener(type,fn){windowEvents.add(type);listen(type,fn);},DodonaUI:{bobbing:()=>bobbing,sensitivity:()=>sensitivity,reduced:()=>reduced}};
+ let bobbing=false,sensitivity=1,reduced=false,jogging=false;
+ global.window={addEventListener(type,fn){windowEvents.add(type);listen(type,fn);},DodonaUI:{jogging:()=>jogging,bobbing:()=>bobbing,sensitivity:()=>sensitivity,reduced:()=>reduced}};
  const camera=new THREE.PerspectiveCamera(42,1,.2,100);
  camera.position.set(4,7,12);
  const controls={enabled:true,target:new THREE.Vector3(0,2,0),update(){}};
@@ -273,6 +305,9 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  assert(Math.abs(distance()-2)<.001,'enter Walk next to the trunk');
  assert(Math.abs(camera.rotation.y-Math.atan2(camera.position.x,camera.position.z))<.001,'face the tree');
  assert(Math.abs(camera.position.y-1.02)<1e-6);
+ move('s',25);
+ assert(distance()>3.58&&distance()<3.69,'default walk covers a brisk human distance after acceleration');
+ walker.exit();jogging=true;start();
  barrier=true;move('s',150);
  assert(camera.position.z<=9&&camera.position.z>8.8);
  barrier=false;move('ArrowDown',780);
@@ -322,6 +357,26 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
  tick(1);
  const settled=camera.quaternion.clone();tick(2);
  assert(camera.quaternion.equals(settled),'no buffered turn after stopping');
+ // A fast pan within a frame should cover the same angle whether the
+ // browser coalesces it into a single packet or emits many small ones.
+ for(const fps of [30,60,144]){
+  const before=camera.rotation.y;
+  for(let frame=0;frame<fps;frame++){
+   for(let j=0;j<6;j++)listeners.mousemove({movementX:150/fps,movementY:0});
+   walker.move(1/fps);
+  }
+  assert(Math.abs(before-camera.rotation.y-.0027*900)<1e-5,'input distance is independent of frame rate');
+  const angle=camera.rotation.y;
+  listeners.mousemove({movementX:-173,movementY:0});walker.move(1/fps);
+  assert(Math.abs(camera.rotation.y-angle-.0027*173)<1e-5,'a quick pan retains input');
+  const stop=camera.rotation.y;walker.move(1/fps);assert.equal(camera.rotation.y,stop);
+ }
+ walker.exit();bobbing=true;start();key('s');tick(7);
+ for(let i=0;i<10;i++){listeners.mousemove({movementX:19,movementY:0});walker.move(1/60);}
+ assert(Math.abs(camera.rotation.z)>.001&&Math.abs(camera.rotation.z)<.018,'small lean into a moving turn');
+ reduced=true;walker.move(1/60);
+ assert.equal(camera.rotation.z,0);assert(Math.abs(camera.position.y-1.02)<1e-6,'reduce motion levels the view');
+ reduced=bobbing=false;key('s',false);
  document.exitPointerLock();assert(walker.paused);
  walker.exit();
  assert(!walker.active&&controls.enabled&&!inputs.pauseMenu.open);
