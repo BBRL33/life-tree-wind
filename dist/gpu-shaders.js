@@ -65,7 +65,7 @@ struct ObjectInfo {
 @group(2) @binding(2) var reflectionTex:texture_2d<f32>;
 @group(2) @binding(3) var lampAtlas:texture_depth_2d;
 struct Input {
- @location(0) p:vec3f,@location(1) n:vec3f,@location(2) uv:vec2f,@location(3) rgbS:vec4f,
+ @location(0) p:vec3f,@location(1) n:vec4f,@location(2) uv:vec2f,@location(3) rgbS:vec4f,
  @location(4) col0:vec4f,@location(5) col1:vec4f,@location(6) col2:vec4f,@location(7) col3:vec4f,
  @location(8) colorS:vec4f,@location(9) data:vec4f,
 }
@@ -108,7 +108,7 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
   color=color*(.77+.46*sat(v.p.y)) + song*vec3f(.41,.19,.017);
  }
  var wp=(m*vec4f(p,1.)).xyz;
- var n=normalTransform(m,v.n);
+ var n=normalTransform(m,v.n.xyz);
  if(mode==2){wp+=bend(v.colorS.w,v.col3.xyz);}
  if(mode==3||mode==4){
   let breeze=gust(wp.xz*.046-vec2f(f.grass.z*.052,0.));
@@ -194,7 +194,7 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  var out:Fragment;
  out.pos=project(vp*vec4f(wp,1.));out.world=wp;out.normal=n;out.uv=v.uv*obj.st.xy+obj.st.zw;
  // Material coordinates precede the model transform, wind and sway.
- out.restNormal=v.n;
+ out.restNormal=v.n.xyz;
  out.rest=v.p*vec3f(length(m[0].xyz),length(m[1].xyz),length(m[2].xyz))+v.col3.xyz;
  if(mode==39){out.rest=v.col3.xyz;}
  out.color=vec4f(color,opacity);out.path=s;out.id=id;return out;

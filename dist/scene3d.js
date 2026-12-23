@@ -4,19 +4,19 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=97';
-import {createWalker,collectWalkShapes} from './walk.js?v=97';
-import {createWalkBody} from './walk-body.js?v=97';
+import {createDrift,createWake} from './water-drift.js?v=98';
+import {createWalker,collectWalkShapes} from './walk.js?v=98';
+import {createWalkBody} from './walk-body.js?v=98';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,bole,rootWood,joinWood} from './botany.js?v=97';
-import {createHabitats} from './habitats.js?v=97';
-import {createLandmarks} from './landmarks.js?v=97';
-import {createWildlife,createMovingBodies} from './wildlife.js?v=97';
-import {createNature} from './nature.js?v=97';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=97';
-import {createArchitecture} from './architecture.js?v=97';
+import {blade as leafBlade,blossomShape,bole,rootWood,joinWood} from './botany.js?v=98';
+import {createHabitats} from './habitats.js?v=98';
+import {createLandmarks} from './landmarks.js?v=98';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=98';
+import {createNature} from './nature.js?v=98';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=98';
+import {createArchitecture} from './architecture.js?v=98';
 
-import {initGraphics} from './graphics.js?v=97';
+import {initGraphics} from './graphics.js?v=98';
 if(window.LifeTree)window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree||{woods:true},M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -96,7 +96,8 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
     pos[i]=(low+high)*.5;size[i]=high-low;
    }
   }
-  const key=shape+id;if(!batches.has(key))batches.set(key,{shape,id,items:[]});batches.get(key).items.push({size,pos,rotation});}
+  const key=shape+id;if(!batches.has(key))batches.set(key,{shape,id,items:[]});
+  batches.get(key).items.push({size,pos,rotation:rotation.length===3?[...rotation,'XYZ']:rotation});}
  const box=(id,w,h,d,x,y,z,rotation)=>part('box',id,[w,h,d],[x,y,z],rotation),round=(id,r,h,x,y,z)=>part('round',id,[r,h,r],[x,y,z]);
  const paved=(w,d,x,z)=>{box('paving',w,.14,d,x,.07,z);};
  const road=(x,z,w,d)=>{box('road',w,.095,d,x,.026,z);roadPlan.push({x,z,w,d});};
@@ -185,7 +186,65 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
  mat('paving').userData.paving=true;
  const pit=new THREE.Group(),pitSoil=new THREE.Mesh(new THREE.BoxGeometry(4.56,.025,4.56),mat('soil'));pitSoil.position.y=1;pitSoil.receiveShadow=true;pit.add(pitSoil);
  for(const side of [-1,1]){for(const axis of ['x','z']){const m=new THREE.Mesh(new THREE.BoxGeometry(axis==='x'?.19:4.94,1,axis==='z'?.19:4.94),mat('stone'));m.position.set(axis==='x'?side*2.375:0,.5,axis==='z'?side*2.375:0);m.castShadow=m.receiveShadow=true;pit.add(m);}}g.add(pit);
- function bench(x,z,turn){const s=Math.sin(turn),c=Math.cos(turn),point=(u,y,v)=>[x+u*c+v*s,y,z-u*s+v*c];for(const side of [-1,1]){box('metal',.055,.43,.45,...point(side*.66,.36,0),[0,turn,0]);box('metal',.055,.88,.055,...point(side*.66,.57,-.19),[0,turn,0]);}for(let i=0;i<4;i++)box('wood',1.65,.055,.095,...point(0,.6,-.15+i*.105),[0,turn,0]);for(let i=0;i<3;i++)box('wood',1.65,.09,.055,...point(0,.8+i*.115,-.24),[0,turn,0]);}
+ // A milled board with a small chamfer on each long edge. Geometry,
+ // texture and finish are shared by the seat, back and bin staves.
+ if(!motorCourt&&!skylineOnly){
+  const board=geos.board=new THREE.BufferGeometry(),vertices=[],tex=[],index=[];
+  const profile=[[-.5,-.45],[-.4,-.5],[.4,-.5],[.5,-.45],[.5,.45],[.4,.5],[-.4,.5],[-.5,.45]];
+  for(let i=0;i<8;i++){
+   const k=vertices.length/3;
+   for(const [y,z] of [profile[i],profile[(i+1)%8]])for(const x of [-.5,.5]){
+    vertices.push(x,y,z);tex.push(x+.5,i%4===1?y+.5:z+.5);
+   }
+   index.push(k,k+2,k+1,k+1,k+2,k+3);
+  }
+  for(const x of [-.5,.5]){
+   const start=vertices.length/3;
+   for(const [y,z] of profile){vertices.push(x,y,z);tex.push(.49+.02*y,z+.5);}
+   for(let i=1;i<7;i++)index.push(start,start+i+(x<0?1:0),start+i+(x<0?0:1));
+  }
+  board.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  board.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));
+  board.setIndex(index);board.computeVertexNormals();board.userData.walkKind='box';
+  const w=256,h=64,data=new Uint8Array(w*h*4);
+  for(let x=0;x<w;x++)for(let y=0;y<h;y++){
+   const knot=Math.hypot((x-68)*.43,y-23);
+   const grain=y+.76*Math.sin(.07*x+.19*y)+5*Math.exp(-knot*knot*.014);
+   const t=1+.095*Math.sin(grain*1.36)+.081*Math.sin(grain*4.08+.6*Math.sin(x*.03))-.34*Math.exp(-.1*knot*knot);
+   data.set([161*t,113*t,73*t,255],(y*w+x)*4);
+  }
+  const map=new THREE.DataTexture(data,w,h);
+  map.colorSpace=THREE.SRGBColorSpace;map.generateMipmaps=true;
+  map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;map.needsUpdate=true;
+  colors.timber='#ffffff';
+  const timber=mat('timber');timber.map=map;timber.roughness=.59;
+  timber.addEventListener('dispose',()=>map.dispose());
+  const arc=[[.0,-.176],[.032,-.159],[.062,-.096],[.073,.025],[.066,.11],[.04,.15],[0,.166],[-.19,.157]];
+  geos.arm=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc.map(([y,z])=>new THREE.Vector3(0,y,z))),22,.022,8,false);
+  geos.rim=new THREE.LatheGeometry([[.144,.756],[.162,.823],[.171,.835],[.223,.824],[.231,.811],[.231,.787],[.222,.779],[.2,.775]].reverse().map(([x,y])=>new THREE.Vector2(x,y)),32);
+ }
+ function bench(x,z,turn){
+  const s=Math.sin(turn),c=Math.cos(turn),point=(u,y,v)=>[x+u*c+v*s,y,z-u*s+v*c];
+  const place=(shape,id,size,u,y,v,tilt=0)=>part(shape,id,size,point(u,y,v),[tilt,turn,0,'YXZ']);
+  const iron=(size,...where)=>place('box','metal',size,...where);
+  for(let i=0;i<5;i++)place('board','timber',[1.65,.045,.084],0,.602+.003*(i-2)**2,-.17+.094*i,(2-i)*.065);
+  for(let i=0;i<3;i++){
+   const y=.744+i*.123,v=-.221-.026*i;
+   place('board','timber',[1.65,.045,.11],0,y,v,Math.PI/2-.206);
+   for(const u of [-.671,.671])place('round','rail',[.012,.008,.012],u,y+.005,v+.024,Math.PI/2-.206);
+  }
+  for(const u of [-.671,.671]){
+   iron([.052,.059,.51],u,.555,.007);
+   for(const sign of [-1,1]){
+    iron([.096,.027,.109],u,.154,sign*.183);
+    iron([.054,.409,.054],u,.352,sign*.155,-sign*.146);
+   }
+   iron([.047,.582,.037],u,.786,-.276,-.206);
+   iron([.036,.287,.039],u,.685,-.179,-.318);
+   place('arm','metal',[1,1,1],u,.759,.002);
+  }
+  iron([1.34,.038,.045],0,.37,-.149);
+ }
  if(!motorCourt){bench(-4.2,2.9,Math.PI/2);bench(4.2,2.9,-Math.PI/2);}
  const verge=motorCourt?6.95:6;
  if(!skylineOnly)for(const [x,z]of [[-verge,-4.7],[verge,-4.7],[-verge,5.2],[verge,5.2]]){
@@ -198,7 +257,16 @@ function buildSettlement(kind,architecture,{hazed,seeded,glowTex,groundTextures=
   bulb.position.set(x,3.08,z);bulb.target.position.set(x,0,z);
   lights.push(bulb);g.add(bulb,bulb.target);
  }
- if(!motorCourt)for(const x of [-5.8,5.8]){round('metal',.2,.68,x,.5,1.2);round('stone',.24,.065,x,.87,1.2);}
+ if(!motorCourt&&!skylineOnly)for(const x of [-5.8,5.8]){
+  round('metal',.187,.618,x,.449,1.2);
+  round('metal',.205,.076,x,.181,1.2);
+  part('rim','rail',[1,1,1],[x,0,1.2]);
+  for(let j=0;j<18;j++){
+   const a=j*Math.PI/9;
+   part('board','timber',[.568,.027,.061],[x+.201*Math.sin(a),.498,1.2+.201*Math.cos(a)],[0,a-Math.PI/2,Math.PI/2,'YXZ']);
+  }
+  for(const y of [.271,.707])round('metal',.219,.028,x,y,1.2);
+ }
  const locations=town?[[0,-16.5,0],[0,15.5,Math.PI],...(!compact?[[-36,-38,0],[36,-38,0]]:[])]:[[0,-15.5,0],[16,11,-Math.PI/2],[-16,11,Math.PI/2],[0,38,Math.PI],...(!compact?[[-49,-36,0],[0,-36,0],[49,-36,0]]:[])];
  for(const [i,[x,z,turn]]of locations.entries()){if(skylineOnly||woods&&i>0)continue;const block=factory.city('plain',{settlement:kind,architecture,architectureSeed:kind+':block:'+i});block.g.position.set(x,0,z);block.g.rotation.y=turn;g.add(block.g);block.g.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(block.g);blocks.push(block);buildingBounds.push({g:block.g,bounds});}
  if(town)for(const side of [-1,1]){const b=factory.house('plain',{architecture,architectureSeed:'town:cottage:'+side});b.g.position.set(side*14,0,1);g.add(b.g);b.g.updateMatrixWorld(true);blocks.push(b);buildingBounds.push({g:b.g,bounds:new THREE.Box3().setFromObject(b.g)});paved(2.1,2.4,side*14,5.1);}
@@ -2059,7 +2127,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  const merge=list=>{const parts=list.map(g=>g.index?g.toNonIndexed():g),g=new THREE.BufferGeometry();for(const name of ['position','normal','color']){if(!parts[0].attributes[name])continue;const size=parts[0].attributes[name].itemSize,all=new Float32Array(parts.reduce((s,q)=>s+q.attributes[name].array.length,0));let at=0;for(const q of parts){all.set(q.attributes[name].array,at);at+=q.attributes[name].array.length;}g.setAttribute(name,new THREE.BufferAttribute(all,size));}return g;};
  const paint=(g,r,gr,b)=>{const n=g.attributes.position.count,c=new Float32Array(n*3);for(let i=0;i<n;i++)c.set([r,gr,b],i*3);g.setAttribute('color',new THREE.BufferAttribute(c,3));return g;};
  // A blossom, 1 across, opening along +Y: five cupped petals and a pollen heart.
- const blossomGeo=merge([...Array.from({length:5},(_,k)=>paint(new THREE.SphereGeometry(.5,8,5).scale(.52,.1,1).translate(0,0,.62).rotateX(-.5).rotateY(k*Math.PI*.4),1,1,1)),paint(new THREE.SphereGeometry(.2,8,6).translate(0,.1,0),1,.74,.22)]);
+ const blossomGeo=blossomShape(THREE);
  // Fruit hangs below its stem (the origin). The body takes the fruit's own colour; a stalk, calyx or cap is painted darker.
  const white=g=>paint(g,1,1,1),FRUITS={
   round:merge([white(new THREE.SphereGeometry(1,14,10).scale(1,.92,1).translate(0,-1,0)),paint(new THREE.CylinderGeometry(.05,.05,.5,5).translate(0,-.05,0),.3,.22,.12)]),

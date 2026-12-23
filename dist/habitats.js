@@ -1,7 +1,10 @@
+import {motorPool} from './vehicles.js?v=98';
+
 // Local scenery shares the root's ground transform. Keep material and
 // geometry ownership here so switching scenes also releases GPU resources.
 export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,nature,contacts,pondDepth=0,woods=false,shelf=null}){
  const root=new T.Group(),obstacles=[],animate=[];
+ const spareGeometry=new Set();
  const eye=new T.Vector3(),ray=new T.Ray(),hit=new T.Vector3();
  const targets=[new T.Vector3(0,.4,0),new T.Vector3(0,6,0),new T.Vector3(2,3,1),new T.Vector3(-2,3,-1)];
  let hasWalls=false;
@@ -10,7 +13,8 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
  function clear(){
   for(const g of obstacles)clearFade(g);
   obstacles.length=animate.length=0;
-  const resources=new Set();
+  const resources=new Set(spareGeometry);
+  spareGeometry.clear();
   root.traverse(o=>{
    if(o.isInstancedMesh)o.dispose();
    if(o.geometry)resources.add(o.geometry);
@@ -611,17 +615,18 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    // Separate colonies share branching skeletons. Each growth habit gets
    // several silhouettes, with polyp tips and shaded, hollow interiors.
    const V=T.Vector3,colonies=compact?64:104;
-   function coral(kind){
+   function coral(kind,tubes=null,level=0){
     const positions=[],colors=[],indices=[];
     function skin(rows,sides){
      let offset=positions.length/3;
      for(let i=0;i<rows.length;i++){
       for(let j=0;j<sides;j++){
-       const [p,tint]=rows[i](tau*j/sides);
-       positions.push(p.x,p.y,p.z);colors.push(tint,tint*(.88+i*.024),tint*(.84+i*.037));
+       const [p,tint,shade=i]=rows[i](tau*j/sides);
+       positions.push(p.x,p.y,p.z);colors.push(tint,tint*(.88+shade*.024),tint*(.84+shade*.037));
        if(i===0)continue;
        const a=offset+j,b=offset+(j+1)%sides;
-       indices.push(a-sides,b-sides,a,a,b-sides,b);
+       if(kind!==2||i!==1)indices.push(a-sides,b-sides,a);
+       if(kind<2||i!==rows.length-1)indices.push(a,b-sides,b);
       }
       offset+=sides;
      }
@@ -655,17 +660,21 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
      const plate=kind===2;
      const profile=plate?[[0,0,.33],[.12,.35,.59],[.22,.9,.92],[.28,1,1.7],[.32,.91,1.12],[.19,.34,.81],[.16,0,.65]]:
       [[0,.37,.45],[.24,.68,.67],[.7,.86,.95],[.95,1,1.12],[1,.94,1.63],[.94,.75,.74],[.62,.56,.27],[.45,0,.12]];
+     // Reuse the same crown, height and tilt at every distance. The lip
+     // and dark throat stay visible even on the coarsest tube.
+     const rings=level===2?[0,2,4,5,7]:level===1?[0,1,3,4,5,7]:profile.map((_,i)=>i);
      for(let j=0;j<(plate?6:10);j++){
-      const a=j*2.4,rad=plate?.55+rand()*.43:.094+rand()*.15,H=plate?1:.52+rand()*.99;
-      const centre=new V(Math.sin(a),0,Math.cos(a)).multiplyScalar(plate?.38:.37*rand());
-      skin(profile.map(([y,r,v])=>angle=>{
+      const a=j*2.4,[rad,H,offset]=tubes?tubes[j]:plate?[.55+rand()*.43,1,.38]:[.094+rand()*.15,.52+rand()*.99,.37*rand()];
+      const centre=new V(Math.sin(a),0,Math.cos(a)).multiplyScalar(offset);
+      skin(rings.map(i=>angle=>{
+       const [y,r,v]=profile[i];
        const ripple=Math.sin(5*angle+a)+.52*Math.cos(9*angle);
        const radius=rad*r*(1+.07*ripple);
        const p=centre.clone().multiplyScalar(1+y*.76);
        p.x+=radius*Math.sin(angle);p.z+=radius*Math.cos(angle);
        p.y=y*H+(plate?.145*j:0)+.039*r*ripple-.094;
-       return [p,v];
-      }),plate?32:16);
+       return [p,v,i];
+      }),plate?32:[16,10,7][level]);
      }
     }
     const g=new T.BufferGeometry();
@@ -701,7 +710,34 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     }
    }
    const distant=reefLife(rand,soil,clearance,variant);
-   if(distant.length)batch(coral(3),skeleton,distant).name='Outer reef';
+   if(distant.length){
+    // Keep colonies instanced, but give the frustum and shadow passes
+    // spatially coherent batches instead of one map-sized bounding sphere.
+    const tubes=Array.from({length:10},()=>[.094+rand()*.15,.52+rand()*.99,.37*rand()]);
+    const shapes=[0,1,2].map(level=>coral(3,tubes,level)),cells=new Map();
+    for(const geometry of shapes)spareGeometry.add(geometry);
+    for(const row of distant){
+     const key=Math.floor(row[0]/18)+','+Math.floor(row[2]/18);
+     if(!cells.has(key))cells.set(key,[]);
+     cells.get(key).push(row);
+    }
+    const tiles=[],local=new V();
+    for(const rows of cells.values()){
+     const mesh=batch(shapes[0],skeleton,rows);
+     mesh.name='Outer reef';mesh.computeBoundingSphere();
+     // Use the full-detail bounds at every level, including on transitions.
+     mesh.boundingSphere.radius+=.15;
+     tiles.push(mesh);
+    }
+    animate.push((time,walking,camera)=>{
+     root.worldToLocal(local.copy(camera));
+     for(const tile of tiles){
+      const d=tile.boundingSphere.distanceToPoint(local),prev=tile.geometry;
+      const far=d>(prev===shapes[2]?28:32),near=d<(prev===shapes[0]?12:10);
+      tile.geometry=shapes[far?2:near?0:1];
+     }
+    });
+   }
    // Emit from a few crevices. Staggered release, buoyancy and lateral
    // drift keep individual bubbles moving up instead of bobbing as a cloud.
    const streams=[],pose=new T.Object3D();
@@ -1470,7 +1506,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
   }
   if(place==='city'&&variant!=='square'){
-   const parking=variant==='parking';
+   const parking=variant==='parking',park=motorPool(T,night);
    for(const sign of [-1,1]){
     // Only the vehicles can obstruct the camera. Keep the asphalt in place.
     parent=root;
@@ -1482,27 +1518,8 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     for(const z of parking?[-3.6,1.2]:[-2.65,2.5]){
      const x=sign*(parking?4.59:5.56),a=parking?sign*Math.PI/2:sign<0?Math.PI:0;
      const body=z<0?sign<0?'#954835':'#506875':sign<0?'#31515c':'#c3c3b8';
-     const cs=Math.cos(a),sn=Math.sin(a);
-     const at=(u,y,v)=>[x+u*cs+v*sn,y,z-u*sn+v*cs];
-     const trim=(u,y,v,w,h,d,c,type='panel')=>piece(type,...at(u,y,v),w,h,d,c,0,a);
      section(x,z,1.94,1.72);parent.name='Parked car';
-     trim(0,.81,0,1.68,.69,3.72,body,'coachwork');
-     trim(0,1.348,-.09,1.51,.535,2.62,'#293b45','windscreen');
-     trim(0,1.6,-.15,1.31,.107,1.67,body,'coachwork');
-     trim(0,.79,1.857,.71,.2,.03,'#20292d');
-     trim(0,.772,-1.858,.44,.132,.038,'#e1dfc8');
-     for(const s of [-1,1]){
-      trim(0,.575,s*1.818,1.457,.108,.101,steel);
-      trim(s*.566,.881,1.845,.379,.118,.06,'#ffe9bf',night?'light':'panel');
-      trim(s*.556,.884,-1.843,.42,.127,.062,'#b33826');
-      trim(s*.705,1.34,-.24,.113,.48,.092,body);
-      trim(s*.816,1.195,.714,.226,.101,.137,body,'coachwork');
-      for(const axle of [-1.173,1.173]){
-       trim(s*.838,.992,axle*.46-.26,.023,.036,.165,alloy);
-       const wheel=(from,to,r,c)=>member(at(s*from,.516,axle),at(s*to,.516,axle),r,c);
-       wheel(.675,.866,.318,'#1d2225');wheel(.861,.877,.208,alloy);wheel(.875,.884,.147,steel);wheel(.883,.899,.082,alloy);
-      }
-     }
+     park(parent,a,body,z>0);
     }
    }
   }
@@ -1915,28 +1932,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    parent=root;
   }
   const sweep=(path,r,sides=10)=>new T.TubeGeometry(new T.CatmullRomCurve3(path.map(p=>new T.Vector3(...p))),24,r,sides,false);
-  // Elliptical sections with broad, almost flat sides soften the sill, hood
-  // and roof while the windscreen slopes back further towards the front.
-  function bodywork(glass){
-   const profile=glass?[[-.5,1,1,0],[.49,.84,.63,-.022]]:[
-    [-.5,.91,.94,0],[-.35,.995,.99,0],[.18,1,1,0],[.38,.967,.965,0],[.5,.87,.88,0]];
-   const vertices=[],indices=[],segments=32;
-   const curve=t=>Math.sign(t)*Math.pow(Math.abs(t),.34);
-   for(const [y,w,d,offset] of profile)for(let i=0;i<segments;i++){
-    const a=i*Math.PI*2/segments;
-    vertices.push(w*curve(Math.cos(a))*.5,y,d*curve(Math.sin(a))*.5+offset);
-   }
-   const top=segments*(profile.length-1);
-   for(let i=0;i<segments;i++){
-    const j=(i+1)%segments;
-    for(let k=0;k<top;k+=segments)indices.push(i+k,i+k+segments,j+k,j+k,i+k+segments,j+k+segments);
-    if(i&&j)indices.push(0,i,j,top,top+j,top+i);
-   }
-   const geo=new T.BufferGeometry();
-   geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(indices);geo.computeVertexNormals();
-   return geo;
-  }
-  const shapes={coachwork:()=>bodywork(false),windscreen:()=>bodywork(true),box:()=>nature.masonry(),post:()=>new T.CylinderGeometry(1,1,1,24),
+  const shapes={box:()=>nature.masonry(),post:()=>new T.CylinderGeometry(1,1,1,24),
    panel:()=>new T.BoxGeometry(),stud:()=>new T.CylinderGeometry(1,1,1,8),
    hoop:()=>new T.TorusGeometry(1,.024,7,32).rotateX(-Math.PI/2),
    elbow:()=>new T.TorusGeometry(1,1/2.36,20,24,Math.PI/2).translate(-1,0,0),
@@ -1959,11 +1955,10 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     if(type==='cooler')material.side=T.DoubleSide;
     if(type==='drain'){material.userData.finish='effluent';material.emissive.set('#83d633');material.roughness=.17;}
    }
-   if(type==='coachwork'||type==='windscreen'){material.metalness=.28;material.roughness=type==='windscreen'?.15:.36;}
    if(type==='tarmac')material.userData.street=true;
    if(type==='rock'||type==='butte')material.userData.mineral=true;
    const mesh=batch(geometry,material,rows,g);mesh.name=type;
-   if(['coachwork','windscreen','dome'].includes(type))mesh.userData.walkKind='box';
+   if(type==='dome')mesh.userData.walkKind='box';
    mesh.castShadow=type!=='light'&&type!=='tarmac';
   }
  }
@@ -2482,7 +2477,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
   },
   tick(p,dt,t,walking=false){
-   for(const update of animate)update(t,walking);
+   for(const update of animate)update(t,walking,p);
    if(walking)return;
    if(hasWalls)root.worldToLocal(eye.copy(p));
    for(const g of obstacles){

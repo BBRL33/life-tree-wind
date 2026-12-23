@@ -123,7 +123,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  landscape('dunes','#877655',{},'summer',false,false,new THREE.Color('#887766'));
  assert.equal(far.children.length,1,'no forest on dunes');
  // Exercise the complete near-field surface and its real scene objects.
- const {createHabitats}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/habitats.js'),'utf8')));
+ const vehicles=moduleURL(fs.readFileSync(path.join(__dirname,'../dist/vehicles.js'),'utf8'));
+ const {createHabitats}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/habitats.js'),'utf8').replace(/\.\/vehicles\.js\?v=\d+/,vehicles)));
 
  const cutaway=new Set();
  const woodsGallery=createHabitats(THREE,new THREE.Group(),{seeded,compact:true,nature,woods:true,
@@ -212,7 +213,21 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const dy=positions(bubbles).map((p,i)=>p.y-initial[i].y).filter(d=>d>0);
   assert(dy.length>.85*bubbles.count&&Math.max(...dy)-Math.min(...dy)>.02,'individual bubble speeds and upward drift');
  }
- assert(places.root.getObjectByName('Outer reef')?.count>100);
+ {
+  const tiles=places.root.children.filter(o=>o.name==='Outer reef');
+  assert(tiles.length>1&&tiles.reduce((n,m)=>n+m.count,0)>100,'instanced outer colonies in separate cells');
+  const tile=tiles[0],pose=tile.instanceMatrix.array.slice(),eye=tile.boundingSphere.center.clone();
+  const triangles=d=>{
+   places.tick(eye.clone().add(new THREE.Vector3(tile.boundingSphere.radius+d,0,0)),.016,4,true);
+   return tile.geometry.index.count/3;
+  };
+  const near=triangles(2),mid=triangles(19),far=triangles(40);
+  assert(near>mid&&mid>far&&far<near/3);
+  assert.equal(triangles(31),far,'reef stays stable within the distance margin');
+  assert.equal(triangles(26),mid);
+  assert.equal(triangles(2),near);
+  assert.deepEqual(tile.instanceMatrix.array,pose,'each tube remains anchored');
+ }
  assert(places.root.getObjectByName('Kelp beds')?.isInstancedMesh);
  places.build('meadow','test',false);
  assert.equal(places.root.children.length,0);
@@ -310,7 +325,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert(obstacle.castShadow);
  // Assemble the actual scene, stubbing just the browser and GPU interfaces.
  // This also checks lighting/material changes between consecutive selections.
- const {rootWood,blade:leafBlade,bole,joinWood}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/botany.js'),'utf8')));
+ const {rootWood,blade:leafBlade,blossomShape,bole,joinWood}=await import(moduleURL(fs.readFileSync(path.join(__dirname,'../dist/botany.js'),'utf8')));
  const dummy={getBoundingClientRect:()=>({width:1100,height:800}),setAttribute(){},prepend(){},append(){},appendChild(){},replaceChildren(){},addEventListener(){},classList:{add(){},toggle(){}}};
  const startup={open:true,addEventListener(){},close(){this.open=false;}};
  const mockThree={...THREE,DefaultLoadingManager:{},TextureLoader:class{load(){return new THREE.Texture();}},
@@ -360,7 +375,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert(paws.every(p=>p.lift>.005&&p.planted>20),id+' lifts and plants each paw while walking');
  }
  const stageArgs={createLandmarks,createMovingBodies,createWildlife,createWalkBody,createDrift,createWake,collectWalkShapes,createWalker,THREE:mockThree,document:mockDoc,devicePixelRatio:1,matchMedia:()=>({matches:true}),
-  rootWood,leafBlade,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
+  rootWood,leafBlade,blossomShape,bole,joinWood,OrbitControls:class extends THREE.EventDispatcher{target=new THREE.Vector3();update(){}},RoomEnvironment:class{},setTimeout:()=>0,
   window:{TreeModel:model,LifeTree:{state:()=>({design:model.empty()}),insets:()=>({w:1100,h:800,l:0,r:0,t:60,b:80})}},
   createHabitats,createNature,...S,...globalThis.__sceneTestArchitecture};
  const live=new Function(...Object.keys(stageArgs),section('const app=window.LifeTree',' function resize(){')+
@@ -533,8 +548,24 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    if(place==='volcano')assert(find('Volcano monitoring station'));
    if(place==='apocalypse')assert(find('Fractured tenement'));
    if(place==='west')assert(find('Saguaro arms')?.geometry.attributes.position.count>800);
+   if(place==='city'&&['parking','roadside'].includes(variant)){
+    const cars=live.habitat.root.children.filter(g=>g.name==='Parked car');
+    assert.equal(cars.length,4);
+    assert.equal(new Set(cars.map(car=>car.getObjectByName('paint').geometry)).size,2,
+     'the four paint colours share two body shells');
+    for(const car of cars){
+     assert.equal(car.children.length,5,'vehicle parts batched by finish');
+     const rubber=car.getObjectByName('trim').geometry;
+     rubber.computeBoundingBox();
+     assert(Math.abs(rubber.boundingBox.min.y-.2)<.001,'tyres sit on the pavement');
+     assert(car.getObjectByName('glass').geometry.index.count>120);
+     const hull=collectWalkShapes(THREE,car);
+     assert.equal(hull.length,4);
+     assert(hull.every(s=>s.part==='Parked car'&&s.kind==='box'));
+     assert(hull[1].top>hull[0].top+.4,'cabin is higher than the bonnet');
+    }
+   }
    if(place==='city'&&variant==='parking'){
-    assert.equal(live.habitat.root.children.filter(g=>g.name==='Parked car').length,4);
     assert(!live.setGroundAt(4.6,1.2).land,'occupied parking bays exclude props');
     assert(!live.setGroundAt(10.9,0).land,'street excludes props');
    }
@@ -588,7 +619,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  loadScene('scree','original');
  const stones=new Set();
  live.habitat.root.traverse(o=>{if(o.material?.userData.mineral)stones.add(o.geometry);});
- assert(stones.size>=3&&[...stones].every(g=>g.attributes.position.count>=1000));
+ assert(stones.size>=3&&[...stones].every(g=>g.index.count>=1000&&g.attributes.position.count<g.index.count*.6),
+  'keep the tessellation of each stone, sharing vertices on smooth slopes');
  const [one,two]=stones;
  assert.notDeepEqual(one.attributes.position.array,two.attributes.position.array);
  loadScene('waste','lagoon');

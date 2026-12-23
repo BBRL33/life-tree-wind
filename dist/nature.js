@@ -190,19 +190,35 @@ export function createNature(T,compact){
   g.userData.walkRock=true;
   // Average normals across adjacent faces, retaining the creases where
   // bedding planes have fractured. The original polyhedron is unindexed.
-  const p=g.attributes.position,n=g.attributes.normal,groups=new Map(),keys=[];
+  const {position:p,normal:n,uv}=g.attributes,groups=new Map(),keys=[];
   for(let i=0;i<p.count;i++){
    const key=[p.getX(i),p.getY(i),p.getZ(i)].map(x=>Math.round(x*10000)).join(',');
-   if(!groups.has(key))groups.set(key,new T.Vector3());
-   const v=groups.get(key);v.x+=n.getX(i);v.y+=n.getY(i);v.z+=n.getZ(i);keys.push(v);
+   let corner=groups.get(key);
+   if(!corner)groups.set(key,corner={normal:new T.Vector3(),id:-1});
+   const v=corner.normal;v.x+=n.getX(i);v.y+=n.getY(i);v.z+=n.getZ(i);keys.push(corner);
   }
-  for(const v of groups.values())v.normalize();
-  const face=new T.Vector3();
+  for(const corner of groups.values())corner.normal.normalize();
+  const face=new T.Vector3(),pos=[],normals=[],tex=[],index=[];
   for(let i=0;i<p.count;i++){
+   const corner=keys[i],u=uv.getX(i),v=uv.getY(i);
    face.fromBufferAttribute(n,i);
-   if(face.dot(keys[i])>.62)face.lerp(keys[i],.78).normalize();
-   n.setXYZ(i,face.x,face.y,face.z);
+   const dot=face.dot(corner.normal);
+   // Share smooth corners only. Preserve the longitude seam and the
+   // separate normals on the two sides of a fracture.
+   if(dot>.90){
+    const j=corner.id;
+    if(j>=0&&Math.abs(tex[j*2]-u)<1e-5&&Math.abs(tex[j*2+1]-v)<1e-5){
+     index.push(j);continue;
+    }
+    if(j<0)corner.id=pos.length/3;
+    face.copy(corner.normal);
+   }else if(dot>.62)face.lerp(corner.normal,.78).normalize();
+   index.push(pos.length/3);pos.push(p.getX(i),p.getY(i),p.getZ(i));
+   normals.push(face.x,face.y,face.z);tex.push(u,v);
   }
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(tex,2));g.setIndex(index);
   return g;
  }
  const masonry=()=>displace(new T.BoxGeometry(1,1,1,4,4,4),1,true);

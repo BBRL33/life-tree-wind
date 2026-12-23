@@ -1,6 +1,43 @@
 // Living surfaces only. The fabrication meshes keep their measured dimensions.
 const tau=2*Math.PI;
 
+// Flowers are seen from both sides. Build a folded lamina for each petal
+// and share vertices along its central vein. The shader lights both faces.
+export function blossomShape(T){
+ const pos=[],color=[],index=[];
+ function vertex(x,y,z,r,g,b){
+  color.push(r,g,b);pos.push(x,y,z);return pos.length/3-1;
+ }
+ for(let i=0;i<5;i++){
+  const angle=tau*i/5+.045*Math.sin(17*i),s=Math.sin(angle),c=Math.cos(angle);
+  const lift=.52+.127*Math.sin(4*i),reach=.984+.065*Math.cos(11*i);
+  let prior;
+  // A narrow, warm throat, flared rim and a shallow notch at the tip.
+  for(const [v,width,ridge,tone] of [[.055,.049,0,.62],[.35,.169,.056,.87],[.69,.272,.096,1],[.91,.214,.051,1.14],[1,.079,.041,1.06]]){
+   const row=[-1,0,1].map(side=>{
+    const x=side*width+.037*v*v,d=reach*v-(side?0:ridge);
+    const y=.07+lift*v*v+.25*x*Math.sin(7*i)+Math.abs(side)*width*.32;
+    const t=tone*(side?1:.88);
+    return vertex(x*c+d*s,y,d*c-x*s,t*1.06,t*(.64+.39*v),t*(.73+.34*v));
+   });
+   if(prior)for(let k=0;k<2;k++)index.push(prior[k],row[k],prior[k+1],prior[k+1],row[k],row[k+1]);
+   prior=row;
+  }
+ }
+ // A raised pollen cushion and a shaded underside close the centre.
+ const top=vertex(0,.27,0,1.46,1.16,.41),bottom=vertex(0,-.049,0,.47,.29,.072);
+ for(let i=0;i<10;i++){
+  const a=tau*i/10;
+  vertex(.2*Math.sin(a),.12+.028*(i%2),.2*Math.cos(a),1.14,.57,.113);
+  const j=bottom+1+i,k=bottom+1+(i+1)%10;
+  index.push(top,j,k,bottom,k,j);
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(color,3));
+ g.setIndex(index);g.computeVertexNormals();return g;
+}
+
 // A small indexed mesh shared by every leaf of a species. The center vein
 // and the two margins follow different curves, even when seen edge-on.
 export function blade(T,name,outline){

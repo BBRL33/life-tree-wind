@@ -1,15 +1,15 @@
 import * as T from 'three';
-import {createHabitats} from './habitats.js?v=97';
-import {createLandmarks} from './landmarks.js?v=97';
-import {createMovingBodies} from './wildlife.js?v=97';
-import {routeFor,elevated,passage,tomb,transit,onLanding} from './woods-routes.js?v=97';
-import {sceneryFor,groundLife} from './woods-places.js?v=97';
-import {backdrop,outerTerrain,finishRoutes,trails} from './woods-scenery.js?v=97';
-import {doorViews,cavernShell} from './woods-passages.js?v=97';
-import {joinHabitats,cableLayout} from './woods-links.js?v=97';
-import {corridors,crossings,shapeCorridors,fallsCenter,lipHeight,reserved,buildCorridors} from './woods-corridors.js?v=97';
-import {iceShelf} from './woods-ice.js?v=97';
-import {makeSet} from './setkit.js?v=97';
+import {createHabitats} from './habitats.js?v=98';
+import {createLandmarks} from './landmarks.js?v=98';
+import {createMovingBodies} from './wildlife.js?v=98';
+import {routeFor,elevated,passage,tomb,transit,onLanding} from './woods-routes.js?v=98';
+import {sceneryFor,groundLife} from './woods-places.js?v=98';
+import {backdrop,outerTerrain,finishRoutes,trails} from './woods-scenery.js?v=98';
+import {doorViews,cavernShell} from './woods-passages.js?v=98';
+import {joinHabitats,cableLayout} from './woods-links.js?v=98';
+import {corridors,crossings,shapeCorridors,fallsCenter,lipHeight,reserved,buildCorridors} from './woods-corridors.js?v=98';
+import {iceShelf} from './woods-ice.js?v=98';
+import {makeSet} from './setkit.js?v=98';
 
 const {sin,cos,hypot,max,min,abs,PI}=Math,ss=T.MathUtils.smoothstep;
 const V=T.Vector3,C=T.Color;

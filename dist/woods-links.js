@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {builder} from './woods-routes.js?v=97';
-import {galleryNetwork} from './woods-galleries.js?v=97';
+import {builder} from './woods-routes.js?v=98';
+import {galleryNetwork} from './woods-galleries.js?v=98';
 
 const {min,max,abs,hypot,sin,cos,PI,round}=Math;
 const {smoothstep:ss,lerp}=T.MathUtils;

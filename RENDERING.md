@@ -40,3 +40,52 @@ In headless Chrome on one NVIDIA Lovelace system at 1000 × 736 with WebGPU High
 An intermediate build took about 30 ms between draws in Yellow Lines. Five lamp maps drew about 19 million triangles per frame, largely from dense foliage. Using the simplified plant shapes in those depth passes brought that scene back to 20 ms. Larger displays, integrated GPUs and scenes with different geometry can perform differently.
 
 Run `node tests/graphics.cjs` to check the render target lifecycle, pass dependencies, quality changes and small or odd-sized framebuffers. These checks exercise the allocation logic. Use the scenes above in a real browser to verify shader compilation and visual results.
+
+## Models and geometry
+
+### What to model
+
+At walking height, compare the gap between each tire and its fender in **Yellow Lines** with the much longer roof and quarter windows of the wagon in **The Orange Vest**. In **The Last Train**, approach a bench from the side. Check that the frame is open under the seat and that light catches the beveled slats.
+
+- **Silhouette and surface continuity.** [Google's geometry guide](https://developer.android.com/games/optimize/geometry) recommends spending triangles on outlines and managing hard edges through normals. [Ali Ismail's car modeling study](https://www.carbodydesign.com/article/59531-modeling-cars-in-polygons/) shows how a reflection reveals a break in an otherwise smooth panel. In [vehicles.js](dist/vehicles.js), the same wheel centers define both the tire profiles and the arch cutouts. The glass and pillars share a curved surface. Creases and gaskets get separate normals. Four cars reuse two body profiles. Within each car, parts are grouped into five finishes so every bolt or spoke does not add another draw call.
+- **Reusable details.** [Insomniac's Sunset Overdrive trim workflow](https://www.gdcvault.com/play/1022324/The-Ultimate-Trim-Texturing-Technique) standardizes how repeated edges and materials are built. Dodona's small procedural equivalent uses one board mesh and one mipmapped wood-grain texture across the bench seats, backs and bin staves. Iron supports and fasteners share batches. Existing scene placement and camera fading are preserved.
+- **Plant structure.** [Guerrilla's Horizon Zero Dawn vegetation talk](https://media.gdcvault.com/gdc2018/presentations/gilbert_sanders_between_tech_and.pdf#page=78) treats the detail of individual plant components separately. A blossom in [botany.js](dist/botany.js) now uses 87 vertices and 100 triangles. Five double-sided petal surfaces curl around a pollen center. The previous six closed spheres used 400 triangles. In The Second Moon, 8,937 flowers occupy the same positions with the same animation phases. The geometry for one full pass falls from 3,574,800 to 893,700 triangles.
+- **Spatial grouping.** A single batch for the entire outer reef made even distant colonies expensive. [The habitat builder](dist/habitats.js) groups the outer sponges in 18-unit cells, which the camera and shadow passes cull separately. Each level preserves the ten tube centers, tilt, height and open mouths. The closest point on a cell's bounding sphere determines its detail. A cell changes to medium beyond 12 units and returns to full detail inside 10. The far transition uses 32 and 28. The gap prevents repeated switching near a threshold. The extra cells increased camera draw calls in this view from 113 to 130.
+
+### How the geometry is stored
+
+[Meshoptimizer's indexing and quantization notes](https://meshoptimizer.org/) describe the tradeoff between vertex reuse, attribute seams and precision. [Nature.js](dist/nature.js) shares smooth rock corners that agree in position, UV and normal direction. It keeps the original triangle connectivity, sharp fractures and texture seam. The same points are available for Walk collision tests.
+
+In [the WebGPU uploader](dist/gpu-stage.js), positions and UVs retain their 32-bit precision. Normals use signed normalized 16-bit components. Vertex colors and growth distance use half floats. Together these occupy 36 bytes per vertex, down from 48. [WebGPU supports both index widths](https://developer.mozilla.org/en-US/docs/Web/API/GPURenderPassEncoder/setIndexBuffer). Short index buffers with an odd number of indices receive a padding word to satisfy the [four-byte upload alignment](https://www.w3.org/TR/webgpu/#dom-gpuqueue-writebuffer). Draw counts exclude that padding. WebGL shares the geometry improvements and uses its own buffer layout. Fabrication geometry is unchanged.
+
+### Measurements against 5fb9dc4
+
+Each row compares the opening camera of the same viewer example in Chrome at 1000 × 736 on WebGPU High. The first two columns count submitted triangles across the entire frame, including shadow maps, mirrors when present and full-screen passes. The final two columns estimate mesh vertex and index storage in MiB.
+
+| Example | Before, triangles | Revised, triangles | Before, MiB | Revised, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Yellow Lines | 11,894,407 | 8,417,019 | 3.58 | 2.80 |
+| The Room of Soft Clocks | 3,347,603 | 2,358,803 | 5.59 | 3.69 |
+| Ten Quiet Minutes | 8,871,467 | 4,624,469 | 10.80 | 7.06 |
+| The Bear in Act Two | 1,811,802 | 1,797,182 | 19.21 | 13.74 |
+| The Last Train | 7,531,379 | 5,910,323 | 4.55 | 3.05 |
+| The Second Moon | 10,967,456 | 5,605,256 | 12.01 | 8.05 |
+| The Tide Marks | 3,531,883 | 3,531,883 | 18.28 | 12.93 |
+| The Blue Poncho | 5,231,681 | 5,231,681 | 55.84 | 32.95 |
+
+For each draw, multiply vertex or index count by instance count and divide by three. For storage, count each distinct mesh geometry once under visible scene nodes before camera culling. Multiply its vertex count by the stride and add index bytes rounded up to a multiple of four. This estimate excludes textures, render targets, instance data, temporary buffers and driver overhead. These figures measure geometry cost. Frame rate also depends on lighting, pixel load, CPU work and device limits.
+
+### GPU time
+
+On the same machine, I temporarily enabled timestamp queries in a test copy of the renderer. The interval starts at the first compute pass and ends at the last composite pass. Each build ran twice per scene, with the build order reversed for the second run. Each run includes 90 samples after warm-up. Values are mean GPU milliseconds per frame. Lower values indicate less time on the GPU.
+
+| Example | Before, run 1 | Revised, run 1 | Before, run 2 | Revised, run 2 |
+| --- | ---: | ---: | ---: | ---: |
+| The Second Moon | 7.45 | 3.97 | 6.21 | 2.72 |
+| Ten Quiet Minutes | 4.75 | 3.36 | 4.73 | 3.02 |
+| Yellow Lines | 13.11 | 9.52 | 15.87 | 9.41 |
+| The Blue Poncho | 7.15 | 6.57 | 5.83 | 5.98 |
+
+Both runs favored the new models in the first three scenes. The waterfall results were mixed. Its clearest benefit is smaller buffers while retaining the rock silhouettes. These short tests on one GPU exclude CPU scene generation, frame pacing and display latency. The shipped app does not request timestamp access.
+
+Run `node tests/graphics.cjs` for buffer precision, padded and large indices, dynamic updates and flower budgets. Run `node tests/scene-layout.cjs` for reef transitions, vehicle placement and collision, stone detail and all example layouts.

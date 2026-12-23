@@ -419,7 +419,7 @@ const noise=(x,z)=>.47+.16*Math.sin(x*1.93+z)*Math.cos(z*.87);
    assert((p.x-span.x)*a.x+(p.z-span.z)*a.z< -1.6&&p.y>1.81,kind+' reaches the opposite bank');
   }
   const nature=sceneryNature;
-  const habitat=Function(source('habitats.js')+'\nreturn createHabitats;')();
+  const habitat=Function(source('vehicles.js')+'\n'+source('habitats.js')+'\nreturn createHabitats;')();
   const scenery=Function('T','createHabitats','clearFade',source('woods-places.js')+'\nreturn sceneryFor;')(T,habitat,()=>{});
   for(const [place,variant] of [['volcano','original'],['waste','refinery'],['waste','lagoon']]){
    const h={x:0,z:0,setting:{place,variant},site:{},phase:0,climate:{},id:variant};

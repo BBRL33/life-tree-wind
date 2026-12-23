@@ -1,10 +1,10 @@
-import {scene,field,finish} from './gpu-shaders.js?v=97';
+import {scene,field,finish} from './gpu-shaders.js?v=98';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
 const STRIDE=40;
 const vertexSlots=[
- {arrayStride:48,stepMode:'vertex',attributes:['float32x3','float32x3','float32x2','float32x4'].map((format,i)=>({format,shaderLocation:i,offset:[0,12,24,32][i]}))},
+ {arrayStride:36,stepMode:'vertex',attributes:['float32x3','snorm16x4','float32x2','float16x4'].map((format,i)=>({format,shaderLocation:i,offset:[0,12,20,28][i]}))},
  {arrayStride:96,stepMode:'instance',attributes:Array.from({length:6},(_,i)=>({format:'float32x4',shaderLocation:i+4,offset:i*16}))}
 ];
 export async function createStage(T,failed){
@@ -148,21 +148,36 @@ async function makeStage(T,d,failed){
   // The walker's jacket changes pose each frame. Keep its vertex buffer
   // and fixed index data resident when only the attributes change.
   const dynamic=p.usage===T.DynamicDrawUsage;
-  const reuse=dynamic&&cache?.data?.length===p.count*12&&cache.index===g.index&&cache.indexVersion===g.index?.version;
-  const data=reuse?cache.data:new Float32Array(p.count*12);
-  for(let i=0,k=0;i<p.count;i++,k+=12){
+  // Keep positions and UVs exact at terrain seams. Signed unit normals
+  // and HDR vertex tints are unpacked by the vertex fetch hardware.
+  const reuse=dynamic&&cache?.data?.length===p.count*9&&cache.index===g.index&&cache.indexVersion===g.index?.version;
+  const data=reuse?cache.data:new Float32Array(p.count*9);
+  const packed=new Int16Array(data.buffer),half=T.DataUtils.toHalfFloat;
+  const snorm=x=>Math.round(Math.min(1,Math.max(-1,x))*32767);
+  for(let i=0,k=0;i<p.count;i++,k+=9){
    data[k]=p.getX(i);data[k+1]=p.getY(i);data[k+2]=p.getZ(i);
-   data[k+3]=n?.getX(i)||0;data[k+4]=n?.getY(i)??1;data[k+5]=n?.getZ(i)||0;
-   data[k+6]=uv?.getX(i)||0;data[k+7]=uv?.getY(i)||0;
-   data[k+8]=c?.getX(i)??1;data[k+9]=c?.getY(i)??1;data[k+10]=c?.getZ(i)??1;
-   data[k+11]=s&&!s.isInstancedBufferAttribute?s.getX(i):0;
+   packed[2*k+6]=snorm(n?.getX(i)||0);packed[2*k+7]=snorm(n?.getY(i)??1);packed[2*k+8]=snorm(n?.getZ(i)||0);
+   data[k+5]=uv?.getX(i)||0;data[k+6]=uv?.getY(i)||0;
+   packed[2*k+14]=half(c?.getX(i)??1);packed[2*k+15]=half(c?.getY(i)??1);packed[2*k+16]=half(c?.getZ(i)??1);
+   packed[2*k+17]=s&&!s.isInstancedBufferAttribute?half(s.getX(i)):0;
   }
   if(reuse){
    d.queue.writeBuffer(cache.v,0,data);
    cache.rev=rev;cache.at=sequence;return cache;
   }
   cache?.v.destroy();cache?.indices?.destroy();
-  const record={v:upload(data,B.VERTEX),indices:g.index?upload(new Uint32Array(g.index.array),B.INDEX):null,rev,at:sequence};
+  const record={v:upload(data,B.VERTEX),indices:null,rev,at:sequence};
+  if(g.index){
+   // Keep the source width on the GPU. writeBuffer requires a whole
+   // number of four-byte words, even for an odd number of short indices.
+   const a=g.index.array,short=a.BYTES_PER_ELEMENT<=2;
+   let indices=a;
+   if(short&&(!(a instanceof Uint16Array)||a.length%2)){
+    indices=new Uint16Array(a.length+a.length%2);indices.set(a);
+   }
+   record.indexFormat=short?'uint16':'uint32';
+   record.indices=upload(indices,B.INDEX);
+  }
   if(dynamic)Object.assign(record,{data,index:g.index,indexVersion:g.index?.version});
   vertices.set(g,record);return record;
  }
@@ -440,7 +455,7 @@ async function makeStage(T,d,failed){
   function geometryDraw(pass,r,shape=null){
    pass.setBindGroup(1,r.bind,[r.offset]);pass.setVertexBuffer(0,shape?.v??r.mesh.v);pass.setVertexBuffer(1,r.inst);
    if(shape){pass.draw(24,r.num);return;}
-   if(r.mesh.indices){pass.setIndexBuffer(r.mesh.indices,'uint32');pass.drawIndexed(r.count,r.num,r.start);}
+   if(r.mesh.indices){pass.setIndexBuffer(r.mesh.indices,r.mesh.indexFormat);pass.drawIndexed(r.count,r.num,r.start);}
    else pass.draw(r.count,r.num,r.start);
   }
   if(activeSpots.length){

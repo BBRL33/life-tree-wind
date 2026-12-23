@@ -137,6 +137,47 @@ async function rendering(){
 
 async function assets(){
  const T=await fromSource(read('vendor/three/three.module.min.js'));
+ // Run the actual geometry upload code, including a dynamic normal
+ // change, odd short-index count and a mesh crossing the 16-bit limit.
+ const stage=read('gpu-stage.js');
+ const geometry=new Function('T',`
+  const vertices=new Map(),B={},sequence=1;
+  function upload(array){return {array:array.slice(),destroy(){}}}
+  const d={queue:{writeBuffer(buf,offset,array){buf.array.set(array)}}};
+  ${stage.slice(stage.indexOf(' function geometry(g){'),stage.indexOf(' const plain=upload'))}
+  return geometry;
+ `)(T);
+ const triangle=new T.BufferGeometry();
+ const p=new T.Float32BufferAttribute([1,2,3, 4,5,6, 7,8,9],3).setUsage(T.DynamicDrawUsage);
+ triangle.setAttribute('position',p);
+ const normals=new T.Float32BufferAttribute([-.6,.8,0, 0,1,0, 0,0,1],3);
+ triangle.setAttribute('normal',normals);
+ triangle.setAttribute('color',new T.Float32BufferAttribute([2,.5,.25, 1,1,1, 1,1,1],3));
+ triangle.setAttribute('uv',new T.Float32BufferAttribute([-.25,256.25, 0,1, 1,1],2));
+ triangle.setAttribute('aS',new T.Float32BufferAttribute([7.125,0,0],1));
+ triangle.setIndex([0,1,2]);
+ const record=geometry(triangle),raw=record.v.array;
+ assert.equal(record.indexFormat,'uint16');
+ assert.deepEqual([...record.indices.array],[0,1,2,0]);
+ assert.equal(triangle.index.count,3,'padding never adds a drawn index');
+ assert.equal(raw.byteLength,3*36);
+ const packed=new Int16Array(raw.buffer),half=new Uint16Array(raw.buffer);
+ assert.deepEqual([raw[0],raw[1],raw[2],raw[5],raw[6]],[1,2,3,-.25,256.25]);
+ assert(Math.abs(packed[6]/32767+.6)<.00002);
+ assert.deepEqual([...half.slice(14,18)].map(T.DataUtils.fromHalfFloat),[2,.5,.25,7.125]);
+ normals.setXYZ(0,1,0,0);normals.needsUpdate=true;
+ assert.equal(geometry(triangle),record);assert.equal(packed[6],32767);
+ const big=new T.BufferGeometry();
+ big.setAttribute('position',new T.BufferAttribute(new Float32Array(65537*3),3));
+ big.setIndex([0,1,65536]);
+ assert.equal(geometry(big).indexFormat,'uint32');
+ assert.equal(geometry(big).indices.array[2],65536);
+ const {blossomShape}=await fromSource(read('botany.js'));
+ const blossom=blossomShape(T);
+ assert(blossom.index.count<=300&&blossom.attributes.position.count<100);
+ assert(blossom.attributes.normal.array.every(Number.isFinite));
+ blossom.computeBoundingBox();
+ assert(blossom.boundingBox.min.x<-.82&&blossom.boundingBox.max.x>.82&&blossom.boundingBox.max.y>.5);
  const src=read('understory.js').replace('import.meta.url',JSON.stringify(pathToFileURL(path.join(folder,'understory.js')).href));
  const {decodePatch,layers,createUnderstory}=await fromSource(src);
  const mix={...layers('bamboo','autumn'),...layers('waterfall','spring')};
