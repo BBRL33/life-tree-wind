@@ -188,6 +188,31 @@ const moduleURL=code=>'data:text/javascript;base64,'+Buffer.from(code).toString(
   assert(flat>14&&drift*60/flat<.015,'hold contact through stance at '+speed);
   assert(high>(speed>3?.19:.055),'swing clears the floor');
  }
+ // Reproduce looking straight down in Walk. Forward is -Z. Compare
+ // against the eye as well as the hip so moving the rig alone can't
+ // hide a backward lean or an overextended step.
+ const neckJoint=mesh('Neck joint'),rightKnee=mesh('Right knee'),leftKnee=mesh('Left knee');
+ const leftHand=mesh('Left glove'),rightHand=mesh('Right glove');
+ for(const speed of [1.78,3.28,5.84]){
+  animate({dt:0});
+  let reach=-Infinity,kneeLead=-Infinity,counterSwing=0;
+  for(let frame=1;frame<=120;frame++){
+   const z=-speed*frame/60;
+   animate({pitch:-1.35,z,dz:-speed/60,pace:speed,travelPhase:(-z*Math.PI/(.395+.25*speed))%(2*Math.PI)});
+   if(frame<=30)continue;
+   assert(pos(pelvis).z-pos(neckJoint).z>(speed>3?.15:.07),'lean into forward motion');
+   reach=Math.max(reach,z-pos(right).z,z-pos(left).z);
+   const r=pos(rightKnee).z,l=pos(leftKnee).z,lead=z-Math.min(r,l);
+   if(lead>kneeLead){
+    kneeLead=lead;
+    counterSwing=(r<l?1:-1)*(pos(rightHand).z-pos(leftHand).z);
+   }
+  }
+  assert(reach<(speed>3?.04:.16)&&kneeLead<.045,'legs stay under the viewpoint at '+speed);
+  if(speed>3)assert(counterSwing>.1,'opposite hand leads at peak knee drive');
+ }
+ animate({dt:0});animate({pitch:-1.35,dz:3.28/60,pace:3.28},45);
+ assert(pos(neckJoint).z>pos(pelvis).z,'backpedalling releases the forward lean');
  animate({dt:0,footing:(x,z)=>-.2*z});
  assert(orientation(right).x>.18,'toe follows an uphill grade');
  animate({dt:0});

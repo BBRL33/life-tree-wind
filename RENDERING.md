@@ -15,12 +15,14 @@ To inspect the animation, open **The Last Train**, start **Walk**, then choose *
 
 ### Contact and camera checks
 
+For a first-person check, look all the way down during a jog and then hold Shift. The hips and spine lean forward with speed. As the leading knee rises, the opposite hand comes forward. The boot starts sweeping back just before contact. The camera stays independent of the animation, and looking down leaves the foot targets in place. On level ground, the running ankle should pass close to the vertical line below the eyes.
+
 Measured on December 23, 2026 with the old rig from `3b6907c` and the revised rig. For a fixed-speed, straight, level route, sample at 120 Hz for three seconds and discard the first second. Only compare consecutive frames where heel and toe are both within 14 mm of the ground. Sum the horizontal displacement of a fixed point midway along the sole and divide by the measured contact time.
 
 | Speed | Previous sole drift | Revised sole drift |
 | --- | ---: | ---: |
-| 3.28 m/s | 2.08 m/s | 0.0015 m/s |
-| 5.84 m/s | 1.65 m/s | 0.0019 m/s |
+| 3.28 m/s | 2.08 m/s | 0.0019 m/s |
+| 5.84 m/s | 1.65 m/s | 0.0016 m/s |
 
 These are measurements of the steady flat part of stance. The swing, heel roll, a sudden stop and turns on uneven terrain have different contact conditions. Shortening a step near a wall and reaching over a sharp ledge can still produce some visible movement.
 

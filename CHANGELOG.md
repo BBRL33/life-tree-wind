@@ -8,6 +8,7 @@ V5 is the default branch for Dodona. The first shared 3D world for Woods landed 
 
 - Walk now defaults to a brisk human pace. Enable **Jog by default** to restore the previous travel speed. Shift still sprints. Both the viewer and Woods use these controls.
 - Boots plant, roll off the toes and adjust to slopes. The hiker takes alternating steps on standing turns. The shoulders, hips and arms respond to acceleration, direction and pace. Raised urban tree beds support both feet.
+- Looking down during forward travel now shows the hiker leaning into each step. Boots land closer beneath the hips and the opposite arm comes forward as the knee rises.
 - Updated mouse and touch rotation, stair smoothing and camera lean. **View bobbing and lean** and **Reduce motion** control secondary camera effects. High and Ultra allow active first-person turns to follow the display refresh rate.
 - See the [motion study](RENDERING.md#first-person-movement) for references, measurements and test conditions.
 

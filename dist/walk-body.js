@@ -379,7 +379,10 @@ export function createWalkBody(T){
   const loading=Math.cos(2*phase-.46-1.14*run);
   const gait=moving*(1-air)*(1-swim),breathe=Math.sin(time*1.85);
   const downLook=smooth((-pitch-.42)/.92);
-  const crouch=Math.max(.177*compress,clamp(1.62+feet-eye,0,.115))+.027*Math.abs(braking);
+  const advancing=gait*Math.max(0,-travelZ)*smooth(speed/1.78);
+  // Loading already flexes the knee. Don't count the same motion again
+  // as a crouch when the eye dips with each footfall.
+  const crouch=Math.max(.177*compress,clamp(1.62+feet-eye-.03*advancing,0,.115))+.027*Math.abs(braking);
   const idle=(1-moving)*(1-air)*(1-swim)*(1-pivot);
   const shift=idle*(.013*Math.sin(.97*time)+.004*Math.sin(1.63*time));
   // Settle the pelvis toward the lower ankle on a bank. This leaves
@@ -392,26 +395,28 @@ export function createWalkBody(T){
   const sink=idle*clamp(feet-low-.006,0,.115);
   settle=dt?settle+(sink-settle)*damp(14):sink;
   const hipY=.948-crouch-settle-gait*(.064+.016*run+(.033+.022*run)*loading)-.142*swim+.003*breathe*idle;
-  // Allow room for the chin when looking down. The eyes lead the
-  // shoulders by a little more as the spine leans into a run.
-  const stanceZ=.142+(.043+.08*run)*gait+.18*swim+.04*tuck;
-  const back=stanceZ+.097*downLook;
+  // The eyes lead the hips in forward travel. Keep the *whole* stride
+  // under that moving pelvis, independent of where the player looks.
+  // At rest leave room to look down past the front of the jacket.
+  const stanceZ=.142+(.043+.08*run)*gait+(.074+.016*run+.025*sprint)*advancing+.18*swim+.04*tuck;
+  const back=stanceZ+(.097-.079*advancing)*downLook;
   const sway=(.028-.012*run)*gait*step+.012*pivot*Math.sin(pivotPhase)+shift;
   const face=clamp(wrap(yaw-hipYaw),-1.63,1.63);
   pelvis.position.set(sway+.092*downLook*Math.sin(face),hipY,back);
   const drive=tuck*lead*(.24+.76*airStride);
-  const lean=-.014*downLook+(.066+.087*run+.061*sprint)*travelZ*gait-.25*compress-.5*swim
+  const hinge=(.105+.062*run+.033*sprint+(.064+.084*run)*downLook)*advancing;
+  const lean=-.014*downLook-hinge+(.066+.087*run+.061*sprint)*travelZ*gait-.25*compress-.5*swim
    -(.12+.10*airStride)*tuck-.055*brace-.109*braking;
-  pelvis.rotation.set(-.062*compress-.044*tuck,-.088*gait*swing-.079*drive,-sway*.84+.27*turnLean,'YXZ');
+  pelvis.rotation.set(-.76*hinge-.062*compress-.044*tuck,-.088*gait*swing-.079*drive,-sway*.84+.27*turnLean,'YXZ');
   // Distribute the twist up the spine. The shoulders counter the pelvis
   // and the neck absorbs part of the remaining turn toward the camera.
   torsoQ.setFromEuler(sweep.set(lean+.009*idle*breathe,
    wrap(torsoYaw-hipYaw)-.113*swing*gait*travelZ+.016*idle*Math.sin(time*.81)+.17*drive+.042*steer,
    sway*.68+.046*drive+turnLean,'YXZ'));
   inverse.copy(pelvis.quaternion).invert().multiply(torsoQ);
-  lumbar.quaternion.identity().slerp(inverse,.34);
-  spine.quaternion.identity().slerp(inverse,.38);
-  chest.quaternion.identity().slerp(inverse,.28);
+  lumbar.quaternion.identity().slerp(inverse,.34+.16*advancing);
+  spine.quaternion.identity().slerp(inverse,.38-.08*advancing);
+  chest.quaternion.identity().slerp(inverse,.28-.08*advancing);
   chest.position.y=.145+.0035*breathe;
   headQ.setFromEuler(sweep.set(clamp(pitch,-1.16,1.06),
    wrap(torsoYaw-hipYaw)+clamp(wrap(yaw-torsoYaw),-limit,limit),0,'YXZ'));
@@ -419,22 +424,28 @@ export function createWalkBody(T){
   neck.quaternion.identity().slerp(inverse,.46);
   head.quaternion.identity().slerp(inverse,.54);
   if(swim>.001)inverse.copy(torsoQ).invert();
+  const stance=Math.min(.594,(.45-(.021+.022*run)*advancing)/stride);
+  const sweepLength=2*stance*stride;
+  const swingRate=advancing*Math.min(1.15,(1-stance)/stance);
+  // The opposite arm reaches forward with the rising knee, before
+  // heel strike. Let the forearm follow the shoulder through the swing.
+  const armPhase=phase-.12+.23*run+(.26+.49*run)*advancing;
   for(const l of limbs){
    const {s,arm,fore,hand,boot}=l;
    const t=(phase/TAU+(s<0?.5:0))%1;
-   const stance=Math.min(.594,.45/stride);
    const u=clamp((t-stance)/(1-stance),0,1);
    const raised=Math.sin(Math.PI*u),load=clamp(t/stance,0,1);
    const shuffle=l.shuffle;
-   const sweepLength=2*stance*stride;
-   const reach=(.425-(t<stance?load:1-smooth(u)))*sweepLength*gait;
-   const beat=s*Math.cos(phase-.12+.23*run);
+   // Land closer to the hips. A Hermite swing lets the boot start to
+   // sweep back before contact, then it tracks the ground at full speed.
+   const recovery=smooth(u)+swingRate*u*(1-u)*(2*u-1);
+   const reach=(.425-.025*run*advancing-(t<stance?load:1-recovery))*sweepLength*gait;
    const front=s*lead;
    const spread=.106+(sway-shift)*s*.25+.023*air+.05*swim;
    const sideStep=s*Math.max(-.034,s*travelX*reach*.55);
    const kneeLift=tuck*(.254+.066*airStride+front*(.034+.063*rise))+.045*air*(1-extension);
    const kick=run*gait*raised*(1-u)*Math.max(0,-travelZ);
-   const forward=reach*travelZ-.033+s*.021+.16*kick
+   const forward=reach*travelZ+(-.033+s*.021)*(1-advancing)+.19*kick
     +tuck*(.088-front*(.105+.156*airStride))-.081*front*brace;
    hip.copy(l.thigh.position).applyQuaternion(pelvis.quaternion).add(pelvis.position);
    ankle.set(s*spread+sideStep,0,stanceZ+forward+.4*swim);
@@ -499,7 +510,7 @@ export function createWalkBody(T){
    const along=pivotZ*(1-Math.cos(pitchFoot))+.091*Math.sin(pitchFoot);
    ankle.z+=along*Math.cos(toe);ankle.x+=along*Math.sin(toe);
    const sole=.092*Math.cos(pitchFoot)+pivotZ*Math.sin(pitchFoot);
-   const stepUp=raised*(.073+.065*run+.066*wet)*gait+.076*shuffle+(.21+.12*sprint)*kick;
+   const stepUp=raised*(.073+.065*run+.066*wet)*gait*(1-.58*run*advancing*u)+.076*shuffle+(.21+.12*sprint)*kick;
    ankle.y=sole+floor+stepUp+kneeLift+swim*(.26+.11*s*Math.sin(time*5.4));
    // Don't stretch a leg reaching down a bank. Roll onto the toe first.
    const span=Math.hypot(ankle.x-hip.x,ankle.z-hip.z);
@@ -511,15 +522,16 @@ export function createWalkBody(T){
    solve(l);
    // Opposite arm and leg swing. Tuck elbows for running, brace on
    // impact and scull outward with both hands in deep water.
-   const pump=beat*gait*(.39+.24*run+.19*sprint)*(-travelZ+.34*travelX);
+   const pump=s*Math.cos(armPhase)*gait*(.39+.24*run+.19*sprint)*(-travelZ+.34*travelX);
    const lift=tuck*(.63-.34*airStride-.67*front*airStride);
-   const shoulder=-.058-pump-.36*run*gait+lift+.23*brace+.32*compress+idle*.025*Math.sin(time*1.25+s)
+   const shoulder=-.058-pump-.36*run*gait+hinge+lift+.23*brace+.32*compress+idle*.025*Math.sin(time*1.25+s)
     -.13*braking+s*.09*steer;
    const outward=.103+.012*breathe+.045*gait+.32*tuck+.53*brace+.22*compress;
    l.clavicle.rotation.set(0,s*(.11*lift-.08*pump),s*(.19*tuck+.12*brace-.074*compress));
    arm.rotation.set(shoulder,-s*(.07+.2*swim),s*outward,'ZXY');
-   const trailing=s*Math.cos(phase-.52+.23*run);
-   fore.rotation.set(.238+gait*(.29+.77*run+.12*sprint-.17*trailing)+tuck*(.49+.22*rise-.21*front*airStride)
+   const trailing=s*Math.cos(armPhase-.4);
+   const curl=.105*run*advancing*(1-trailing);
+   fore.rotation.set(.238+gait*(.29+.77*run+.12*sprint-.17*trailing)+curl+tuck*(.49+.22*rise-.21*front*airStride)
     +.18*brace+.33*swim,0,-s*.079);
    hand.rotation.set(.026+.107*trailing*gait-.21*swim-.19*brace+.091*tuck,s*(.12+.15*tuck),-s*.06);
    if(swim>.001){

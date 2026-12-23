@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {gridSearch} from './woods-scenery.js?v=100';
+import {gridSearch} from './woods-scenery.js?v=101';
 
 const {abs,min,max,sin,cos,hypot,ceil,floor,PI}=Math;
 const {smoothstep:ss,lerp}=T.MathUtils;
