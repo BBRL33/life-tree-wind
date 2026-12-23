@@ -19,11 +19,37 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   const lane=cafe.g.getObjectByName('District road');
   assert(lane.material.userData.street&&lane.material.map.isDataTexture,'winter café roads retain their setts');
   assert(lane.count>=7,'staggered paving repeats at street scale');
+  const gravel=cafe.g.getObjectByName('District ballast').material.map;
+  assert(gravel.isDataTexture&&Math.abs(gravel.repeat.x*1.27-(woods?40:210))<1e-4,
+   'station gravel has the same scale on each track length');
+  const sleepers=cafe.g.getObjectByName('District wood');
+  sleepers.getMatrixAt(0,a);
+  const top=a.elements[13]+a.elements[5]/2;
+  const rails=cafe.g.children.find(m=>m.name==='District rail'&&m.geometry.type==='BoxGeometry');
+  let feet=0;
+  for(let i=0;i<rails.count;i++){
+   rails.getMatrixAt(i,a);
+   if(a.elements[0]>30&&Math.abs(a.elements[10]-.19)<.001){
+    assert(Math.abs(a.elements[13]-a.elements[5]/2-top)<1e-5,'rail foot sits on the ties');
+    feet++;
+   }
+  }
+  assert.equal(feet,2);
   cafe.dispose();
  }
  const summaries=[];
  for(const kind of ['town','city'])for(const compact of [false,true]){
   const s=build(kind,'european',{hazed:m=>m,compact}),meta=s.g.userData.settlement;
+  const tiles=s.g.getObjectByName('District ochre'),studs=s.g.getObjectByName('District studs');
+  assert.equal(studs.count,12*tiles.count);
+  assert(!studs.castShadow&&!tiles.castShadow);
+  assert(s.g.getObjectByName('Street leaf drifts').geometry.attributes.color.count>0);
+  for(let i=0;i<tiles.count;i++){
+   tiles.getMatrixAt(i,a);
+   const [x,y,z]=a.elements.slice(12,15).map(Math.abs);
+   if(kind==='town')assert(Math.abs(z-10.22)<2.6&&z>7.6&&Math.abs(y-.4365)<1e-5);
+   else assert((x<2&&z>6.4||z<2&&x>7.4)&&Math.abs(y-.144)<1e-5);
+  }
   if(kind==='city'){
    assert(meta.districts.length>100,'the skyline extends beyond nearby buildings');
    assert(meta.roads.some(r=>Math.abs(r.x)>65&&r.d>10),'outer blocks have cross streets');

@@ -4,6 +4,13 @@
 
 V5 is the default branch for Dodona. The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
 
+### Ground detail and motion · December 22, 2026
+
+- Forest undergrowth now gathers around logs, stones and fern patches. Deserts have small succulent colonies, and rock fragments collect on banks and stony slopes. Rebuilt both rock models in Blender and varied the grass silhouettes.
+- Closed gaps at street corners. Added tactile paving, lamp fittings, leaf drifts, gravel and track fasteners. Corrected the height of the rails over the sleepers.
+- WebGPU reuses buffers during motion and checks building and plant visibility independently for the camera, lights and reflections. Woods now selects plant detail in each habitat's local coordinates.
+- Across five moving-camera tests, new GPU buffer allocations dropped from 1,832 to 67. Median time between frames stayed at 20 ms. The [ground detail study](RENDERING.md#ground-detail-and-motion) covers measurements, tradeoffs and sources.
+
 ### Models and geometry · December 22, 2026
 
 - Rebuilt cars in Yellow Lines and The Orange Vest. Two body styles share parts, with open wheel arches, curved glass and collision shapes for the hood, cabin and rear deck. City and railway squares gained slatted benches with iron frames and matching bins. Five example thumbnails now show the changes.

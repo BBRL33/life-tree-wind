@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=98';
+import {scene,field,finish} from './gpu-shaders.js?v=99';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.
@@ -89,7 +89,30 @@ async function makeStage(T,d,failed){
  d.queue.writeTexture({texture:white},new Uint8Array([255,255,255,255]),{},[1,1]);
  const blank=white.createView();
  const textures=new Map(),vertices=new Map(),copies=new Map();
- let bindings=new Map(),indexBuffer,modelBuffer,models=new Float32Array(0),sequence=0;
+ const bindings=new Map(),frameGroups=new Map();
+ let indexBuffer,modelBuffer,models=new Float32Array(0),sequence=0;
+ // Keep the working set of a recent turn. Limit extra memory to offscreen
+ // resources and retire the oldest first. Live draws are never evicted.
+ function trimCache(){
+  const stale=[],limit=32*1024*1024;
+  let extra=0;
+  function consider(item,key,map){
+   if(item.at===sequence)return;
+   const size=item.bytes??item.buf?.size??(item.v.size+(item.indices?.size||0));
+   extra+=size;stale.push({map,key,item,size});
+  }
+  vertices.forEach((v,k)=>consider(v,k,vertices));
+  copies.forEach((v,k)=>consider(v,k,copies));
+  textures.forEach((v,k)=>consider(v,k,textures));
+  if(extra>limit)stale.sort((a,b)=>a.item.at-b.item.at);
+  for(const {map,key,item,size} of stale){
+   if(sequence-item.at<150&&extra<=limit)continue;
+   extra-=size;map.delete(key);
+   if(item.img){item.img.destroy();bindings.clear();frameGroups.clear();}
+   else if(item.buf)item.buf.destroy();
+   else{item.v.destroy();item.indices?.destroy();}
+  }
+ }
  // Render successively smaller mip levels on the device. This preserves
  // the spaces in the leaf atlas and filters stone detail at the horizon.
  const mip=await build(`
@@ -121,8 +144,8 @@ async function makeStage(T,d,failed){
    pass.setPipeline(pipe);pass.setBindGroup(0,group(pipe.getBindGroupLayout(0),[level(i-1),clamp]));pass.draw(3);pass.end();
   }
   d.queue.submit([encoder.finish()]);
-  if(prev){prev.img.destroy();bindings.clear();}
-  const data={img,view:img.createView(),at:sequence,version:tex.version};
+  if(prev){prev.img.destroy();bindings.clear();frameGroups.clear();}
+  const data={img,view:img.createView(),at:sequence,version:tex.version,bytes:Math.ceil(w*h*16/3)};
   textures.set(tex,data);return data.view;
  }
  function ensure(size){
@@ -131,7 +154,7 @@ async function makeStage(T,d,failed){
   for(let i=0;i<count;i++)offsets[i*64]=i;
   models=new Float32Array(count*STRIDE);
   indexBuffer?.destroy();modelBuffer?.destroy();
-  indexBuffer=upload(offsets,B.UNIFORM);modelBuffer=upload(models,B.STORAGE);bindings.clear();
+  indexBuffer=upload(offsets,B.UNIFORM);modelBuffer=upload(models,B.STORAGE);bindings.clear();frameGroups.clear();
  }
  function materialGroup(a,b){
   const va=view(a),vb=view(b);
@@ -143,15 +166,14 @@ async function makeStage(T,d,failed){
  function geometry(g){
   const {position:p,normal:n,uv,color:c,aS:s}=g.attributes;
   const cache=vertices.get(g);
-  const rev=p.version+(n?.version||0)+(c?.version||0)+(g.index?.version||0)+(uv?.version||0);
-  if(cache?.rev===rev){cache.at=sequence;return cache;}
-  // The walker's jacket changes pose each frame. Keep its vertex buffer
-  // and fixed index data resident when only the attributes change.
-  const dynamic=p.usage===T.DynamicDrawUsage;
+  const rev=p.version+(n?.version||0)+(c?.version||0)+(s?.version||0)+(uv?.version||0);
+  const reuse=cache?.count===p.count&&cache.index===g.index&&cache.indexVersion===g.index?.version;
+  if(reuse&&cache.rev===rev&&cache.position===p&&cache.normal===n&&cache.color===c&&cache.uv===uv&&cache.path===s){
+   cache.at=sequence;return cache;
+  }
   // Keep positions and UVs exact at terrain seams. Signed unit normals
   // and HDR vertex tints are unpacked by the vertex fetch hardware.
-  const reuse=dynamic&&cache?.data?.length===p.count*9&&cache.index===g.index&&cache.indexVersion===g.index?.version;
-  const data=reuse?cache.data:new Float32Array(p.count*9);
+  const data=reuse&&cache.data||new Float32Array(p.count*9);
   const packed=new Int16Array(data.buffer),half=T.DataUtils.toHalfFloat;
   const snorm=x=>Math.round(Math.min(1,Math.max(-1,x))*32767);
   for(let i=0,k=0;i<p.count;i++,k+=9){
@@ -161,12 +183,15 @@ async function makeStage(T,d,failed){
    packed[2*k+14]=half(c?.getX(i)??1);packed[2*k+15]=half(c?.getY(i)??1);packed[2*k+16]=half(c?.getZ(i)??1);
    packed[2*k+17]=s&&!s.isInstancedBufferAttribute?half(s.getX(i)):0;
   }
+  // Some living surfaces have static topology but animated positions,
+  // even when authored without a DynamicDrawUsage hint.
+  const record=reuse?cache:{v:upload(data,B.VERTEX),indices:null,count:p.count,index:g.index,indexVersion:g.index?.version};
+  Object.assign(record,{rev,at:sequence,position:p,normal:n,color:c,uv,path:s});
   if(reuse){
    d.queue.writeBuffer(cache.v,0,data);
-   cache.rev=rev;cache.at=sequence;return cache;
+   record.data=data;return record;
   }
   cache?.v.destroy();cache?.indices?.destroy();
-  const record={v:upload(data,B.VERTEX),indices:null,rev,at:sequence};
   if(g.index){
    // Keep the source width on the GPU. writeBuffer requires a whole
    // number of four-byte words, even for an odd number of short indices.
@@ -178,41 +203,44 @@ async function makeStage(T,d,failed){
    record.indexFormat=short?'uint16':'uint32';
    record.indices=upload(indices,B.INDEX);
   }
-  if(dynamic)Object.assign(record,{data,index:g.index,indexVersion:g.index?.version});
+  if(p.usage===T.DynamicDrawUsage)record.data=data;
   vertices.set(g,record);return record;
  }
  const plain=upload(new Float32Array([...identity,1,1,1,0,0,0,0,0]),B.VERTEX);
  function instances(o,num){
   if(!o.isInstancedMesh&&!o.isPoints&&!o.geometry.isInstancedBufferGeometry)return plain;
   const {position:p,aS:s,aLeaf:leaf,aSeed,seed,aCenter,aMotion}=o.geometry.attributes,mat=o.instanceMatrix,col=o.instanceColor;
-  const rev=(mat?.version||0)+(col?.version||0)+p.version+(aCenter?.version||0);
+  const meta=leaf||aSeed||seed;
+  const rev=(mat?.version||0)+(col?.version||0)+(o.isPoints?p.version:0)+(aCenter?.version||0)+
+   (aMotion?.version||0)+(meta?.version||0)+(s?.isInstancedBufferAttribute?s.version:0);
   const old=copies.get(o);
-  if(old?.rev===rev&&old.num===num){old.at=sequence;return old.buf;}
+  const point=o.isPoints?p:null,order=o.userData.patches?.order;
+  const same=old?.num===num&&old.mat===mat&&old.col===col&&old.meta===meta&&old.center===aCenter&&
+   old.motion===aMotion&&old.point===point&&old.s===s&&old.order===order;
+  if(same&&old.rev===rev){old.at=sequence;return old.buf;}
   // Airborne particles update in place. Put the center in the matrix's
   // translation and use the colour slot for velocity and edge fade.
-  const reuse=aCenter&&old?.num===num;
-  const data=reuse?old.data:new Float32Array(num*24);
-  for(let i=0,k=0;i<num;i++,k+=24){
+  const reuse=same&&old.data;
+  const data=reuse||new Float32Array(num*24);
+  for(let row=0,k=0;row<num;row++,k+=24){
+   const i=order?order[row]:row;
    if(aCenter){
-    if(!reuse){
-     data.set(identity,k);
-     for(let j=0;j<4;j++)data[k+20+j]=aSeed.array[4*i+j];
-    }
+    if(!reuse)data.set(identity,k);
+    if(!reuse||old.seedVersion!==aSeed.version)for(let j=0;j<4;j++)data[k+20+j]=aSeed.array[4*i+j];
     for(let j=0;j<3;j++)data[k+12+j]=aCenter.array[3*i+j];
     for(let j=0;j<4;j++)data[k+16+j]=aMotion.array[4*i+j];
     continue;
    }
-   if(mat)data.set(mat.array.subarray(16*i,16*i+16),k);
+   if(mat){for(let j=0;j<16;j++)data[k+j]=mat.array[i*16+j];}
    else{data.set(identity,k);if(o.isPoints){data[k+12]=p.getX(i);data[k+13]=p.getY(i);data[k+14]=p.getZ(i);}}
    data[k+16]=col?.getX(i)??1;data[k+17]=col?.getY(i)??1;data[k+18]=col?.getZ(i)??1;
    if(s?.isInstancedBufferAttribute)data[k+19]=s.getX(i);
-   const meta=leaf||aSeed||seed;
-   if(meta)data.set(meta.array.subarray(i*4,i*4+4),k+20);
+   if(meta)for(let j=0;j<4;j++)data[k+20+j]=meta.array[i*4+j];
   }
   let buf=old?.buf;
   if(buf&&old.num===num)d.queue.writeBuffer(buf,0,data);
   else{buf?.destroy();buf=upload(data,B.VERTEX);}
-  copies.set(o,{buf,num,rev,at:sequence,data:aCenter?data:null});return buf;
+  copies.set(o,{buf,num,rev,at:sequence,mat,col,meta,center:aCenter,motion:aMotion,point,s,order,seedVersion:aSeed?.version,data:aCenter||same?data:null});return buf;
  }
  let targets,ratio=1,running=false,raf=0,disposed=false,inFlight=0;
  function allocate(q,styleId){
@@ -277,6 +305,7 @@ async function makeStage(T,d,failed){
 
  const vp=new T.Matrix4(),inv=new T.Matrix4(),lightVP=new T.Matrix4(),mirrorVP=new T.Matrix4();
  const tmp=new T.Vector3(),frustum=new T.Frustum(),mirrorFrustum=new T.Frustum(),lightFrustum=new T.Frustum();
+ const blockBounds=new T.Box3();
  const xyz=(v,k=1)=>[v.r*k,v.g*k,v.b*k];
  function draw(stage){
   const {scene,camera,sun,hemi,sunDir,horizon,hazeU,env,G,U,F,A,K,W,BD,water,sky,backdrop,mirrorCam,
@@ -370,12 +399,16 @@ async function makeStage(T,d,failed){
   scene.traverseVisible(o=>{
    if(!(o.isMesh||o.isSprite||o.isPoints)||o.count===0)return;
    const loose=!o.frustumCulled||o.isPoints||o.isSprite;
-   const visible=loose||frustum.intersectsObject(o);
-   const cast=o.castShadow&&(loose||lightFrustum.intersectsObject(o));
-   const refl=water.visible&&o!==water&&(loose||mirrorFrustum.intersectsObject(o));
+   // A row of facades has a very wide bounding sphere. Use the actual
+   // baked block extents for each independent view and each streetlight.
+   const block=o.isInstancedMesh&&o.boundingBox&&(o.userData.groundCell||o.parent?.userData.architecture);
+   if(block)blockBounds.copy(o.boundingBox).applyMatrix4(o.matrixWorld);
+   const visible=loose||(block?frustum.intersectsBox(blockBounds):frustum.intersectsObject(o));
+   const cast=o.castShadow&&(loose||(block?lightFrustum.intersectsBox(blockBounds):lightFrustum.intersectsObject(o)));
+   const refl=water.visible&&o!==water&&(loose||(block?mirrorFrustum.intersectsBox(blockBounds):mirrorFrustum.intersectsObject(o)));
    let mask=0;
    if(o.castShadow&&o.isMesh)for(const spot of activeSpots){
-    if(loose||spot.frustum.intersectsObject(o))mask|=1<<spot.index;
+    if(loose||(block?spot.frustum.intersectsBox(blockBounds):spot.frustum.intersectsObject(o)))mask|=1<<spot.index;
    }
    if(mask)lampMasks.set(o,mask);
    if(!visible&&!cast&&!refl&&!mask)return;
@@ -448,14 +481,35 @@ async function makeStage(T,d,failed){
   }
   if(draws.length)d.queue.writeBuffer(modelBuffer,0,models,0,draws.length*STRIDE);
   const skyView=view(K.tSky.value),grainView=view(patina);
-  const globalFor=buffer=>group(global,[{buffer},{buffer:modelBuffer},sampler,wind,skyView,grainView]);
+  function globalFor(buffer){
+   const cached=frameGroups.get(buffer);
+   if(cached?.skyView===skyView&&cached.grainView===grainView)return cached.inputs;
+   const inputs=group(global,[{buffer},{buffer:modelBuffer},sampler,wind,skyView,grainView]);
+   frameGroups.set(buffer,{skyView,grainView,inputs});return inputs;
+  }
   const globals=globalFor(uniforms);
   const cmd=d.createCommandEncoder(),work=cmd.beginComputePass();
   work.setPipeline(compute);work.setBindGroup(0,windGroup);work.dispatchWorkgroups(32,32);work.end();
-  function geometryDraw(pass,r,shape=null){
+  function geometryDraw(pass,r,shape=null,view=null){
    pass.setBindGroup(1,r.bind,[r.offset]);pass.setVertexBuffer(0,shape?.v??r.mesh.v);pass.setVertexBuffer(1,r.inst);
    if(shape){pass.draw(24,r.num);return;}
-   if(r.mesh.indices){pass.setIndexBuffer(r.mesh.indices,r.mesh.indexFormat);pass.drawIndexed(r.count,r.num,r.start);}
+   if(r.mesh.indices){
+    pass.setIndexBuffer(r.mesh.indices,r.mesh.indexFormat);
+    const patches=r.o.userData.patches;
+    if(!patches||!view){pass.drawIndexed(r.count,r.num,r.start);return;}
+    // Merge adjacent cells. Every pass uses its own camera, including
+    // grass seen only through the water's reflection.
+    let first=0,count=0;
+    for(const cell of patches.cells){
+     if(view.intersectsBox(blockBounds.copy(cell.bounds).applyMatrix4(r.o.matrixWorld))){
+      if(!count)first=cell.first;
+      count+=cell.count;
+     }else if(count){
+      pass.drawIndexed(r.count,count,r.start,0,first);count=0;
+     }
+    }
+    if(count)pass.drawIndexed(r.count,count,r.start,0,first);
+   }
    else pass.draw(r.count,r.num,r.start);
   }
   if(activeSpots.length){
@@ -484,7 +538,7 @@ async function makeStage(T,d,failed){
     const pipe=mask==='cast'?pipes.depth:mask==='refl'?(r.alpha?pipes.mirrorAlpha:pipes.mirror):
      ms?(r.alpha?pipes.alpha4:pipes.solid4):r.alpha?pipes.alpha:pipes.solid;
     if(pipe!==last){pass.setPipeline(pipe);pass.setBindGroup(0,globals);pass.setBindGroup(2,passLight);last=pipe;}
-    geometryDraw(pass,r);
+    geometryDraw(pass,r,null,mask==='visible'?frustum:mask==='refl'?mirrorFrustum:lightFrustum);
    }
    pass.end();
    if(ms){
@@ -511,11 +565,7 @@ async function makeStage(T,d,failed){
   // backlog of camera positions. Explicit captures still draw immediately.
   inFlight++;
   d.queue.onSubmittedWorkDone().then(()=>inFlight--,error);
-  // An item can briefly leave both frusta. Retain its buffer for a few
-  // frames to avoid upload churn during orbit, then release it.
-  for(const [key,item] of vertices)if(sequence-item.at>5){vertices.delete(key);item.v.destroy();item.indices?.destroy();}
-  for(const [key,item] of copies)if(sequence-item.at>5){copies.delete(key);item.buf.destroy();}
-  for(const [key,item] of textures)if(sequence-item.at>12){textures.delete(key);item.img.destroy();bindings.clear();}
+  if(sequence%12===0)trimCache();
  }
  const error=e=>{if(!disposed)failed(e);};
  d.addEventListener('uncapturederror',e=>error(e.error));

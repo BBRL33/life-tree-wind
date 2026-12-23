@@ -715,6 +715,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const design=model.sample(),layout=model.layout(design);
  const voices=design.nodes.filter(n=>n.type==='leaf');
  const display={kinds:true,playing:2,selected:voices[0].id,score:{notes:new Map(voices.map(n=>[n.id,{depth:2}]))}};
+ // Woods creates each tree before it builds terrain. A season with
+ // fallen leaves must not require the editor's clearance map.
+ const args={...stageArgs,THREE:{...mockThree,DefaultLoadingManager:new THREE.LoadingManager()},
+  window:{TreeModel:model,TreeMusic:{score:()=>display.score}}};
+ const studio=new Function(...Object.keys(args),section('const app=window.LifeTree',' app.capture=()=>')+
+  '}return start();')(...Object.values(args));
+ const autumn={...design,tree:'maple',scene:{place:'forest',season:'autumn',placeBy:'you'}};
+ assert(studio.growTree(autumn,12000).model.children.length>0,'autumn Woods starts before terrain');
  Object.assign(stageArgs.window.LifeTree,{
   wind:()=>({speed:3,angle:0,gust:.5}),pulses:[],levels:new Map(),
   state:()=>({design,layout,scene:model.sceneOf(design),...display}),
@@ -787,6 +795,20 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   live.frame();
   assert(!live.plinth.visible&&!live.lawn.visible);
   const grass=live.grass,matrix=new THREE.Matrix4(),p=new THREE.Vector3();
+  const patches=grass.userData.patches;
+  if(grass.count>=2048){
+   assert.equal(patches.order.length,grass.count);
+   assert.equal(new Set(patches.order).size,grass.count);
+   let cursor=0;
+   for(const cell of patches.cells){
+    assert.equal(cell.first,cursor);
+    for(let j=0;j<cell.count;j++){
+     grass.getMatrixAt(patches.order[cursor++],matrix);
+     assert(cell.bounds.containsPoint(p.setFromMatrixPosition(matrix)));
+    }
+   }
+   assert.equal(cursor,grass.count,'every blade belongs to one contiguous patch');
+  }else assert(!patches);
   const rings=[0,0,0];
   for(let i=0;i<grass.count;i++){
    grass.getMatrixAt(i,matrix);p.setFromMatrixPosition(matrix);

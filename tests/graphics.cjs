@@ -167,6 +167,61 @@ async function assets(){
  assert.deepEqual([...half.slice(14,18)].map(T.DataUtils.fromHalfFloat),[2,.5,.25,7.125]);
  normals.setXYZ(0,1,0,0);normals.needsUpdate=true;
  assert.equal(geometry(triangle),record);assert.equal(packed[6],32767);
+ const stream=new T.BoxGeometry(),start=geometry(stream);
+ const vb=start.v,ib=start.indices;
+ stream.attributes.position.setX(0,3.25);stream.attributes.position.needsUpdate=true;
+ geometry(stream);
+ assert.equal(start.v.array[0],3.25,'stream static-hint position changes');
+ const next=stream.attributes.position.clone();next.setX(0,2.75);next.needsUpdate=true;
+ stream.setAttribute('position',next);
+ const changed=geometry(stream);
+ assert.equal(changed.v,vb);assert.equal(changed.indices,ib);assert.equal(vb.array[0],2.75);
+ stream.setIndex([0,1,2]);assert.notEqual(geometry(stream).indices,ib,'rebuild after a topology change');
+ const trim=new Function('vertices','copies','textures','bindings','frameGroups','sequence',
+  stage.slice(stage.indexOf(' function trimCache()'),stage.indexOf(' // Render successively'))+'trimCache();');
+ const dropped=[],buffer=(id,size)=>({size,destroy(){dropped.push(id);}});
+ const inactive=new Map([[1,{at:190,v:buffer('recent',8192)}],[2,{at:200,v:buffer('live',50000000)}]]);
+ const copies=new Map([[1,{at:49,buf:buffer('expired',16)}]]);
+ const images=new Map([[1,{at:95,img:buffer('old',0),bytes:32*1024*1024}]]);
+ const bindings=new Map([[1,1]]),globals=new Map([[1,1]]);
+ trim(inactive,copies,images,bindings,globals,200);
+ assert.deepEqual(dropped,['expired','old']);assert.equal(inactive.size,2);
+ assert.equal(bindings.size+globals.size,0,'drop stale texture views');
+ trim(inactive,copies,images,bindings,globals,342);
+ assert.deepEqual(dropped.slice(2),['recent','live'],'release previously visible data over budget');
+ const drawInstances=new Function('T',`
+  const plain=null,identity=new T.Matrix4().elements,copies=new Map(),sequence=1,B={};
+  let writes=0;
+  const upload=array=>({array:array.slice()}),d={queue:{writeBuffer(buf,offset,array){writes++;buf.array.set(array)}}};
+  ${stage.slice(stage.indexOf(' function instances(o,num)'),stage.indexOf(' let targets,ratio'))}
+  return (o,n=1)=>[instances(o,n).array,writes];
+ `)(T);
+ const moving=new T.InstancedMesh(stream,new T.MeshBasicMaterial(),1);
+ drawInstances(moving);next.needsUpdate=true;
+ assert.equal(drawInstances(moving)[1],0,'changing mesh vertices leaves the instance transform alone');
+ moving.setMatrixAt(0,new T.Matrix4().makeTranslation(3,4,5));moving.instanceMatrix.needsUpdate=true;
+ assert.equal(drawInstances(moving)[0][13],4);
+ const points=new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([1,0,0],3)));
+ drawInstances(points);
+ points.geometry.setAttribute('position',new T.Float32BufferAttribute([4,0,0],3));
+ assert.equal(drawInstances(points)[0][12],4,'replacing particle positions refreshes translations');
+ const shoots=new T.InstancedMesh(stream,new T.MeshBasicMaterial(),2);
+ shoots.setMatrixAt(1,new T.Matrix4().makeTranslation(7,0,0));
+ shoots.setColorAt(1,new T.Color(.2,.25,.5));
+ shoots.userData.patches={order:new Uint32Array([1,0])};
+ const reordered=drawInstances(shoots,2)[0];
+ assert.deepEqual([reordered[12],reordered[17],reordered[36]],[7,.25,0],'patches keep matching colours');
+ const submit=new Function('blockBounds',stage.slice(stage.indexOf('  function geometryDraw('),
+  stage.indexOf('  if(activeSpots.length){',stage.indexOf('  function geometryDraw(')))+'return geometryDraw;')(new T.Box3());
+ const calls=[],pass={setBindGroup(){},setVertexBuffer(){},setIndexBuffer(){},drawIndexed(...args){calls.push(args);}};
+ shoots.userData.patches.cells=[-4,0,1,4,2].map((x,i)=>({first:i*10,count:10,
+  bounds:new T.Box3(new T.Vector3(x,0,0),new T.Vector3(x+.2,1,1))}));
+ const rec={o:shoots,mesh:{indices:{}},count:24,start:0,num:50};
+ submit(pass,rec,null,{intersectsBox:b=>b.min.x>=0&&b.min.x<3});
+ assert.deepEqual(calls,[[24,20,0,0,10],[24,10,0,0,40]],'combine adjacent cells only');
+ calls.length=0;
+ submit(pass,rec,null,{intersectsBox:b=>b.min.x<0});
+ assert.deepEqual(calls,[[24,10,0,0,0]],'reflection has independent visibility');
  const big=new T.BufferGeometry();
  big.setAttribute('position',new T.BufferAttribute(new Float32Array(65537*3),3));
  big.setIndex([0,1,65536]);
@@ -232,6 +287,26 @@ async function assets(){
   floor.update(closest.boundingSphere.center);
   assert(closest.geometry.index.count>count);
   floor.update(new T.Vector3(0,0,100));assert.equal(closest.geometry.index.count,count);
+  land.position.set(120,2,70);land.rotation.y=1.7;
+  floor.update(floor.group.localToWorld(closest.boundingSphere.center.clone()));
+  assert(closest.geometry.index.count>count,'detail uses local distance in a transformed Woods habitat');
+  function checkFamily(name,limit){
+   const group=floor.group.getObjectByName(name),m=new T.Matrix4(),v=new T.Vector3();
+   assert(group?.count>0&&group.count<=limit,name+' has a bounded population');
+   assert(group.geometry.attributes.normal.array.every(Number.isFinite));
+   let near=false;
+   for(let i=0;i<group.count;i++){
+    group.getMatrixAt(i,m);v.setFromMatrixPosition(m);
+    assert(v.x>.5&&v.z>0&&Math.abs(v.y-v.x*.1)<1e-5,'each member has its own checked footing');
+    near||=v.length()<5;
+   }
+   assert(near,name+' has a nearby cluster');
+  }
+  checkFamily('Fungi',47);
+  await floor.build({...options,season:'winter'});assert(!floor.group.getObjectByName('Fungi'));
+  await floor.build({...options,place:'desert'});
+  checkFamily('Rosettes',80);checkFamily('Stone chips',240);
+  assert(!floor.group.getObjectByName('Fungi'));
   await floor.build(options);assert.deepEqual(snapshot(),initial,'same story, same layout');
   await floor.build({...options,place:'lake',rootRadius:.23,clearance:()=>true,
    soil:(x,z)=>{const r=Math.hypot(x,z);return {land:r<4,height:Math.min(0,3.96-r)};}});

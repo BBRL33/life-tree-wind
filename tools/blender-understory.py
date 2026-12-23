@@ -145,7 +145,15 @@ def rock(detail,variant):
         broad=noise.fractal(v.co*1.52+V((variant,3,7)),.87,2.2,4)
         seam=sin(11*y+1.3*x+.46*broad)
         scale=1+.16*broad+.031*seam
-        v.co=V((x*scale-.085*y,min(.71, y*scale+.029*seam)*.88,z*scale*.81))
+        # Clip at opposing beds instead of cutting every crown horizontally.
+        # The medium-frequency relief continues over each fracture face.
+        h=y*scale+.029*seam
+        if variant==6:
+            h=min(h,.56+.29*x-.13*z,.74-.44*x+.09*z)
+            v.co=V((x*scale-.18*y,(h+.093*broad)*.66,z*scale*.68+.08*x))
+        else:
+            h=min(h,.86-.22*x+.24*z,.95+.35*x-.13*z)
+            v.co=V((x*scale-.085*y,(h+.065*broad)*.87,z*scale*.86))
     bm.verts.ensure_lookup_table()
     bm.normal_update()
     for v in bm.verts:

@@ -89,3 +89,44 @@ On the same machine, I temporarily enabled timestamp queries in a test copy of t
 Both runs favored the new models in the first three scenes. The waterfall results were mixed. Its clearest benefit is smaller buffers while retaining the rock silhouettes. These short tests on one GPU exclude CPU scene generation, frame pacing and display latency. The shipped app does not request timestamp access.
 
 Run `node tests/graphics.cjs` for buffer precision, padded and large indices, dynamic updates and flower budgets. Run `node tests/scene-layout.cjs` for reef transitions, vehicle placement and collision, stone detail and all example layouts.
+
+## Ground detail and motion
+
+### Where details belong
+
+Start with a feature that changes where something else could grow or collect. A fallen log creates shelter and takes up space. A kerb channels runoff toward a grate. At walking height a few clustered clues make those relationships visible.
+
+- [Guerrilla's procedural placement talk](https://www.guerrilla-games.com/read/gpu-based-procedural-placement-in-horizon-zero-dawn) explains how authored rules can describe whole environments. [Lane and Prusinkiewicz](https://www.algorithmicbotany.org/papers/eco.gi2002.html) examine how distributions at several scales produce plant communities. Dodona chooses sites on the CPU when a story changes. It places logs and stones first, then samples plants near successful sites with separate seeded random streams. The gaps between clusters are deliberate. This is a visual approximation of habitat preferences.
+- [Epic's City Sample](https://dev.epicgames.com/documentation/unreal-engine/city-sample-project-unreal-engine-demonstration?lang=en-US) uses spatial data derived from the road network for other systems. Dodona uses its existing crossing, platform, lamp, bench and drain positions to place small features. The supports and the parts they hold share coordinates.
+- [Chrome's large scene guide](https://developer.chrome.com/docs/modern-web-guidance/guides/performance/large-scene-rendering) discusses choosing how to batch and cull repeated objects. Dodona groups static geometry at build time. Camera movement only needs to change which groups get drawn. The visibility checks run in JavaScript.
+
+| Area | Placement rule | How cost is limited |
+| --- | --- | --- |
+| Forest floor | Ferns gather near shelter. Mushroom colonies grow beside logs and damp vegetation outside winter. A log must fit at both ends. | One instanced mushroom mesh with up to 47 specimens at density 1, or 76 in autumn. |
+| Desert and rock | Succulents grow in uneven groups near stones. Chips of varying size collect along exposed edges. The granite and slate models have different sloping fracture planes. | Each new family shares a mesh. The budgets at density 1 are 80 rosettes and 240 chips. Blender bakes both stone resolutions offline. |
+| Banks and roots | Test the soil height, slope, water and available space for each small plant. Fallen leaves use two surface heights so they tilt with the ground. | Reserve some clusters for the near view without adding a second population. Give small chips contact through placement and shading. |
+| Street and station | Raised warning tiles meet the crosswalks and boarding area. Leaves lodge behind seat legs and beside gratings. Tie plates and bolts follow the actual rail gauge. | One mesh for street litter. Studs share a batch and skip shadow passes. The track bed uses a repeating gravel texture and hardware is concentrated near the platform. |
+
+### What happens during a turn
+
+In WebGPU, a large grass field uses one instance buffer in spatial order. The renderer tests up to 64 padded cells against each view and combines adjacent visible ranges. The reflection gets its own test. Small fields and WebGL keep one draw. Ground cover uses bounds that fit both detail levels, and its distance calculation includes parent transforms in Woods. Wide building batches have separate visibility tests for the camera, each lamp, the sun and the water.
+
+Animated geometry can overwrite its vertex buffer when the layout and index data still match. It can also keep the instance transforms when only the vertices move. Frame and lamp bindings survive until their resources change. Every 12 submissions the renderer checks inactive textures and buffers, retiring the oldest above an estimated 32 MiB inactive budget or after 150 unused frames. This trades some memory for fewer uploads when the camera turns back. The budget excludes visible resources, driver overhead and CPU storage.
+
+### Moving-camera comparison against ab9f29a
+
+Measured locally on December 22, 2026 in isolated Chrome, WebGPU High, 1000 × 736 viewport, at device scale 1. Each run warmed up for 12 frames and measured two 144-frame circuits. At angle `a = frame * pi / 72`, the camera followed `x = 2.5 + 5 sin(a)`, `z = 4.8 + 2 sin(2a)` at eye height with ground adjustment, looking six units ahead at twice the angular rate and 1.1 units down. The route stresses changes in visibility. It bypasses walking physics.
+
+Each pair shows the original value followed by the revised value. Buffer counts cover 288 frames. Draws and submitted triangles are per-frame averages across render passes, including reflections and shadows. CPU time covers the draw function. GPU timestamps bracket the first compute pass through final output. The 95th percentile (p95) shows the slower end of typical work. [WebGPU Fundamentals on timing](https://webgpufundamentals.org/webgpu/lessons/webgpu-timing.html) explains why these measures and frame cadence answer different questions.
+
+| Story | New buffers | Draws | Triangles, millions | CPU p95, ms | GPU p95, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| The Bear in Act Two | 188 → 18 | 410 → 412 | 1.77 → 1.58 | 1.7 → 1.8 | 5.37 → 4.59 |
+| Yellow Lines | 88 → 6 | 853 → 490 | 8.16 → 5.22 | 2.1 → 1.7 | 8.85 → 6.09 |
+| The Blue Poncho | 717 → 10 | 550 → 555 | 4.67 → 4.41 | 2.8 → 2.4 | 5.44 → 4.92 |
+| The Last Train | 72 → 6 | 790 → 483 | 5.60 → 3.14 | 2.2 → 1.7 | 5.96 → 4.33 |
+| Ten Quiet Minutes | 767 → 27 | 195 → 195 | 4.19 → 4.19 | 1.5 → 1.1 | 5.70 → 4.06 |
+
+The five routes created 67 buffers in total, down from 1,832. Median time between draw starts stayed at 20 ms. The final runs had no intervals above 28 ms. An intermediate forest run had one 79.9 ms interval, which did not recur in three repeats. GPU timing varies between runs, especially on the reef where submitted geometry barely changed. These short traces cover one machine and steady movement. They cannot predict startup time, display latency or rare stalls on other devices.
+
+Run `node tests/graphics.cjs`, `node tests/settlement.cjs`, `node tests/scene-layout.cjs` and `node tests/woods-world.cjs` to check placement, draw ranges, resource lifetimes and habitat connections. The timing instrumentation stays outside the shipped viewer.
