@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#edf1eb">
 <title>Dodona · Woods</title>
 <link rel="icon" type="image/svg+xml" href="/dodona.svg">
-<script src="appearance.js?v=101"></script>
-<link rel="stylesheet" href="pages.css?v=101">
-<link rel="stylesheet" href="appearance.css?v=101"><link rel="stylesheet" href="walk-menu.css?v=101">
-<link rel="stylesheet" href="woods-layout.css?v=101">
+<script src="appearance.js?v=102"></script>
+<link rel="stylesheet" href="pages.css?v=102">
+<link rel="stylesheet" href="appearance.css?v=102"><link rel="stylesheet" href="walk-menu.css?v=102">
+<link rel="stylesheet" href="woods-layout.css?v=102">
 </head>
 <body class="woods-page">
 <header class="page-nav">
@@ -84,13 +84,24 @@
    </section>
    <section>
     <h2>Listen together</h2>
-    <p>Playback starts with the selected tree and follows its connections.</p>
-    <div class="pair">
+    <p>Start with the selected tree and hear each connected story once.</p>
+    <label>Playback style<select id="listeningMode">
+     <option value="original">Each story’s own key and tempo</option>
+     <option value="shared">Shared key and tempo</option>
+    </select></label>
+    <div class="pair" id="sharedTuning" hidden>
      <label>Shared key<select id="key"></select></label>
      <label>Tempo (BPM)<input id="tempo" type="number" min="50" max="140"></label>
     </div>
+    <div id="listeningCard" hidden>
+     <strong id="listeningTitle" aria-live="polite"></strong>
+     <small id="players"></small>
+     <progress id="listeningProgress" aria-label="Story progress" max="1" value="0"></progress>
+     <span id="moment"></span>
+     <small id="upNext"></small>
+    </div>
     <button class="primary-action" id="play">Play conversation</button>
-    <button id="stop" hidden>Stop</button>
+    <div class="pair"><button id="skipStory" hidden>Next story</button><button id="stop" hidden>Stop</button></div>
    </section>
    <details><summary>3D print the connections</summary>
     <p>Download docking tiles and bridges for trees of the same print size. Arrange them in an open chain with two bridges per join. Printed pipes keep their original tuning.</p>
@@ -134,18 +145,18 @@
  </div>
  <div id="pauseSettings"></div>
 </dialog>
-<script src="music.js?v=101"></script>
-<script src="narrative.js?v=101"></script>
-<script src="model.js?v=101"></script>
-<script src="tree-art.js?v=101"></script>
-<script src="mesh.js?v=101"></script>
-<script src="fabrication.js?v=101"></script>
-<script src="woods.js?v=101"></script>
-<script src="library.js?v=101"></script>
+<script src="music.js?v=102"></script>
+<script src="narrative.js?v=102"></script>
+<script src="model.js?v=102"></script>
+<script src="tree-art.js?v=102"></script>
+<script src="mesh.js?v=102"></script>
+<script src="fabrication.js?v=102"></script>
+<script src="woods.js?v=102"></script>
+<script src="library.js?v=102"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
-<script type="module" src="player.js?v=101"></script>
-<script src="woods-examples.js?v=101"></script>
-<script src="woods-layout.js?v=101"></script>
-<script src="woods-app.js?v=101"></script>
+<script type="module" src="player.js?v=102"></script>
+<script src="woods-examples.js?v=102"></script>
+<script src="woods-layout.js?v=102"></script>
+<script src="woods-app.js?v=102"></script>
 </body>
 </html>

@@ -4,6 +4,12 @@
 
 V5 is the default branch for Dodona. The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
 
+### Listen together · December 24, 2026
+
+- Woods now preserves each story’s key, tempo and layout tuning by default. Shared playback remains available for collections with a common key and tempo.
+- The player shows the current story section, ensemble and next connection. It prepares the next entry while the current one plays and waits for playback to finish before advancing.
+- See [Woods playback](WOODS-LISTENING.md) for the example audit, design decisions and limits.
+
 ### First-person movement · December 23, 2026
 
 - Walk now defaults to a brisk human pace. Enable **Jog by default** to restore the previous travel speed. Shift still sprints. Both the viewer and Woods use these controls.

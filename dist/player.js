@@ -48,4 +48,11 @@ async function render(midi,{banks=[],seconds=60}={}){const rate=44100,off=new Of
 const wav=buffer=>new Blob([audioBufferToWav(buffer)],{type:'audio/wav'});
 // What is playing now, as a stream, for recording a video with its sound.
 const tap=()=>tapNode?tapNode.stream:null;
-window.TreePlayer={load,play,stop,level,render,wav,tap};
+// Warm only the next ensemble. Bank loads are shared with play(), which
+// retries failed preloads and owns cancellation and error reporting.
+function preload(banks=[]){return Promise.all(banks.filter(id=>Object.hasOwn(BANKS,id)).map(bank));}
+function position(){
+ if(!seq||seq.isLoading)return null;
+ return {seconds:Math.max(0,seq.currentTime),finished:seq.isFinished};
+}
+window.TreePlayer={load,play,stop,level,render,wav,tap,preload,position};

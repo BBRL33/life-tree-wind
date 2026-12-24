@@ -155,7 +155,21 @@ function add(w,design){const out=validate(w);if(out.trees.length>=12)throw Error
 function connect(w,from,to,meaning){return validate({...w,links:[...w.links,{from,to,meaning}]});}
 function remove(w,id){return validate({...w,trees:w.trees.filter(t=>t.id!==id),links:w.links.filter(l=>l.from!==id&&l.to!==id)});}
 function order(w,start){w=validate(w);if(!w.trees.length)return [];if(!w.trees.some(t=>t.id===start))start=w.trees[0].id;const seen=new Set(),out=[],visit=id=>{if(seen.has(id))return;seen.add(id);out.push(id);for(const l of w.links){if(l.from===id)visit(l.to);else if(l.to===id)visit(l.from);}};visit(start);return out;}
-// Digital transposition deliberately leaves every saved tree and printed pipe tuning intact.
-function conversation(w,start){w=validate(w);return order(w,start).map(id=>{const tree=w.trees.find(t=>t.id===id),design=M.validate(tree.design);design.music={...design.music,ensemble:Mu.settings(tree.design).ensemble,key:w.key,tempo:w.tempo};const score=Mu.score(design);return {id,title:design.title,score,seconds:Mu.seconds(score),midi:Mu.midiFile(score)};});}
-return {themes,region,layer,resolve,setting,background,sizes,point,fits,position,empty,validate,add,connect,remove,order,conversation};
+// Keep the editor's layout and tuning intact. Prepare only the scores
+// needed for playback, even in a twelve-tree collection.
+function playlist(w,start,shared=false){
+ w=validate(w);
+ return order(w,start).map(id=>{
+  const {design}=w.trees.find(t=>t.id===id);
+  const title=design.title,ensemble=Mu.settings(design).ensemble;
+  if(shared)design.music={...design.music,ensemble,key:w.key,tempo:w.tempo};
+  return {id,title,ensemble,prepare(){
+   const score=Mu.score(design,M.leafSteps(M.layout(design)));
+   return {id,title,score,seconds:Mu.seconds(score),midi:Mu.midiFile(score)};
+  }};
+ });
+}
+// Retain shared tuning for existing callers of the export API.
+function conversation(w,start){return playlist(w,start,true).map(item=>item.prepare());}
+return {themes,region,layer,resolve,setting,background,sizes,point,fits,position,empty,validate,add,connect,remove,order,playlist,conversation};
 });

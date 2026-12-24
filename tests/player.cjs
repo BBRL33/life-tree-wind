@@ -17,10 +17,32 @@ function harness({moduleGate=null}={}){const events=[],counts=new Map(),blocks=n
  // Stop also cancels a request that is still initializing the audio worklet.
  const moduleGate=deferred(),fresh=harness({moduleGate}),initial=fresh.player.play(fresh.ctx,Uint8Array.of(5));fresh.player.stop();moduleGate.resolve();assert.equal(await initial,false);assert(!fresh.events.some(e=>e.startsWith('play:')));
  // Exercise the actual Woods handler around deferred audio resume and an obsolete rejected load.
- const handler=fs.readFileSync(require.resolve('../dist/woods-app.js'),'utf8').split('\n').find(l=>l.startsWith("$('play').onclick=")),resume=deferred(),elements={play:{disabled:false},stop:{hidden:true},from:{value:'tree-1'}},notices=[],pending=[],state={token:0,timer:null,ctx:null,woods:{},console};let stops=0;
- Object.assign(state,{$:id=>elements[id],say:t=>notices.push(t),stop:()=>{state.token++;stops++;elements.play.disabled=false;elements.stop.hidden=true;},AudioContext:function(){this.resume=()=>resume.promise;},W:{conversation:()=>[{id:'tree-1',title:'Tree',midi:Uint8Array.of(1),score:{ensemble:'piano'},seconds:1}]},Mu:{ENSEMBLES:{piano:{banks:[]}}},TreePlayer:{play:()=>{const d=deferred();pending.push(d);return d.promise;}},document:{querySelectorAll:()=>[]},setTimeout:()=>1});state.window={TreePlayer:state.TreePlayer};vm.runInNewContext(handler,state);
+ const woodsCode=fs.readFileSync(require.resolve('../dist/woods-app.js'),'utf8');
+ const handler=woodsCode.slice(woodsCode.indexOf("$('play').onclick="),woodsCode.indexOf("$('stop').onclick="));
+ const resume=deferred(),elements={play:{disabled:false},stop:{hidden:true},from:{value:'tree-1'}},notices=[],pending=[],state={token:0,timer:null,ctx:null,woods:{links:[{from:'tree-1',to:'tree-2',meaning:'Old friends'}]},console};
+ let stops=0,tick,position=null,warm,loads=0;
+ const queue=['tree-1','tree-2'].map(id=>({id,title:id,ensemble:'piano',prepare(){
+  loads++;
+  return {id,title:id,midi:Uint8Array.of(1),score:{ensemble:'piano',bars:1,sections:[{label:'Homecoming'}]},seconds:4};
+ }}));
+ Object.assign(state,{$:id=>elements[id]??={},say:t=>notices.push(t),stop:()=>{state.token++;stops++;elements.play.disabled=false;elements.stop.hidden=true;},
+  AudioContext:function(){this.currentTime=0;this.resume=()=>resume.promise;},W:{playlist:()=>queue},
+  Mu:{ENSEMBLES:{piano:{banks:[]}},instrumentation:()=>'Piano',keyName:()=>'C',eighthAt:()=>0,depthAt:()=>0},
+  TreePlayer:{play:()=>{const d=deferred();pending.push(d);return d.promise;},position:()=>position,preload:async()=>{},stop(){}},
+  document:{querySelectorAll:()=>[]},clearTimeout(){},setTimeout:fn=>{tick=fn;return 1;}});
+ state.window={TreePlayer:state.TreePlayer,requestIdleCallback:fn=>{warm=fn;}};vm.runInNewContext(handler,state);
  const a=elements.play.onclick();assert(elements.play.disabled&&!elements.stop.hidden,'loading controls update before audio resume');state.stop();resume.resolve();await a;assert.equal(pending.length,0,'Stop during audio resume prevents starting the player');
  const b=elements.play.onclick();await new Promise(setImmediate);assert.equal(pending.length,1);state.stop();const c=elements.play.onclick();await new Promise(setImmediate);assert.equal(pending.length,2);pending[1].resolve(true);await c;const beforeStops=stops,beforeNotices=[...notices];pending[0].reject(Error('old load failed'));await b;assert.equal(stops,beforeStops,'a stale rejection cannot stop the new Woods performance');assert.deepEqual(notices,beforeNotices,'a stale error cannot replace the new status');
+ assert(elements.upNext.textContent.includes('Old friends'));
+ warm();assert.equal(loads,3);
+ position={seconds:2,finished:false};state.ctx.currentTime=20;tick();
+ assert.equal(elements.listeningProgress.value,.5);assert.equal(elements.moment.textContent,'Homecoming');
+ assert.equal(pending.length,2,'wall time alone cannot advance the story');
+ position={seconds:3,finished:true};tick();state.ctx.currentTime=20.8;tick();
+ assert.equal(pending.length,2,'keep the final rest');
+ state.ctx.currentTime=21.1;tick();assert.equal(pending.length,3);assert.equal(loads,3,'reuse the prepared story');
+ position=null;pending[2].resolve(true);await new Promise(setImmediate);
+ assert(elements.skipStory.hidden);state.stop();tick();assert.equal(pending.length,3);
  // The tree editor uses the same player, but also has an independently asynchronous ABC fallback and block preview.
  const app=fs.readFileSync(require.resolve('../dist/app.js'),'utf8'),between=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a))),editorCode=[between('async function engineFor(', '\nfunction setPlayButtons'),between('function stopPlay()', '\ndocument.querySelectorAll'),between("$('hearBlock').onclick=", "\n$('varyBlock')")].join('\n'),sampled=[],fallbacks=[],messages=[],hear={},editor={playToken:0,loadingPlay:false,playback:null,score:{measures:1,ensemble:'piano',notes:new Map([['n1',{at:16,bars:4,voice:0,depth:0,notes:[]}]]),chords:['I'],key:'C'},design:{},flapPlan:null,autoPlayed:false};let editorStops=0,cursorReveals=0;
  const abc={renderAbc:()=>[{}]},samplePlayer={play:()=>{const p=deferred();sampled.push(p);return p.promise;},stop:()=>{editorStops++;}},synth=()=>({starts:0,stops:0,start(){this.starts++;},stop(){this.stops++;}});

@@ -122,7 +122,7 @@ function mount(M,Mu,examples,leafIcon,select){
   preview.tabIndex=-1;photo.loading='lazy';photo.decoding='async';
   preview.append(photo);preview.onclick=()=>open.click();wrap.append(preview,where);
   function show(r){
-   photo.src='previews/'+r.ex.id+'.webp?v=101';
+   photo.src='previews/'+r.ex.id+'.webp?v=102';
    photo.alt=r.kind+' in '+r.setting+' · '+r.weather;
    preview.setAttribute('aria-label','Open '+r.ex.name);
    where.textContent=r.place;where.prepend(leafIcon(r.leaf));
@@ -201,7 +201,7 @@ function mount(M,Mu,examples,leafIcon,select){
     button.append(badge,el('strong','',item.name),el('span','example-detail',item.description));
     const cover=el('img','example-cover');
     cover.alt='';cover.loading='lazy';
-    cover.src='previews/'+(home?covers[item.id]:item.rows[0].ex.id)+'.webp?v=101';
+    cover.src='previews/'+(home?covers[item.id]:item.rows[0].ex.id)+'.webp?v=102';
     if(home)button.append(cover);else badge.replaceChildren(cover);
     if(ids[0]==='location')button.append(el('span','example-total',byPlace(item.rows).size+' places · '+item.rows.length+' stories'));
     button.onclick=()=>choose(item);list.append(button);
