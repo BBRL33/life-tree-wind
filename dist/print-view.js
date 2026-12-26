@@ -13,6 +13,7 @@ const colours={base:0x36564e,pipe:0xe8c99e,cap:0x987552,clip:0x497269,spray:0x81
 const materials=new Map(),normal=new V(),screen=new V();
 let renderer,orbit,shadow,worker,layout,stamp,revision=0,raf=0,ready=false,failed=false;
 let width,height,inset,focus,travel=0,last=0,dirty=true,scale=1;
+let solid,paint;
 const report=text=>{progress.textContent=text;progress.hidden=!text;};
 function setup(){
  renderer=new T.WebGLRenderer({antialias:true,alpha:true});
@@ -41,9 +42,11 @@ function setup(){
  canvas.onpointerdown=e=>{down=[e.clientX,e.clientY];};
  canvas.onclick=e=>{
   if(!ready||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
+  if(solid&&!solid.units)return;
   const r=canvas.getBoundingClientRect();
   ray.setFromCamera({x:2*(e.clientX-r.left)/width-1,y:1-2*(e.clientY-r.top)/height},camera);
   const hit=ray.intersectObjects(model.children,false)[0]?.object;
+  if(solid){if(hit)app.printSolid.choose(hit.userData.number);return;}
   app.select(hit?.userData.id??null);
  };
  canvas.onkeydown=e=>{
@@ -58,7 +61,7 @@ function setup(){
 }
 function material(kind){
  if(!materials.has(kind)){
-  const m=new T.MeshStandardMaterial({color:colours[kind],roughness:.65,metalness:.025});
+  const m=new T.MeshStandardMaterial({color:colours[kind]??0xffffff,roughness:.65,metalness:.025});
   materials.set(kind,m);
  }
  return materials.get(kind);
@@ -99,11 +102,53 @@ function addPart({points,indices,poses,kind}){
 }
 function reset(){
  worker?.terminate();worker=null;revision++;
+ solid=paint=undefined;
  for(const g of new Set(model.children.map(m=>m.geometry)))g.dispose();
  model.clear();markers.length=0;bounds.makeEmpty();ready=false;focus=null;
  get('printLabels').replaceChildren();
  get('printCaption').textContent='';
  renderer.clear();ctx.clearRect(0,0,overlay.width,overlay.height);
+}
+function drawSolid(state){
+ const selected=state.model?.units?.[state.part];
+ const current=selected||state.model;
+ if(stamp!=='solid'||current!==solid){
+  reset();stamp='solid';layout=null;
+  solid=current;
+  if(solid){
+   const {meta}=solid,[w,d,h]=meta.bounds,[x,y]=meta.lo||[0,0];
+   model.scale.setScalar(1);
+   for(const unit of solid.units||[solid]){
+    const positions=new T.BufferAttribute(unit.points,3);
+    unit.groups.forEach((indices,i)=>{
+     if(!indices.length)return;
+     const geo=new T.BufferGeometry();
+     geo.setAttribute('position',positions);
+     geo.setIndex(new T.BufferAttribute(indices,1));
+     geo.computeVertexNormals();
+     const part=new T.Mesh(geo,material('filament'+i));
+     part.userData.number=unit.meta.number;
+     part.rotation.x=-Math.PI/2;part.position.set(-x-w/2,solid.units?unit.meta.at:0,y+d/2);
+     model.add(part);
+    });
+   }
+   shadow.position.set(0,-.08,0);
+   shadow.scale.setScalar(Math.max(w,d,Math.min(h,w*1.4))/210);
+   bounds.setFromObject(model);
+   const title=selected?meta.file+' · '+meta.label:(meta.small?'Bonsai':'Full tree');
+   const method=selected?'':solid.units?' · '+solid.units.length+' modules':meta.separate?' · '+(meta.copies+2)+' pieces':' · Whole tree';
+   get('printCaption').textContent=title+' · '+h.toFixed(1)+' mm tall'+method;
+   report('');ready=true;fit();
+  }
+ }
+ if(!solid){report(state.message);return;}
+ if(paint!==state.colors){
+  paint=state.colors;
+  paint.forEach((c,i)=>material('filament'+i).color.set(c));
+  dirty=true;
+ }
+ orbit.update();
+ if(dirty){renderer.render(scene,camera);dirty=false;}
 }
 function finish(design){
  worker?.terminate();worker=null;
@@ -155,7 +200,7 @@ function build(st){
   step();
  }
  try{
-  worker=new Worker('print-worker.js?v=102');
+  worker=new Worker('print-worker.js?v=103');
   worker.onmessage=e=>receive(e.data);
   worker.onerror=e=>{e.preventDefault();fallback();};
   worker.postMessage(design);
@@ -225,6 +270,7 @@ function draw(now){
  if(now-last<30&&!dirty)return;
  const dt=Math.min(.1,(now-last)/1000);last=now;
  const st=app.state();
+ if(app.printSolid?.enabled)return drawSolid(app.printSolid);
  if(st.layout!==layout)build(st);
  if(!ready)return;
  orbit.update();

@@ -1,4 +1,33 @@
 /* Studio, shared with the read-only viewer. */
+#printChooser{padding:5px 5px 12px}
+#printCaption,#printProgress{background:var(--glass-solid);color:var(--ink)}
+#printChooser h2,#printChooser h3{margin:4px 3px 10px;color:var(--ink);font-size:17px;font-weight:550}
+#printChooser h3{border-top:1px solid var(--line);margin-top:16px;padding-top:15px;font-size:15px}
+.model-options{display:grid;gap:7px}
+.model-options button,.print-tabs button{font:inherit;color:var(--ink);border-radius:13px;transition:background .18s,border-color .18s}
+.model-options button{position:relative;padding:11px 24px 11px 12px;text-align:left;background:var(--field);border:1px solid var(--line)}
+.model-options button[aria-pressed=true]{border-color:var(--brand);background:var(--hover);color:var(--brand)}
+.model-options button[aria-pressed=true]::after{content:"";position:absolute;right:12px;top:17px;height:8px;width:8px;background:currentColor;border-radius:50%}
+.model-options button:hover,.filament:hover,.print-tabs button:hover{background:var(--hover)}
+.model-options strong,#treeStats strong{display:block;font-weight:550;font-size:14px}
+.model-options small,#treeStats span{display:block;font-size:12px;line-height:1.5;margin-top:2px;color:var(--ink-2)}
+.filament{display:flex;align-items:center;gap:10px;padding:5px;border-radius:10px;cursor:pointer;font-size:14px}
+.filament input[type=color]{width:34px;height:31px;cursor:pointer;background:transparent;padding:2px;border:1px solid var(--line);border-radius:10px}
+.filament input::-webkit-color-swatch-wrapper{padding:0}
+.filament input::-webkit-color-swatch{border:0;border-radius:7px}
+.filament input::-moz-color-swatch{border:0;border-radius:7px}
+.filament:has(input:disabled){opacity:.55}
+#treeSizing h2,#windSizing h2{margin:0 0 9px}
+.print-tabs{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:16px;background:var(--well);margin-top:14px}
+.print-tabs:has(#printByStory:not([hidden])){grid-template-columns:repeat(3,1fr)}
+#storyParts .field{margin-top:10px}
+#storyPiece{max-width:100%;text-overflow:ellipsis}
+.print-tabs button{padding:10px 3px;font-size:13px;line-height:1.3}
+.print-tabs button[aria-pressed=true]{background:var(--field);color:var(--brand);box-shadow:0 1px 4px #14241921;font-weight:550}
+#treeStats{padding:12px 14px;margin:12px 0;background:var(--hover);color:var(--ink);border-radius:14px;font-size:14px;font-variant-numeric:tabular-nums}
+#treeFiles .hint{line-height:1.55}
+#treeFiles .btn[hidden],#treeStatus:empty{display:none}
+@media(max-width:900px){body[data-mode=print] .dock{order:2}}
 :root{--dock-w:clamp(245px,20vw,292px)}
 .workspace-name .identity{flex:none;width:var(--dock-w)}
 #saveExit{height:44px;border-radius:24px;box-shadow:var(--float);white-space:nowrap;flex:none;font-weight:550}
