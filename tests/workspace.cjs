@@ -40,6 +40,8 @@ assert.equal(skipped,1);
 const D=require('../dist/diary'),app=read('app.js');
 // The same control follows real edits, including undo and reverting story text.
 const controlsById={switchTemplate:{},storyText:{value:'Draft'},exitLabel:{},pauseExit:{},undo:{},readyDownload:{},
+ discardExit:{},pauseDiscard:{},discardHint:{},cancelDiscard:{},confirmDiscard:{},viewMode:{},editMode:{},
+ discardDialog:{open:false,showModal(){this.open=true;},close(){this.open=false;}},
  saveExit:{querySelector:()=>({toggleAttribute(){}})}};
 const editor={$:id=>controlsById[id],sharedId:null,savedId:null,sourceExample:null,resident:null,saveDirty:false,exportUrl:null,
  design:{title:'Draft',nodes:[]},history:[],updateAll(){}};
@@ -50,6 +52,8 @@ function checkExit(dirty){
  assert.equal(editor.saveDirty,dirty);
  assert.equal(controlsById.exitLabel.textContent,dirty?'Save & exit':'Exit');
  assert.equal(controlsById.pauseExit.textContent,controlsById.exitLabel.textContent);
+ assert.equal(controlsById.discardExit.hidden,!dirty);
+ assert.equal(controlsById.pauseDiscard.hidden,!dirty);
 }
 editor.markSaved();checkExit(false);
 assert(controlsById.switchTemplate.hidden,'blank trees do not switch templates');
@@ -88,6 +92,26 @@ selectTemplate(nextTemplate);
 assert.equal(route,'/viewer?example=drift');assert(viewUpdated);checkExit(false);
 editor.viewer=false;selectTemplate({id:'skyline',name:'The Forty-Ninth Floor'});
 assert.equal(route,'/editor?example=skyline');assert.equal(editor.sourceExample,'skyline');checkExit(false);
+
+// Discard never calls the save path, even for a helper editing a shared tree.
+const departures=[];
+editor.location={replace:url=>departures.push(url)};
+vm.runInNewContext(app.slice(app.indexOf('function homeRoute()'),app.indexOf('function download(')),editor);
+for(const [example,id,resident,hint] of [['skyline',null,null,/template/],[null,null,null,/new tree/],
+ ['skyline',first,null,/saved tree/],[null,null,{},/saved tree/]]){
+ Object.assign(editor,{sourceExample:example,savedId:id,resident,sharedId:resident?'shared':null});
+ editor.markSaved();controlsById.storyText.value+='!';editor.dirty();checkExit(true);
+ editor.setSaving(true);controlsById.discardExit.onclick();
+ assert(!controlsById.discardDialog.open);assert(controlsById.pauseDiscard.disabled);
+ editor.setSaving(false);controlsById.discardExit.onclick();
+ assert(controlsById.discardDialog.open);assert.match(controlsById.discardHint.textContent,hint);
+ controlsById.cancelDiscard.onclick();checkExit(true);assert(!controlsById.discardDialog.open);
+ assert.equal(departures.length,0);
+ controlsById.pauseDiscard.onclick();controlsById.confirmDiscard.onclick();
+ assert.equal(editor.saveDirty,false,'confirmed discard bypasses the browser unload prompt');
+ assert.deepEqual(departures.splice(0),[resident?'/home?people':'/home']);
+ controlsById.discardDialog.close();
+}
 
 const startup={M,D,localStorage:storage,design:null};
 vm.runInNewContext(app.slice(app.indexOf('let kindToast'),app.indexOf('// ---- The scene:'))+

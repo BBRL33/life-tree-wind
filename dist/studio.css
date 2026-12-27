@@ -32,6 +32,21 @@
 .workspace-name .identity{flex:none;width:var(--dock-w)}
 #saveExit{height:44px;border-radius:24px;box-shadow:var(--float);white-space:nowrap;flex:none;font-weight:550}
 .workspace-actions{display:flex;align-items:center;gap:8px;flex:none}
+#discardExit{height:44px;color:var(--ink);font-size:14px;padding-inline:14px}
+#discardExit:hover{background:var(--glass-solid)}
+#pauseDiscard{grid-column:1/-1}
+#discardDialog{width:min(408px,calc(100vw - 32px));padding:22px}
+#discardDialog .subtle{margin:10px 0 20px;line-height:1.55}
+#discardDialog .dialog-foot{gap:10px;flex-wrap:wrap}
+@media(min-width:901px){
+ .workspace-name:has(#discardExit:not([hidden])) .identity{flex-shrink:1}
+}
+@media(max-width:1100px){
+ .bar #discardExit{font-size:13px;padding-inline:10px;height:42px}
+}
+@media(max-width:390px){
+ #discardDialog .btn{width:100%}
+}
 #switchTemplate{
  position:relative;display:flex;align-items:center;justify-content:center;gap:8px;
  height:44px;white-space:nowrap;padding:0 15px;border-radius:24px;
@@ -130,9 +145,11 @@
 @media(min-width:540px) and (max-width:740px){
  .bar .tools .mode-tools{width:186px}
 }
-@media(max-width:400px){
+@media(max-width:400px),(min-width:540px) and (max-width:610px){
  #saveExit{font-size:13px;padding-inline:11px}
  #saveExit .ic{display:none}
+}
+@media(max-width:400px){
  .bar .tools .cluster:first-child .text-btn{padding-inline:6px}
 }
 @media print{

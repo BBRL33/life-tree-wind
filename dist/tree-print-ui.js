@@ -98,7 +98,7 @@ window.TreePrintUI=function({edit,download,stem}){
    setTimeout(()=>local(action,run),20);
   }
   try{
-   if(action.design)worker=new Worker('tree-print-worker.js?v=104');
+   if(action.design)worker=new Worker('tree-print-worker.js?v=105');
    if(!worker)return fallback();
    worker.onerror=e=>{e.preventDefault();fallback();};
    worker.onmessage=e=>{if(run===job)receive(e.data);};
