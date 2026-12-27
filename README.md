@@ -31,6 +31,12 @@ Woods also exports a **docking prototype** for open chains of trees at the same 
 
 Additional regressions: `tests/narrative-and-woods.cjs`, `tests/reader-schema.cjs`, `tests/examples-analysis.cjs`, `tests/player.cjs`, `tests/fabrication.cjs`, and `tests/scene-layout.cjs`. The existing story corpus covers 60 stories in 240 tree/score combinations; the Arduino suite also compiles the actual Nano ESP32 sketch when the installed toolchain is available.
 
+## Story-based print geometry
+
+Open **Print → Why this tree has this shape** for an explanation tied to the reviewed story moments. In Whole tree and Bonsai, overlapping recurring threads form separate main limbs; turning points bend the trunk; pauses and voice endings have short, open branches; intensity controls reach. Moments occupy successive heights. Extra routing nodes and friendship voices do not count as extra story moments. Wording and node IDs do not seed the whole-tree silhouette. Existing saved stories use this geometry when their prints are regenerated.
+
+Story parts retain fixed joint positions for replacements: recurring threads share branch directions, turning points bend within their section, and intensity and endings change branch reach. They do not reproduce the Whole tree's continuous forks. All solid print modes use irregular raised bark and fewer flattened leaf blades. Their relief is part of the exported solid, including single-color STL. Geometry checks cover connectivity, closed surfaces, positive volume, material boundaries, bed fit and joint clearance; physical print quality and story recognition still need user testing.
+
 ## Interface
 
 Opening the site takes you to **My trees** at `/home`. Use **New tree** to write a story, browse examples, build by hand or import a design. Replay the introduction with **Tutorial**.

@@ -106,7 +106,63 @@ async function testModules(){
  assert.notDeepEqual(kit.units[4].points,replacement.units[4].points);
  console.log('PASS removable chapters, keyed geometry, replacement and calibration kit');
 }
+// Compare the occupied pixels of exported geometry, not random seeds or
+// vertex counts. Normalize all trees to the same height and center them.
+function silhouette(mesh,axis){
+ const {points:p,indices:ix,meta:{bounds:b}}=mesh,N=96,mask=new Uint8Array(N*N);
+ const screen=i=>[(p[i*3+axis]-b[axis]/2)/b[2]*(N/2)+N/2,p[i*3+2]/b[2]*(N-2)+1];
+ for(let i=0;i<ix.length;i+=3){
+  const a=screen(ix[i]),b=screen(ix[i+1]),c=screen(ix[i+2]);
+  const cross=(p,q,x,y)=>(q[0]-p[0])*(y-p[1])-(q[1]-p[1])*(x-p[0]);
+  if(Math.abs(cross(a,b,...c))<1e-8)continue;
+  const x0=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0]))),x1=Math.min(N-1,Math.ceil(Math.max(a[0],b[0],c[0])));
+  const y0=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1]))),y1=Math.min(N-1,Math.ceil(Math.max(a[1],b[1],c[1])));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const u=cross(a,b,x+.5,y+.5),v=cross(b,c,x+.5,y+.5),w=cross(c,a,x+.5,y+.5);
+   if((u>=0&&v>=0&&w>=0)||(u<=0&&v<=0&&w<=0))mask[y*N+x]=1;
+  }
+ }
+ return mask;
+}
+function testIdentity(){
+ // Exercise the existing story-to-design flow with controlled event metadata.
+ // These are test cases only; the site always uses the person's own story.
+ const designs=[0,1,2].map(scenario=>{
+  const d=M.plant({tree:'oak',stage:'adult'});
+  const entries=Array.from({length:8},(_,i)=>({
+   label:'Moment '+i,text:'Moment '+i,type:scenario===1&&i===3?'pause':'growth',
+   thread:String(scenario===2?i%2:scenario===1?Math.floor(i/2):0),
+   role:scenario===1&&[1,4,6].includes(i)?'turn':i===7?'resolution':'setup',
+   intensity:[1,2,2,3,3,3,2,2][i],bloom:'none'
+  }));
+  let seed=1;M.grow(d,entries,{node:null,port:0},()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296));
+  Object.assign(d.print,{shape:'bonsai',separate:false,modules:false});
+  return M.validate(d);
+ }),profiles=designs.map(T.identity);
+ assert.deepEqual(profiles.map(p=>p.events.length),[8,8,8]);
+ assert.deepEqual(profiles.map(p=>p.leaders.length),[0,0,2]);
+ assert.deepEqual(profiles.map(p=>p.turns.length),[0,3,0]);
+ assert(designs.every(d=>d.tree==='oak'&&d.stage==='adult'));
+ const models=designs.map(testTree),masks=models.map(m=>[silhouette(m,0),silhouette(m,1)]);
+ for(let a=0;a<3;a++)for(let b=a+1;b<3;b++){
+  const differences=masks[a].map((mask,view)=>{
+   let union=0,difference=0;
+   mask.forEach((pixel,i)=>{union+=pixel||masks[b][view][i];difference+=pixel!==masks[b][view][i];});
+   return difference/union;
+  });
+  assert(Math.min(...differences)>.15,'stories must differ in front and side silhouettes: '+differences);
+ }
+ const renamed=structuredClone(designs[0]);
+ renamed.nodes.forEach((n,i)=>{n.id='renamed-'+i;n.note='Same reviewed moment, different wording.';n.label='Reworded';});
+ assert.deepEqual(T.build(renamed).points,models[0].points,'wording and arbitrary IDs do not randomize the silhouette');
+ for(const d of designs){d.print.foliage=false;testTree(d);}
+ const changed=structuredClone(designs[2]);changed.nodes.forEach(n=>n.strand=0);
+ assert.equal(T.identity(changed).leaders.length,0,'removing parallel threads removes the fork');
+ assert.notDeepEqual(T.build(changed).points,T.build(designs[2]).points);
+ console.log('PASS story geometry: distinct front/side silhouettes, stable wording, thread-driven forks and bare geometry');
+}
 (async()=>{
+ testIdentity();
  await testModules();
  const d=M.sample();
  Object.assign(d.print,{shape:'bonsai',separate:false,colors:['#674325','#216444','#2a445b']});

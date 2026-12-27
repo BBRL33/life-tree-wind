@@ -1,5 +1,5 @@
 'use strict';
-importScripts('music.js?v=105','narrative.js?v=105','model.js?v=105','mesh.js?v=105','print-kit.js?v=105');
+importScripts('music.js?v=106','narrative.js?v=106','model.js?v=106','mesh.js?v=106','print-kit.js?v=106');
 self.onmessage=({data})=>{
  try{
   const parts=PrintKit.parts(data);

@@ -10,36 +10,93 @@ const tau=2*Math.PI, {sin,cos,sqrt,min,max,abs}=Math;
 const offset=(p,angle,r,dz)=>[p[0]+r*cos(angle),p[1]+r*sin(angle),p[2]+dz];
 const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 
+// Interpret reviewed moments, not the prose's hash or its word count. Routing
+// nodes and a friend's extra voice share a beat and must not count twice.
+function identity(d){
+ const events=chapters(d.nodes),threads=new Map();
+ for(const [i,e] of events.entries()){
+  const key=Number.isInteger(e.n.strand)?e.n.strand:0;
+  if(!threads.has(key))threads.set(key,{key,first:i,last:i,count:0});
+  const thread=threads.get(key);thread.last=i;thread.count++;
+  e.thread=key;e.height=.32+.60*i/max(1,events.length-1);
+ }
+ const recurring=[...threads.values()].filter(t=>t.count>1);
+ const leaders=recurring.filter(t=>recurring.some(o=>o!==t&&o.first<t.last&&t.first<o.last));
+ const turns=events.filter(e=>e.n.role==='turn');
+ const endings=events.filter(e=>['pause','leaf'].includes(e.n.type)&&threads.get(e.thread).last===events.indexOf(e));
+ const explanations=[leaders.length>1?
+  leaders.length+' recurring story threads form separate main limbs.':
+  'One main trunk carries the story; moments grow from bottom to top.'];
+ if(turns.length)explanations.push('Trunk bends mark '+turns.map(e=>'“'+e.label+'”').join(', ')+'.');
+ if(endings.length)explanations.push('Short, open branch ends mark '+endings.map(e=>'“'+e.label+'”').join(', ')+'.');
+ explanations.push('Higher-intensity moments reach farther. These are interpretations of the reviewed moments, not personality judgments.');
+ return {events,threads:[...threads.values()],leaders,turns,endings,explanations};
+}
+
+// Thick, pointed leaf blades, separated by air. Flattening belongs to the
+// solid field, so it survives STL export and is not just a preview texture.
+function leafSpray(tips,point,a,f,slender,rand){
+ const count=slender?5:4;
+ for(let j=0;j<count;j++){
+  const az=a+(j-(count-1)/2)*(slender?.64:1.05);
+  const L=(slender?10.5:11.5)*f*(.94+.12*rand());
+  const end=offset(point,az,L,(j%2?2.5:4)*f);
+  const mid=lerp(point,end,.48),r=(slender?2:3.1)*f;
+  tips.push({a:point,b:mid,r:max(1.3,1.25*f),s:r,flat:.55},
+   {a:mid,b:end,r,s:1.15,flat:.55});
+ }
+}
+
+function bark(wood,trunk,radius,phase=0,steps=36){
+ for(let k=0;k<steps;k++){
+  const t=k/steps,u=(k+1)/steps;
+  wood.push({a:trunk(t),b:trunk(u),r:radius(t),s:radius(u)});
+  for(let j=0;j<11;j++){
+   const ridge=v=>offset(trunk(v),tau*j/11+.15*sin(j*7+v*11+phase)+v*.5,radius(v)*.98,0);
+   const relief=v=>max(.48,min(1.35,radius(v)*.13))*(.75+.25*sin(j*13+v*17+phase)**2);
+   wood.push({a:ridge(t),b:ridge(u),r:relief(t),s:relief(u)});
+  }
+ }
+}
+
 function grow(d){
  const small=d.print.shape==='bonsai',species=d.tree,stage=M.growthStage(d);
  const separate=d.print.separate&&d.print.foliage!==false;
  const sp=M.TREES[species],young=stage==='sapling',old=stage==='dying';
  const conifer=['spruce','sequoia','cypress','pine','cedar','juniper'].includes(species);
  const palm=species==='palm',flat=['acacia','baobab','banyan','jacaranda'].includes(species);
- const story=d.nodes.filter(n=>n.type!=='branch');
+ const narrative=identity(d),story=narrative.events.map(e=>e.n);
  let seed=17;
- for(const c of species+JSON.stringify(d.nodes.map(n=>[n.type,n.strand,n.beat,n.seed,n.note,n.mirror])))
+ for(const c of species+JSON.stringify(story.map(n=>[n.type,n.strand,n.beat,n.intensity,n.role])))
   seed=Math.imul(seed^c.charCodeAt(0),16777619);
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const wood=[],tips=[],buds=[],twigs=new Map(),base=small?10:4,high=small?68:91;
  const sign=story[0]?.mirror?-1:1;
- const twist=(small?8+3*rand():palm?5:conifer?1.75:3+2*rand())*(old?1.16:1);
+ const twist=(small?3:palm?5:conifer?1.2:2)*(old?1.16:1);
  const width=(small?36:35)*(young?.79:1)*(.5+.58*sp.spread)*(separate?(conifer?1.32:1.12):1);
  const size=(small?6.5:5.2)*(young?.84:species==='baobab'?1.75:1);
  const curve=small?6.6+1.5*rand():4.7+1.8*rand();
- const trunk=t=>[sign*twist*(sin(t*curve)+.38*t)+(palm?12*t*t:0),
-  twist*.39*sin(8*t),base+high*t];
+ const trunk=t=>{
+  let x=sign*twist*(sin(t*curve)+.38*t)+(palm?12*t*t:0),y=twist*.39*sin(8*t);
+  narrative.turns.forEach((e,i)=>{
+   const f=max(0,min(1,(t-e.height+.09)/.23)),a=.35+i*2.15;
+   x+=cos(a)*11*f;y+=sin(a)*8*f;
+  });
+  return [x,y,base+high*t];
+ };
  const radius=t=>1.3+size*(1-t)**1.15+size*.58*Math.exp(-t*15);
  const limb=(a,b,r,s=r)=>wood.push({a,b,r,s});
- // Raised live veins follow the twist from the exposed roots into the bole.
- for(let i=0;i<28;i++){
-  const t=i/28,u=(i+1)/28;
-  limb(trunk(t),trunk(u),radius(t),radius(u));
-  for(let j=0;j<7;j++){
-   const vein=v=>offset(trunk(v),j*tau/7+v*2+.13*sin(j+v*9),radius(v)*.95,0);
-   limb(vein(t),vein(u),radius(t)*.21,radius(u)*.21);
-  }
- }
+ const divided=narrative.leaders.length>1;
+ bark(wood,t=>trunk(t*(divided?.29:1)),t=>radius(t*(divided?.29:1)));
+ const leaders=new Map();
+ if(divided)narrative.leaders.forEach((thread,i)=>{
+  const a=Math.PI+i*tau/narrative.leaders.length;
+  const end=.32+.60*thread.last/max(1,story.length-1);
+  const path=t=>offset(trunk(t),a,width*.65*max(0,(t-.26)/.74),0);
+  const r=t=>max(1.4,radius(t)*.75);
+  bark(wood,f=>path(.26+(end-.26)*f),f=>r(.26+(end-.26)*f),i);
+  leaders.set(thread.key,{path,a,end});
+ });
  const foot=small?30:24;
  for(let i=0;i<10;i++){
   const a=tau*(i+rand()*.55)/10,L=foot*(.60+rand()*.26)*(small?1-.21*abs(sin(a)):1);
@@ -54,21 +111,9 @@ function grow(d){
  function crown(p,a,f){
   // Always advance the same random sequence when hiding the canopy.
   buds.push(p);
-  const N=conifer?8:10;
-  const slender=conifer||sp.leaf==='narrow';
-  for(let j=0;j<N;j++){
-   const az=j*2.39996+a,e=j/(N-1);
-   const r=(slender?1.7:2.36)*f*(.86+.35*rand());
-   const length=(slender?9:8.6)*f*(.8+.44*rand());
-   const end=offset(p,az,(1-e*.63)*length,(.48+e*.51)*length);
-   end[0]+=cos(a)*length*.27;end[1]+=sin(a)*length*.27;
-   if(species==='willow')end[2]=p[2]+(e-.73)*length*1.55;
-   if(conifer)end[2]-=length*.18;
-   const middle=lerp(p,end,.58);
-   tips.push({a:p,b:middle,r:1.25,s:r},{a:middle,b:end,r,s:slender?.78:1.09});
-  }
+  leafSpray(tips,p,a,f,conifer||sp.leaf==='narrow',rand);
  }
- function shoot(start,a,L,H,thickness,node,top){
+ function shoot(start,a,L,H,thickness,node){
   const bend=(rand()-.5)*.75;
   const points=[start];
   for(let k=1;k<=5;k++){
@@ -78,7 +123,7 @@ function grow(d){
    limb(points[k-1],p,thickness-(thickness-1.25)*(k-1)/5,thickness-(thickness-1.25)*t);
    points.push(p);
   }
-  const bare=(old&&rand()<.48)||node.type==='failure'&&!top;
+  const bare=node.type==='pause'||node.type==='leaf';
   const count=separate?2:small?3:conifer?5:4;
   const scale=small?.92:1.07;
   if(!bare)crown(points[5],a,scale);
@@ -93,19 +138,24 @@ function grow(d){
    if(!bare&&(node.type!=='conflict'||j%2===0))crown(tip,dir,scale*(.77+.23*rand()));
   }
  }
- const N=(small?7:conifer?15:11)+(young?-2:min(3,Math.floor(story.length/6)));
+ const N=story.length;
  const az0=sign>0?Math.PI+.22:.16;
  for(let i=0;i<N;i++){
-  const node=story[Math.floor(i*story.length/N)]||{},u=i/N;
-  const t=palm?.93+.065*u:conifer?.28+.69*u:(small?.27:.37)+u*(small?.68:.56);
-  const a=az0+2.4*i+(rand()-.5)*.3;
+  const node=story[i],event=narrative.events[i],u=i/max(1,N-1);
+  const t=event.height,leader=leaders.get(event.thread)||leaders.values().next().value;
+  const lane=narrative.threads.findIndex(th=>th.key===event.thread);
+  const a=divided?leader.a+(i%2?-.65:.65):narrative.threads.length>1?az0+lane*2.4+(i%2?-.4:.4):az0+2.4*i;
   const reach=conifer?1-u*(separate?.57:.76):palm?.81:Math.sqrt(1-u**1.6);
-  const L=width*reach*(.8+.27*rand())*(node.role==='turn'?1.12:1);
+  const ending=['pause','leaf'].includes(node.type);
+  const strength=.65+.20*(node.intensity||2);
+  const L=width*max(.25,reach)*strength*(divided?.64:1)*(ending?.48:1);
   const H=palm&&!separate?-5-8*rand():conifer?9+4*rand():flat?(1-t)*high*.89:
    (small?13:18)+rand()*10+(node.role==='resolution'?4:node.type==='sadness'?-5:0);
-  shoot(trunk(t),a,L,H,max(1.85,radius(t)*.67),node,i===N-1);
+  const start=divided?leader.path(min(t,leader.end)):trunk(t);
+  shoot(start,a,L,ending?H*.25:H,max(1.85,radius(t)*.67),node);
  }
- crown(trunk(1),az0,1.15);
+ if(divided){for(const leader of leaders.values())crown(leader.path(leader.end),leader.a,1.05);}
+ else if(!['pause','leaf'].includes(story.at(-1)?.type))crown(trunk(1),az0,1.15);
  return {wood,tips:d.print.foliage===false?[]:tips,buds,twigs,base,foot,small};
 }
 
@@ -133,17 +183,17 @@ function field(tree){
  let shell;
  for(let n=0;n<shapes.length;n++){
   if(n===wood.length)shell=values.slice();
-  const {a,b,r,s}=shapes[n],smooth=n<wood.length?.78:.36;
+  const {a,b,r,s,flat=1}=shapes[n],smooth=n<wood.length?.35:.22;
   const margin=max(r,s)+1.45;
   const [x0,y0,z0]=a.map((v,i)=>max(0,Math.floor((min(v,b[i])-margin-origin[i])/step)));
   const [x1,y1,z1]=a.map((v,i)=>Math.ceil((max(v,b[i])+margin-origin[i])/step));
-  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],inv=1/(dx*dx+dy*dy+dz*dz||1);
+  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],inv=1/(dx*dx+dy*dy+(dz/flat)**2||1);
   for(let k=z0;k<=min(nz-1,z1);k++)for(let j=y0;j<=min(ny-1,y1);j++){
-   const y=origin[1]+step*j-a[1],z=origin[2]+step*k-a[2],dot=y*dy+z*dz;
+   const y=origin[1]+step*j-a[1],z=origin[2]+step*k-a[2],dot=y*dy+z*dz/(flat*flat);
    for(let i=x0,index=k*plane+j*nx+x0;i<=min(x1,nx-1);i++,index++){
     const x=origin[0]+step*i-a[0],t=max(0,min(1,(x*dx+dot)*inv));
     const u=x-t*dx,v=y-t*dy,w=z-t*dz;
-    const dist=sqrt(u*u+v*v+w*w)-r-t*(s-r);
+    const dist=sqrt(u*u+v*v+(w/flat)**2)-r-t*(s-r);
     const old=values[index],h=max(0,smooth-abs(dist-old));
     values[index]=min(dist,old)-h*h/(4*smooth);
    }
@@ -334,12 +384,7 @@ function separateTree(tree){
  const {wood,base,buds,twigs}=tree,seats=[];
  const pad=[],start=[0,0,.35];
  pad.push({a:start,b:[0,0,2.4],r:3.22,s:3.5});
- for(let j=0;j<18;j++){
-  const e=j/17,az=j*2.39996;
-  const end=offset(start,az,sqrt(1-e**1.6)*(7.05+.5*sin(j*71)),3.85+5.6*e+.93*cos(az));
-  const mid=lerp(start,end,.67);
-  pad.push({a:start,b:mid,r:1.8,s:2.35},{a:mid,b:end,r:2.35,s:1.08});
- }
+ leafSpray(pad,[0,0,2.4],0,.60,false,()=>.5);
  const tuft=surface(field({wood:pad,tips:[],clip:0,step:.48,foot:9,base:0}));
  function obstructs(segments,x,y,seat){
   for(const {a,b,r,s} of segments){
@@ -425,20 +470,16 @@ function storyStack(d){
   const lower=root?[0,0]:center(i),upper=top?center(i):center(i+1);
   const joint={socket:root?null:lower,post:top?null:upper,height:h,clearance:gap};
   const r0=root?17:radius(i),r1=top?2:radius(i+1);
-  const trunk=t=>[...lerp(lower,upper,t),h*t];
+  // Bends stay within a section; changing one memory leaves every shared
+  // key and socket in place, so an existing stack can still be repaired.
+  const bend=n.role==='turn'?5:0;
+  const trunk=t=>{const p=lerp(lower,upper,t);return [p[0]+bend*sin(Math.PI*t),p[1],h*t];};
   const girth=t=>r0*(1-t)+r1*t;
   let seed=23;
   for(const ch of [d.tree,i,n.type,n.strand,n.note,n.label,n.mirror].join('|'))seed=Math.imul(seed^ch.charCodeAt(0),16777619);
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const limb=(a,b,r,s=r)=>wood.push({a,b,r,s});
-  for(let k=0;k<8;k++){
-   const t=k/8,u=t+.125;
-   limb(trunk(t),trunk(u),girth(t),girth(u));
-   for(let j=0;j<7;j++){
-    const rib=f=>offset(trunk(f),tau*j/7+(i+f)*.68+.06*sin(f*Math.PI),girth(f)*.93,0);
-    limb(rib(t),rib(u),girth(t)*.19,girth(u)*.19);
-   }
-  }
+  bark(wood,trunk,girth,i,24);
   if(root){
    for(let k=0;k<11;k++){
     const a=k*tau/11+.15*rand();
@@ -455,19 +496,15 @@ function storyStack(d){
     .43+.61*max(0,sin((level-.14)*Math.PI*1.06))**.65;
    const spread=min(1.03,.72+.32*M.TREES[d.tree].spread);
    const limbs=top?5:count>=5&&level<.2&&!conifer?1:2;
-   const season=n.type==='failure'||n.type==='sadness'||n.type==='pause';
+   const season=n.type==='pause'||n.type==='leaf';
    const leaf=(point,a,f)=>{
     if(p.foliage===false)return;
-    for(let k=0;k<11;k++){
-     const az=a+k*2.4,e=k/11,L=(9+rand()*3)*f;
-     const end=offset(point,az,L*(1-.52*e),L*(.31+e*.58));
-     const mid=lerp(point,end,.55),r=(conifer?2.1:2.72)*f;
-     tips.push({a:point,b:mid,r:1.7,s:r},{a:mid,b:end,r,s:1.32});
-    }
+    leafSpray(tips,point,a,f,conifer,rand);
    };
    for(let j=0;j<limbs;j++){
-    const a=i*1.44+j*tau/limbs+.14*(rand()-.5)+(n.mirror?Math.PI:0);
-    const L=max(17,(size-17)*min(1,habit*spread)*(.86+.14*rand())*(j===1?.87:1));
+    const a=(Number.isInteger(n.strand)?n.strand*2.4:i*1.44)+j*tau/limbs+.20*sin(i)+(n.mirror?Math.PI:0);
+    const strength=.65+.20*(n.intensity||2);
+    const L=max(17,(size-17)*min(1,habit*spread*strength)*(.86+.14*rand())*(j===1?.87:1)*(season?.52:1));
     const start=trunk(.31+.07*rand());
     const long=L>=51,small=L<32;
     const fork=offset(start,a+.06,L*.48,(h-start[2])*(long?.51:.28));
@@ -507,7 +544,7 @@ function storyStack(d){
   }
  }
  return {units,meta:{modular:true,small:false,clearance:gap,separate:true,foliage:p.foliage!==false,
-  grams,lo,bounds:hi.map((v,i)=>v-lo[i]),count,twig:3.3}};
+  grams,lo,bounds:hi.map((v,i)=>v-lo[i]),count,twig:p.foliage!==false?1.265:3.3}};
 }
 
 function fitPair({meta}){
@@ -556,7 +593,7 @@ function build(design){
  // Approximate a thin skin plus sparse interior, capped at the solid volume.
  const grams=Math.ceil(min(volume,.95*area+.12*volume)*.00124);
  const meta={bounds,area,volume,grams,triangles:indices.length/3,small:tree.small,
-  twig:2.24*factor,foliage:!!groups[1].length,copies,separate:!!p.separate};
+  twig:(groups[1].length?1.265:2.24)*factor,foliage:!!groups[1].length,copies,separate:!!p.separate};
  return {points,indices,meta,groups};
 }
 function measure(points,indices){
@@ -690,5 +727,5 @@ function exportFile(model,{format,colors,part},progress){
   default:throw Error('Unknown print format.');
  }
 }
-return {build,stl,parts,threeMF,palette,labels,chapters,storyFiles,fitPair,exportFile};
+return {build,stl,parts,threeMF,palette,labels,chapters,identity,storyFiles,fitPair,exportFile};
 });

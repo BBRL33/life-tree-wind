@@ -98,7 +98,7 @@ window.TreePrintUI=function({edit,download,stem}){
    setTimeout(()=>local(action,run),20);
   }
   try{
-   if(action.design)worker=new Worker('tree-print-worker.js?v=105');
+   if(action.design)worker=new Worker('tree-print-worker.js?v=106');
    if(!worker)return fallback();
    worker.onerror=e=>{e.preventDefault();fallback();};
    worker.onmessage=e=>{if(run===job)receive(e.data);};
@@ -122,6 +122,12 @@ window.TreePrintUI=function({edit,download,stem}){
   if(!state.enabled){if(key)reset();return;}
   $('shapeName').textContent=small?'Bonsai':'Full tree';
   $('shapeInfo').textContent=modular?'One removable section per story moment. Each fits the printer separately. The stack can exceed the bed height.':small?'A smaller test print, up to 116 mm across its longest side.':'A display tree scaled to your printer, up to 310 mm tall.';
+  const meaning=S.identity(d),explanations=modular?[
+   'Moments stack from bottom to top. Branches in the same story thread share a direction.',
+   'Turning points bend within their section; ended moments have shorter branches. Higher-intensity moments reach farther.',
+   'Joints stay in place when you replace a moment. Choose Whole tree to see recurring threads as separate main limbs.'
+  ]:meaning.explanations;
+  $('treeIdentity').replaceChildren(...explanations.map(text=>{const p=document.createElement('p');p.textContent=text;return p;}));
   $('baseLabel').textContent='3 · '+S.labels(small)[2];
   $('solidLeaves').checked=p.foliage!==false;
   $('treeKit').hidden=!separate&&!modular;
