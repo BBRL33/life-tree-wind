@@ -460,6 +460,10 @@ function fit(notes){const out=[];let t=0;for(const n of notes){if(t>=8)break;con
 const modeOf=key=>KEYS[key].minor?'minor':'major',home=key=>KEYS[key].minor?'i':'I';
 function chordDef(name,key){return CHORDS[modeOf(key)][name];}
 function chordTones(name,key){const c=chordDef(name,key);return c?[0,2,4,...(c.seventh?[6]:[])].map(i=>mod7(c.root+i)):null;}
+function chordNotes(name,key){
+ const c=chordDef(name,key);
+ return chordTones(name,key).map(p=>({p,acc:c.alter?.[p]||0}));
+}
 function snap(step,tones){if(!tones)return step;for(let d=0;d<4;d++)for(const s of [step-d,step+d])if(tones.includes(mod7(s)))return s;return step;}
 function lastPitch(notes){for(let i=notes.length-1;i>=0;i--)if(notes[i].p!==null)return notes[i].p;return null;}
 // Thematic development: the same theme, transformed by what the moment meant.
@@ -2551,5 +2555,5 @@ function leafNotes(design){
  const s=score(design,new Map(),true),out=new Map();for(const n of design.nodes){const i=s.notes.get(n.id);if(n.type!=='leaf'||!i)continue;const last=[...i.notes].reverse().find(x=>x.p!==null);if(last)out.set(n.id,{p:last.p,acc:last.acc,edited:i.edited,key:s.key,hz:hz(last.p,last.acc,s.key)});}return out;}
 function measureAbc(notes,key,chord,program=-1){const seen=new Map();return `X:1\nM:4/4\nL:1/8\n${program>=0?`%%MIDI program ${program}\n`:''}K:${key}\n`+(chord?`"${chordName(chord,key)}"`:'')+notes.map(n=>abcNote(n,key,seen)).join(' ')+' |]';}
 const chordRoot=(name,key)=>{const c=chordDef(name,key),p=mod7(c.root+(c.bass||0));return (midi(p,c.alter?.[p]||0,key)%12+12)%12;};
-return {rng,performed,validLead,leadName,instrumentation,performanceNote,cultureOf,compositionOf,storyTheme,dramaticPlan,WEIGH,chordRoot,chordSteps:chordTones,chordOf,KEYS,keyName,ENSEMBLES,RANGE,MANNER,KIND,fitEnsemble,fitPhrase,FAMILY,LEADS,leadOf,namedLead,NAMED,MOTIFS,THEMES,TEMPLATES,settings,validNotes,validTheme,fit,score,abc,playAbc,midiFile,eighthAt,depthAt,seconds,secondsAt,leafNotes,measureAbc,label,midi,hz,chordName,lastPitch,develop};
+return {rng,performed,validLead,leadName,instrumentation,performanceNote,cultureOf,compositionOf,storyTheme,dramaticPlan,WEIGH,chordRoot,chordNotes,chordSteps:chordTones,chordOf,KEYS,keyName,ENSEMBLES,RANGE,MANNER,KIND,fitEnsemble,fitPhrase,FAMILY,LEADS,leadOf,namedLead,NAMED,MOTIFS,THEMES,TEMPLATES,settings,validNotes,validTheme,fit,score,abc,playAbc,midiFile,eighthAt,depthAt,seconds,secondsAt,leafNotes,measureAbc,label,midi,hz,chordName,lastPitch,develop};
 });

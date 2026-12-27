@@ -2,7 +2,69 @@
 const W=TreeWoods,M=TreeModel,Mu=TreeMusic,$=id=>document.getElementById(id),KEY='life-tree-woods-v1';let woods=W.empty(),token=0,timer=null,ctx=null;
 const say=t=>{$('status').textContent=t;};
 try{const stored=localStorage.getItem(KEY);if(stored)woods=W.validate(JSON.parse(stored));const pending=localStorage.getItem('life-tree-woods-pending');if(pending){woods=W.add(woods,JSON.parse(pending));localStorage.setItem(KEY,JSON.stringify(woods));localStorage.removeItem('life-tree-woods-pending');}}catch(e){say(e.message);}
-function stop(){window.woodsStage?.playing(null);token++;$('listeningCard').hidden=$('skipStory').hidden=true;$('skipStory').onclick=null;clearTimeout(timer);window.TreePlayer?.stop();$('play').disabled=!woods.trees.length;$('stop').hidden=true;document.querySelectorAll('.woods-tree').forEach(e=>e.classList.remove('active'));$('walkListen').textContent='Play stories';}
+let cancelComposition=null,playingIds=[],downloadScore=null;
+function highlight(ids){
+ playingIds=ids;
+ window.woodsStage?.playing(ids);
+ document.querySelectorAll('.woods-tree,.tree-pick').forEach(e=>{
+  const on=ids.includes(e.dataset.id);
+  e.classList.toggle(e.classList.contains('woods-tree')?'active':'sounding',on);
+ });
+}
+function stop(){
+ token++;cancelComposition?.();clearTimeout(timer);window.TreePlayer?.stop();highlight([]);
+ $('listeningCard').hidden=$('skipStory').hidden=true;$('skipStory').onclick=null;
+ $('play').disabled=!woods.trees.length;$('stop').hidden=true;
+ $('walkListen').textContent=$('play').textContent;
+}
+function listeningOptions(){
+ const mode=$('listeningMode').value,combined=mode==='together';
+ const count=combined?WoodsMusic.connected(woods,$('from').value).length:0;
+ $('sharedTuning').hidden=mode==='original';
+ $('play').textContent=combined?(count===1?'Play story':'Play together'):'Play in sequence';
+ if($('stop').hidden)$('walkListen').textContent=$('play').textContent;
+ $('listeningHint').textContent=combined?
+  count===1?'This tree plays solo. Connect another story to hear them together.':
+  count?(woods.links.length?count+' connected stories':'All '+count+' stories')+' share one piece. Their melodies trade places and shared memories inspire new themes.':
+  'Add two stories to hear their melodies together.':
+  mode==='original'?'Hear each connected story in its original key and tempo.':'Play the stories in order, all in the same key and tempo.';
+ $('woodsMidi').hidden=true;downloadScore=null;
+}
+function prepareTogether(start){
+ return new Promise((resolve,reject)=>{
+  let worker;
+  const dispose=()=>{worker?.terminate();cancelComposition=null;};
+  cancelComposition=()=>{dispose();resolve(null);};
+  function local(){
+   dispose();
+   try{resolve(WoodsMusic.compose(woods,start));}catch(e){reject(e);}
+  }
+  try{
+   worker=new Worker('woods-music-worker.js?v=104');
+   worker.onmessage=({data})=>{
+    dispose();
+    if(data.error)reject(Error(data.error));else resolve(data.item);
+   };
+   worker.onerror=e=>{e.preventDefault();local();};
+   worker.postMessage({woods,start});
+  }catch{local();}
+ });
+}
+function showSection(section,score){
+ highlight(section.ids);
+ const group=section.titles.length>4;
+ $('listeningTitle').textContent=group?section.titles.length+' trees together':section.titles.join(' + ');
+ $('players').textContent=[group?'Full ensemble':section.players.join(' · '),Mu.keyName(score.key),score.tempo+' BPM'].join(' · ');
+ $('listeningCard').dataset.shared=String(!!section.theme);
+ $('moment').textContent=[section.label,section.theme].filter(Boolean).join(' · ');
+ $('upNext').textContent=section.meaning||'';
+}
+$('woodsMidi').onclick=()=>{
+ if(!downloadScore)return;
+ const url=URL.createObjectURL(new Blob([downloadScore],{type:'audio/midi'})),a=document.createElement('a');
+ a.href=url;a.download=(woods.title||'Woods').replace(/[^\p{L}\p{N}-]+/gu,'-')+'-together.mid';
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
 function save(){stop();try{localStorage.setItem(KEY,JSON.stringify(woods));}catch{say('Browser storage is full. Export the woods file to keep these changes.');}render();}
 function element(tag,attrs,parent){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);parent.append(e);return e;}
 $('importTrees').onclick=()=>$('files').click();
@@ -30,7 +92,7 @@ async function openGrove(id){
   say('Planting the example woods…');
   await loadStories();
   woods=window.TreeWoodsExamples.build(id);worldView=true;save();
-  say('Select a tree and choose Walk to explore from there. Play conversation follows the connections.');
+  say('Select a tree to start walking or hear it play with its neighbors.');
  }catch(e){say(e.message);}
 }
 const layoutUI=setupWoodsLayout(()=>woods,next=>{
@@ -98,12 +160,13 @@ async function drawWorld(){
  if(!woods.trees.length){window.woodsStage?.clear();return;}
  if(!worldView){showRoutes(window.woodsStage?.routeMap(woods));return;}
  try{
-  stagePromise??=import('./woods-stage.js?v=103').then(m=>window.woodsStage=m.mount(selectTree));
+  stagePromise??=import('./woods-stage.js?v=104').then(m=>window.woodsStage=m.mount(selectTree));
   const stage=await stagePromise;
   if(revision!==renderId)return;
   await stage.update(woods);
   if(revision===renderId){
    stage.select($('from').value);
+   stage.playing(playingIds);
    showRoutes(stage.routeMap(woods));
   }
  }catch(error){
@@ -143,6 +206,7 @@ $('addLocal').onclick=()=>{
 try{$('addLocal').hidden=!DodonaLibrary.list().length;}catch{}
 function selectTree(id,zoom=true){
  $('from').value=id;
+ listeningOptions();
  window.woodsStage?.select(id,zoom);
  for(const b of $('trees').querySelectorAll('.tree-pick'))b.setAttribute('aria-pressed',String(b.dataset.id===id));
  if($('to').value===id&&woods.trees.length>1)$('to').value=woods.trees.find(t=>t.id!==id).id;
@@ -174,7 +238,7 @@ function render(){
  number.textContent=woods.trees.indexOf(tree)+1;name.textContent=tree.design.title;
  label.append(number,name);const remove=document.createElement('button');remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+tree.design.title);remove.onclick=()=>{if(confirm('Remove '+tree.design.title+' and its connections from these woods?')){woods=W.remove(woods,tree.id);save();say('Tree removed from the collection.');}};row.append(label,remove);$('trees').append(row);for(const id of ['from','to']){const o=document.createElement('option');o.value=tree.id;o.textContent=tree.design.title;$(id).append(o);}}
  if(woods.trees.some(t=>t.id===oldFrom))$('from').value=oldFrom;if(woods.trees.some(t=>t.id===oldTo))$('to').value=oldTo;else if(woods.trees.length>1)$('to').selectedIndex=1;
- if(n)selectTree($('from').value,false);
+ if(n)selectTree($('from').value,false);else listeningOptions();
  drawWorld();
 }
 for(const key of Object.keys(Mu.KEYS)){const o=document.createElement('option');o.value=key;o.textContent=Mu.keyName(key);$('key').append(o);}
@@ -183,9 +247,8 @@ $('connect').onclick=()=>{try{woods=W.connect(woods,$('from').value,$('to').valu
 $('files').onchange=async e=>{try{let next=woods;for(const file of e.target.files){if(file.size>2e6)throw Error('Use JSON files under 2 MB.');const v=JSON.parse(await file.text());if(v.format==='life-tree-woods'){if(e.target.files.length>1)throw Error('Open one woods file, or several individual tree files.');next=W.validate(v);if(!await canReplaceWoods('Replace these woods with the imported collection?'))return;}else next=W.add(next,v);}woods=next;save();say('Imported. Connect trees to include them in one conversation.');}catch(e){say('Import failed: '+e.message);}finally{e.target.value='';}};
 $('exportWoods').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(W.validate(woods),null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='our-woods.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('listeningMode').onchange=()=>{
- stop();
- $('sharedTuning').hidden=$('listeningMode').value!=='shared';
- say($('sharedTuning').hidden?'Each story keeps its own key and tempo.':'The shared settings apply only during playback.');
+ stop();listeningOptions();
+ say('Playback settings leave your original trees unchanged.');
 };
 $('play').onclick=async()=>{
  stop();
@@ -196,33 +259,43 @@ $('play').onclick=async()=>{
   if(!window.TreePlayer)throw Error('Instrument player is still loading. Try again.');
   ctx||=new AudioContext();await ctx.resume();
   if(mine!==token)return;
-  const queue=W.playlist(woods,$('from').value,$('listeningMode').value==='shared');
+  const startId=$('from').value,mode=$('listeningMode').value,combined=mode==='together';
+  const queue=combined?[{title:woods.title,prepare:()=>prepareTogether(startId)}]:W.playlist(woods,startId,mode==='shared');
   let prepared,current=-1;
   async function next(i){
    if(mine!==token||i<=current)return;
    current=i;
    clearTimeout(timer);
-   if(i===queue.length){stop();say('The conversation is complete.');return;}
+   if(i===queue.length){stop();say('The music has ended.');return;}
    const entry=queue[i],following=queue[i+1];
    $('skipStory').hidden=true;
    $('listeningCard').hidden=true;
-   say('Loading '+entry.title+'…');
+   say(combined?'Composing '+entry.title+'…':'Loading '+entry.title+'…');
    try{
-    const item=prepared?.id===entry.id?prepared:entry.prepare();
+    const item=prepared&&prepared.id===entry.id?prepared:await entry.prepare();
+    if(mine!==token||current!==i||!item)return;
     prepared=null;
     const {score}=item;
     if(!score.bars){if(!i&&!following)throw Error('Add a story to this tree first.');return next(i+1);}
-    const started=await TreePlayer.play(ctx,item.midi,{banks:Mu.ENSEMBLES[score.ensemble].banks});
+    if(item.together){
+     downloadScore=item.midi;$('woodsMidi').hidden=false;
+     say('Loading instruments…');
+    }
+    const started=await TreePlayer.play(ctx,item.midi,{banks:item.banks||Mu.ENSEMBLES[score.ensemble].banks});
     if(mine!==token||current!==i||started===false)return;
-    window.woodsStage?.playing(item.id);
-    document.querySelectorAll('.woods-tree').forEach(e=>e.classList.toggle('active',e.dataset.id===item.id));
-    const title=(i+1)+' of '+queue.length+' · '+item.title;
+    const title=combined?item.title:(i+1)+' of '+queue.length+' · '+item.title;
     say(title);
-    $('listeningTitle').textContent=title;
-    $('players').textContent=[Mu.instrumentation(score),Mu.keyName(score.key),score.tempo+' BPM'].join(' · ');
     $('listeningProgress').value=0;$('moment').textContent='';
     $('listeningCard').hidden=false;
-    $('upNext').textContent='Last story';
+    let currentSection=0;
+    if(item.together)showSection(score.sections[0],score);
+    else{
+     highlight([item.id]);
+     $('listeningCard').dataset.shared='false';
+     $('listeningTitle').textContent=title;
+     $('players').textContent=[Mu.instrumentation(score),Mu.keyName(score.key),score.tempo+' BPM'].join(' · ');
+     $('upNext').textContent=combined?'':'Last story';
+    }
     if(following){
      const link=woods.links.find(l=>(l.from===entry.id&&l.to===following.id)||(l.to===entry.id&&l.from===following.id));
      $('upNext').textContent=['Next · '+following.title,link?.meaning].filter(Boolean).join(' — ');
@@ -250,7 +323,9 @@ $('play').onclick=async()=>{
       const crest=score.dramaturgy?.active&&depth===score.dramaturgy.peak;
       const label=bar<score.intro?'Opening':bar>=score.coda?'Ending':
        section?(crest?'Climax · ':'')+section.label:'Theme returns';
-      if($('moment').textContent!==label)$('moment').textContent=label;
+      if(item.together){
+       if(section&&depth!==currentSection){currentSection=depth;showSection(section,score);}
+      }else if($('moment').textContent!==label)$('moment').textContent=label;
       $('listeningProgress').value=Math.min(1,t/item.seconds);
       if(pos.finished){
        release??=ctx.currentTime+Math.max(.65,item.seconds-t);
@@ -265,6 +340,6 @@ $('play').onclick=async()=>{
   await next(0);
  }catch(e){fail(e);}
 };
-$('stop').onclick=()=>{stop();say('Conversation stopped.');};addEventListener('pagehide',stop);render();
+$('stop').onclick=()=>{stop();say('Music stopped.');};addEventListener('pagehide',stop);render();
 $('dockKit').onclick=async()=>{const button=$('dockKit');button.disabled=true;try{if(!woods.trees.length)throw Error('Add at least one tree first.');const degree=new Map(woods.trees.map(t=>[t.id,0]));for(const l of woods.links){degree.set(l.from,degree.get(l.from)+1);degree.set(l.to,degree.get(l.to)+1);const a=woods.trees.find(t=>t.id===l.from),b=woods.trees.find(t=>t.id===l.to);if(M.scaleOf(a.design)!==M.scaleOf(b.design))throw Error('Connected docks must use the same print size. Change the individual tree sizes first.');}if([...degree.values()].some(n=>n>2))throw Error('The docking prototype supports chains. Use at most two connections per tree for this export.');const visited=new Set();for(const t of woods.trees){if(visited.has(t.id))continue;const group=W.order(woods,t.id);group.forEach(id=>visited.add(id));const edges=woods.links.filter(l=>group.includes(l.from)).length;if(edges>=group.length)throw Error('The docking prototype supports open chains. Disconnect one edge of each loop before exporting.');}
  say('Preparing docking tiles and bridges…');await new Promise(r=>setTimeout(r,30));const G=TreeMesh,F=TreeFabrication,counts=new Map();for(const t of woods.trees){const k=M.scaleOf(t.design);counts.set(k,(counts.get(k)||0)+1);}const files=[],parts=[],add=(name,field,qty)=>{const mesh=G.mesh(field,.8),check=G.check(mesh);if(!check.closed)throw Error('Dock mesh is not closed.');files.push({name:name+'.stl',data:G.stl(mesh,name)});parts.push({file:name+'.stl',bounds:check.bounds,printQuantity:qty,print:'Flat bottom down'});};for(const [k,n]of counts)add('dock-'+Math.round(k*100),G.groveDockField(k),n);if(woods.links.length)add('bridge',G.groveBridgeField(),woods.links.length*2);const printer=Object.fromEntries(['bedX','bedY','bedZ'].map(k=>[k,Math.min(...woods.trees.map(t=>t.design.print[k]))])),plan=F.pack(parts,printer);if(plan.issues.length)throw Error(plan.issues[0]);const instructions=`WOODS DOCKING PROTOTYPE — not physically tested\n\nPrint the quantities in print-plan.json, flat at 100% slicer scale. Tiles cradle existing root-base parts; they do not lock a tall tree upright. Secure the complete installation to a supporting board.\n\nArrange each connected component as a straight chain, adjacent tile edges touching. Two bridges span each joined edge. Use four M3 bolts, washers and nuts per connection. Seat the nuts in the underside hex pockets; M3 x 8 mm is a starting size to check against the actual stack. Do not connect air channels or power rails through these docks. Mixed-size linked tiles, loops and branching graphs are not supported by this prototype.\n\nPrint and test two tiles and two bridges first. Verify hole clearance, base fit, fastener length and tip resistance before making the full set. Printed pipe pitch is unchanged; browser transposition does not retune hardware.\n\n${woods.links.map(l=>woods.trees.find(t=>t.id===l.from).design.title+' <-> '+woods.trees.find(t=>t.id===l.to).design.title).join('\n')}\n`;files.push({name:'READ-ME.txt',data:instructions},{name:'print-plan.json',data:JSON.stringify(plan,null,2)},{name:'print-plates.svg',data:F.svg(plan)},{name:'woods.json',data:JSON.stringify(woods,null,2)});const url=URL.createObjectURL(new Blob([G.zip(files)],{type:'application/zip'})),a=document.createElement('a');a.href=url;a.download='woods-docking-prototype.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say(`Docking prototype: ${plan.pieceCount} pieces, ${plan.plates.length} plates. Start with a two-tile fit test.`);}catch(e){say('Dock export: '+e.message);}finally{button.disabled=false;}};

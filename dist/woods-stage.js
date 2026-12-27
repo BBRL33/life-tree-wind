@@ -1,12 +1,12 @@
 import * as T from 'three';
-import {createWoodsStudio} from './scene3d.js?v=103';
-import {arrange,buildWorld,landscape,palette} from './woods-world.js?v=103';
+import {createWoodsStudio} from './scene3d.js?v=104';
+import {arrange,buildWorld,landscape,palette} from './woods-world.js?v=104';
 
-import {createWalker,collectWalkShapes} from './walk.js?v=103';
-import {createWalkBody} from './walk-body.js?v=103';
-import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=103';
-import {sharedLayout} from './woods-links.js?v=103';
-import {entryFor} from './woods-routes.js?v=103';
+import {createWalker,collectWalkShapes} from './walk.js?v=104';
+import {createWalkBody} from './walk-body.js?v=104';
+import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=104';
+import {sharedLayout} from './woods-links.js?v=104';
+import {entryFor} from './woods-routes.js?v=104';
 
 const $=id=>document.getElementById(id),V=T.Vector3;
 const turn=()=>new Promise(resolve=>setTimeout(resolve,0));
@@ -30,7 +30,7 @@ export function mount(selectTree){
  const studio=createWoodsStudio(woodsQuality());
  const {renderer,scene,camera,controls,sun,canvas}=studio;
  const host=$('woodsWorld'),pins=$('grovePins'),loading=$('woodsLoading');
- let seats=[],world=new T.Group(),links=new T.Group(),selection=null,sounding=null;
+ let seats=[],world=new T.Group(),links=new T.Group(),selection=null,sounding=[];
  let previousKey=null,serial=0,shown=!host.hidden,inView=true,raf=0,dirty=true;
  let ticks=[],elapsed=0,last=0,span=6,range=14,center=new V(),size=new V();
  let motion=!window.DodonaUI.reduced();
@@ -138,20 +138,20 @@ export function mount(selectTree){
  });
 
  function caption(){
-  const seat=area||seats.find(s=>s.id===(sounding||selection))||seats[0];
+  const seat=area||seats.find(s=>s.id===(sounding[0]||selection))||seats[0];
   if(!seat)return;
   const s=seat.setting,m=window.TreeModel;
   const variant=!['original','detail'].includes(s.variant)&&m.VARIANTS[s.place]?.[s.variant];
-  $('groveTitle').textContent=(sounding===seat.id?'Playing · ':'')+seat.title;
+  $('groveTitle').textContent=(sounding.includes(seat.id)?'Playing · ':'')+seat.title;
   const where=seat.direct?null:seat.stop?seat.stop.name:seat.palette?.reef?'lake shore':seat.palette?.inside?'passage':null;
   const context=host.classList.contains('submerged')?'Underwater':seat.direct&&field.label!==(variant||m.PLACES[s.place]?.name)?field.label:where&&!area?'Walk from the '+where:m.SEASONS?.[s.season]?.name||s.season;
   $('grovePlace').textContent=[m.TREES[seat.kind]?.name,variant||m.PLACES[s.place]?.name,context].join(' · ');
   for(const t of seats){
    t.pin.setAttribute('aria-pressed',String(t.id===selection));
-   t.pin.classList.toggle('sounding',t.id===sounding);
+   t.pin.classList.toggle('sounding',sounding.includes(t.id));
   }
   for(const line of links.children){
-   const active=line.userData.ids.includes(sounding||selection);
+   const active=sounding.length>1?line.userData.ids.every(id=>sounding.includes(id)):line.userData.ids.includes(sounding[0]||selection);
    line.material.opacity=active?.93:.45;
    line.material.color.set(active?'#ffda81':'#fff6d9');
   }
@@ -164,7 +164,7 @@ export function mount(selectTree){
    const x=(.5+v.x/2)*w,y=(.5-v.y/2)*h;
    s.pin.hidden=!!portrait||v.z>1||v.z< -1||x<0||x>w||y<0||y>h;
    s.pin.style.transform='translate('+Math.round(x-13)+'px,'+Math.round(y-13)+'px)';
-   s.pin.style.zIndex=s.id===(sounding||selection)?'2':'1';
+   s.pin.style.zIndex=(sounding.length?sounding.includes(s.id):s.id===selection)?'2':'1';
   }
  }
  function connect(woods){
@@ -410,6 +410,6 @@ export function mount(selectTree){
   const {decks,crossings}=terrain.routes;
   return {seats:plots,lines,pairs:plan.pairs,spans:new Set([...decks.values(),...crossings])};
  }
- return {update,clear,fit,walker,routeMap,get walking(){return walker.active;},select(id,zoom=false){selection=id;caption();if(zoom)frameTree(selected());},playing(id){sounding=id;caption();},
+ return {update,clear,fit,walker,routeMap,get walking(){return walker.active;},select(id,zoom=false){selection=id;caption();if(zoom)frameTree(selected());},playing(id){sounding=Array.isArray(id)?id:id?[id]:[];caption();},
   visible(show){if(shown===show)return;shown=show;if(show)resize();}};
 }

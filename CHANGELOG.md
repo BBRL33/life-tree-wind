@@ -4,6 +4,11 @@
 
 V5 is the default branch for Dodona. The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
 
+### Play together · December 26, 2026
+
+- Woods now defaults to a single composition with simultaneous melodies, one shared accompaniment and a group ending. Connections and shared story details can inspire new musical material.
+- Follow the participating trees in the map and 3D view, read the current theme, and download the performance as MIDI. Both sequential modes remain available.
+
 ### Printable trees · December 26, 2026
 
 - Added Full tree and Bonsai display models with tapered growth, exposed roots, branching crowns and printer-aware sizing. The hollow instrument and wind preview remain available.

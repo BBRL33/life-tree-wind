@@ -1,10 +1,24 @@
 # Listen together in Dodona
 
-## What changed the sound
+## Play together · December 26, 2026
+
+Choose **Together · One composition** for a single score and a single playback clock. With connections in place, the selected tree leads and its connected group plays. With no connections, every tree with a story joins in. A lone tree keeps its original song. **Download composition** saves the exact MIDI that is playing.
+
+Each tree contributes its lead instrument and phrases drawn from the current editor score. Two melodies sound together, trading the foreground every few bars over one piano accompaniment. Returning players can develop phrases from their story’s turning point. The ending opens out to include the entire group. The shared key and tempo controls apply to this performance.
+
+The composer compares the words in story moments, recurring images, and the descriptions on connections. It looks for shared phrases, distinctive words and related subjects, including some English and Chinese terms. The strongest matches can generate up to three new themes. Each draws interval sizes from one story, melodic direction from the other and rhythm from the shared detail. This is a local text heuristic. It can miss paraphrases or find a resemblance that is coincidental.
+
+In **Two sides of the water**, the violin and English horn open together. Around 22 seconds in, the stories’ shared image of headphones inspires a new theme. Watch the tree pins and the listening card to follow the performers.
+
+Use **In sequence · Original songs** to hear whole performances one after another, or **In sequence · Shared tuning** for the same order with common settings. The older design notes below describe these two modes.
+
+Run `node tests/woods-together.cjs` to check simultaneous MIDI tracks across the 17 example woods, story matches, the closing chord, the playback clock, and the 12-tree limit.
+
+## Sequential playback · December 24, 2026
 
 The December 24 audit found all 116 example plans matched a fresh reading of their text. The 17 example woods reference 57 stories, counting repeated appearances. For 56 of these appearances, applying the grove defaults changed the key, tempo or both. The other difference was the input to the score. The editor passed the pitches determined by the physical tree layout, while Woods omitted them.
 
-The default player now supplies the same layout information as the editor and retains each tree's settings. Choose **Shared key and tempo** to hear the old group treatment with the layout information included. The choice applies to playback in the current page. It leaves the source trees and their printable tuning intact. Opening an example builds from the current story reader. User-saved trees keep their edits.
+Original-song playback supplies the same layout information as the editor and retains each tree's settings. Shared tuning applies a common key and tempo with the layout information included. Both leave the source trees and their printable tuning intact. Opening an example builds from the current story reader. User-saved trees keep their edits.
 
 ## Design decisions
 
