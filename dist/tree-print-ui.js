@@ -98,7 +98,7 @@ window.TreePrintUI=function({edit,download,stem}){
    setTimeout(()=>local(action,run),20);
   }
   try{
-   if(action.design)worker=new Worker('tree-print-worker.js?v=106');
+   if(action.design)worker=new Worker('tree-print-worker.js?v=107');
    if(!worker)return fallback();
    worker.onerror=e=>{e.preventDefault();fallback();};
    worker.onmessage=e=>{if(run===job)receive(e.data);};
@@ -124,8 +124,9 @@ window.TreePrintUI=function({edit,download,stem}){
   $('shapeInfo').textContent=modular?'One removable section per story moment. Each fits the printer separately. The stack can exceed the bed height.':small?'A smaller test print, up to 116 mm across its longest side.':'A display tree scaled to your printer, up to 310 mm tall.';
   const meaning=S.identity(d),explanations=modular?[
    'Moments stack from bottom to top. Branches in the same story thread share a direction.',
-   'Turning points bend within their section; ended moments have shorter branches. Higher-intensity moments reach farther.',
-   'Joints stay in place when you replace a moment. Choose Whole tree to see recurring threads as separate main limbs.'
+   'Turning points bend and fork within their section; pauses shorten growth. Higher-intensity moments reach farther. Voice leaves retain foliage.',
+   'Joints stay in place when you replace a moment. Choose Whole tree to see recurring threads as separate main limbs.',
+   meaning.explanations.at(-2)
   ]:meaning.explanations;
   $('treeIdentity').replaceChildren(...explanations.map(text=>{const p=document.createElement('p');p.textContent=text;return p;}));
   $('baseLabel').textContent='3 · '+S.labels(small)[2];
@@ -153,7 +154,7 @@ window.TreePrintUI=function({edit,download,stem}){
   stats.textContent=state.message=d.nodes.length?'Growing the print…':'Add a story or branch first.';
   if(!d.nodes.length)return;
   building=true;toggle();
-  source={tree:d.tree,stage:d.stage,nodes:d.nodes,print:{...p,shape}};
+  source={tree:d.tree,stage:d.stage,nodes:d.nodes,morphology:TreeModel.morphology(d),print:{...p,shape}};
   request({design:source});
  }
  return {state,sync};

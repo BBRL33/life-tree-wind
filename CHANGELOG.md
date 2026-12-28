@@ -6,6 +6,10 @@ V5 is the default branch for Dodona. The first shared 3D world for Woods landed 
 
 ### Story-shaped prints · December 27, 2026
 
+- Added a saved, reproducible morphology profile from reviewed moments. Persistent threads, transitions and intensity now affect leader strength, secondary branching, crown density, blade proportions and bark development. The living view and solid print use the same profile.
+- Solid foliage uses the existing leaf outlines, with stalks, alternate/opposite placement, curved blades, rounded needle bundles and palm fronds. Removable foliage pads follow the selected species.
+- Added physical fissures, irregular bark plates and horizontal markings, fading toward young growth. Small branches grow toward available points inside each moment's crown. Voice leaves keep their foliage instead of becoming bare stumps.
+- Added export tests that isolate leaf outlines and bark relief, and ensure wording-only edits preserve geometry. Story modules keep their fixed connectors and neighboring geometry when a moment's intensity changes.
 - Whole tree and Bonsai now derive their main limbs, trunk bends, branch reach and open endings from reviewed story threads and moments. The print panel explains the mapping.
 - Replaced rounded foliage lobes with fewer flattened solid blades and added narrower, irregular bark ridges. Story modules keep their joint positions while reflecting moment intensity, turning points and thread directions.
 - Added mesh silhouette, deterministic wording and connectivity checks for story-derived geometry. Physical print and recognition testing remain outstanding.

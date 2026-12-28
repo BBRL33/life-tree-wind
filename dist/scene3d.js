@@ -4,19 +4,19 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=106';
-import {createWalker,collectWalkShapes} from './walk.js?v=106';
-import {createWalkBody} from './walk-body.js?v=106';
+import {createDrift,createWake} from './water-drift.js?v=107';
+import {createWalker,collectWalkShapes} from './walk.js?v=107';
+import {createWalkBody} from './walk-body.js?v=107';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,blossomShape,bole,rootWood,joinWood} from './botany.js?v=106';
-import {createHabitats} from './habitats.js?v=106';
-import {createLandmarks} from './landmarks.js?v=106';
-import {createWildlife,createMovingBodies} from './wildlife.js?v=106';
-import {createNature} from './nature.js?v=106';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=106';
-import {createArchitecture} from './architecture.js?v=106';
+import {blade as leafBlade,blossomShape,bole,rootWood,joinWood} from './botany.js?v=107';
+import {createHabitats} from './habitats.js?v=107';
+import {createLandmarks} from './landmarks.js?v=107';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=107';
+import {createNature} from './nature.js?v=107';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=107';
+import {createArchitecture} from './architecture.js?v=107';
 
-import {initGraphics} from './graphics.js?v=106';
+import {initGraphics} from './graphics.js?v=107';
 if(window.LifeTree)window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree||{woods:true},M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -2486,7 +2486,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  function rebuild(st){
   tree.traverse(o=>{if(o.isMesh||o.isSprite){if(!isShared(o.geometry))o.geometry?.dispose();for(const m of [o.material,o.customDepthMaterial])if(m&&!isShared(m))m.dispose();if(o.isInstancedMesh)o.dispose();}});tree.clear();if(!app.woods)labels.replaceChildren();ends=[];leaves=[];pickables=[];pickPoints=[];items=[];boughs=[];clipRings=[];kitParts=new Map();if(!st.guide){frameBox=null;kitView='';}
   const d=st.design,P=d.print;let span=3,reach=0,total=.1,top=.3;for(const it of st.layout.values()){for(const path of it.paths)for(const v of path){reach=Math.max(reach,Math.abs(v.x)*MM);top=Math.max(top,v.y*MM);}for(const o of it.outputs)total=Math.max(total,o.distance*MM);}
-  const stage=M.growthStage(d),form=M.growthForm(d,env.place,top,stage);
+  const stage=M.growthStage(d),form=M.growthForm(d,env.place,top,stage),morph=M.morphology(d);
   const height=Math.max(.5,form.point(0,top)[1]),sockets=new Map();
   const v3=p=>{
    if(bare)return new THREE.Vector3(p.x*MM,p.y*MM,0);
@@ -2507,7 +2507,8 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   // pressure bends them, a turning point opens out, a return reaches upward.
   // A real trunk is stout at the foot and fine at the tips, more so the taller the tree; the printed pipes are drawn with that taper.
   // Build shows what the printer makes: the pipes at their true thickness, with the printed leaf sprays instead of the living canopy.
-  const bare=document.body.dataset.mode==='print',kit=bare&&!!st.guide,sp={...seasonal(SPECIES[d.tree]||SPECIES.apple,d.tree,env.season)},tree0=M.TREES[d.tree]||M.TREES[M.DEFAULT_TREE],skin=BARKS[sp.barkTex]||bark,barkOf=c=>sp.bark?mix(c,sp.bark,sp.barkMix):new THREE.Color(c);rootMat.color.copy(barkOf('#4b3c30'));if(rootMat.map!==skin){rootMat.map=skin;Object.assign(rootMat,relief(skin));rootMat.needsUpdate=true;}
+  const bare=document.body.dataset.mode==='print',kit=bare&&!!st.guide,sp={...seasonal(SPECIES[d.tree]||SPECIES.apple,d.tree,env.season),barkTex:morph.bark},tree0=M.TREES[d.tree]||M.TREES[M.DEFAULT_TREE],skin=BARKS[sp.barkTex]||bark,barkOf=c=>sp.bark?mix(c,sp.bark,sp.barkMix):new THREE.Color(c);rootMat.color.copy(barkOf('#4b3c30'));if(rootMat.map!==skin){rootMat.map=skin;Object.assign(rootMat,relief(skin));rootMat.needsUpdate=true;}
+  if(!bare){sp.dens*=morph.density;sp.reach*=1.15-.3*morph.leader;sp.size*=morph.leafWidth;}
   if(!bare&&stage==='sapling'){sp.girth*=.51;sp.dens*=.68;sp.reach*=.78;sp.fruiting=0;sp.tints=shade(sp.tints,'#c7db6a',.28);}
   if(!bare&&form.bonsai){
    sp.size*=.74;sp.girth*=.91;sp.reach*=1.18;sp.crown='pads';sp.tiers=3;sp.aim='flat';sp.lift=.09;
@@ -2713,7 +2714,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
       }
      }
      const phase=seeded(storyKey+n.label+k)()*6.283;
-     const rough=(sp.barkTex==='band'?.37:form.bonsai||d.tree==='olive'?1.3:1)*(stage==='sapling'?.55:1);
+     const rough=(sp.barkTex==='band'?.37:form.bonsai||d.tree==='olive'?1.3:1)*(stage==='sapling'?.55:1)*morph.relief;
      bole(THREE,g,segs,radial,radiusAt,phase,rough,!n.parent);
      const parent=sockets.get(n.parent)?.[n.port];
      if(parent)joinWood(THREE,parent,g,radial,segs,radiusAt(0),curve.getLength());

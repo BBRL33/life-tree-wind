@@ -23,46 +23,130 @@ function identity(d){
  const recurring=[...threads.values()].filter(t=>t.count>1);
  const leaders=recurring.filter(t=>recurring.some(o=>o!==t&&o.first<t.last&&t.first<o.last));
  const turns=events.filter(e=>e.n.role==='turn');
- const endings=events.filter(e=>['pause','leaf'].includes(e.n.type)&&threads.get(e.thread).last===events.indexOf(e));
+ const endings=events.filter(e=>e.n.type==='pause'&&threads.get(e.thread).last===events.indexOf(e));
  const explanations=[leaders.length>1?
   leaders.length+' recurring story threads form separate main limbs.':
   'One main trunk carries the story; moments grow from bottom to top.'];
  if(turns.length)explanations.push('Trunk bends mark '+turns.map(e=>'“'+e.label+'”').join(', ')+'.');
  if(endings.length)explanations.push('Short, open branch ends mark '+endings.map(e=>'“'+e.label+'”').join(', ')+'.');
- explanations.push('Higher-intensity moments reach farther. These are interpretations of the reviewed moments, not personality judgments.');
+ const form=M.morphology(d);
+ explanations.push('Repeated threads sustain leading limbs; turning points encourage smaller forks. Higher-intensity moments grow fuller, farther-reaching crowns.');
+ explanations.push(M.TREES[d.tree].name+' keeps its '+form.leaf+' leaves and '+({band:'horizontal markings',plate:'plated bark',furrow:'fissured bark'}[form.bark])+'. More recorded growth develops deeper relief near older wood; young tips stay smoother.');
+ explanations.push('Voice leaves remain leafy endpoints. These are artistic interpretations of the reviewed moments, not personality judgments.');
  return {events,threads:[...threads.values()],leaders,turns,endings,explanations};
 }
 
 // Thick, pointed leaf blades, separated by air. Flattening belongs to the
 // solid field, so it survives STL export and is not just a preview texture.
-function leafSpray(tips,point,a,f,slender,rand){
- const count=slender?5:4;
+function leafSpray(tips,point,a,f,form,rand){
+ const needle=form.leaf==='needle',frond=form.tree==='palm';
+ const length=(frond?17:needle?10:9)*f,count=frond?6:needle?2:3;
+ const end=offset(point,a,length,(form.droop?-3:2)*f);
+ tips.push({a:point,b:end,r:1.15,s:.9});
  for(let j=0;j<count;j++){
-  const az=a+(j-(count-1)/2)*(slender?.64:1.05);
-  const L=(slender?10.5:11.5)*f*(.94+.12*rand());
-  const end=offset(point,az,L,(j%2?2.5:4)*f);
-  const mid=lerp(point,end,.48),r=(slender?2:3.1)*f;
-  tips.push({a:point,b:mid,r:max(1.3,1.25*f),s:r,flat:.55},
-   {a:mid,b:end,r,s:1.15,flat:.55});
+  const paired=form.arrangement==='opposite'||frond;
+  const t=.12+.72*j/count,stem=lerp(point,end,t);
+  for(let side of paired?[-1,1]:[j%2?1:-1]){
+   const az=a+side*(frond?1.04:needle?.85:1.15);
+   const base=offset(stem,az,1.9*f,.5*f);
+   tips.push({a:stem,b:base,r:.95,s:.85});
+   const L=(needle?13:frond?8:11.5)*f*(.92+.16*rand());
+   const outline=M.LEAVES[form.leaf],pitch=form.droop?-.24:.12+.16*rand();
+   if(needle){
+    // The needle outline records five needles. Give each a round section
+    // rather than extruding the gaps into a single serrated leaf plate.
+    for(let k=0;k<5;k++){
+     const u=outline[2+k*4],v=outline[3+k*4],x=(u[0]+v[0])*.5*L,y=(u[1]+v[1])*.5*L;
+     tips.push({a:base,b:[base[0]-sin(az)*x+cos(az)*y,base[1]+cos(az)*x+sin(az)*y,base[2]+pitch*y+k*.18],r:1,s:.9});
+    }
+    continue;
+   }
+   const poly=outline.map(([x,y])=>[x*L*(form.leafWidth||1),y*L]);
+   // The rounded edge is physical material, keeping narrow lobes connected.
+   const edge=.85,half=.9,curve=(.5+(form.curl||0))*f;
+   const vertices=poly.map(([x,y])=>[base[0]-sin(az)*x+cos(az)*y,base[1]+cos(az)*x+sin(az)*y,base[2]+pitch*y]);
+   const bounds=[0,1,2].map(k=>[min(...vertices.map(p=>p[k]))-half-edge-curve,max(...vertices.map(p=>p[k]))+half+edge+curve]);
+   tips.push({a:base,b:offset(base,az,L,pitch*L),r:L*.5,s:L*.5,blade:{poly,az,pitch,half,edge,curve,L},bounds});
+  }
  }
 }
 
-function bark(wood,trunk,radius,phase=0,steps=36){
+function bark(wood,trunk,radius,phase=0,steps=36,form={bark:'furrow',relief:1}){
+ const developed=v=>{
+  const growth=form.growth?.length?form.growth:[.67],at=v*max(0,growth.length-1),i=Math.floor(at);
+  return .72+.42*(growth[i]*(1-at+i)+(growth[min(i+1,growth.length-1)]||.67)*(at-i));
+ };
  for(let k=0;k<steps;k++){
   const t=k/steps,u=(k+1)/steps;
   wood.push({a:trunk(t),b:trunk(u),r:radius(t),s:radius(u)});
-  for(let j=0;j<11;j++){
-   const ridge=v=>offset(trunk(v),tau*j/11+.15*sin(j*7+v*11+phase)+v*.5,radius(v)*.98,0);
-   const relief=v=>max(.48,min(1.35,radius(v)*.13))*(.75+.25*sin(j*13+v*17+phase)**2);
+  if(form.bark!=='furrow')continue;
+  for(let j=0;j<9;j++){
+   const ridge=v=>offset(trunk(v),tau*j/9+.09*sin(j*7+v*9+phase)+v*.28,radius(v)*.98,0);
+   const relief=v=>max(.32,min(1.6,radius(v)*.19))*form.relief*developed(v)*(1-.52*v)*(.76+.24*sin(j*13+v*10+phase)**2);
    wood.push({a:ridge(t),b:ridge(u),r:relief(t),s:relief(u)});
   }
  }
+ if(form.bark==='furrow')return;
+ const rows=form.bark==='plate'?12:9;
+ for(let row=0;row<rows;row++)for(let j=0;j<(form.bark==='plate'?7:3);j++){
+  const t=(row+.36+.29*sin(j*17+row*7+phase))/rows,r=radius(t);
+  if(r<2)continue;
+  const a=j*tau/(form.bark==='plate'?7:3)+row*.27+phase*.2+.14*sin(j*13+row*5);
+  if(form.bark==='band'){
+   const R=.45*form.relief*developed(t)*(1-.35*t);
+   for(let q=0;q<3;q++)wood.push({a:offset(trunk(t),a+q*.15,r,0),b:offset(trunk(t),a+(q+1)*.15,r,0),r:R,s:R});
+  }else{
+   const R=max(.4,min(1.5,r*.2))*form.relief*developed(t)*(1-.45*t);
+   for(let q=0;q<3;q++){
+    const angle=a+(q-1)*.17;
+    const end=min(.98,t+.035+.028*(.5+.5*sin(row*31+j*7)));
+    wood.push({a:offset(trunk(t),angle,r-.18,0),b:offset(trunk(end),angle+.035,radius(end)-.18,0),r:R,s:R*.8});
+   }
+  }
+ }
+}
+
+// Bounded space colonization: reviewed moments place the scaffold, then small
+// shoots seek available points in that moment's crown. Every edge has a parent.
+function colonize(points,a,L,H,form,node,rand){
+ const intensity=node.intensity||2,budget=14+intensity*5;
+ const center=lerp(points[2],points.at(-1),.66),targets=[];
+ for(let j=0;j<budget;j++){
+  const angle=rand()*tau,r=sqrt(rand()),along=(rand()-.35)*L*.68;
+  targets.push(offset(offset(center,a,along,(rand()-.3)*(8+H*.22)),a+Math.PI/2,cos(angle)*r*L*(.24+.2*form.ramification),sin(angle)*r*5));
+ }
+ const nodes=points.slice(2).map(p=>({p,parent:-1,children:0,load:1})),roots=nodes.length;
+ const step=3.2+1.6*form.leader;
+ for(let iteration=0;iteration<7&&nodes.length<48&&targets.length;iteration++){
+  const pulls=new Map();
+  for(let j=targets.length-1;j>=0;j--){
+   const target=targets[j];let nearest=-1,distance=Infinity;
+   for(let k=0;k<nodes.length;k++){
+    const d=Math.hypot(...target.map((v,axis)=>v-nodes[k].p[axis]));
+    if(d<step*1.05){nearest=-2;break;}
+    if(d<distance&&nodes[k].children<3){nearest=k;distance=d;}
+   }
+   if(nearest===-2){targets.splice(j,1);continue;}
+   if(nearest<0)continue;
+   const sum=pulls.get(nearest)||[0,0,0];
+   target.forEach((v,k)=>sum[k]+=(v-nodes[nearest].p[k])/distance);pulls.set(nearest,sum);
+  }
+  for(const [parent,vector] of pulls){
+   if(nodes.length>=48)break;
+   vector[0]+=cos(a)*form.leader*.5;vector[1]+=sin(a)*form.leader*.5;vector[2]+=.25-form.droop;
+   const length=Math.hypot(...vector)||1;
+   const p=nodes[parent].p.map((v,k)=>v+vector[k]/length*step);
+   nodes[parent].children++;nodes.push({p,parent,children:0,load:1});
+  }
+ }
+ for(let j=nodes.length-1;j>=roots;j--)nodes[nodes[j].parent].load+=nodes[j].load;
+ return {nodes,roots};
 }
 
 function grow(d){
  const small=d.print.shape==='bonsai',species=d.tree,stage=M.growthStage(d);
  const separate=d.print.separate&&d.print.foliage!==false;
- const sp=M.TREES[species],young=stage==='sapling',old=stage==='dying';
+ const sp=M.TREES[species],form=M.morphology(d),young=stage==='sapling',old=stage==='dying';
  const conifer=['spruce','sequoia','cypress','pine','cedar','juniper'].includes(species);
  const palm=species==='palm',flat=['acacia','baobab','banyan','jacaranda'].includes(species);
  const narrative=identity(d),story=narrative.events.map(e=>e.n);
@@ -73,7 +157,7 @@ function grow(d){
  const wood=[],tips=[],buds=[],twigs=new Map(),base=small?10:4,high=small?68:91;
  const sign=story[0]?.mirror?-1:1;
  const twist=(small?3:palm?5:conifer?1.2:2)*(old?1.16:1);
- const width=(small?36:35)*(young?.79:1)*(.5+.58*sp.spread)*(separate?(conifer?1.32:1.12):1);
+ const width=(small?36:35)*(young?.79:1)*(.5+.58*sp.spread)*(1.32-.45*form.leader)*(separate?(conifer?1.32:1.12):1);
  const size=(small?6.5:5.2)*(young?.84:species==='baobab'?1.75:1);
  const curve=small?6.6+1.5*rand():4.7+1.8*rand();
  const trunk=t=>{
@@ -87,14 +171,14 @@ function grow(d){
  const radius=t=>1.3+size*(1-t)**1.15+size*.58*Math.exp(-t*15);
  const limb=(a,b,r,s=r)=>wood.push({a,b,r,s});
  const divided=narrative.leaders.length>1;
- bark(wood,t=>trunk(t*(divided?.29:1)),t=>radius(t*(divided?.29:1)));
+ bark(wood,t=>trunk(t*(divided?.29:1)),t=>radius(t*(divided?.29:1)),0,36,form);
  const leaders=new Map();
  if(divided)narrative.leaders.forEach((thread,i)=>{
   const a=Math.PI+i*tau/narrative.leaders.length;
   const end=.32+.60*thread.last/max(1,story.length-1);
   const path=t=>offset(trunk(t),a,width*.65*max(0,(t-.26)/.74),0);
   const r=t=>max(1.4,radius(t)*.75);
-  bark(wood,f=>path(.26+(end-.26)*f),f=>r(.26+(end-.26)*f),i);
+  bark(wood,f=>path(.26+(end-.26)*f),f=>r(.26+(end-.26)*f),i,36,form);
   leaders.set(thread.key,{path,a,end});
  });
  const foot=small?30:24;
@@ -111,19 +195,31 @@ function grow(d){
  function crown(p,a,f){
   // Always advance the same random sequence when hiding the canopy.
   buds.push(p);
-  leafSpray(tips,p,a,f,conifer||sp.leaf==='narrow',rand);
+  leafSpray(tips,p,a,f,form,rand);
  }
  function shoot(start,a,L,H,thickness,node){
   const bend=(rand()-.5)*.75;
   const points=[start];
   for(let k=1;k<=5;k++){
    const t=k/5;
-   const lift=palm?sin(t*Math.PI)*8:conifer?(-2*sin(t*Math.PI)):sin(t*Math.PI)*(flat?4:-1.2);
+   const lift=palm?sin(t*Math.PI)*8:conifer?(-2*sin(t*Math.PI)):sin(t*Math.PI)*(flat?4:4*form.ramification)-form.droop*L*t*t*.45;
    const p=offset(start,a+bend*sin(Math.PI*t)*.48,L*t,H*t+lift);
    limb(points[k-1],p,thickness-(thickness-1.25)*(k-1)/5,thickness-(thickness-1.25)*t);
    points.push(p);
   }
-  const bare=node.type==='pause'||node.type==='leaf';
+  const bare=node.type==='pause';
+  if(!separate&&!bare&&!palm){
+   const growth=colonize(points,a,L,H,form,node,rand);
+   for(let k=growth.roots;k<growth.nodes.length;k++){
+    const n=growth.nodes[k],parent=growth.nodes[n.parent];
+    limb(parent.p,n.p,min(2.7,1.12+.22*sqrt(parent.load)),min(2.3,1.02+.2*sqrt(n.load)));
+   }
+   const ends=growth.nodes.filter(n=>!n.children).sort((x,y)=>y.p[2]-x.p[2]);
+   const limit=min(7,max(3,Math.round((node.intensity||2)*form.density+2)));
+   for(const n of ends.slice(0,limit))crown(n.p,a+Math.atan2(n.p[1]-start[1],n.p[0]-start[0])*.25,small?.83:1);
+   if(!ends.length)crown(points[5],a,small?.83:1);
+   return;
+  }
   const count=separate?2:small?3:conifer?5:4;
   const scale=small?.92:1.07;
   if(!bare)crown(points[5],a,scale);
@@ -146,7 +242,7 @@ function grow(d){
   const lane=narrative.threads.findIndex(th=>th.key===event.thread);
   const a=divided?leader.a+(i%2?-.65:.65):narrative.threads.length>1?az0+lane*2.4+(i%2?-.4:.4):az0+2.4*i;
   const reach=conifer?1-u*(separate?.57:.76):palm?.81:Math.sqrt(1-u**1.6);
-  const ending=['pause','leaf'].includes(node.type);
+  const ending=node.type==='pause';
   const strength=.65+.20*(node.intensity||2);
   const L=width*max(.25,reach)*strength*(divided?.64:1)*(ending?.48:1);
   const H=palm&&!separate?-5-8*rand():conifer?9+4*rand():flat?(1-t)*high*.89:
@@ -155,8 +251,8 @@ function grow(d){
   shoot(start,a,L,ending?H*.25:H,max(1.85,radius(t)*.67),node);
  }
  if(divided){for(const leader of leaders.values())crown(leader.path(leader.end),leader.a,1.05);}
- else if(!['pause','leaf'].includes(story.at(-1)?.type))crown(trunk(1),az0,1.15);
- return {wood,tips:d.print.foliage===false?[]:tips,buds,twigs,base,foot,small};
+ else if(story.at(-1)?.type!=='pause')crown(trunk(1),az0,1.05);
+ return {wood,tips:d.print.foliage===false?[]:tips,buds,twigs,base,foot,small,form};
 }
 
 // Rasterise only the bounding box of each tapered segment. A smooth
@@ -164,9 +260,9 @@ function grow(d){
 function field(tree){
  const {base,foot,small,wood,tips,clip,seats=[],joint}=tree;
  const shapes=wood.concat(tips),lo=[-foot-2,-foot-2,0],hi=[foot+2,foot+2,base];
- for(const {a,b,r,s} of shapes)for(let i=0;i<3;i++){
-  lo[i]=min(lo[i],a[i]-r-1,b[i]-s-1);
-  hi[i]=max(hi[i],a[i]+r+1,b[i]+s+1);
+ for(const {a,b,r,s,bounds} of shapes)for(let i=0;i<3;i++){
+  lo[i]=min(lo[i],bounds?bounds[i][0]:min(a[i]-r-1,b[i]-s-1));
+  hi[i]=max(hi[i],bounds?bounds[i][1]:max(a[i]+r+1,b[i]+s+1));
  }
  for(const seat of seats)for(let i=0;i<3;i++){
   lo[i]=min(lo[i],seat[i]-4);
@@ -183,6 +279,30 @@ function field(tree){
  let shell;
  for(let n=0;n<shapes.length;n++){
   if(n===wood.length)shell=values.slice();
+  if(shapes[n].blade){
+   const {a,blade:{poly,az,pitch,half,edge,curve,L},bounds}=shapes[n],ca=cos(az),sa=sin(az);
+   const begin=bounds.map(([v],i)=>max(0,Math.floor((v-origin[i])/step)));
+   const end=bounds.map(([,v],i)=>min([nx,ny,nz][i]-1,Math.ceil((v-origin[i])/step)));
+   // Evaluate the polygon once per XY column, then extrude a curved blade.
+   for(let j=begin[1];j<=end[1];j++)for(let i=begin[0];i<=end[0];i++){
+    const dx=origin[0]+i*step-a[0],dy=origin[1]+j*step-a[1],x=-sa*dx+ca*dy,y=ca*dx+sa*dy;
+    let distance=Infinity,inside=false;
+    for(let q=0,p=poly.length-1;q<poly.length;p=q++){
+     const [ax,ay]=poly[p],[bx,by]=poly[q],ux=bx-ax,uy=by-ay;
+     const t=max(0,min(1,((x-ax)*ux+(y-ay)*uy)/(ux*ux+uy*uy||1)));
+     distance=min(distance,(x-ax-t*ux)**2+(y-ay-t*uy)**2);
+     if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;
+    }
+    const rim=(inside?-1:1)*sqrt(distance)-edge;
+    if(rim>step*2)continue;
+    const mid=a[2]+pitch*y+curve*sin(Math.PI*max(0,min(1,y/L)));
+    for(let k=begin[2];k<=end[2];k++){
+     const index=k*plane+j*nx+i,dist=max(rim,abs(origin[2]+step*k-mid)-half);
+     values[index]=min(values[index],dist);
+    }
+   }
+   continue;
+  }
   const {a,b,r,s,flat=1}=shapes[n],smooth=n<wood.length?.35:.22;
   const margin=max(r,s)+1.45;
   const [x0,y0,z0]=a.map((v,i)=>max(0,Math.floor((min(v,b[i])-margin-origin[i])/step)));
@@ -384,8 +504,12 @@ function separateTree(tree){
  const {wood,base,buds,twigs}=tree,seats=[];
  const pad=[],start=[0,0,.35];
  pad.push({a:start,b:[0,0,2.4],r:3.22,s:3.5});
- leafSpray(pad,[0,0,2.4],0,.60,false,()=>.5);
+ leafSpray(pad,[0,0,2.4],Math.PI/2,.35,tree.form,()=>.5);
  const tuft=surface(field({wood:pad,tips:[],clip:0,step:.48,foot:9,base:0}));
+ // All species pads stay inside the existing seat's clearance cylinder.
+ let reach=0;
+ for(let i=0;i<tuft.points.length;i+=3)reach=max(reach,Math.hypot(tuft.points[i],tuft.points[i+1]));
+ if(reach>8.6)for(let i=0;i<tuft.points.length;i++)if(i%3!==2)tuft.points[i]*=8.6/reach;
  function obstructs(segments,x,y,seat){
   for(const {a,b,r,s} of segments){
    if(max(a[2],b[2])+max(r,s)<seat-.15||min(a[2],b[2])-max(r,s)>seat+12)continue;
@@ -457,6 +581,7 @@ function moduleMesh(tree,info){
 }
 function storyStack(d){
  const p=d.print,events=chapters(d.nodes),count=events.length;
+ const form=M.morphology(d);
  const conifer=['juniper','sequoia','cypress','pine','cedar','spruce'].includes(d.tree);
  const size=min(98,(min(p.bedX,p.bedY)-14)*.5);
  const gap=p.clearance??.3,units=[];
@@ -476,10 +601,12 @@ function storyStack(d){
   const trunk=t=>{const p=lerp(lower,upper,t);return [p[0]+bend*sin(Math.PI*t),p[1],h*t];};
   const girth=t=>r0*(1-t)+r1*t;
   let seed=23;
-  for(const ch of [d.tree,i,n.type,n.strand,n.note,n.label,n.mirror].join('|'))seed=Math.imul(seed^ch.charCodeAt(0),16777619);
+  for(const ch of [d.tree,i,n.type,n.strand,n.role,n.intensity,n.mirror].join('|'))seed=Math.imul(seed^ch.charCodeAt(0),16777619);
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const limb=(a,b,r,s=r)=>wood.push({a,b,r,s});
-  bark(wood,trunk,girth,i,24);
+  // Local development keeps unchanged modules geometrically stable on edits.
+  const localForm={...M.morphology({tree:d.tree,nodes:item?[n]:[]}),relief:.8+.16*(n.intensity||2)};
+  bark(wood,trunk,girth,i,24,localForm);
   if(root){
    for(let k=0;k<11;k++){
     const a=k*tau/11+.15*rand();
@@ -496,10 +623,10 @@ function storyStack(d){
     .43+.61*max(0,sin((level-.14)*Math.PI*1.06))**.65;
    const spread=min(1.03,.72+.32*M.TREES[d.tree].spread);
    const limbs=top?5:count>=5&&level<.2&&!conifer?1:2;
-   const season=n.type==='pause'||n.type==='leaf';
+   const season=n.type==='pause';
    const leaf=(point,a,f)=>{
     if(p.foliage===false)return;
-    leafSpray(tips,point,a,f,conifer,rand);
+    leafSpray(tips,point,a,f*.85,localForm,rand);
    };
    for(let j=0;j<limbs;j++){
     const a=(Number.isInteger(n.strand)?n.strand*2.4:i*1.44)+j*tau/limbs+.20*sin(i)+(n.mirror?Math.PI:0);
@@ -514,7 +641,7 @@ function storyStack(d){
     limb(start,fork,5.5,3.85);limb(fork,bend,3.85,2.95);limb(bend,end,2.95,1.9);
     const f=small?.74:long?1.17:.93;
     if(!season||j!==0)leaf(end,a,f);
-    const forks=small?1:long?5:3;
+    const forks=small?1:(long?4:2)+(n.role==='turn'?2:0);
     for(let k=0;k<forks;k++){
      const side=k%2===0?1:-1;
      const az=a+side*(.69+.6*rand());
@@ -544,7 +671,7 @@ function storyStack(d){
   }
  }
  return {units,meta:{modular:true,small:false,clearance:gap,separate:true,foliage:p.foliage!==false,
-  grams,lo,bounds:hi.map((v,i)=>v-lo[i]),count,twig:p.foliage!==false?1.265:3.3}};
+  grams,lo,bounds:hi.map((v,i)=>v-lo[i]),count,twig:p.foliage!==false?1.8:3.3,morphology:form}};
 }
 
 function fitPair({meta}){
@@ -581,9 +708,29 @@ async function storyFiles(model,colors,progress){
 }
 function build(design){
  if(design.print.shape==='full'&&design.print.modules)return storyStack(design);
- const tree=grow(design),{points,indices,groups,copies}=design.print.separate?separateTree(tree):surface(field(tree));
- const {lo,span}=dimensions(points);
+ const tree=grow(design);
+ // Allow for final sizing before meshing small features. Two conservative
+ // passes account for the extra space introduced by thickening their edges.
  const p=design.print;
+ for(let pass=0;pass<2;pass++){
+  const lo=[-tree.foot-2,-tree.foot-2,0],hi=[tree.foot+2,tree.foot+2,tree.base];
+  for(const shape of tree.wood.concat(tree.tips))for(let k=0;k<3;k++){
+   lo[k]=min(lo[k],shape.bounds?shape.bounds[k][0]:min(shape.a[k],shape.b[k])-max(shape.r,shape.s)-1);
+   hi[k]=max(hi[k],shape.bounds?shape.bounds[k][1]:max(shape.a[k],shape.b[k])+max(shape.r,shape.s)+1);
+  }
+  const span=hi.map((v,k)=>v-lo[k]),fit=min((p.bedX-12)/span[0],(p.bedY-12)/span[1],(p.bedZ-6)/span[2]);
+  const scale=tree.small?min(116/max(...span),fit*.76):min(310/span[2],fit),radius=.75/scale;
+  for(const shape of tree.tips){
+   if(shape.blade){
+    const previous=max(shape.blade.edge,shape.blade.half);
+    shape.blade.half=max(shape.blade.half,radius);shape.blade.edge=max(shape.blade.edge,radius);
+    const delta=max(shape.blade.edge,shape.blade.half)-previous;
+    shape.bounds=shape.bounds.map(([a,b])=>[a-delta,b+delta]);
+   }else{shape.r=max(shape.r,radius);shape.s=max(shape.s,radius);}
+  }
+ }
+ const {points,indices,groups,copies}=design.print.separate?separateTree(tree):surface(field(tree));
+ const {lo,span}=dimensions(points);
  const fit=min((p.bedX-12)/span[0],(p.bedY-12)/span[1],(p.bedZ-6)/span[2]);
  const factor=tree.small?min(116/max(...span),fit*.76):min(310/span[2],fit);
  if(!(factor>0&&Number.isFinite(factor)))throw Error('Check the printer dimensions.');
@@ -593,7 +740,7 @@ function build(design){
  // Approximate a thin skin plus sparse interior, capped at the solid volume.
  const grams=Math.ceil(min(volume,.95*area+.12*volume)*.00124);
  const meta={bounds,area,volume,grams,triangles:indices.length/3,small:tree.small,
-  twig:(groups[1].length?1.265:2.24)*factor,foliage:!!groups[1].length,copies,separate:!!p.separate};
+  twig:(groups[1].length?1.8:2.04)*factor,foliage:!!groups[1].length,copies,separate:!!p.separate,morphology:tree.form};
  return {points,indices,meta,groups};
 }
 function measure(points,indices){

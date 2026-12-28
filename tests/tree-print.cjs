@@ -103,7 +103,11 @@ async function testModules(){
  assert.deepEqual(kit.units[3].points,replacement.units[3].points,'adjacent geometry stays the same');
  assert.deepEqual(kit.units[4].meta.upper,replacement.units[4].meta.upper);
  assert.deepEqual(kit.units[4].meta.lower,replacement.units[4].meta.lower);
- assert.notDeepEqual(kit.units[4].points,replacement.units[4].points);
+ assert.deepEqual(kit.units[4].points,replacement.units[4].points,'wording does not alter geometry');
+ changed.nodes.find(n=>n.beat===3&&n.type!=='branch').intensity=1;
+ const regrown=T.build(changed);
+ assert.notDeepEqual(kit.units[4].points,regrown.units[4].points,'reviewed intensity changes local geometry');
+ assert.deepEqual(kit.units[3].points,regrown.units[3].points,'other modules remain interchangeable');
  console.log('PASS removable chapters, keyed geometry, replacement and calibration kit');
 }
 // Compare the occupied pixels of exported geometry, not random seeds or
@@ -161,8 +165,45 @@ function testIdentity(){
  assert.notDeepEqual(T.build(changed).points,T.build(designs[2]).points);
  console.log('PASS story geometry: distinct front/side silhouettes, stable wording, thread-driven forks and bare geometry');
 }
+function testMorphology(){
+ const d=M.sample();d.tree='oak';d.stage='adult';
+ Object.assign(d.print,{shape:'bonsai',separate:false,modules:false});
+ assert(T.identity(d).endings.every(e=>e.n.type==='pause'),'voice leaves are not dead chapters');
+ const saved=M.validate({...d,morphology:{version:-1,leaf:'needle'}});
+ assert.deepEqual(saved.morphology,M.morphology(saved),'imports recompute stale profiles');
+ assert.equal(saved.morphology.leaf,'lobed');
+ const chronological=structuredClone(d);chronological.nodes.forEach((n,i)=>n.beat=i);
+ const reordered=structuredClone(chronological);reordered.nodes.reverse();
+ assert.deepEqual(M.morphology(reordered),M.morphology(chronological),'saved array order cannot reorder growth history');
+ const louder=structuredClone(d);louder.nodes.forEach(n=>n.intensity=3);
+ assert(M.morphology(louder).density>M.morphology(d).density);
+ assert(M.morphology(louder).leafWidth>M.morphology(d).leafWidth);
+ // Hold the story, species and placement fixed. Replacing only its source
+ // outline must change the exported leaf surface, including the removable pad.
+ const outline=M.LEAVES.lobed;
+ for(const separate of [false,true]){
+  d.print.separate=separate;
+  const a=testTree(d);
+  let b;
+  try{M.LEAVES.lobed=M.LEAVES.fan;b=testTree(d);}finally{M.LEAVES.lobed=outline;}
+  const va=audit({...a,indices:a.groups[1]}).volume,vb=audit({...b,indices:b.groups[1]}).volume;
+  assert(Math.abs(va-vb)/va>.06,'actual leaf outlines must reach the exported solids');
+ }
+ // Hold the scaffold fixed to check physical bark relief, not a material name.
+ d.print.separate=false;d.print.foliage=false;
+ const profile=M.morphology,volumes=[];
+ try{
+  for(const bark of ['furrow','plate','band']){
+   M.morphology=d=>({...profile(d),bark});
+   volumes.push(testTree(d).meta.volume);
+  }
+ }finally{M.morphology=profile;}
+ assert.equal(new Set(volumes.map(v=>Math.round(v))).size,3,'bark families produce different physical surfaces');
+ console.log('PASS exported leaf outlines, species pads, geometric bark and saved story profiles');
+}
 (async()=>{
  testIdentity();
+ testMorphology();
  await testModules();
  const d=M.sample();
  Object.assign(d.print,{shape:'bonsai',separate:false,colors:['#674325','#216444','#2a445b']});
@@ -204,6 +245,20 @@ function testIdentity(){
    const story=M.sample();story.tree=tree;
    Object.assign(story.print,{shape,separate});
    testTree(story);
+  }
+ }
+ if(process.argv.includes('--all')||process.argv.includes('--modules')){
+  // Long stacks use the coarsest grid. Exercise thin needles, pointed lobes,
+  // drooping blades and fronds, plus all three bark families at that resolution.
+  for(const tree of ['pine','maple','willow','palm']){
+   const d=M.plant({tree,stage:'adult'});
+   const entries=Array.from({length:17},(_,i)=>({label:'Moment '+i,text:'Moment '+i,type:'growth',thread:'life',intensity:1+i%3,role:i%4===0?'turn':'setup'}));
+   let seed=1;M.grow(d,entries,{node:null,port:0},()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296));
+   Object.assign(d.print,{shape:'full',modules:true});
+   const kit=T.build(M.validate(d));
+   assert.equal(kit.meta.count,17);
+   for(const part of kit.units)assert.equal(audit(part).components,1,tree+' '+part.meta.file);
+   console.log('PASS coarse story modules: '+tree);
   }
  }
  console.log('PASS printable trees, flat roots, solid material boundaries, 3MF slots and assembly parts');
