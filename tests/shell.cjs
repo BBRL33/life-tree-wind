@@ -5,7 +5,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'../dist',f),'utf8'),html=read
 for(const page of [html,read('home.html'),read('card.html'),read('woods.html')]){
  assert.match(page,/<title>Dodona(?: · [^<]+)?<\/title>/);
  assert.doesNotMatch(page,/\blife tree\b/i);
- assert.match(page,/<link rel="icon"[^>]*href="\/dodona\.svg"/);
+ assert.match(page.split('</head>')[0],/<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon\.png">/);
  assert.match(page,/src="appearance\.js\?v=/);
  assert.match(page,/href="appearance\.css\?v=/);
 }

@@ -75,6 +75,16 @@ async function checkSharedStory(call, as, id) {
     }
     assert.match((await call('/previews/lasttrain.webp')).headers.get('content-type'), /image\/webp/);
     assert.match((await call('/dodona.svg')).headers.get('content-type'), /image\/svg\+xml/);
+    const favicon = await call('/favicon.png');
+    assert.equal(favicon.status, 200);
+    assert.equal(favicon.headers.get('content-type'), 'image/png');
+    const png = Buffer.from(await favicon.arrayBuffer());
+    assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [192, 192]);
+    const fallback = await call('/favicon.ico');
+    assert.equal(fallback.status, 200);
+    assert.equal(fallback.headers.get('content-type'), 'image/x-icon');
+    assert.equal(Buffer.from(await fallback.arrayBuffer()).readUInt32LE(0), 0x00010000);
     assert.deepEqual(await (await call('/api/helper')).json(), { locked: true, signedIn: false });
     assert.equal((await call('/api/trees')).status, 401, 'the list needs a sign-in');
     assert.equal((await call('/api/trees', { method: 'POST', body: JSON.stringify({ design }) })).status, 401);

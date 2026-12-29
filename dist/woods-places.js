@@ -1,9 +1,9 @@
 import * as T from 'three';
-import {createHabitats} from './habitats.js?v=107';
-import {createUnderstory} from './understory.js?v=107';
-import {createWildlife,createMovingBodies} from './wildlife.js?v=107';
-import {fadeObstruction,clearFade} from './setkit.js?v=107';
-import {collectWalkShapes} from './walk.js?v=107';
+import {createHabitats} from './habitats.js?v=108';
+import {createUnderstory} from './understory.js?v=108';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=108';
+import {fadeObstruction,clearFade} from './setkit.js?v=108';
+import {collectWalkShapes} from './walk.js?v=108';
 
 const {abs,hypot,min,max}=Math;
 const green=new Set(['bamboo','orchard','sunflowers','paddies','vineyard','tea']);

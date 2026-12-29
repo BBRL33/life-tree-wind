@@ -8,10 +8,19 @@
  let prefs={};
  // External SVG images don't inherit page colours. Use the same drawing
  // for the tab and every logo, with the current palette embedded in it.
- const icon=document.querySelector('link[rel="icon"]');
- let artwork='',logos,logoAccent;
+ // The public PNG stays discoverable. Only add a tab override for a custom accent.
+ const icon=document.createElement('link');
+ icon.rel='icon';icon.type='image/svg+xml';icon.sizes='any';
+ let artwork='',logos,logoAccent='spruce';
  function tintLogo(){
-  if(!artwork||!logos||logoAccent===prefs.accent)return;
+  if(!logos||logoAccent===prefs.accent)return;
+  if(prefs.accent==='spruce'){
+   icon.remove();
+   for(const logo of logos)logo.src='/dodona.svg';
+   logoAccent=prefs.accent;
+   return;
+  }
+  if(!artwork)return;
   const palette=getComputedStyle(root);
   const tile=palette.getPropertyValue('--deep').trim(),leaves=palette.getPropertyValue('--bright').trim();
   if(!tile||!leaves)return;
@@ -19,9 +28,10 @@
   const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
   for(const logo of logos)logo.src=url;
   icon.href=url;
+  if(!icon.isConnected)document.head.append(icon);
   logoAccent=prefs.accent;
  }
- if(icon)fetch(icon.href).then(response=>response.ok?response.text():'').then(svg=>{
+ fetch('/dodona.svg').then(response=>response.ok?response.text():'').then(svg=>{
   artwork=svg;
   tintLogo();
  }).catch(()=>{}); // Keep the original spruce artwork if the request fails.

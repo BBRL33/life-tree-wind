@@ -40,7 +40,7 @@ function prepareTogether(start){
    try{resolve(WoodsMusic.compose(woods,start));}catch(e){reject(e);}
   }
   try{
-   worker=new Worker('woods-music-worker.js?v=107');
+   worker=new Worker('woods-music-worker.js?v=108');
    worker.onmessage=({data})=>{
     dispose();
     if(data.error)reject(Error(data.error));else resolve(data.item);
@@ -160,7 +160,7 @@ async function drawWorld(){
  if(!woods.trees.length){window.woodsStage?.clear();return;}
  if(!worldView){showRoutes(window.woodsStage?.routeMap(woods));return;}
  try{
-  stagePromise??=import('./woods-stage.js?v=107').then(m=>window.woodsStage=m.mount(selectTree));
+  stagePromise??=import('./woods-stage.js?v=108').then(m=>window.woodsStage=m.mount(selectTree));
   const stage=await stagePromise;
   if(revision!==renderId)return;
   await stage.update(woods);

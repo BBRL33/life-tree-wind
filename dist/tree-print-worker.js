@@ -1,5 +1,5 @@
 'use strict';
-importScripts('music.js?v=107','narrative.js?v=107','model.js?v=107','mesh.js?v=107','tree-print.js?v=107');
+importScripts('music.js?v=108','narrative.js?v=108','model.js?v=108','mesh.js?v=108','tree-print.js?v=108');
 let model;
 self.onmessage=async({data})=>{
  try{
