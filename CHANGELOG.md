@@ -2,9 +2,10 @@
 
 ## V6 · Modular printing · December 30, 2026
 
-- Added **Parts library** on Home with 150 reusable parts in six families. Every part has a three-character ID engraved into its mesh, a preview and an individual STL.
-- Added **Build → Modular kit** for full trees and bonsai. The story selects stock parts. Swaps update the 3D assembly and persist with the design. Existing whole-tree, material, story-section and wind instrument exports remain available.
-- Added bin quantities, an illustrated offline assembly sheet, a two-piece joint test and single-color print plates in STL and 3MF. Bed checks use the selected printer profile or custom dimensions. Stock parts keep their size on every printer.
+- Added **Parts library** on Home with 225 reusable parts in nine families. The first 150 keep their IDs and dimensions. New curved trunks, rising boughs and canopy sprays add 25 choices each.
+- Full trees and bonsai always assemble from stock. Angled joints carry a bend through the crown. Growth stage, species and story moments guide the silhouette. Swaps persist with the design.
+- Replaced the four display print modes with **Print colors together**. Mixed-color 3MF plates and single-color STL or 3MF plates use identical pieces. The preview shows their placement and filament slots. The wind instrument retains its own fittings.
+- Added bin quantities, an illustrated offline assembly sheet, a two-piece joint test and bed checks for printer profiles or custom dimensions. Stock parts keep their scale on every printer.
 - Preserved the V5 application at `0a747b6`. The new physical system uses a 12-sided joint shared by both sizes. Existing story-section keys and wind fittings are separate systems.
 
 ## V5 · Walkable Woods

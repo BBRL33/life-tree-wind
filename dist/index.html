@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#d9e2dc"><meta name="application-name" content="Dodona"><meta name="description" content="Tell your life story and watch it grow into a tree, hear it as music, read it as sheet music, and 3D-print it as a wind instrument."><title>Dodona</title><link rel="icon" type="image/png" sizes="192x192" href="/favicon.png"><script src="appearance.js?v=109"></script><link rel="preload" href="vendor/fonts/Lexend.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="style.css?v=109"><link rel="stylesheet" href="appearance.css?v=109"><link rel="stylesheet" href="walk-menu.css?v=109"><link rel="stylesheet" href="studio.css?v=109"><link rel="stylesheet" href="parts.css?v=109">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#d9e2dc"><meta name="application-name" content="Dodona"><meta name="description" content="Tell your life story and watch it grow into a tree, hear it as music, read it as sheet music, and 3D-print it as a wind instrument."><title>Dodona</title><link rel="icon" type="image/png" sizes="192x192" href="/favicon.png"><script src="appearance.js?v=110"></script><link rel="preload" href="vendor/fonts/Lexend.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="style.css?v=110"><link rel="stylesheet" href="appearance.css?v=110"><link rel="stylesheet" href="walk-menu.css?v=110"><link rel="stylesheet" href="studio.css?v=110"><link rel="stylesheet" href="parts.css?v=110">
 <script>document.documentElement.dataset.page=location.pathname==='/viewer'?'viewer':'editor';</script></head>
 <body>
 <dialog id="startup" aria-labelledby="startupName" aria-describedby="startupStatus">
@@ -188,33 +188,24 @@
 <div id="treeSizing">
  <h2 id="shapeName">Full tree</h2>
  <p class="subtle" id="shapeInfo"></p>
- <div class="print-tabs" role="group" aria-label="Print method">
-  <button type="button" id="printWhole">Whole tree</button><button type="button" id="printByStory">Story parts</button><button type="button" id="printSeparate">By material</button>
-  <button type="button" id="printBank">Modular kit</button>
- </div>
  <div id="treeStats" aria-live="polite"></div>
  <section id="bankTools" hidden>
-  <a class="btn wide" href="/parts" target="_blank" rel="noopener">Browse all 150 parts ↗</a>
-  <details class="note" open>
-   <summary>Pick list</summary>
+  <a class="btn wide" href="/parts" target="_blank" rel="noopener">Browse all 225 parts ↗</a>
+  <details class="note">
+   <summary>Pick list &amp; assembly</summary>
    <p class="hint">Collect by engraved ID. Enter how many you already have in each color to print only the rest. Counts apply to this visit.</p>
    <div id="bankInventory"></div>
    <button id="bankGuide" class="btn wide">Pick list &amp; assembly · ZIP</button>
   </details>
  </section>
  <details class="note"><summary>Why this tree has this shape</summary><div id="treeIdentity"></div><p>Review your story’s moments and threads before growing.</p></details>
- <div id="storyParts" hidden>
-  <label class="field" for="storyPiece"><span>Preview or replace a section</span><select id="storyPiece"></select></label>
-  <button class="btn wide" id="showStack" hidden>Show assembled tree</button>
-  <label class="field" for="storyClearance"><span>Joint clearance per side · mm</span><input id="storyClearance" type="number" min=".15" max=".6" step=".05"></label>
-  <button class="btn wide" id="storyTest">Download joint test · ZIP</button>
- </div>
 </div>
 <div id="windSizing"><h2>Build your tree</h2><p class="subtle">Export numbered parts, test the fit, then slice for your own printer.</p><p class="tag">Prototype geometry · not physically tested</p><label class="field" for="printScale"><span>Print size</span><select id="printScale"></select></label><p id="printSizeInfo" class="hint" role="status"></p><div class="two-col"><label class="field" for="bore"><span>Bore · mm</span><input id="bore" type="number" min="10" max="24" step="1"></label><label class="field" for="wall"><span>Wall · mm</span><input id="wall" type="number" min="2" max="4" step=".2"></label></div><label class="field" for="clearance"><span>Socket clearance · mm</span><input id="clearance" type="number" min=".15" max=".6" step=".05"></label></div>
 <h3>Printer build volume · mm</h3><label class="field"><span>Printer</span><select id="printer"><option>Custom</option></select></label><div class="three-col"><label class="field" for="bedX"><span>X</span><input id="bedX" type="number" min="100" max="500"></label><label class="field" for="bedY"><span>Y</span><input id="bedY" type="number" min="100" max="500"></label><label class="field" for="bedZ"><span>Z</span><input id="bedZ" type="number" min="100" max="600"></label></div>
 <div id="treeFiles">
  <div id="bankFiles" hidden>
-  <h3>Print by color</h3>
+  <label class="switch" for="printTogether"><input type="checkbox" id="printTogether" aria-describedby="bankMode" checked><span>Print colors together</span></label>
+  <p class="hint" id="bankMode"></p>
   <p class="hint" id="bankSummary" role="status"></p>
   <div id="bankPlates"></div>
   <button id="bank3mf" class="btn primary wide">Download plates · 3MF ZIP</button>
@@ -222,14 +213,10 @@
   <button id="bankFit" class="btn wide">Test connector · STL</button>
  </div>
  <p class="hint" id="printMethod"></p>
- <button class="btn primary wide" id="tree3mf">Multi-material · 3MF</button>
- <button class="btn wide" id="treeStl">Single color · STL</button>
- <button class="btn primary wide" id="allStory3mf" hidden>All story parts · 3MF ZIP</button>
- <button class="btn wide" id="treeKit">Download parts · ZIP</button>
  <p id="treeStatus" class="hint" role="status"></p>
  <details class="note"><summary>Slicing and assembly</summary>
   <p>Keep the scale at 100% in millimeters. Start with the flat side down. Preview organic supports under the branches and check the smallest tips. Allow room for supports, brim and a purge tower.</p>
-  <p id="assemblyHint"></p>
+  <p>Sight down each main post and turn the next piece from that post’s engraved ID. A step is 30°. The illustrated guide gives the assembly order. Test J01 and J02 before printing the kit.</p>
   <p>PLA estimates assume a 0.95 mm shell and 12% infill. Supports and purge material are extra. Check your slicer’s time and cost before printing. These display models have no air channels and have yet to be physically tested.</p>
  </details>
 </div>
@@ -265,4 +252,4 @@
  <div id="partBrowser"></div>
 </dialog>
 <div id="toast" role="status" class="toast"></div>
-<script src="vendor/abcjs/abcjs-basic-min.js"></script><script src="music.js?v=109"></script><script src="narrative.js?v=109"></script><script src="model.js?v=109"></script><script src="diary.js?v=109"></script><script src="examples.js?v=109"></script><script src="mesh.js?v=109"></script><script src="tree-print.js?v=109"></script><script src="tree-print-ui.js?v=109"></script><script src="print-kit.js?v=109"></script><script src="fabrication.js?v=109"></script><script src="part-bank.js?v=109"></script><script src="part-catalog.js?v=109"></script><script src="part-panel.js?v=109"></script><script src="arduino.js?v=109"></script><script src="library.js?v=109"></script><script src="example-picker.js?v=109"></script><script src="app.js?v=109"></script><script type="module" src="player.js?v=109"></script><script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script><script type="module" src="scene3d.js?v=109"></script><script type="module" src="print-view.js?v=109"></script></body></html>
+<script src="vendor/abcjs/abcjs-basic-min.js"></script><script src="music.js?v=110"></script><script src="narrative.js?v=110"></script><script src="model.js?v=110"></script><script src="diary.js?v=110"></script><script src="examples.js?v=110"></script><script src="mesh.js?v=110"></script><script src="tree-print.js?v=110"></script><script src="tree-print-ui.js?v=110"></script><script src="print-kit.js?v=110"></script><script src="fabrication.js?v=110"></script><script src="part-bank.js?v=110"></script><script src="part-catalog.js?v=110"></script><script src="part-panel.js?v=110"></script><script src="arduino.js?v=110"></script><script src="library.js?v=110"></script><script src="example-picker.js?v=110"></script><script src="app.js?v=110"></script><script type="module" src="player.js?v=110"></script><script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script><script type="module" src="scene3d.js?v=110"></script><script type="module" src="print-view.js?v=110"></script></body></html>

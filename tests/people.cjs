@@ -74,7 +74,7 @@ async function checkSharedStory(call, as, id) {
       assert.match(await page.text(), /<title>Dodona( · |<)/);
     }
     assert.match((await call('/previews/lasttrain.webp')).headers.get('content-type'), /image\/webp/);
-    assert.equal((await (await call('/parts/inventory.json')).json()).length,152);
+    assert.equal((await (await call('/parts/inventory.json')).json()).length,227);
     assert.equal((await call('/parts/L01.bin')).status,200);
     assert.match((await call('/dodona.svg')).headers.get('content-type'), /image\/svg\+xml/);
     const favicon = await call('/favicon.png');

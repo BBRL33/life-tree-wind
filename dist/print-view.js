@@ -136,7 +136,7 @@ function drawSolid(state){
    shadow.scale.setScalar(Math.max(w,d,Math.min(h,w*1.4))/210);
    bounds.setFromObject(model);
    const title=selected?meta.file+' · '+meta.label:(meta.small?'Bonsai':'Full tree');
-   const method=selected?'':solid.units?' · '+solid.units.length+' modules':meta.separate?' · '+(meta.copies+2)+' pieces':' · Whole tree';
+   const method=selected?'':' · '+solid.units.length+' pieces';
    get('printCaption').textContent=title+' · '+h.toFixed(1)+' mm tall'+method;
    report('');ready=true;fit();
   }
@@ -200,7 +200,7 @@ function build(st){
   step();
  }
  try{
-  worker=new Worker('print-worker.js?v=109');
+  worker=new Worker('print-worker.js?v=110');
   worker.onmessage=e=>receive(e.data);
   worker.onerror=e=>{e.preventDefault();fallback();};
   worker.postMessage(design);

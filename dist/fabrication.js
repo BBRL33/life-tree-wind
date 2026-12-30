@@ -14,21 +14,47 @@ function printerName(P){
 function placements(job){
  const rows=['Plate,File,Copy,Left (mm),Front (mm),Rotation Z (degrees),Width (mm),Depth (mm),Height (mm)'];
  for(const p of job.plates)for(const a of p.items)rows.push([p.number,a.file,a.copy,...[a.x,a.y,a.rotation,a.width,a.depth,a.height].map(n=>n.toFixed(3))].join(','));
+ if(job.filaments){
+  rows[0]+=',Color,Filament slot';
+  let i=0;
+  for(const plate of job.plates)for(const item of plate.items)rows[++i]+=','+item.color+','+(item.channel+1);
+ }
  return rows.join('\r\n')+'\r\n';
 }
 // Keep a 5 mm edge margin for adhesion and 4 mm between bounding rectangles. Only in-plane rotation is allowed:
 // the support-free cut-face-down / socket-down orientation is never lost to make a part fit.
-function pack(parts,P={}){const bed={x:Number(P.bedX)||220,y:Number(P.bedY)||220,z:Number(P.bedZ)||250},margin=5,gap=4,plates=[],issues=[],items=[];
+// Stock pieces have very different footprints. Keep the maximal free
+// rectangles after each placement so narrow pieces can fill L-shaped gaps.
+// These rectangles can overlap one another. Split every intersected one.
+function cutFree(rects,{x,y,width,depth},gap){
+ const left=x-gap,right=x+width+gap,front=y-gap,back=y+depth+gap;
+ const result=[];
+ for(const r of rects){
+  const end=r.x+r.w,top=r.y+r.h;
+  if(end<=left||r.x>=right||top<=front||r.y>=back){result.push(r);continue;}
+  if(left>r.x)result.push({...r,w:left-r.x});
+  if(right<end)result.push({...r,x:right,w:end-right});
+  if(front>r.y)result.push({...r,h:front-r.y});
+  if(back<top)result.push({...r,y:back,h:top-back});
+ }
+ return result.filter((a,i)=>!result.some((b,j)=>i!==j&&a.x>=b.x&&a.y>=b.y&&
+  a.x+a.w<=b.x+b.w&&a.y+a.h<=b.y+b.h&&(j<i||a.w<b.w||a.h<b.h)));
+}
+function pack(parts,P={},compact=0){const bed={x:Number(P.bedX)||220,y:Number(P.bedY)||220,z:Number(P.bedZ)||250},margin=5,gap=4,plates=[],issues=[],items=[];
  for(const p of parts){const qty=Math.max(1,Math.round(p.printQuantity||1));for(let i=1;i<=qty;i++)items.push({...p,copy:i,id:p.file+'#'+i,width:p.bounds[0],depth:p.bounds[1],height:p.bounds[2]});}
  items.sort((a,b)=>Math.max(b.width,b.depth)-Math.max(a.width,a.depth)||b.width*b.depth-a.width*a.depth||a.id.localeCompare(b.id));
+ if(compact===2)items.sort((a,b)=>b.width*b.depth-a.width*a.depth);
+ if(compact===3)items.sort((a,b)=>b.depth-a.depth);
  const fits=(a,b)=>a<=bed.x-2*margin+.001&&b<=bed.y-2*margin+.001,footprint=(item,deg)=>{const a=deg*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));return {w:item.width*c+item.depth*s,h:item.width*s+item.depth*c};};
  for(const item of items){if(![item.width,item.depth,item.height].every(x=>Number.isFinite(x)&&x>0)){issues.push(item.file+': dimensions are invalid; regenerate this mesh.');continue;}
   const angles=[0,90].filter(deg=>{const {w,h}=footprint(item,deg);return fits(w,h);});if(!angles.length)for(const deg of [15,30,45,60,75,105,120,135,150,165]){const {w,h}=footprint(item,deg);if(fits(w,h))angles.push(deg);}
   if(item.height>bed.z+.001||!angles.length){issues.push(`${item.file}: ${item.width.toFixed(1)} × ${item.depth.toFixed(1)} × ${item.height.toFixed(1)} mm does not fit a ${bed.x} × ${bed.y} × ${bed.z} mm bed with ${margin} mm edge clearance. Choose a larger bed or reduce the entire kit size; do not scale one connector alone.`);continue;}
   let best=null;
-  const tryPlate=(plate,index)=>{for(let r=0;r<plate.free.length;r++){const space=plate.free[r];for(const rotation of angles){const {w,h}=footprint(item,rotation);if(w<=space.w+.001&&h<=space.h+.001){const score=space.w*space.h-w*h;if(!best||score<best.score)best={plate,index,r,space,w,h,rotation,score};}}}};
+  const tryPlate=(plate,index)=>{for(let r=0;r<plate.free.length;r++){const space=plate.free[r];for(const rotation of angles){const {w,h}=footprint(item,rotation);if(w<=space.w+.001&&h<=space.h+.001){const score=compact?index*1e9+Math.min(space.w-w,space.h-h)*1000+Math.max(space.w-w,space.h-h):space.w*space.h-w*h;if(!best||score<best.score)best={plate,index,r,space,w,h,rotation,score};}}}};
   plates.forEach(tryPlate);if(!best){const plate={number:plates.length+1,items:[],free:[{x:margin,y:margin,w:bed.x-2*margin,h:bed.y-2*margin}]};plates.push(plate);tryPlate(plate,plates.length-1);}
-  const {plate,r,space,w,h,rotation}=best;plate.items.push({...item,x:space.x,y:space.y,width:w,depth:h,rotation});plate.free.splice(r,1);
+  const {plate,r,space,w,h,rotation}=best;plate.items.push({...item,x:space.x,y:space.y,width:w,depth:h,rotation});
+  if(compact){plate.free=cutFree(plate.free,plate.items.at(-1),gap);continue;}
+  plate.free.splice(r,1);
   // Disjoint guillotine rectangles: no overlap even when the next part is turned.
   if(space.w-w-gap>0)plate.free.push({x:space.x+w+gap,y:space.y,w:space.w-w-gap,h});
   if(space.h-h-gap>0)plate.free.push({x:space.x,y:space.y+h+gap,w:space.w,h:space.h-h-gap});

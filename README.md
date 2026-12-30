@@ -6,15 +6,23 @@ Tell your life story and watch it grow into a tree, hear it as music, read it as
 
 ### Build from bins
 
-Open **Parts library** on Home to browse and download individual STLs. There are 25 designs in each family. L marks a leaf cluster, B a branch tier, T a trunk section, S a rooted stump, V a bonsai vase and P a full-tree plinth. IDs are engraved on top. The vases have solid planting decks.
+Open **Parts library** on Home to browse 225 designs or download an individual STL. Each of the nine families has 25 parts. Every ID is engraved on the piece.
 
-1. Open your tree and choose **Build → Full tree** or **Bonsai**, then **Modular kit**. The story and species suggest parts. A bonsai uses fewer, shorter pieces from the same stock.
+| Piece | ID prefix |
+| --- | --- |
+| Leaf clusters and fuller canopy sprays | L, C |
+| Branches and rising boughs | B, R |
+| Trunks and curved leaders | T, G |
+| Rooted stumps | S |
+| Bonsai vases and full-tree plinths | V, P |
+
+1. Choose **Print → Full tree** or **Bonsai**. Both use the same stock. The bonsai uses fewer pieces and a vase.
 2. Select a part on the 3D print or in **Assembly order**, then choose **Swap part**. Changing the number of tips updates the foliage count. Save the tree to keep your choices. Full and bonsai selections are independent.
-3. Pick the three filament colors. Enter available quantities under **Pick list** for this visit. If you have everything, download just the guide. Open `Workbench.html` in the extracted ZIP to see each part and its orientation offline.
-4. For missing parts, choose a printer or enter its X, Y and Z limits. Download the 3MF or STL ZIP. Each plate uses one color, marked by the hex value in the filename. Matching colors share plates. The layout reserves 5 mm around the bed and 4 mm between part bounds. Review your slicer's excluded zones, supports, brim and adhesion before printing. Reduce the usable bed dimensions if necessary.
+3. Pick the filament colors. Enter quantities on hand under **Pick list & assembly** for this visit. If you have everything, download just the guide. Extract the ZIP and open `Workbench.html` to see the pieces in order. Read each central post’s engraving head-on and turn the next piece counterclockwise from that direction in 30° steps. Fit the leaf sprays outward.
+4. Select your printer or enter the usable bed dimensions. **Print colors together** is on by default. Its 3MF plates group loose pieces by filament slot while keeping their positions. Switch it off for one color per plate, available in 3MF and STL. Expand a plate to see the layout. The packer adds plates as needed and keeps a 5 mm edge margin and 4 mm between part bounds. Check machine exclusions, supports, brim and any purge tower in your slicer.
 5. Print the J01/J02 joint test at 100% before committing to the full set. The 12-sided post has a 4.55 mm corner radius and a 5.2 mm length. The socket has 0.26 mm extra radius and 0.65 mm extra depth. These prototype joints are untested on physical printers. Clear supports, dry-fit and test stability. Do not scale pieces individually. Older wind and story fittings use different interfaces.
 
-The catalog is prebuilt in `dist/parts`. The offline CAD source in `tools/bin-parts.py` uses NumPy and manifold3d 4.0.0. Run `node tests/part-bank.cjs` to audit the meshes, example trees and packed plates. Keep issued IDs immutable for people with existing stock.
+The catalog is prebuilt in `dist/parts`. The offline CAD source in `tools/bin-parts.py` uses NumPy and manifold3d 4.0.0. Run `node tests/part-bank.cjs` to audit the meshes, example trees and packed plates. Run `python tests/part-fit.py` with the CAD dependencies to check the assembled example meshes for intersections. Keep issued IDs immutable for people with existing stock.
 
 ## Browser rendering
 
@@ -45,11 +53,9 @@ Additional regressions: `tests/narrative-and-woods.cjs`, `tests/reader-schema.cj
 
 ## Story-based print geometry
 
-Open **Print → Why this tree has this shape** for an explanation tied to the reviewed story moments. In Whole tree and Bonsai, overlapping recurring threads form separate main limbs; turning points bend the trunk; pauses have short, open branches while voice endings retain foliage; intensity controls reach. Moments occupy successive heights. Extra routing nodes and friendship voices do not count as extra story moments. Wording and node IDs do not seed the whole-tree silhouette. Existing saved stories use this geometry when their prints are regenerated.
+Open **Print → Why this tree has this shape** to see what informed the assembly. Each bough represents a story moment or group of moments. The living view and print share species, growth stage, crown traits and growth form. A taller species produces a stronger leader, while a broader one spreads its crown. Pressure shortens reach, turns favor longer forks, and blooms influence the leaf sprays.
 
-Story parts retain fixed joint positions for replacements: recurring threads share branch directions, turning points bend and fork within their section, and intensity and pauses change branch reach. Voice leaves remain leafy endpoints. Modules do not reproduce the Whole tree's continuous forks or its space-colonized secondary growth.
-
-The saved morphology profile derives leader strength, branching, crown density, leaf proportions and bark development from reviewed events. It is recomputed when a design is edited or imported. Whole tree and Bonsai grow secondary shoots toward available crown space; all solid modes use species-specific leaf outlines, stalks and physical bark relief (fissures, plates or horizontal markings). Needles have rounded sections, and removable pads follow the tree's leaf family. The living view shares the profile while retaining its own renderer. The print preview displays the exported mesh itself, so the relief survives single-color STL. Small foliage features are thickened before meshing to allow for the final print scale. Geometry checks cover connectivity, closed surfaces, positive volume, material boundaries, bed fit and joint clearance; physical print quality and story recognition still need user testing. See [the morphology research and implementation notes](PRINT-MORPHOLOGY-RESEARCH.md).
+The print approximates the silhouette with reusable parts. The selection algorithm compares the sweep of each candidate bough with previously placed pieces. Its local joint frame carries the pitch of a curved trunk or bough through to every piece above it. The two display sizes have independent saved choices. Changing the bed, colors, bin counts or packing switch leaves the assembly intact. Check custom swaps in the preview before printing.
 
 ## Interface
 
@@ -336,13 +342,9 @@ The tree is a rooted graph, limited to 48 blocks. Every inlet has one parent and
 
 ## Print view and wind test
 
-Choose **Print** beside **3D** and **Plan**. The display models use the same geometry in the preview and the download. **Full tree** has a raised crown on a low plinth. Its whole-tree print scales up to 310 mm tall. **Bonsai** grows fewer tiers in a shallow oval pot and fits within 116 mm on its longest axis. Both shrink to fit the selected build volume. The preview reports X, Y and Z in millimeters.
+Choose **Print** beside **3D** and **Plan**. **Full tree** and **Bonsai** show the same meshes that go on the print plates. The preview reports assembled dimensions in millimeters. Individual pieces must fit your printer. The assembled tree can be taller than its build volume.
 
-- **Full tree → Story parts** gives each story moment a removable section. A turning point and any voices created for that moment stay with it. Manual blocks without a moment number get individual sections. The roots and crown are separate. Each piece fits the printer individually, so an assembled story may be much taller than the printer. Test stability and provide extra support for tall stacks.
-- Print the two **joint test** pieces first. The default clearance is 0.30 mm per side. Adjust it if needed, then use the same setting, printer dimensions and 100% scale for the rest of the kit. Choose the STL or multi-material 3MF ZIP. Keep sockets clear when supporting the branches. Assemble from 00 upwards, lining up the D-shaped flats. Leave the joints unglued. To replace a section, click it in the preview or choose its number in the menu. Download its file, lift off the sections above it, swap the part and restack. Keep the original story order when making replacements.
-- **Whole tree** prints in one job. Download the single-color STL or the multi-material 3MF. The [3MF Core](https://github.com/3MFConsortium/spec_core/blob/master/3MF%20Core%20Specification.md) assembly keeps the three solids aligned and includes the selected colors. OrcaSlicer also receives part names and logical slots. Slot 1 covers trunk and roots, slot 2 covers foliage, and slot 3 covers the pot or plinth. Disabling foliage omits part 2. Check the slot mapping and choose compatible filaments in the slicer. The file leaves machine and material profiles to the operator.
-- **By material** grows flat seats on branch ends and uses interchangeable leaf clusters. Extract the ZIP, print the trunk and base once each, and duplicate the foliage STL to the quantity in its filename. Follow Assembly.txt to dry-fit and glue the pieces. This method adapts the branching and foliage for assembly, so check its own preview before downloading.
-- For either display model, use 100% scale and check overhangs, organic supports, thin tips, adhesion and any purge tower in the slicer. Whole trees reserve 6 mm on each side and above the model. PLA estimates use a 0.95 mm skin and 12% infill, excluding supports and purging. Test the print before relying on fit or strength.
+See [Build from bins](#build-from-bins) for the connector test, illustrated guide and slicing steps. The 3MF files include Core base colors and OrcaSlicer filament slot assignments. Check the assignments in your slicer. PLA estimates use a 0.95 mm skin and 12% infill and exclude supports and purge material.
 
 ### Wind instrument
 

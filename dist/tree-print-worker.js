@@ -1,17 +1,9 @@
 'use strict';
-importScripts('music.js?v=109','narrative.js?v=109','model.js?v=109','mesh.js?v=109','tree-print.js?v=109');
-let model;
+importScripts('music.js?v=110','narrative.js?v=110','model.js?v=110','mesh.js?v=110','tree-print.js?v=110');
+importScripts('fabrication.js?v=110','part-bank.js?v=110');
 self.onmessage=async({data})=>{
  try{
-  if(data.design){
-   model=TreeSculpture.build(data.design);
-   // Retain one copy for exports so the preview never has to send its
-   // GPU buffers back or re-run procedural growth when a file is requested.
-   self.postMessage({model});
-  }else{
-   if(data.plates)importScripts('fabrication.js?v=109','part-bank.js?v=109');
-   const bytes=data.plates?await PartBank.exportKit(data.plates,data.format):await TreeSculpture.exportFile(model,data,(i,total)=>self.postMessage({progress:[i,total]}));
-   self.postMessage({bytes,format:data.format},[bytes.buffer||bytes]);
-  }
+  const bytes=await PartBank.exportKit(data.plates,data.format);
+  self.postMessage({bytes},[bytes.buffer||bytes]);
  }catch(e){self.postMessage({error:e.message});}
 };

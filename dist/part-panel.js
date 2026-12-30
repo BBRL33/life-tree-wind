@@ -26,10 +26,48 @@ window.PartPanel=function({edit,download,stem,state}){
   dialog.showModal();dialog.scrollTop=0;
  };
  $('bankRestore').onclick=()=>change(selected()?.auto);
+ $('printTogether').onchange=e=>edit({together:e.target.checked});
  picker.onchange=()=>state.choose(Number(picker.value));
  $('bankAll').onclick=()=>state.choose(-1);
  function colorDot(color){
   const dot=el('span');dot.className='stock-color';dot.style.background=color;dot.title=color;return dot;
+ }
+ // Render the actual upward-facing triangles only on demand. The preview,
+ // Layout.svg and slicer files all use the same bed origin and rotations.
+ async function showPlate(row,plate,bed){
+  if(!row.open||row.childElementCount>1)return;
+  const box=el('figure'),canvas=el('canvas');
+  const scale=660/Math.max(bed.x,bed.y);
+  canvas.width=Math.ceil(bed.x*scale);canvas.height=Math.ceil(bed.y*scale);
+  canvas.setAttribute('aria-label','Plate '+plate.number+' viewed from above, front edge at the bottom');
+  box.append(canvas);
+  const legend=el('figcaption');
+  for(const [i,c] of plate.channels.entries()){
+   if(!plate.colors.includes(c))continue;
+   const line=el('span');line.append(colorDot(c),document.createTextNode('Slot '+(i+1)+' · '+c));
+   legend.append(line);
+  }
+  box.append(legend);row.append(box);
+  try{
+   const {points:p,groups}=await P.plateMesh(plate);
+   if(!row.isConnected)return;
+   const ctx=canvas.getContext('2d');
+   ctx.setTransform(scale,0,0,-scale,0,canvas.height);
+   ctx.fillStyle='#e5e9e8';ctx.fillRect(0,0,bed.x,bed.y);
+   ctx.strokeStyle='#86989655';ctx.lineWidth=.36;ctx.beginPath();
+   for(let x=10;x<bed.x;x+=10){ctx.moveTo(x,0);ctx.lineTo(x,bed.y);}
+   for(let y=10;y<bed.y;y+=10){ctx.moveTo(0,y);ctx.lineTo(bed.x,y);}
+   ctx.stroke();
+   groups.forEach((indices,i)=>{
+    ctx.fillStyle=plate.channels[i];ctx.beginPath();
+    for(let t=0;t<indices.length;t+=3){
+     const a=3*indices[t],b=3*indices[t+1],c=3*indices[t+2];
+     if((p[b]-p[a])*(p[c+1]-p[a+1])<=(p[b+1]-p[a+1])*(p[c]-p[a]))continue;
+     ctx.moveTo(p[a],p[a+1]);ctx.lineTo(p[b],p[b+1]);ctx.lineTo(p[c],p[c+1]);ctx.closePath();
+    }
+    ctx.fill();
+   });
+  }catch{canvas.replaceWith(el('span','Preview unavailable. See Layout.svg in the ZIP.'));}
  }
  function toggle(){
   const empty=busy||!model;
@@ -41,12 +79,18 @@ window.PartPanel=function({edit,download,stem,state}){
   const have={};
   for(const {id,material} of parts())have[id]=stock.get(id+state.colors[material].toUpperCase())||0;
   job=P.plan(parts(),{...p,colors:state.colors},have);
-  const colors=new Set(job.plates.map(a=>a.color));
+  const colors=new Set(job.filaments);
+  $('bankSTL').hidden=job.together&&colors.size>1;
+  $('bankPlates').hidden=!!job.issues.length||!job.plates.length;
   $('bankSummary').textContent=job.issues[0]||(!job.missing?'All pieces are in your bins. Follow the assembly guide.':
    job.missing+' of '+job.pieceCount+' to print · '+colors.size+' color'+(colors.size===1?'':'s')+' · '+job.plates.length+' plate'+(job.plates.length===1?'':'s'));
   $('bankPlates').replaceChildren(...(job.issues.length?[]:job.plates.map(plate=>{
-   const row=el('div');
-   row.append(colorDot(plate.color),el('span','Plate '+plate.number+' · '+plate.color+' · '+plate.items.length+' pc'));
+   const row=el('details'),title=el('summary');
+   row.className='note';
+   title.append(el('span','Plate '+plate.number+' · '+plate.items.length+(plate.items.length===1?' piece':' pieces')),...plate.colors.map(colorDot));
+   row.append(title);
+   const bed=job.bed;
+   row.ontoggle=()=>showPlate(row,plate,bed);
    return row;
   })));
   toggle();
@@ -86,9 +130,10 @@ window.PartPanel=function({edit,download,stem,state}){
    text.append(el('strong',item.id+' · '+item.name),el('small',item.bounds.map(Math.round).join(' × ')+' mm'));
    $('bankPiece').replaceChildren(C.preview(slot.id),text);
   }
-  $('bankLocation').textContent=slot?slot.label+' · '+slot.angle+'° from the base ID.':'Select a part on the tree or in the list to inspect and replace it.';
-  $('printMethod').textContent='Each file is one plate. Slice at 100%. Test the joint first and check supports under branches and leaves.';
-  $('treeStats').lastChild.textContent+=' · '+parts().length+' pieces';
+  $('bankLocation').textContent=!slot?'Select a piece on the tree or in the list to replace it.':
+   slot.label+(slot.slot.includes('base')?' · Start here.':slot.slot.includes('_')?' · Face the right end of the ID outward.':' · '+slot.angle+'° from the post below.');
+  $('printMethod').textContent='Slice at 100%. Check supports and leave room for any purge tower.';
+  if(!slot)$('treeStats').lastChild.textContent+=' · '+parts().length+' pieces';
   status.textContent='';
   pack();rows();toggle();
  }
@@ -101,7 +146,10 @@ window.PartPanel=function({edit,download,stem,state}){
  function sync(print,enabled){
   p=print;
   for(const id of ['bankPick','bankFiles','bankTools'])$(id).hidden=!enabled;
-  $('printBank').setAttribute('aria-pressed',String(enabled));
+  $('printTogether').checked=p.together!==false;
+  $('bankMode').textContent=p.together!==false?
+   'Mix colors on the same plate with a multi-filament printer. Extra plates are added as needed.':
+   'One filament per plate. Assemble the same pieces after printing.';
  }
  async function send(format){
   if(!job||busy)return;
@@ -113,7 +161,7 @@ window.PartPanel=function({edit,download,stem,state}){
    busy=false;toggle();
    if(error){status.textContent=error;return;}
    const label=stem()+(state.model.meta.small?'-bonsai':'-full');
-   const suffix=format==='fit'?'-J01-J02.stl':format==='guide'?'-assembly.zip':'-plates-'+format+'.zip';
+   const suffix=format==='fit'?'-J01-J02.stl':format==='guide'?'-assembly.zip':(request.together?'-shared-':'-single-')+format+'.zip';
    download(bytes,label+suffix,format==='fit'?'model/stl':'application/zip');
    status.textContent='File ready · '+(bytes.byteLength/1e6).toFixed(1)+' MB'+(format==='fit'?'':' · Open Workbench.html inside the ZIP for the illustrated guide.');
   };
@@ -123,7 +171,7 @@ window.PartPanel=function({edit,download,stem,state}){
   }
   if(format==='fit'||format==='guide')return fallback();
   try{
-   worker=new Worker('tree-print-worker.js?v=109');
+   worker=new Worker('tree-print-worker.js?v=110');
    worker.onmessage=({data})=>finish(data.bytes,data.error);
    worker.onerror=e=>{e.preventDefault();worker?.terminate();fallback();};
    worker.postMessage({plates:request,format});

@@ -27,7 +27,7 @@ window.PartCatalog=(()=>{
   let category=only||'';
   function draw(){
    const q=field.value.toLowerCase().trim();
-   const matches=catalog.filter(({id,name})=>(!category||id[0]===category)&&
+   const matches=catalog.filter(({id,name})=>(!category||(only?P.compatible(id[0],only):id[0]===category))&&
      (id+' '+name+' '+P.families[id[0]]).toLowerCase().includes(q));
    for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.value===category));
    result.textContent=!matches.length?'No matching parts. Try a different ID or name.':
@@ -72,7 +72,7 @@ window.PartCatalog=(()=>{
  if($('partDetail')){
   const dialog=$('partDetail'),host=$('partOrbit');
   let pending;
-  $('partDisplay').append(...['V08','B05','L02'].map(preview));
+  $('partDisplay').append(...['V08','R16','C02'].map(preview));
   $('partsTest').onclick=e=>getPart('test',e.currentTarget);
   $('detailClose').onclick=()=>dialog.close();
   dialog.onclose=()=>{pending=null;window.stockOrbit?.stop();};

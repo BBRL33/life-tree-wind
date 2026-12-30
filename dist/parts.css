@@ -61,8 +61,14 @@
 .bin-row .part-image{flex:none;width:41px}
 .bin-row input[type=number]{margin:0;width:52px;padding:6px 3px 6px 8px;font-size:13px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:10px}
 .stock-color{width:13px;height:13px;display:inline-block;flex:none;border:1px solid var(--line);border-radius:50%}
-#bankPlates div{display:flex;align-items:start;gap:7px;padding:5px 0;font-size:12px;line-height:1.6}
-#bankPlates .stock-color{margin-top:3px}
+#bankPlates .note{margin:6px 0;padding:0;border:1px solid var(--line);border-radius:13px;background:var(--field)}
+#bankPlates summary{display:flex;align-items:center;gap:5px;padding:10px 12px;font-size:13px;cursor:pointer}
+#bankPlates summary span:first-child{margin-right:auto}
+#bankPlates summary::after{margin-left:5px}
+#bankPlates figure{margin:0;padding:0 12px 12px}
+#bankPlates canvas{display:block;width:100%;height:auto;border-radius:6px}
+#bankPlates figcaption{display:flex;flex-wrap:wrap;gap:3px 12px;margin-top:8px}
+#bankPlates figcaption span{display:flex;gap:6px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
 @media(max-width:800px){
  .part-hero{grid-template-columns:1fr;padding:25px 0}
  #partDisplay{display:none}

@@ -807,7 +807,7 @@ function dimensionsForPart(points,indices){
 // Each has its own local vertex table and a Core base material. Avoid storing
 // machine-specific extruder commands, purge settings or slicer profiles.
 async function threeMF({points,groups,meta},colors=palette){
- const names=meta.plate?['Plate '+colors[0]]:labels(meta.small),title=meta.file?'Dodona '+meta.file.replace(/[^0-9a-z-]/gi,''):meta.small?'Dodona Bonsai':'Dodona Full tree';
+ const names=meta.plate?colors.map((c,i)=>'Filament '+(i+1)+' '+(/^#[0-9a-f]{6}$/i.test(c)?c:palette[i])):labels(meta.small),title=meta.file?'Dodona '+meta.file.replace(/[^0-9a-z-]/gi,''):meta.small?'Dodona Bonsai':'Dodona Full tree';
  const xml='<?xml version="1.0" encoding="UTF-8"?>';
  const chunks=[],encoder=new TextEncoder();
  let block='';
