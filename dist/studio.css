@@ -19,7 +19,7 @@
 .filament:has(input:disabled){opacity:.55}
 #treeSizing h2,#windSizing h2{margin:0 0 9px}
 .print-tabs{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:16px;background:var(--well);margin-top:14px}
-.print-tabs:has(#printByStory:not([hidden])){grid-template-columns:repeat(3,1fr)}
+.print-tabs:has(#printByStory[hidden]){grid-template-columns:repeat(3,1fr)}
 #storyParts .field{margin-top:10px}
 #storyPiece{max-width:100%;text-overflow:ellipsis}
 .print-tabs button{padding:10px 3px;font-size:13px;line-height:1.3}

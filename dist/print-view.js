@@ -200,7 +200,7 @@ function build(st){
   step();
  }
  try{
-  worker=new Worker('print-worker.js?v=108');
+  worker=new Worker('print-worker.js?v=109');
   worker.onmessage=e=>receive(e.data);
   worker.onerror=e=>{e.preventDefault();fallback();};
   worker.postMessage(design);

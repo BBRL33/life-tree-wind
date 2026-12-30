@@ -619,6 +619,14 @@ function validate(value){if(!value||value.version!==2||!Array.isArray(value.node
 for(const [k,min,max] of [['speed',0,14],['gust',0,100],['direction',0,359]])d.wind[k]=clamp(Number(value.wind?.[k])||0,min,max);
 if(typeof value.print?.separate==='boolean')d.print.separate=value.print.separate;
 if(typeof value.print?.modules==='boolean')d.print.modules=value.print.modules;
+if(value.print?.bank===true)d.print.bank=true;
+if(value.print?.picks&&typeof value.print.picks==='object'){
+ const picks={};
+ for(const [key,id] of Object.entries(value.print.picks)){
+  if(/^[bf](base|root|t[0-2]|a\d|l\d_[0-2]|crown)$/.test(key)&&typeof id==='string'&&/^[LBTSVP](0[1-9]|1\d|2[0-5])$/.test(id))picks[key]=id;
+ }
+ if(Object.keys(picks).length)d.print.picks=picks;
+}
 if(['full','bonsai','wind'].includes(value.print?.shape))d.print.shape=value.print.shape;
 if(Array.isArray(value.print?.colors)&&value.print.colors.length===3&&value.print.colors.every(c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)))d.print.colors=value.print.colors.slice();
 for(const [k,min,max] of [['bore',10,24],['wall',2,4],['clearance',.15,.6],['bedX',100,500],['bedY',100,500],['bedZ',100,600]])if(Number.isFinite(value.print?.[k]))d.print[k]=clamp(value.print[k],min,max);if(typeof value.print?.printer==='string')d.print.printer=value.print.printer.slice(0,60);d.print.foliage=value.print?.foliage!==false;d.print.scale=SCALES.some(s=>s.k===Number(value.print?.scale))?Number(value.print.scale):1;if(value.form==='bonsai')d.form='bonsai';if(Object.hasOwn(STAGES,value.stage))d.stage=value.stage;if(Object.hasOwn(TREES,value.tree))d.tree=value.tree;if(Object.hasOwn(TREES,value.beforeHabitat))d.beforeHabitat=value.beforeHabitat;/* a tree saved before treeBy existed keeps a kind someone must have picked; only the old default is open to fitting */d.treeBy=['you','story'].includes(value.treeBy)?value.treeBy:value.treeBy===undefined&&Object.hasOwn(TREES,value.tree)&&value.tree!==DEFAULT_TREE?'you':'';d.octave=clamp(Math.round(Number(value.octave)||0),-2,0);if(VALVES.includes(value.valve))d.valve=value.valve;{const m=Music.settings(value);d.music={key:m.key,tempo:m.tempo,...(m.chosen?{ensemble:m.ensemble,ensembleBy:value.music.ensembleBy==='story'?'story':'you'}:{}),...(m.phraseChosen?{phrase:m.phrase}:{}),...(Music.validTheme(value.music?.theme)?{theme:m.theme}:{}),...(m.solo?{solo:true}:{}),...(Music.validLead(m.ensemble,value.music?.lead)?{lead:value.music.lead}:{})};}const analysis=Narrative.normalize(value.analysis);if(analysis)d.analysis=analysis;const composition=Narrative.composition(value.music?.composition);if(composition)d.music.composition=composition;if(Number.isFinite(value.temp))d.temp=clamp(value.temp,-10,45);{const s=cleanScene(value.scene);if(Object.keys(s).length)d.scene=s;}d.morphology=morphology(d);return d;}

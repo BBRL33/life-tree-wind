@@ -62,7 +62,7 @@ async function checkSharedStory(call, as, id) {
     assert.equal(new URL(home.url).pathname, '/home');
     assert.match(await home.text(), /id="openPeople"/);
     assert.equal(new URL((await call('/index.html')).url).pathname, '/editor');
-    for (const path of ['/home','/editor','/viewer','/card','/woods']) {
+    for (const path of ['/home','/editor','/viewer','/card','/woods','/parts']) {
       const query = '?tree=abc%2Bxyz&from=print';
       for (const suffix of ['.html', '/']) {
         const redirect = await call(path + suffix + query, { redirect: 'manual' });
@@ -74,6 +74,8 @@ async function checkSharedStory(call, as, id) {
       assert.match(await page.text(), /<title>Dodona( · |<)/);
     }
     assert.match((await call('/previews/lasttrain.webp')).headers.get('content-type'), /image\/webp/);
+    assert.equal((await (await call('/parts/inventory.json')).json()).length,152);
+    assert.equal((await call('/parts/L01.bin')).status,200);
     assert.match((await call('/dodona.svg')).headers.get('content-type'), /image\/svg\+xml/);
     const favicon = await call('/favicon.png');
     assert.equal(favicon.status, 200);

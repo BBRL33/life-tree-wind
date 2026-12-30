@@ -113,6 +113,8 @@ footer button{font-size:12px;background:transparent;white-space:nowrap}
  .library-tools input{font-size:13px}
 }
 @media(max-width:396px){
+ .home-page .page-nav nav{flex-wrap:wrap}
+ .home-page .page-nav nav>a,.home-page .page-nav nav>button{padding-inline:3px;font-size:12px}
  .library-tools{display:grid;grid-template-columns:1fr;gap:8px}
  .library-tools input{max-width:none}
  .library-tools label:last-child span{display:inline}

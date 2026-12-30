@@ -1,8 +1,15 @@
 # Dodona changelog
 
+## V6 · Modular printing · December 30, 2026
+
+- Added **Parts library** on Home with 150 reusable parts in six families. Every part has a three-character ID engraved into its mesh, a preview and an individual STL.
+- Added **Build → Modular kit** for full trees and bonsai. The story selects stock parts. Swaps update the 3D assembly and persist with the design. Existing whole-tree, material, story-section and wind instrument exports remain available.
+- Added bin quantities, an illustrated offline assembly sheet, a two-piece joint test and single-color print plates in STL and 3MF. Bed checks use the selected printer profile or custom dimensions. Stock parts keep their size on every printer.
+- Preserved the V5 application at `0a747b6`. The new physical system uses a 12-sided joint shared by both sizes. Existing story-section keys and wind fittings are separate systems.
+
 ## V5 · Walkable Woods
 
-V5 is the default branch for Dodona. The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
+The first shared 3D world for Woods landed in `ac75d69`. The December 21, 2026 release includes the portal, mine, bridge and volcano fixes through `7ee722e`. Compared with the V4 application at `984bbc8`, 36 files changed, with 6,793 lines added and 426 removed. These counts exclude the changelog and Render configuration.
 
 ### Story-shaped prints · December 27, 2026
 

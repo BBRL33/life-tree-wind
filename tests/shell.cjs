@@ -2,7 +2,7 @@
 // The page shell: every element the scripts look up exists, local files share one cache-busting version, and the examples are well formed.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'../dist',f),'utf8'),html=read('index.html'),app=read('app.js'),scene=read('scene3d.js'),worker=read('export-worker.js');
-for(const page of [html,read('home.html'),read('card.html'),read('woods.html')]){
+for(const page of [html,read('home.html'),read('card.html'),read('woods.html'),read('parts.html')]){
  assert.match(page,/<title>Dodona(?: · [^<]+)?<\/title>/);
  assert.doesNotMatch(page,/\blife tree\b/i);
  assert.match(page.split('</head>')[0],/<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon\.png">/);
@@ -44,7 +44,7 @@ for(const mode of ['story','build','listen','print'])assert(ids.has(mode+'Panel'
 const local=[...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))(\?v=([^"]*))?"/g)].filter(m=>!m[1].startsWith('vendor/')),versions=new Set(local.map(m=>m[3]));
 assert(local.length>=9,'expected the stylesheet and the app scripts');assert(!versions.has(undefined),'a local script or stylesheet has no ?v=: '+local.filter(m=>!m[3]).map(m=>m[1]));assert.equal(versions.size,1,'local files carry different versions: '+[...versions]);
 const v=[...versions][0];
-for(const file of ['home.html','card.html','woods.html']){
+for(const file of ['home.html','card.html','woods.html','parts.html']){
  for(const match of read(file).matchAll(/(?:src|href)="([^"]+\.(?:js|css))\?v=([^"]+)"/g)){
   assert.equal(match[2],v,file+' asset version');
   assert(fs.existsSync(path.join(__dirname,'../dist',match[1])),match[1]);

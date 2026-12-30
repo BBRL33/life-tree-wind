@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#edf1eb">
+<title>Dodona · Parts library</title>
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
+<script src="appearance.js?v=109"></script>
+<link rel="stylesheet" href="pages.css?v=109">
+<link rel="stylesheet" href="appearance.css?v=109">
+<link rel="stylesheet" href="parts.css?v=109">
+</head>
+<body class="parts-page">
+<header class="page-nav">
+ <a class="wordmark" href="/home"><img src="/dodona.svg" width="36" height="36" alt="">Dodona</a>
+ <nav aria-label="Main"><a href="/home">Home</a><a href="/woods">Woods</a><a href="/parts" aria-current="page">Parts library</a></nav>
+</header>
+<main>
+ <section class="part-hero">
+  <div>
+   <p class="part-kicker">Modular printing &nbsp; / &nbsp; 150 designs</p>
+   <h1>Parts library</h1>
+   <p>Find a part by its engraved ID or explore the shapes. Full trees and bonsai share the same joints. Open a tree and choose <strong>Build → Modular kit</strong> for its pick list and print plates.</p>
+   <div class="part-cta"><a href="/editor" class="primary-action">Start a tree</a><button id="partsTest">Test connector · STL</button></div>
+  </div>
+  <div id="partDisplay" aria-hidden="true"></div>
+ </section>
+ <details class="part-help"><summary>How the pieces fit</summary>
+  <p>Start with a plinth for a full tree or a vase for a bonsai. Add a flared stump, stack the trunk sections and branches, then add a leaf cluster to each tip and the crown. Read each ID from above. Each turn of one flat is 30°.</p>
+  <p>Print at 100% in millimeters. Test the J01 post and J02 socket together first. Check overhangs, add supports where needed and clear the sockets. Allow 0.26 mm radial clearance by keeping the supplied scale. These display pieces are prototypes and have not been physically tested.</p>
+ </details>
+ <section id="partBrowser" aria-label="Find a part"></section>
+</main>
+<dialog id="partDetail" aria-labelledby="partName">
+ <header><h2 id="partName"></h2><button id="detailClose">Close</button></header>
+ <div id="partOrbit"></div><p id="partDimensions"></p>
+ <button id="partDownload" class="primary-action">Download STL</button>
+</dialog>
+<script src="mesh.js?v=109"></script>
+<script src="tree-print.js?v=109"></script>
+<script src="part-bank.js?v=109"></script>
+<script src="part-catalog.js?v=109"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+<script type="module" src="part-orbit.js?v=109"></script>
+</body>
+</html>

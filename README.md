@@ -2,7 +2,19 @@
 
 Tell your life story and watch it grow into a tree, hear it as music, read it as sheet music, and 3D-print it as a wind instrument whose voices play your final chord.
 
-**V5** is the default release. Open **Woods** from Home to walk between connected trees, arrange habitats in **Layout** or follow crossings on the **Map**. [V4](https://github.com/BBRL33/life-tree-wind/tree/V4) preserves the last 2D Woods release. See the [changelog](CHANGELOG.md) for release details.
+**V6** adds a [parts library](https://dodona.ca/parts) for modular printing. [V5](https://github.com/BBRL33/life-tree-wind/tree/V5) preserves the previous print system and walkable Woods. [V4](https://github.com/BBRL33/life-tree-wind/tree/V4) preserves the last 2D Woods release. See the [changelog](CHANGELOG.md) for release details.
+
+### Build from bins
+
+Open **Parts library** on Home to browse and download individual STLs. There are 25 designs in each family. L marks a leaf cluster, B a branch tier, T a trunk section, S a rooted stump, V a bonsai vase and P a full-tree plinth. IDs are engraved on top. The vases have solid planting decks.
+
+1. Open your tree and choose **Build → Full tree** or **Bonsai**, then **Modular kit**. The story and species suggest parts. A bonsai uses fewer, shorter pieces from the same stock.
+2. Select a part on the 3D print or in **Assembly order**, then choose **Swap part**. Changing the number of tips updates the foliage count. Save the tree to keep your choices. Full and bonsai selections are independent.
+3. Pick the three filament colors. Enter available quantities under **Pick list** for this visit. If you have everything, download just the guide. Open `Workbench.html` in the extracted ZIP to see each part and its orientation offline.
+4. For missing parts, choose a printer or enter its X, Y and Z limits. Download the 3MF or STL ZIP. Each plate uses one color, marked by the hex value in the filename. Matching colors share plates. The layout reserves 5 mm around the bed and 4 mm between part bounds. Review your slicer's excluded zones, supports, brim and adhesion before printing. Reduce the usable bed dimensions if necessary.
+5. Print the J01/J02 joint test at 100% before committing to the full set. The 12-sided post has a 4.55 mm corner radius and a 5.2 mm length. The socket has 0.26 mm extra radius and 0.65 mm extra depth. These prototype joints are untested on physical printers. Clear supports, dry-fit and test stability. Do not scale pieces individually. Older wind and story fittings use different interfaces.
+
+The catalog is prebuilt in `dist/parts`. The offline CAD source in `tools/bin-parts.py` uses NumPy and manifold3d 4.0.0. Run `node tests/part-bank.cjs` to audit the meshes, example trees and packed plates. Keep issued IDs immutable for people with existing stock.
 
 ## Browser rendering
 

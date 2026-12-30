@@ -353,7 +353,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { Location: target + url.search, 'Cache-Control': 'no-store' });
       return res.end();
     }
-    const page = /^\/(home|editor|viewer|card|woods)(\.html|\/)?$/.exec(url.pathname);
+    const page = /^\/(home|editor|viewer|card|woods|parts)(\.html|\/)?$/.exec(url.pathname);
     if (page?.[2]) {
       res.writeHead(308, { Location: '/' + page[1] + url.search });
       return res.end();

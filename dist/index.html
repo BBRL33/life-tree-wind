@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#d9e2dc"><meta name="application-name" content="Dodona"><meta name="description" content="Tell your life story and watch it grow into a tree, hear it as music, read it as sheet music, and 3D-print it as a wind instrument."><title>Dodona</title><link rel="icon" type="image/png" sizes="192x192" href="/favicon.png"><script src="appearance.js?v=108"></script><link rel="preload" href="vendor/fonts/Lexend.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="style.css?v=108"><link rel="stylesheet" href="appearance.css?v=108"><link rel="stylesheet" href="walk-menu.css?v=108"><link rel="stylesheet" href="studio.css?v=108">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#d9e2dc"><meta name="application-name" content="Dodona"><meta name="description" content="Tell your life story and watch it grow into a tree, hear it as music, read it as sheet music, and 3D-print it as a wind instrument."><title>Dodona</title><link rel="icon" type="image/png" sizes="192x192" href="/favicon.png"><script src="appearance.js?v=109"></script><link rel="preload" href="vendor/fonts/Lexend.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="style.css?v=109"><link rel="stylesheet" href="appearance.css?v=109"><link rel="stylesheet" href="walk-menu.css?v=109"><link rel="stylesheet" href="studio.css?v=109"><link rel="stylesheet" href="parts.css?v=109">
 <script>document.documentElement.dataset.page=location.pathname==='/viewer'?'viewer':'editor';</script></head>
 <body>
 <dialog id="startup" aria-labelledby="startupName" aria-describedby="startupStatus">
@@ -141,10 +141,19 @@
  <h2>Print model</h2>
  <div class="model-options">
   <button type="button" data-shape="full"><strong>Full tree</strong><small>Broad crown on a low plinth</small></button>
-  <button type="button" data-shape="bonsai"><strong>Bonsai</strong><small>Compact tree in an oval pot</small></button>
+  <button type="button" data-shape="bonsai"><strong>Bonsai</strong><small>Compact tree in a decorative pot</small></button>
   <button type="button" data-shape="wind"><strong>Wind instrument</strong><small>Hollow pipes and sound buds</small></button>
  </div>
  <div id="printMaterials">
+  <section id="bankPick" hidden>
+   <h3>Choose your parts</h3>
+   <label class="field" for="bankSlot"><span>Assembly order</span><select id="bankSlot"></select></label>
+   <div id="bankPiece"></div>
+   <button id="bankSwap" class="btn primary wide" aria-haspopup="dialog">Swap part</button>
+   <button id="bankRestore" class="btn wide">Use suggested part</button>
+   <button id="bankAll" class="btn wide">Show assembled tree</button>
+   <p class="hint" id="bankLocation"></p>
+  </section>
   <h3>Materials</h3>
   <label class="filament"><input type="color" id="woodColor" value="#92603e"><span>1 · Trunk and roots</span></label>
   <label class="filament"><input type="color" id="leafColor" value="#508455"><span>2 · Foliage</span></label>
@@ -181,8 +190,18 @@
  <p class="subtle" id="shapeInfo"></p>
  <div class="print-tabs" role="group" aria-label="Print method">
   <button type="button" id="printWhole">Whole tree</button><button type="button" id="printByStory">Story parts</button><button type="button" id="printSeparate">By material</button>
+  <button type="button" id="printBank">Modular kit</button>
  </div>
  <div id="treeStats" aria-live="polite"></div>
+ <section id="bankTools" hidden>
+  <a class="btn wide" href="/parts" target="_blank" rel="noopener">Browse all 150 parts ↗</a>
+  <details class="note" open>
+   <summary>Pick list</summary>
+   <p class="hint">Collect by engraved ID. Enter how many you already have in each color to print only the rest. Counts apply to this visit.</p>
+   <div id="bankInventory"></div>
+   <button id="bankGuide" class="btn wide">Pick list &amp; assembly · ZIP</button>
+  </details>
+ </section>
  <details class="note"><summary>Why this tree has this shape</summary><div id="treeIdentity"></div><p>Review your story’s moments and threads before growing.</p></details>
  <div id="storyParts" hidden>
   <label class="field" for="storyPiece"><span>Preview or replace a section</span><select id="storyPiece"></select></label>
@@ -194,6 +213,14 @@
 <div id="windSizing"><h2>Build your tree</h2><p class="subtle">Export numbered parts, test the fit, then slice for your own printer.</p><p class="tag">Prototype geometry · not physically tested</p><label class="field" for="printScale"><span>Print size</span><select id="printScale"></select></label><p id="printSizeInfo" class="hint" role="status"></p><div class="two-col"><label class="field" for="bore"><span>Bore · mm</span><input id="bore" type="number" min="10" max="24" step="1"></label><label class="field" for="wall"><span>Wall · mm</span><input id="wall" type="number" min="2" max="4" step=".2"></label></div><label class="field" for="clearance"><span>Socket clearance · mm</span><input id="clearance" type="number" min=".15" max=".6" step=".05"></label></div>
 <h3>Printer build volume · mm</h3><label class="field"><span>Printer</span><select id="printer"><option>Custom</option></select></label><div class="three-col"><label class="field" for="bedX"><span>X</span><input id="bedX" type="number" min="100" max="500"></label><label class="field" for="bedY"><span>Y</span><input id="bedY" type="number" min="100" max="500"></label><label class="field" for="bedZ"><span>Z</span><input id="bedZ" type="number" min="100" max="600"></label></div>
 <div id="treeFiles">
+ <div id="bankFiles" hidden>
+  <h3>Print by color</h3>
+  <p class="hint" id="bankSummary" role="status"></p>
+  <div id="bankPlates"></div>
+  <button id="bank3mf" class="btn primary wide">Download plates · 3MF ZIP</button>
+  <button id="bankSTL" class="btn wide">Download plates · STL ZIP</button>
+  <button id="bankFit" class="btn wide">Test connector · STL</button>
+ </div>
  <p class="hint" id="printMethod"></p>
  <button class="btn primary wide" id="tree3mf">Multi-material · 3MF</button>
  <button class="btn wide" id="treeStl">Single color · STL</button>
@@ -233,5 +260,9 @@
 
 <div class="glass transport" data-inset="b"><button id="playStory" class="play play-btn" aria-label="Play story"><svg class="ic on-idle" aria-hidden="true"><use href="#i-play"/></svg><svg class="ic on-live" aria-hidden="true"><use href="#i-square"/></svg><span class="play-label">Play story</span></button><button id="scoreToggle" class="text-btn" aria-expanded="false" aria-controls="scoreWrap" data-tip="Sheet music"><svg class="ic" aria-hidden="true"><use href="#i-list-music"/></svg><span>Score</span></button></div>
 <div class="glass transport wind-transport" data-inset="b" id="windTransport" hidden><button id="listen" class="text-btn wind-btn" aria-pressed="false" data-tip="Hear the wind in the printed pipes"><svg class="ic" aria-hidden="true"><use href="#i-wind"/></svg><span class="wind-label">Hear wind</span></button><div class="seg presets" role="group" aria-label="Wind strength"><button data-preset="still">Still</button><button data-preset="breeze" class="chosen">Breeze</button><button data-preset="gusts">Gusts</button></div></div>
+<dialog id="bankDialog" aria-labelledby="partTitle" class="glass">
+ <header><h2 id="partTitle">Swap part</h2><button class="btn small" id="bankClose">Cancel</button></header>
+ <div id="partBrowser"></div>
+</dialog>
 <div id="toast" role="status" class="toast"></div>
-<script src="vendor/abcjs/abcjs-basic-min.js"></script><script src="music.js?v=108"></script><script src="narrative.js?v=108"></script><script src="model.js?v=108"></script><script src="diary.js?v=108"></script><script src="examples.js?v=108"></script><script src="mesh.js?v=108"></script><script src="tree-print.js?v=108"></script><script src="tree-print-ui.js?v=108"></script><script src="print-kit.js?v=108"></script><script src="fabrication.js?v=108"></script><script src="arduino.js?v=108"></script><script src="library.js?v=108"></script><script src="example-picker.js?v=108"></script><script src="app.js?v=108"></script><script type="module" src="player.js?v=108"></script><script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script><script type="module" src="scene3d.js?v=108"></script><script type="module" src="print-view.js?v=108"></script></body></html>
+<script src="vendor/abcjs/abcjs-basic-min.js"></script><script src="music.js?v=109"></script><script src="narrative.js?v=109"></script><script src="model.js?v=109"></script><script src="diary.js?v=109"></script><script src="examples.js?v=109"></script><script src="mesh.js?v=109"></script><script src="tree-print.js?v=109"></script><script src="tree-print-ui.js?v=109"></script><script src="print-kit.js?v=109"></script><script src="fabrication.js?v=109"></script><script src="part-bank.js?v=109"></script><script src="part-catalog.js?v=109"></script><script src="part-panel.js?v=109"></script><script src="arduino.js?v=109"></script><script src="library.js?v=109"></script><script src="example-picker.js?v=109"></script><script src="app.js?v=109"></script><script type="module" src="player.js?v=109"></script><script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script><script type="module" src="scene3d.js?v=109"></script><script type="module" src="print-view.js?v=109"></script></body></html>
