@@ -6,6 +6,8 @@ for(const page of [html,read('home.html'),read('card.html'),read('woods.html'),r
  assert.match(page,/<title>Dodona(?: · [^<]+)?<\/title>/);
  assert.doesNotMatch(page,/\blife tree\b/i);
  assert.match(page.split('</head>')[0],/<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon\.png">/);
+ assert.match(page,/<img class="initial" src="\/dodona\.svg\?v=\d+"/);
+ if(page!==html)assert.match(page,/class="wordmark" href="\/home" aria-label="Dodona home"/);
  assert.match(page,/src="appearance\.js\?v=/);
  assert.match(page,/href="appearance\.css\?v=/);
 }
@@ -49,8 +51,12 @@ const fileMenu=html.split('id="fileMenu"')[1].split('</div>')[0];
 assert.deepEqual(Array.from(fileMenu.matchAll(/<button id="(\w+)"/g),m=>m[1]),['downloadDesign','load']);
 assert(html.indexOf('id="listenPanel"')>html.indexOf('id="scoreBody"'));
 assert(html.indexOf('id="buildPanel"')>html.indexOf('id="paths"'));
-assert.match(html,/<h1 id="startupName">Dodona<\/h1>/);
-assert.match(html,/<span class="brand">Dodona<\/span>/);
+const opening=html.split('<dialog id="startup"')[1].split('</dialog>')[0];
+assert.match(opening,/id="startupName"/);
+assert.match(opening,/id="startupStatus" role="status"/);
+assert.match(opening,/id="openingPhoto" alt="" hidden/);
+assert.doesNotMatch(opening,/Dodona|startup-track|<svg/);
+assert.doesNotMatch(html,/<span class="brand">/);
 const ids=new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]));
 for(const [file,src]of [['app.js',app],['scene3d.js',scene]])for(const m of src.matchAll(/\$\('([A-Za-z0-9]+)'/g))assert(ids.has(m[1])||/Panel$/.test(m[1])&&ids.has(m[1]),`${file} looks up #${m[1]}, which index.html does not have`);
 for(const mode of ['story','build','listen','print'])assert(ids.has(mode+'Panel'),`missing panel for ${mode}`);
@@ -116,6 +122,41 @@ console.log(`PASS shell: ${ids.size} ids, version ${v}, ${EX.length} examples`);
  assert.equal(now().style,'anime');
  console.log('PASS interactive Scene menu, independent time/weather, presets and object controls');
 }
+
+// Only use a preview for the explicit source. Broken or stale images fall back
+// to the selected design, with no lookup of the last local or example tree.
+(async()=>{
+ const body=app.slice(app.indexOf('async function openingPage'),app.indexOf('// Load only the requested design.'));
+ async function visit({saved,example,image=null,bad=false,creating=false}={}){
+  let close,drawn,requested,revoked;
+  const ui={startup:{open:true,addEventListener:(event,fn)=>{if(event==='close')close=fn;}},
+   startupName:{},startupStatus:{},openingPrint:{hidden:true},openingPhoto:{hidden:true,
+    async decode(){if(bad)throw Error('timed out');},removeAttribute(){}}};
+  const design={title:'A <title>'};
+  const context={
+   $:id=>ui[id],design,startingTree:creating,
+   library:{preview:async item=>{requested=item;return image;}},
+   window:{DodonaPrint:(_,d)=>{drawn=d;}},
+   URL:{createObjectURL:()=> 'blob:local',revokeObjectURL:src=>{revoked=src;}}
+  };
+  const open=vm.runInNewContext(body+';openingPage',context);
+  await open(saved,example);
+  assert.equal(ui.startupName.textContent,creating?'New tree':design.title);
+  assert.equal(requested,saved);
+  assert.notEqual(ui.openingPrint.hidden,ui.openingPhoto.hidden);
+  if(!ui.openingPrint.hidden)assert.equal(drawn,creating?null:design);
+  close?.();
+  if(image)assert.equal(revoked,'blob:local');
+  return ui.openingPhoto.src;
+ }
+ assert.match(await visit({example:{id:'lasttrain'}}),/^previews\/lasttrain\.webp\?v=/);
+ assert.equal(await visit({saved:{id:'a'},image:{}}),'blob:local');
+ assert.equal(await visit({saved:{id:'a'}}),undefined);
+ assert.equal(await visit(),undefined);
+ await visit({creating:true});
+ await visit({example:{id:'broken'},bad:true});
+ console.log('PASS opening pictures, local preview cleanup and illustrated fallback');
+})().catch(e=>{console.error(e);process.exitCode=1;});
 
 // Exercise the opening screen without loading the 3D module.
 {

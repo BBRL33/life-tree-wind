@@ -555,12 +555,12 @@ $('printer').onchange=()=>{
 };
 for(const k of ['bore','wall','clearance','bedX','bedY','bedZ']){const input=$(k);let editing=false;input.onfocus=()=>{editing=false;};input.oninput=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)||value===design.print[k])return;if(!editing){checkpoint();editing=true;}if(k.startsWith('bed'))delete design.print.printer;design.print[k]=value;dirty();updateAll(false);};input.onchange=()=>{const value=Number(input.value);if(input.value===''||!Number.isFinite(value)||value<Number(input.min)||value>Number(input.max)){input.value=design.print[k];toast('Use a value within the displayed range.');}};}
 function assemblySvg(){const src=$('tree').cloneNode(true);src.querySelectorAll('.port,.highlight,.voice-branch').forEach(e=>e.remove());src.setAttribute('xmlns',NS);src.setAttribute('width','1000');src.setAttribute('height','1200');const style=document.createElementNS(NS,'style');style.textContent='.tube{fill:none;stroke-linecap:round;stroke-linejoin:round}.seam{fill:none;stroke:#eee;stroke-width:1}.node-label{font-size:7px;fill:#344}.node-number{font-size:6px;fill:white}';src.prepend(style);return new XMLSerializer().serializeToString(src);}
-function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=112');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
+function exportMesh(kind){if(busy)return;if(kind==='selected'&&!node()||kind==='all'&&!design.nodes.length){toast('Build or select a block first.');return;}const requestedDesign=JSON.stringify(design);busy=true;$('readyDownload').hidden=true;updateParts();$('exportProgress').textContent='Starting component mesher…';worker=new Worker('export-worker.js?v=113');worker.onmessage=e=>{const data=e.data;if(data.progress){$('exportProgress').textContent=data.progress;return;}busy=false;worker.terminate();worker=null;updateParts();if(data.error){$('exportProgress').textContent='Export failed: '+data.error;toast(data.error);return;}if(JSON.stringify(design)!==requestedDesign){$('exportProgress').textContent='The design changed during export. Prepare the component file again.';return;}if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data.bytes],{type:data.name.endsWith('.stl')?'model/stl':'application/zip'}));const link=$('readyDownload');link.href=exportUrl;link.download=data.name;link.textContent='↓ Download '+data.name;link.hidden=false;$('exportProgress').textContent=`Ready: ${data.stats.length} checked component mesh${data.stats.length===1?'':'es'}. Click Download, then open in your slicer.`;toast('Your component file is ready. Click Download to save it.');};worker.onerror=e=>{busy=false;worker.terminate();worker=null;updateParts();$('exportProgress').textContent='Export could not finish. Try a smaller component.';toast('Component export failed. '+e.message);};worker.postMessage({mode:kind,design,selected,assemblySvg:assemblySvg()});}
 for(const s of M.SCALES)$('printScale').appendChild(Object.assign(document.createElement('option'),{value:s.k,textContent:s.k===1?s.name:`${s.name} · ${s.k*100}%`}));
 $('printScale').onchange=()=>{checkpoint();design.print.scale=Number($('printScale').value);dirty();updateAll(false);};
 $('foliage').onchange=()=>{checkpoint();design.print.foliage=$('foliage').checked;dirty();updateAll(false);};
 // Check the print: the worker measures every part (air channel, walls, joints, overhangs) and says what it found.
-$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=112');
+$('checkPrint').onclick=()=>{if(busy)return;if(!design.nodes.length){toast('Build a tree first.');return;}busy=true;const box=$('printCheck'),asked=JSON.stringify(design);box.hidden=false;box.textContent='Measuring every part…';const w=new Worker('export-worker.js?v=113');
  w.onmessage=e=>{const data=e.data;if(data.progress){box.textContent=data.progress;return;}busy=false;w.terminate();if(data.error){box.textContent='The check failed: '+data.error;return;}const c=data.check,list=(items,cls)=>{const ul=document.createElement('ul');if(cls)ul.className=cls;for(const t of items)ul.appendChild(Object.assign(document.createElement('li'),{textContent:t}));return ul;},head=t=>Object.assign(document.createElement('h4'),{textContent:t});
   box.replaceChildren(...(c.problems.length?[head(`${c.problems.length} thing${c.problems.length===1?'':'s'} to fix before printing`),list(c.problems,'bad')]:[head('Nothing found that would stop a print')]),head('What was measured'),list(c.fine),Object.assign(document.createElement('p'),{className:'hint',textContent:'Measured from the same solids the STL files are cut from. It cannot tell how your printer and filament behave: print the socket fit test before the kit.'+(JSON.stringify(design)!==asked?' The tree has changed since this check.':'')}));};
  w.postMessage({design,mode:'check'});};
@@ -1289,8 +1289,38 @@ function updateViewerStory(){
   $('viewerStory').textContent=$('storyText').value||design.analysis?.centralIdea||'';
   $('viewReading').hidden=!$('viewerStory').textContent;
 }
+// Show the same still as the library. A shared link never looks up a local
+// design or an example, even if it includes other query parameters.
+async function openingPage(item,example){
+ const dialog=$('startup');
+ if(!dialog.open)return;
+ $('startupName').textContent=startingTree?'New tree':design.title||'Untitled';
+ $('startupStatus').textContent='Starting 3D…';
+ const photo=$('openingPhoto');
+ // A missing still or blocked local storage must never hold up the scene.
+ const image=item?await library.preview(item).catch(()=>null):null;
+ if(!dialog.open)return;
+ if(image||example){
+  const src=image?URL.createObjectURL(image):'previews/'+example.id+'.webp?v=113';
+  dialog.addEventListener('close',()=>{
+   if(image)URL.revokeObjectURL(src);
+   photo.removeAttribute('src');
+  },{once:true});
+  photo.src=src;
+  const decoded=await photo.decode().then(()=>true,()=>false);
+  if(!dialog.open)return;
+  if(decoded){photo.hidden=false;return;}
+ }
+ if(window.DodonaPrint){
+  const paper=$('openingPrint');
+  window.DodonaPrint(paper,startingTree?null:design);
+  paper.hidden=false;
+ }
+}
+
 // Load only the requested design. In particular a shared visitor must never see the last local tree.
 async function startWorkspace(){
+ let localPreview,examplePreview;
  try{
   if(viewer){
    showKinds=false;syncKinds();$('tree').inert=true;$('treeTitle').readOnly=true;
@@ -1313,11 +1343,13 @@ async function startWorkspace(){
    const item=library.get(savedId);
    if(!item)throw Error('This tree is saved in another browser or has been removed.');
    sourceExample=item.example;
+   localPreview=item;
    window.LifeTree.open(item.design,item.story);
   }else if(exampleId||viewer){
    const example=EXAMPLES.find(t=>t.id===(exampleId||'lasttrain'));
    if(!example)throw Error('This example is unavailable.');
    sourceExample=example.id;
+   examplePreview=example;
    loadExample(example,true);
   }else{
    startingTree=true;seedTree();updateAll();
@@ -1326,6 +1358,7 @@ async function startWorkspace(){
     if($('startup').open)$('startup').addEventListener('close',pick,{once:true});else pick();
    }
   }
+  openingPage(localPreview,examplePreview);
   if(viewer){
    $('editMode').hidden=sharedId!==null&&!resident;
    updateViewerStory();

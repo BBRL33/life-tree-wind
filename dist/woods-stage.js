@@ -1,12 +1,12 @@
 import * as T from 'three';
-import {createWoodsStudio} from './scene3d.js?v=112';
-import {arrange,buildWorld,landscape,palette} from './woods-world.js?v=112';
+import {createWoodsStudio} from './scene3d.js?v=113';
+import {arrange,buildWorld,landscape,palette} from './woods-world.js?v=113';
 
-import {createWalker,collectWalkShapes} from './walk.js?v=112';
-import {createWalkBody} from './walk-body.js?v=112';
-import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=112';
-import {sharedLayout} from './woods-links.js?v=112';
-import {entryFor} from './woods-routes.js?v=112';
+import {createWalker,collectWalkShapes} from './walk.js?v=113';
+import {createWalkBody} from './walk-body.js?v=113';
+import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=113';
+import {sharedLayout} from './woods-links.js?v=113';
+import {entryFor} from './woods-routes.js?v=113';
 
 const $=id=>document.getElementById(id),V=T.Vector3;
 const turn=()=>new Promise(resolve=>setTimeout(resolve,0));
@@ -287,6 +287,35 @@ export function mount(selectTree){
   portrait=flight=null;seats=[];ticks=[];pins.replaceChildren();loading.hidden=false;
   cancelAnimationFrame(raf);raf=0;
  }
+ // Number the actual layout like the pins in the finished scene. Update only
+ // between trees, independent of the animation loop and the GPU.
+ function openingLayout(woods,current){
+  const canvas=$('openingLayout'),c=canvas.getContext('2d');
+  if(!c)return;
+  const styles=getComputedStyle(document.documentElement);
+  const ink=styles.getPropertyValue('--ink').trim(),paper=styles.getPropertyValue('--paper').trim(),accent=styles.getPropertyValue('--brand').trim();
+  const {width,height}=canvas,pts=woods.trees;
+  const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);
+  const left=Math.min(...xs),top=Math.min(...ys),w=Math.max(...xs)-left,h=Math.max(...ys)-top;
+  const k=Math.min((width-98)/Math.max(1,w),(height-98)/Math.max(1,h));
+  const positions=new Map(pts.map(p=>[p.id,[width/2+(p.x-left-w/2)*k,height/2+(p.y-top-h/2)*k]]));
+  c.clearRect(0,0,width,height);
+  c.strokeStyle=ink;c.lineWidth=2;c.globalAlpha=.42;
+  for(const edge of woods.links){
+   const a=positions.get(edge.from),b=positions.get(edge.to);
+   if(!a||!b)continue;
+   c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();
+  }
+  c.globalAlpha=1;c.textAlign='center';c.textBaseline='middle';c.font='500 32px "Source Sans 3",sans-serif';
+  pts.forEach((p,i)=>{
+   const [x,y]=positions.get(p.id);
+   c.strokeStyle=i===current?accent:ink;
+   c.fillStyle=i===current?accent:i<current?ink:paper;
+   c.beginPath();c.arc(x,y,28,0,2*Math.PI);c.fill();c.stroke();
+   c.fillStyle=i<=current?paper:ink;c.fillText(i+1,x,y+1);
+   if(i===current){c.beginPath();c.arc(x,y,38,0,2*Math.PI);c.stroke();}
+  });
+ }
  async function update(woods){
   const scale=window.TreeWoods.sizes[woods.size]||1,plan=window.TreeWoods.setting(woods);
   const key=JSON.stringify([woods.trees,plan,scale]);
@@ -294,12 +323,15 @@ export function mount(selectTree){
   clear();
   const ticket=serial,plans=sharedLayout(arrange(woods.trees.map(t=>({...window.TreeModel.sceneOf(t.design),x:t.x,y:t.y})),scale),plan.realm);
   const budget=Math.min(26000,Math.floor((matchMedia('(max-width: 820px)').matches?52000:112000)/woods.trees.length));
-  loading.textContent='Growing the woods…';
+  const status=$('woodsStatus');
+  status.textContent='Loading textures…';
+  openingLayout(woods,-1);
   // Give bark, leaf veins and ground tiles time to arrive on a cold load.
   for(let n=0;!studio.loaded()&&ticket===serial&&n<70;n++)await new Promise(resolve=>setTimeout(resolve,25));
   for(const [i,t] of woods.trees.entries()){
    if(ticket!==serial)return;
-   loading.textContent='Growing tree '+(i+1)+' of '+plans.length+'…';
+   status.textContent=(i+1)+' / '+plans.length+'　'+(t.design.title||'Untitled');
+   openingLayout(woods,i);
    const tree=studio.growTree(t.design,budget);
    const bounds=new T.Box3().setFromObject(tree.model),extent=bounds.getSize(new V());
    const interior=tree.setting.variant==='tomb'||tree.setting.variant==='backrooms'||tree.setting.place==='cave';
@@ -315,8 +347,11 @@ export function mount(selectTree){
    await turn();
   }
   if(ticket!==serial)return;
+  status.textContent='Building terrain…';
+  openingLayout(woods,plans.length);
+  await turn();
+  if(ticket!==serial)return;
   field=buildWorld(studio,world,seats,ticks,plan.theme,scale,plan);
-  loading.textContent='Planting the forest floor…';
   await field.ready;
   if(ticket!==serial)return;
   lighting=atmosphere(studio,field,seats,hemisphere);
@@ -326,7 +361,7 @@ export function mount(selectTree){
   scene.add(world);
   pins.replaceChildren(...seats.map(s=>s.pin));
   if(field.prepareDoors){
-   loading.textContent='Preparing the passages…';
+   status.textContent='Connecting paths…';
    await turn();
    if(ticket!==serial)return;
    field.prepareDoors();

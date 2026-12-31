@@ -36,7 +36,6 @@
 .part-badge,.part-used{position:absolute;top:7px;right:7px;background:var(--field);border-radius:5px;padding:3px 8px}
 .part-used{right:auto;left:7px;background:var(--brand);color:var(--paper)}
 #bankDialog,#partDetail{width:min(900px,94vw);max-height:88dvh;overscroll-behavior:contain;padding:23px;margin:auto;color:var(--ink);background:var(--surface);border:1px solid var(--line);box-shadow:var(--float);border-radius:8px}
-#bankDialog::backdrop,#partDetail::backdrop{background:#121d2473;backdrop-filter:blur(6px)}
 #partDetail{width:min(465px,94vw)}
 #partDetail p{font-size:13px;margin:12px 0 18px}
 #partOrbit{height:min(38dvh,315px);display:grid;place-items:center;overflow:hidden;cursor:grab;border-radius:5px;background:var(--well);margin-top:14px}

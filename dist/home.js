@@ -88,7 +88,7 @@
    const by=t=>order==='name'?t.design.title:M.TREES[t.design.tree].name;
    rows.sort((a,b)=>by(a).localeCompare(by(b)));
   }
-  $('libraryCount').textContent=trees.length?trees.length+' saved '+(trees.length===1?'tree':'trees')+' in this browser':'Turn a memory into a tree and a piece of music.';
+  $('libraryCount').textContent=trees.length?trees.length+' '+(trees.length===1?'tree':'trees')+' in this browser':'';
   $('welcome').hidden=!!trees.length;
   document.querySelector('.library-tools').hidden=!trees.length;
   visible?.disconnect();
@@ -149,7 +149,7 @@
   const [title,text,image]=lessons[n];
   $('stepNumber').textContent='Tutorial · '+(n+1)+' / '+lessons.length;
   $('lessonTitle').textContent=title;$('lessonText').textContent=text;
-  $('lessonImage').src='previews/'+image+'.webp?v=112';$('lessonBack').disabled=!n;
+  $('lessonImage').src='previews/'+image+'.webp?v=113';$('lessonBack').disabled=!n;
   $('lessonNext').textContent=n===lessons.length-1?'Got it':'Next';
   if(!$('tutorial').open)$('tutorial').showModal();
   $('lessonNext').focus();

@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#edf1eb">
+<meta name="theme-color" content="#f8f8f6">
 <title>Dodona · Tree card</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
-<script src="appearance.js?v=112"></script>
-<link rel="stylesheet" href="pages.css?v=112">
-<link rel="stylesheet" href="appearance.css?v=112">
+<script src="appearance.js?v=113"></script>
+<link rel="stylesheet" href="pages.css?v=113">
+<link rel="stylesheet" href="appearance.css?v=113">
 </head>
 <body class="card-page">
 <header class="page-nav">
- <a class="wordmark" href="/home"><img src="/dodona.svg" alt="" width="36" height="36">Dodona</a>
+ <a class="wordmark" href="/home" aria-label="Dodona home"><img class="initial" src="/dodona.svg?v=113" alt="D" width="30" height="30">odona</a>
  <nav aria-label="Main"><a href="/home">My trees</a><a href="/woods">Woods</a><a href="/parts">Parts library</a></nav>
 </header>
 <main>
@@ -24,11 +24,8 @@
  <div class="card-layout" id="preview" hidden>
   <article class="keepsake">
    <div class="engraving">
-    <div class="wordmark"><img src="/dodona.svg" width="24" height="24" alt="">Dodona</div>
-    <svg viewBox="-130 -183 260 199" aria-hidden="true">
-     <path d="M-119 4 Q-49 0 0 4 T119 4 M-118 8 Q0 5 118 8 M-104 12 Q-34 9 104 12" stroke="#b8c2af" stroke-width=".65" fill="none"/>
-     <g id="illustration"></g>
-    </svg>
+    <div class="wordmark"><img class="initial" src="/dodona.svg?v=113" width="24" height="24" alt="D">odona</div>
+    <canvas id="illustration" width="1280" height="1000" aria-hidden="true"></canvas>
     <h2 id="title"></h2>
     <p id="dedication" hidden></p>
    </div>
@@ -51,10 +48,10 @@
  </div>
  <p class="recovery" id="help" hidden><a class="text-link" href="/home">Return to My trees →</a></p>
 </main>
-<script src="music.js?v=112"></script>
-<script src="narrative.js?v=112"></script>
-<script src="model.js?v=112"></script>
-<script src="tree-art.js?v=112"></script>
-<script src="card.js?v=112"></script>
+<script src="music.js?v=113"></script>
+<script src="narrative.js?v=113"></script>
+<script src="model.js?v=113"></script>
+<script src="field-sketch.js?v=113"></script>
+<script src="card.js?v=113"></script>
 </body>
 </html>

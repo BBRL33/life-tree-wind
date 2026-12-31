@@ -2,7 +2,7 @@
 
 Tell your life story and watch it grow into a tree, hear it as music, read it as sheet music, and 3D-print it as a wind instrument whose voices play your final chord.
 
-**V7** redesigns My trees, the studio, the viewer, Woods, tree cards and the parts library. See the [design audit and before-and-after screenshots](docs/ui-v7/README.md).
+**V7** redesigns My trees, the studio, the viewer, Woods, tree cards and the parts library. See the [design audit and before-and-after screenshots](docs/ui-v7/README.md) and the [follow-up on logos, color and loading](docs/ui-v7/review.md).
 
 [V6](https://github.com/BBRL33/life-tree-wind/tree/V6) added a [parts library](https://dodona.ca/parts) for modular printing. [V5](https://github.com/BBRL33/life-tree-wind/tree/V5) preserves the previous print system and walkable Woods. [V4](https://github.com/BBRL33/life-tree-wind/tree/V4) preserves the last 2D Woods release. See the [changelog](CHANGELOG.md) for release details.
 

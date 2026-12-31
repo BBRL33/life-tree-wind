@@ -4,40 +4,34 @@
  const root=document.documentElement, key='dodona-preferences-v1';
  const system=matchMedia('(prefers-color-scheme: dark)');
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
- const accents={spruce:'Spruce',ocean:'Ocean',iris:'Iris',rose:'Rose',clay:'Clay'};
+ const accents={ink:'Red ink',spruce:'Spruce',ocean:'Ocean',iris:'Iris',rose:'Rose',clay:'Clay'};
  let prefs={};
- // External SVG images don't inherit page colours. Use the same drawing
- // for the tab and every logo, with the current palette embedded in it.
- // The public PNG stays discoverable. Only add a tab override for a custom accent.
+ // The header and the printed card use the same initial. The tab follows
+ // the browser colour scheme, which may differ from the page preference.
  const icon=document.createElement('link');
  icon.rel='icon';icon.type='image/svg+xml';icon.sizes='any';
- let artwork='',logos,logoAccent='spruce';
+ let artwork='',logos;
  function tintLogo(){
-  if(!logos||logoAccent===prefs.accent)return;
-  if(prefs.accent==='spruce'){
-   icon.remove();
-   for(const logo of logos)logo.src='/dodona.svg';
-   logoAccent=prefs.accent;
-   return;
-  }
-  if(!artwork)return;
+  if(!logos||!artwork)return;
   const palette=getComputedStyle(root);
-  const tile=palette.getPropertyValue('--deep').trim(),leaves=palette.getPropertyValue('--bright').trim();
-  if(!tile||!leaves)return;
-  const svg=artwork.replace('<svg ',`<svg style="--tile:${tile};--leaves:${leaves}" `);
-  const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
-  for(const logo of logos)logo.src=url;
-  icon.href=url;
+  const deep=palette.getPropertyValue('--deep').trim(),bright=palette.getPropertyValue('--bright').trim();
+  if(!deep||!bright)return;
+  const make=color=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork.replace(/fill="#[a-f0-9]{6}"/i,'fill="'+color+'"'));
+  for(const logo of logos){
+   const url=make(root.dataset.theme==='dark'&&!logo.closest('.keepsake')?bright:deep);
+   if(logo.src!==url)logo.src=url;
+  }
+  const tab=make(system.matches?bright:deep);
+  if(icon.href!==tab)icon.href=tab;
   if(!icon.isConnected)document.head.append(icon);
-  logoAccent=prefs.accent;
  }
- fetch('/dodona.svg').then(response=>response.ok?response.text():'').then(svg=>{
+ fetch('/dodona.svg?v=113').then(response=>response.ok?response.text():'').then(svg=>{
   artwork=svg;
   tintLogo();
- }).catch(()=>{}); // Keep the original spruce artwork if the request fails.
+ }).catch(()=>{}); // A static image and the public PNG still work without this request.
  function read(){
   try{prefs=JSON.parse(localStorage.getItem(key))||{};}catch{prefs={};}
-  if(!Object.hasOwn(accents,prefs.accent))prefs.accent='spruce';
+  if(!Object.hasOwn(accents,prefs.accent))prefs.accent='ink';
   if(!['light','dark','system'].includes(prefs.scheme))prefs.scheme='system';
  }
  const reduced=()=>motion.matches||!!prefs.reduce;
@@ -54,7 +48,12 @@
   tintLogo();
   root.dataset.motion=reduced()?'reduce':'full';
   const theme=document.querySelector('meta[name="theme-color"]');
-  if(theme)theme.content=root.dataset.theme==='dark'?({spruce:'#15221f',ocean:'#15212d',iris:'#231e31',rose:'#2c1c23',clay:'#2c1d18'})[prefs.accent]:'#f7f5ed';
+  if(theme){
+   // Use the computed colour, including the slight accent tint of dark paper.
+   const paper=getComputedStyle(root).getPropertyValue('--paper').trim();
+   if(paper)theme.content=paper;
+   else theme.content=root.dataset.theme==='dark'?'#201c1d':'#f8f8f6';
+  }
   document.querySelectorAll('#settingsMenu [data-setting]').forEach(button=>{
    button.setAttribute('aria-pressed',String(prefs[button.dataset.setting]===button.value));
   });
@@ -100,7 +99,7 @@
  for(const query of [system,motion])query.addEventListener('change',apply);
  addEventListener('storage',e=>{if(e.key===key||!e.key){read();apply();}});
  document.addEventListener('DOMContentLoaded',()=>{
-  logos=document.querySelectorAll('img[src="/dodona.svg"]');
+  logos=document.querySelectorAll('img.initial');
   tintLogo();
   const host=document.createElement('div');
   host.className='settings-anchor';

@@ -172,7 +172,7 @@ window.PartPanel=function({edit,download,stem,state}){
   }
   if(format==='fit'||format==='guide')return fallback();
   try{
-   worker=new Worker('tree-print-worker.js?v=112');
+   worker=new Worker('tree-print-worker.js?v=113');
    worker.onmessage=({data})=>finish(data.bytes,data.error);
    worker.onerror=e=>{e.preventDefault();worker?.terminate();fallback();};
    worker.postMessage({plates:request,format});

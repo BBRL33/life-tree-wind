@@ -3,7 +3,6 @@
  background:var(--glass-solid);color:var(--ink);border:1px solid var(--line);border-radius:8px;
  overscroll-behavior:contain;box-shadow:var(--float);margin:auto;
 }
-#pauseMenu::backdrop{background:#10141e60;backdrop-filter:blur(6px)}
 #pauseMenu h2{font-size:23px;letter-spacing:-.03em;font-weight:550}
 #pauseHint{margin:7px 0 18px;line-height:1.6}
 #pauseMenu>.btn{width:100%;text-decoration:none}

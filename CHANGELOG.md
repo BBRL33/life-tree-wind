@@ -9,7 +9,11 @@
 - Source Sans 3 and Source Serif 4 are served locally. Titles, stories and controls share the same typography across the website, including cards and dialogs.
 - Removed repeated instructions. Warnings about shared data, external readers and unsaved changes remain at the point of use.
 
-[Design notes and screenshots](docs/ui-v7/README.md)
+- A musical D replaces the green tile across the site, printed cards and browser icons. Red ink is the new default accent. Previous accent choices remain available.
+- Opening a tree shows its title and a matching still or an ink drawing. Woods shows the connected layout and the tree being prepared. The Plan fallback is still available on a slow start.
+- Example categories show scene stills beside catalog details. The printed card follows the branch paths in the saved design.
+
+[Design notes and screenshots](docs/ui-v7/README.md) · [Second interface review](docs/ui-v7/review.md)
 
 ## V6 · Modular printing · December 30, 2026
 

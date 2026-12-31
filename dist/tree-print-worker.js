@@ -1,6 +1,6 @@
 'use strict';
-importScripts('music.js?v=112','narrative.js?v=112','model.js?v=112','mesh.js?v=112','tree-print.js?v=112');
-importScripts('fabrication.js?v=112','part-bank.js?v=112');
+importScripts('music.js?v=113','narrative.js?v=113','model.js?v=113','mesh.js?v=113','tree-print.js?v=113');
+importScripts('fabrication.js?v=113','part-bank.js?v=113');
 self.onmessage=async({data})=>{
  try{
   const bytes=await PartBank.exportKit(data.plates,data.format);

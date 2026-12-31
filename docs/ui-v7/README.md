@@ -1,5 +1,7 @@
 # Dodona V7 • Interface audit
 
+[Follow-up review with 32 additional checks, including the logo, loading screens and colors](review.md)
+
 A person can write a memory here, find it on a branch, hear it in a score and build it from numbered pieces. Those connections give Dodona its identity. V6 often presented each of those tasks as another set of floating boxes with instructions. V7 makes the differences between the tasks visible in the layout.
 
 | Home in V6 | Home in V7 |
@@ -23,11 +25,11 @@ A person can write a memory here, find it on a branch, hear it in a score and bu
 
 ## What changed on screen
 
-Same local Chrome setup, 1400 × 880 CSS pixels, light theme, default spruce, reduced motion, empty personal library, sign-in cookie declined, tutorial already seen. The editor uses **The Last Train**. Values are for this viewport and state.
+Same local Chrome setup, 1400 × 880 CSS pixels, light theme, each version’s default accent (Spruce in V6 and Red ink in V7), reduced motion, empty personal library, sign-in cookie declined, tutorial already seen. The editor uses **The Last Train**. Values are for this viewport and state.
 
 | Observation | V6 | V7 |
 | --- | ---: | ---: |
-| Words in visible paragraphs on My trees | 61 | 11 |
+| Words in visible paragraphs on My trees | 61 | 0 |
 | Words in visible paragraphs on empty Woods | 39 | 0 |
 | Words in visible paragraphs above or beside the parts grid | 42 | 0 |
 | Words in visible paragraphs in the example editor | 75 | 0 |
@@ -44,7 +46,7 @@ These are the signals checked for this product, including conventions worth keep
 
 | Signal | V7 decision |
 | --- | --- |
-| A tagline that could introduce any dashboard | One sentence names the memory, tree and music. It disappears once a tree is saved. |
+| A tagline that could introduce any dashboard | The empty library opens with New tree and Open a design. The staff beneath the tree connects it to music. |
 | Hero image unrelated to the workflow | The original pen drawing joins branches to a musical staff. A related grove appears only in empty Woods. |
 | Three symmetrical feature cards on an empty account | Removed the cards. New tree and Open a design are available immediately. |
 | Illustrative statistics or sample work mixed into a personal collection | Home shows saved trees and their real previews. Examples stay inside New tree. |
@@ -64,7 +66,7 @@ These are the signals checked for this product, including conventions worth keep
 | The same rounded type for navigation, prose and titles | Source Sans 3 for working controls. Source Serif 4 for titles, written memories and reading. |
 | Compressed letter spacing, oversized display type everywhere | The large heading belongs to an empty home. Saved work and dense tools use a smaller scale. |
 | Repeated uppercase labels and generic section badges | Removed redundant page labels. Kept useful identifiers such as B12, voice numbers and bar positions. |
-| One color tint applied to every surface and all text | Warm paper and dark ink in light mode. In dark mode the chosen accent tints the neutrals more subtly. |
+| One color tint applied to every surface and all text | Neutral white and charcoal in light mode. In dark mode the chosen accent tints the neutrals more subtly. |
 | Stacked glass, shadows, halos and shiny gradients | Opaque editor panels, a continuous toolbar and fine dividing rules. Shadows still distinguish temporary overlays. |
 | Every control is a capsule | Modest corners for fields and buttons. Round swatches, switch thumbs and map pins preserve their visual meaning. |
 | Cards nested inside more cards | Open gallery rows, a separate parts index and unboxed controls beside the Woods map. |

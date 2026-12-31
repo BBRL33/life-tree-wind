@@ -29,7 +29,7 @@
     $('dedication').textContent='For '+tree.person.name;
     $('showName').onchange=e=>{$('dedication').hidden=!e.target.checked;};
    }
-   window.DodonaArt($('illustration'),tree.design);
+   window.DodonaPrint($('illustration'),tree.design);
    $('copyLink').onclick=async()=>{
     try{await navigator.clipboard.writeText(href);say('Tree link copied.');}
     catch{

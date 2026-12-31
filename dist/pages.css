@@ -23,7 +23,8 @@ input::placeholder{color:var(--ink-2);opacity:.78}
 .page-nav,main{width:min(1230px,92vw);margin:auto}
 .page-nav,.page-nav nav,.intro,.actions,.wordmark,.map header,.tree-row,.link-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .page-nav{position:relative;min-height:82px;border-bottom:1px solid var(--line)}
-.wordmark{justify-content:flex-start;letter-spacing:-.025em;font:520 29px/1 var(--book)}
+.wordmark{justify-content:flex-start;gap:0;letter-spacing:-.045em;font:570 34px/1 var(--book)}
+.wordmark .initial{width:.83em;height:.83em;margin-right:-.027em;transform:translateY(.05em)}
 .page-nav nav{gap:24px;min-width:0}
 .page-nav .settings-anchor{position:static}
 .page-nav nav>a,.page-nav nav>button{padding:12px 1px;background:none;border:none;border-radius:0;font-weight:430;color:var(--ink-2);white-space:nowrap}
@@ -33,7 +34,7 @@ input::placeholder{color:var(--ink-2);opacity:.78}
  .page-nav nav{justify-content:start;column-gap:clamp(8px,3vw,20px);margin-top:8px;flex-wrap:wrap;row-gap:0}
  .page-nav nav>a,.page-nav nav>button{font-size:15px;padding:10px 0}
  .page-nav .settings-anchor{position:absolute;inset:12px 0 auto auto}
- .page-nav .wordmark{font-size:25px}
+ .page-nav .wordmark{font-size:30px}
 }
 @media(max-width:375px){
  .page-nav nav{column-gap:9px;justify-content:space-between}
@@ -162,7 +163,10 @@ body:has(#woodsWorld.expanded){overflow:hidden}
 .grove-legend span{font-size:12px;font-weight:400;color:var(--ink-2)}
 #woodsWorld #ride{position:absolute;bottom:17%;left:50%;transform:translateX(-50%);z-index:4;box-shadow:var(--float);font-size:15px;width:max-content;max-width:94%;padding:12px 22px;border-radius:8px}
 #woodsWorld #ride[hidden]{display:none}
-#woodsLoading{z-index:5;display:grid;place-items:center;pointer-events:none;background:var(--well);font-size:14px;padding:20px;text-align:center}
+#woodsLoading{z-index:5;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:center;pointer-events:none;background:var(--paper);color:var(--ink);font:460 clamp(18px,2.2vw,26px)/1.25 var(--book);font-variant-numeric:tabular-nums;padding:clamp(16px,3vw,36px);overflow-wrap:anywhere}
+#openingLayout{max-width:min(100%,470px);max-height:100%;object-fit:contain}
+#woodsStatus{width:100%;border-top:1px solid var(--line);padding-top:12px}
+#woodsWorld:has(#woodsLoading:not([hidden])) :is(.grove-tools,.grove-legend){visibility:hidden}
 #trees .tree-pick{display:flex;align-items:center;gap:9px;background:none;text-align:left;padding:4px 0;flex:1;color:var(--ink)}
 #trees .tree-pick b{min-width:23px;line-height:23px;border-radius:50%;font-weight:500;text-align:center}
 .tree-row:has([aria-pressed=true]){border-color:var(--brand);background:var(--hover)}
@@ -198,38 +202,37 @@ body:has(#woodsWorld.expanded){overflow:hidden}
 .card-layout .text-link{text-align:center}
 .keepsake{
  container-type:inline-size;display:grid;grid-template-columns:1.2fr 1fr;gap:4%;align-items:center;aspect-ratio:148/105;
- background:#fbfaf2;color:#19483b;border-radius:8px;border:1px solid #c6cbb9;
+ background:#fff;color:#242325;border-radius:0;border:1px solid #cdcbc5;
  box-shadow:var(--float);padding:5%;text-align:center;position:relative;overflow-wrap:anywhere
 }
-.keepsake::before{content:'';position:absolute;inset:2.2%;border:1px solid #cfdbc8;border-radius:5px;pointer-events:none}
+.keepsake::before{content:'';position:absolute;inset:2.2%;border:1px solid #c8c5c1;pointer-events:none}
 .keepsake[style*='--person']::before{border:.55cqw solid var(--person)}
-.keepsake p{color:#3b584b}
-.keepsake .wordmark{font-size:3.4cqw;justify-content:center;gap:1.2cqw}
-.keepsake .wordmark img{width:4.3cqw;height:4.3cqw}
-.engraving svg{width:94%;display:block;margin:1.6cqw auto}
+.keepsake p{color:#414042}
+.keepsake .wordmark{font-size:4cqw;justify-content:center}
+.engraving canvas{width:92%;height:auto;display:block;margin:1.6cqw auto}
 .engraving h2{font-size:4.45cqw;line-height:1.16;letter-spacing:-.03em;text-wrap:balance}
 .engraving #title:hover{background:none}
 #dedication{margin-top:1.3cqw;font-size:2.8cqw}
 .qr{padding:2cqw}
-.qr img{display:block;width:100%;aspect-ratio:1;background:white;padding:2cqw;box-shadow:0 0 0 1px #d9dfd1}
+.qr img{display:block;width:100%;aspect-ratio:1;background:white;padding:2cqw;box-shadow:0 0 0 1px #d9d8d7}
 .qr p{margin:2.6cqw 0 1.8cqw;font-size:2.75cqw;line-height:1.34}
 .qr a{display:block;font:400 1.82cqw/1.35 ui-monospace,monospace;overflow-wrap:anywhere}
 .qr #codeLine{margin:1.6cqw 0 0;font-size:2.2cqw;line-height:1.35}
-.qr #code{display:block;font:700 3.9cqw/1.25 ui-monospace,monospace;letter-spacing:.12em;color:#19483b}
+.qr #code{display:block;font:700 3.9cqw/1.25 ui-monospace,monospace;letter-spacing:.12em;color:var(--deep)}
 @media(max-width:885px){
  .woods-layout,.card-layout{grid-template-columns:1fr}
  .card-layout{max-width:640px;margin:auto}
  .card-page main{max-width:640px}
  .intro{padding:22px 0 18px}
 
- .wordmark{gap:7px;font-size:18px}
+ .wordmark{font-size:23px}
  .actions button{font-size:13px;padding:10px 12px}
  #grove{height:355px}
  .map header{padding:13px 18px}
 }
 /* Explicit dimensions also work in engines without the A6 keyword. */
 @page{size:148mm 105mm;margin:0}
-.keepsake.long-copy .engraving svg{width:62%;margin-block:.7cqw}
+.keepsake.long-copy .engraving canvas{width:62%;margin-block:.7cqw}
 .keepsake.long-copy .engraving h2{font-size:3.25cqw}
 .keepsake.long-copy #dedication{font-size:2.5cqw;line-height:1.25}
 @media print{

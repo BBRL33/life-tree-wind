@@ -5,12 +5,7 @@
  else root.TreeExamplePicker=api;
 })(typeof self!=='undefined'?self:this,function(){
 'use strict';
-const modes={
- instrument:['Instrument','Lead instruments & ensembles','music'],
- location:['Location','Regions, places & variations','map'],
- weather:['Weather','From clear skies to sandstorms','wind'],
- season:['Season','Spring blossoms to winter snow','leaf']
-};
+const modes={instrument:'Instrument',location:'Location',weather:'Weather',season:'Season'};
 const covers={instrument:'lasttrain',location:'falls',weather:'aurora-detail',season:'orchard-detail'};
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[’‘]/g,"'");
 function catalog(M,Mu,examples){
@@ -51,22 +46,31 @@ function byPlace(rows){
 }
 function groups(M,rows,path){
  const [mode,region]=path;
- if(!mode)return Object.entries(modes).map(([id,[name,description,icon]])=>({id,name,description,icon}));
- const by=(key,labels,section,icon)=>labels.map(name=>{
+ if(!mode){
+  const count=key=>new Set(rows.map(row=>row[key])).size;
+  const details={
+   instrument:count('instrument')+' leads · '+count('ensemble')+' ensembles',
+   location:count('region')+' regions · '+byPlace(rows).size+' places',
+   weather:count('weather')+' conditions',
+   season:Object.values(M.SEASONS).filter(s=>rows.some(r=>r.season===s.name)).map(s=>s.name).join(' · ')
+  };
+  return Object.entries(modes).map(([id,name])=>({id,name,description:details[id]}));
+ }
+ const by=(key,labels,section)=>labels.map(name=>{
   const matches=rows.filter(r=>r[key]===name);
   const description=key==='region'?[...new Set(matches.map(r=>r.place))].sort().slice(0,3).join(' · '):
    matches.length===1?matches[0].ex.name:matches.length+' stories';
-  return {id:name,name,description,icon,section,rows:matches};
+  return {id:name,name,description,section,rows:matches};
  }).filter(item=>item.rows.length);
- if(mode==='location'&&!region)return by('region',Object.keys(M.DISTRICTS),'Choose a region','map');
+ if(mode==='location'&&!region)return by('region',Object.keys(M.DISTRICTS),'Regions');
  if(mode==='instrument'&&!region){
   const labels=key=>[...new Set(rows.map(r=>r[key]))].sort((a,b)=>a.localeCompare(b));
-  return [...by('ensemble',labels('ensemble'),'Ensembles & solo','list-music'),
-   ...by('instrument',labels('instrument'),'Lead instruments','music')];
+  return [...by('ensemble',labels('ensemble'),'Ensembles & solo'),
+   ...by('instrument',labels('instrument'),'Lead instruments')];
  }
  if((mode==='weather'||mode==='season')&&!region){
   const options=mode==='weather'?M.WEATHER:M.SEASONS;
-  return by(mode,Object.values(options).map(v=>v.name),mode==='weather'?'Choose the weather':'Choose a season',modes[mode][2]);
+  return by(mode,Object.values(options).map(v=>v.name),'');
  }
  return [];
 }
@@ -122,7 +126,7 @@ function mount(M,Mu,examples,leafIcon,select){
   preview.tabIndex=-1;photo.loading='lazy';photo.decoding='async';
   preview.append(photo);preview.onclick=()=>open.click();wrap.append(preview,where);
   function show(r){
-   photo.src='previews/'+r.ex.id+'.webp?v=112';
+   photo.src='previews/'+r.ex.id+'.webp?v=113';
    photo.alt=r.kind+' in '+r.setting+' · '+r.weather;
    preview.setAttribute('aria-label','Open '+r.ex.name);
    where.textContent=r.place;where.prepend(leafIcon(r.leaf));
@@ -189,7 +193,7 @@ function mount(M,Mu,examples,leafIcon,select){
    });
   }
   if(options.length){
-   count.textContent=home?rows.length+' stories · Choose how to explore':base.length+' stories';
+   count.textContent=(home?rows:base).length+' stories';
    let heading;
    for(const item of options){
     if(item.section&&heading!==item.section){
@@ -197,12 +201,12 @@ function mount(M,Mu,examples,leafIcon,select){
     }
     const button=el('button','example-choice');
     button.dataset.category=item.id;
-    const badge=el('span','example-badge');badge.append(icon(item.icon));
+    const badge=el('span','example-badge');
     button.append(badge,el('strong','',item.name),el('span','example-detail',item.description));
     const cover=el('img','example-cover');
     cover.alt='';cover.loading='lazy';
-    cover.src='previews/'+(home?covers[item.id]:item.rows[0].ex.id)+'.webp?v=112';
-    if(home)button.append(cover);else badge.replaceChildren(cover);
+    cover.src='previews/'+(home?covers[item.id]:item.rows[0].ex.id)+'.webp?v=113';
+    badge.append(cover);
     if(ids[0]==='location')button.append(el('span','example-total',byPlace(item.rows).size+' places · '+item.rows.length+' stories'));
     button.onclick=()=>choose(item);list.append(button);
    }
@@ -213,8 +217,8 @@ function mount(M,Mu,examples,leafIcon,select){
    // but don't escape a chosen instrument, season, region or weather.
    const places=byPlace(results),available=query?byPlace(base):places;
    count.textContent=results.length?results.length+(results.length===1?' story':' stories')+
-    (places.size<results.length?' · '+places.size+(places.size===1?' place':' places')+' · Change scenes to see other stories':''):
-    'No matching stories. Try a shorter search or go back.';
+    (places.size<results.length?' · '+places.size+(places.size===1?' place':' places'):''):
+    'No matching stories.';
    for(const [place,choices] of places)list.append(card(choices[0],available.get(place)));
   }
   list.scrollTop=0;

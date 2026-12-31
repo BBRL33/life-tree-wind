@@ -4,9 +4,9 @@ body.home-page{display:block;min-height:100dvh;padding-bottom:24px}
 .home-banner{display:flex;justify-content:space-between;align-items:center;gap:28px;margin:42px 0 30px}
 .home-banner:has(#welcome:not([hidden])){margin:clamp(28px,6vh,80px) 0;min-height:min(54vh,560px)}
 .home-banner>div{min-width:0}
-.home-banner h1{margin:0 0 14px}
-.home-banner:has(#welcome:not([hidden])) h1{font-size:clamp(54px,6.2vw,86px);font-weight:415;letter-spacing:-.02em}
-.home-banner p{font-size:19px;line-height:1.65;max-width:48ch;text-wrap:balance}
+.home-banner h1{margin:0 0 8px}
+.home-banner:has(#welcome:not([hidden])) h1{font-size:clamp(48px,5.4vw,74px);font-weight:435;letter-spacing:-.025em}
+.home-banner p:empty{display:none}
 .home-page #welcome{width:55%;height:auto;flex:none}
 .home-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:26px}
 .home-actions button{display:flex;gap:8px;align-items:center;justify-content:center;min-height:45px;padding:11px 18px;font-size:16px;border-radius:5px}
@@ -47,7 +47,7 @@ body.home-page{display:block;min-height:100dvh;padding-bottom:24px}
 .delete-tree:hover{color:var(--danger,#a54738)}
 footer{border-top:1px solid var(--line);font-size:15px;color:var(--ink-2);padding:16px 0;flex-wrap:wrap}
 footer{justify-content:space-between}
-footer button{color:var(--brand);background:transparent;border:0;text-decoration:underline;text-underline-offset:4px;padding:8px 6px}
+footer button{color:var(--ink-2);background:transparent;border:0;text-decoration:underline;text-underline-offset:4px;padding:8px 6px}
 .home-page #privacyDialog[open]:not(:modal){position:static;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center;width:min(1160px,92vw);max-width:none;padding:18px 24px;margin:6px auto;box-shadow:none;border-radius:5px;border-left:3px solid var(--brand);background:var(--surface)}
 #privacyDialog[open]:not(:modal)>div:first-child{flex:1 1 325px}
 #privacyDialog[open]:not(:modal) .dialog-actions{margin:0}
@@ -60,7 +60,6 @@ footer button{color:var(--brand);background:transparent;border:0;text-decoration
 .sheet-dialog{border:0;border-radius:8px;width:min(475px,94vw);background:var(--glass-solid);max-height:90dvh;overflow:auto;padding:25px}
 .sheet-dialog h2{font-size:24px}
 .sheet-dialog p{font-size:14px;line-height:1.6;margin:12px 0}
-.sheet-dialog::backdrop{background:#090b1670;backdrop-filter:blur(6px)}
 .dialog-actions{margin-top:20px;flex-wrap:wrap}
 #lessonImage{display:block;margin:16px 0;width:100%;aspect-ratio:2.2;object-fit:cover;border-radius:5px}
 #peopleDialog{width:min(640px,95vw)}
@@ -92,7 +91,6 @@ footer button{color:var(--brand);background:transparent;border:0;text-decoration
 .home-page .example-trail button:hover{background:var(--well)}
 .home-page .example-filters input{padding-left:40px}
 .home-page .example-choice{font-weight:400}
-.home-page .example-modes .example-choice:is(:hover,:focus-visible){background:var(--deep)}
 .home-page button.btn.primary:hover{color:var(--paper);background:var(--ink-press)}
 #startDialog form button,.home-page .btn{border:0}
 @media(max-width:1010px){
@@ -105,7 +103,6 @@ footer button{color:var(--brand);background:transparent;border:0;text-decoration
  .home-banner:has(#welcome[hidden]) .home-actions,.home-actions{margin-top:18px;gap:6px}
  .home-actions button{padding:10px 12px;font-size:15px}
  .home-page #welcome{width:min(98%,430px)}
- .home-banner p{font-size:17px}
  .library-tools label{min-width:0}
  .library-tools label:last-child span{display:none}
  .card-actions .btn{padding:8px 10px}

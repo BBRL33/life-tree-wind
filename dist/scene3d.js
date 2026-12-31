@@ -4,19 +4,19 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=112';
-import {createWalker,collectWalkShapes} from './walk.js?v=112';
-import {createWalkBody} from './walk-body.js?v=112';
+import {createDrift,createWake} from './water-drift.js?v=113';
+import {createWalker,collectWalkShapes} from './walk.js?v=113';
+import {createWalkBody} from './walk-body.js?v=113';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,blossomShape,bole,rootWood,joinWood} from './botany.js?v=112';
-import {createHabitats} from './habitats.js?v=112';
-import {createLandmarks} from './landmarks.js?v=112';
-import {createWildlife,createMovingBodies} from './wildlife.js?v=112';
-import {createNature} from './nature.js?v=112';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=112';
-import {createArchitecture} from './architecture.js?v=112';
+import {blade as leafBlade,blossomShape,bole,rootWood,joinWood} from './botany.js?v=113';
+import {createHabitats} from './habitats.js?v=113';
+import {createLandmarks} from './landmarks.js?v=113';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=113';
+import {createNature} from './nature.js?v=113';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=113';
+import {createArchitecture} from './architecture.js?v=113';
 
-import {initGraphics} from './graphics.js?v=112';
+import {initGraphics} from './graphics.js?v=113';
 if(window.LifeTree)window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree||{woods:true},M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -31,10 +31,13 @@ const graphics=app.graphics;
 let renderer=graphics?graphics.renderer:new THREE.WebGLRenderer({antialias:true});
 if(!renderer)app.sceneError='The 3D view needs WebGPU or WebGL 2.';
 // Sky and backdrop textures can start a second batch during the first frame.
-const startup=$('startup');
+const startup=$('startup'),startupStatus=$('startupStatus');
+function openingStatus(message){
+ if(startup?.open&&startupStatus&&startupStatus.textContent!==message)startupStatus.textContent=message;
+}
 let texturesIn=false,fontsIn=!document.fonts;
 if(document.fonts)document.fonts.ready.finally(()=>{fontsIn=true;});
-THREE.DefaultLoadingManager.onStart=()=>{texturesIn=false;};
+THREE.DefaultLoadingManager.onStart=()=>{texturesIn=false;openingStatus('Loading textures…');};
 THREE.DefaultLoadingManager.onLoad=()=>{texturesIn=true;};
 
 // Wind displacement shared by the tree's shaders and the CPU-placed leaves. s = path distance from the root,
@@ -3688,6 +3691,7 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
  function presentStartup(){
   if(!startup?.open)return;
   if(!texturesIn||!fontsIn||understory?.pending||!built.layout){firstDraw=false;return;}
+  openingStatus('Drawing scene…');
   if(firstDraw)startup.close();
   firstDraw=true;
  }
@@ -3933,6 +3937,6 @@ export function createWoodsStudio(preset){
 }
 
 if(await app.ready){
-if(renderer)start();
+if(renderer){openingStatus(texturesIn?'Building scene…':'Loading textures…');start();}
 else{const b=document.querySelector('[data-view="scene"]');if(b){b.disabled=true;b.title=app.sceneError;}app.setView('plan');startup?.close();}
 }
