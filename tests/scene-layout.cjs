@@ -822,6 +822,33 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert(rings.every(n=>n>0),place+' has ground cover up to its roots '+rings);
  }
  design.scene={place:'forest',variant:'original',time:'day',weather:'clear',style:'real'};
+ // Contacts read the completed scene and must be resolved before grading.
+ // Exercise the actual passes, including odd dimensions and a style change.
+ {
+  const {rt,nearby,contacts,stage,u}=live.post,renderer=live.renderer;
+  const {width,height}=rt,draw=renderer.render,bind=renderer.setRenderTarget;
+  const passes=[];let target;
+  renderer.setRenderTarget=t=>{target=t;bind.call(renderer,t);};
+  renderer.render=(s,c)=>{passes.push([s,target]);draw.call(renderer,s,c);};
+  try{
+   rt.setSize(1001,737);
+   live.frame();
+   const depth=passes.findIndex(([,t])=>t===rt),gather=passes.findIndex(([s])=>s===contacts);
+   assert(depth>=0&&gather>depth,'contact shading follows the depth pass');
+   assert.equal(passes[gather][1],nearby);
+   assert.equal(u.tContact.value,nearby.texture);
+   assert.deepEqual([nearby.width,nearby.height],[501,369]);
+   assert(passes.findIndex(([s])=>s===stage)>gather,'resolve contact shading in the final pass');
+   passes.length=0;
+   design.scene={...design.scene,style:'anime'};
+   live.frame();
+   assert(!passes.some(([s])=>s===contacts),'skip contact shading when disabled');
+  }finally{
+   renderer.setRenderTarget=bind;renderer.render=draw;
+   rt.setSize(width,height);
+   design.scene={...design.scene,style:'real'};
+  }
+ }
  live.frame();
  const sunRays=live.post.u.uRays.value;
  assert(sunRays>0&&live.post.u.uLightWidth.value===keyLight.shadow.camera.right-keyLight.shadow.camera.left);

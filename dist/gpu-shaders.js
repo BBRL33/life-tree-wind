@@ -817,18 +817,28 @@ fn lampContact(p:vec3f,n:vec3f,dist:f32)->f32{
  let dy=tangentAt(uv,p,vec2f(0.,1.)/f.size.xy);
  let face=cross(dy,dx);
  let n=face*inverseSqrt(max(1e-18,dot(face,face)))*select(-1.,1.,dot(face,f.eye.xyz-p)>0.);
- let radius=clamp(f.focalPixels*1.14/max(.1,dist),4.,52.);
+ // Keep rotations stable over time, but interleave them across adjacent
+ // pixels. Shared tap locations would stamp an offset copy of every leg.
+ let pixelSize=dist/f.focalPixels;
+ let radius=clamp(.65/max(.0001,pixelSize),5.,46.);
+ let reach=clamp(2.*radius*pixelSize,.095,1.15);
+ let pixel=floor(coord.xy);
+ let rotation=fract(52.982*fract(dot(pixel,vec2f(.06711056,.00583715))));
+ let phase=fract(dot(pixel,vec2f(.75487767,.56984029)));
  var shade=0.;var bleed=vec3f(0.);
  let spokes=select(6,8,f.size.w>=20.);let count=select(2,3,f.size.w>=20.);
  for(var i=0;i<spokes;i++){
-  let a=(f32(i)+.21)*6.283185/f32(spokes);let dir=vec2f(cos(a),sin(a))/f.size.xy;
+  let a=(f32(i)+rotation)*6.283185/f32(spokes);
+  let dir=vec2f(cos(a),sin(a))/f.size.xy;
+  let jitter=fract(phase+f32(i)*.618034);
   var horizon=0.;var at=uv;
   for(var j=0;j<count;j++){
-   let s=f32(j)/f32(count-1);
-   let sampleUV=uv+dir*(1.65+radius*s*s*(.71+.13*f32(i%3)));
+   let s=(f32(j)+.1+.9*jitter)/f32(count);
+   let sampleUV=uv+dir*(1.35+radius*s*s);
    if(any(sampleUV<=vec2f(0.))||any(sampleUV>=vec2f(1.))){continue;}
    let offset=pixelAt(sampleUV)-p;let len=max(.0001,length(offset));
-   let h=sat((dot(n,offset)-.0035)/len-.045)*(1.-smoothstep(.12,1.4,len));
+   let falloff=(1.-smoothstep(.08,1.,len/reach))*(1.-.88*smoothstep(.08,1.,s*s));
+   let h=sat((dot(n,offset)-.0035)/len-.045)*falloff;
    if(h>horizon){horizon=h;at=sampleUV;}
   }
   shade+=horizon;
@@ -843,14 +853,17 @@ fn lampContact(p:vec3f,n:vec3f,dist:f32)->f32{
 }
 fn ambientAt(uv:vec2f,d:f32)->vec3f{
  if(d>=67.||f.size.w<12.){return vec3f(1.);}
+ // Joint bilateral reconstruction. Use the full-resolution receiver's
+ // depth, so a paw and the pavement behind it never share a dark fringe.
  let size=vec2f(textureDimensions(nearby));let st=uv*size-.5;
- let origin=vec2i(floor(st));let w=fract(st);
+ let origin=vec2i(floor(st+.5));
+ let tolerance=.008+d*(.006+8./f.focalPixels);
  var value=vec3f(.007);var weights=.007;
- for(var i=0;i<4;i++){
-  let k=vec2i(i%2,i/2);
-  let tap=textureLoad(nearby,clamp(origin+k,vec2i(0),vec2i(size)-1),0);
-  let v=1.-abs(w-vec2f(k));let gap=(tap.w-d)/(.076+.011*d);
-  let weight=(v.x*v.y+.075)/(1.+gap*gap);
+ for(var i=0;i<9;i++){
+  let at=origin+vec2i(i%3-1,i/3-1);
+  let tap=textureLoad(nearby,clamp(at,vec2i(0),vec2i(size)-1),0);
+  let delta=vec2f(at)-st;
+  let weight=exp2(-.95*dot(delta,delta))*(1.-smoothstep(.35,1.,abs(tap.w-d)/tolerance));
   value+=weight*tap.xyz;weights+=weight;
  }
  return value/weights;

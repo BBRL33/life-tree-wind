@@ -2,6 +2,7 @@
 
 ## V7 · The Dodona workspace · December 30, 2026
 
+- Fixed repeated silhouettes under animals and other thin objects in WebGPU and WebGL. The contact shading now varies its samples across pixels and filters them by depth.
 - My trees opens directly to saved work. The empty page has an original botanical drawing, New tree and Open a design. The tutorial and optional sign-in cookie no longer interrupt each other.
 - The desktop editor has two collapsible panels and a shared playback bar. Moments lists branches in score order. The phone layout keeps the scene above the editing tools.
 - Score groups printing, notation, instrument data, recordings, video and pictures under Export.

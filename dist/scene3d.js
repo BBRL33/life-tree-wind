@@ -3209,6 +3209,11 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
    post.u.uShadowDepth.value=sun.shadow.map?.texture||null;
    post.u.uRays.value=post.u.uShadowDepth.value?rays:0;
    post.u.uNight.value=night;
+   if(post.u.uAO.value>0){
+    post.u.uContactFine.value=quality.steps>=20;
+    post.nearby.setSize(Math.ceil(post.rt.width/2),Math.ceil(post.rt.height/2));
+    renderer.setRenderTarget(post.nearby);renderer.render(post.contacts,post.cam);
+   }
    if(post.u.uBloom.value>.001)post.bloom();
    if(post.u.uRays.value>0){
     post.u.uLightWidth.value=sun.shadow.camera.right-sun.shadow.camera.left;
@@ -3269,7 +3274,8 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
  }
  const post=(()=>{const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:compact?0:4,depthTexture:new THREE.DepthTexture(4,4)}),paint=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false}),
    volume=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,format:THREE.RGFormat,depthBuffer:false}),
-   u={tVolume:{value:volume.texture},tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
+   nearby=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType,depthBuffer:false}),
+   u={tContact:{value:nearby.texture},uContactFine:{value:false},tVolume:{value:volume.texture},tColor:{value:rt.texture},tPaint:{value:paint.texture},tDepth:{value:rt.depthTexture},uPx:{value:new THREE.Vector2(1,1)},uPxA:{value:new THREE.Vector2(1,1)},uTime:U.uTime,uNear:{value:.1},uFar:{value:300},
     uSunShadow:W.uSunShadow,uShadowDepth:{value:null},uSunSpace:{value:sun.shadow.matrix},uReef:{value:new THREE.Vector3()},uRays:{value:0},uRayTint:{value:sun.color},uRaySun:{value:sunDir},uLightingDistance:{value:0},uLightWidth:{value:36},uRaySteps:{value:32},
     uFixture:{value:fixtures},uLampCount:{value:0},uNight:{value:0},uAO:{value:0},uShaft:{value:0},uShaftCenter:{value:new THREE.Vector2()},uBase:{value:GROUND_Y},uEye:{value:camera.matrixWorld},uProjectionInv:{value:camera.projectionMatrixInverse},
     uPaint:{value:0},uPoster:{value:0},uEdge:{value:0},uPaper:{value:0},uSat:{value:1},uCon:{value:1},uVig:{value:0},uGrain:{value:0},uInkFog:{value:new THREE.Vector3()},uBloom:{value:0},uSharp:{value:0},uMap:{value:0},uGain:{value:1},uEdgeCol:{value:new THREE.Color()},uFarEdge:{value:new THREE.Color()},uPaperCol:{value:new THREE.Color('#ffffff')},uShadow:{value:V3(1,1,1)},uLight:{value:V3(1,1,1)}};
@@ -3427,6 +3433,65 @@ void main(){
    while(layers.length>k)layers.pop().dispose();
    u.tGlow.value=light.texture;
   }
+  const depthView=`
+float lin(vec2 uv){float z=textureLod(tDepth,uv,0.).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
+vec3 viewAt(vec2 uv,float z){
+ vec3 p=(uProjectionInv*vec4(uv*2.-1.,1.,1.)).xyz;
+ return p*(z/max(.001,-p.z));
+}`;
+  // As in WebGPU contactLight, gather at half size, then reconstruct at
+  // the receiving pixel's depth. No history buffer or per-frame noise.
+  const contacts=new THREE.Scene();
+  const gather=new THREE.Mesh(brush.geometry,new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader,fragmentShader:`
+uniform sampler2D tColor,tDepth;
+uniform mat4 uProjectionInv;
+uniform vec2 uPx;
+uniform float uNear,uFar;
+uniform bool uContactFine;
+varying vec2 vUv;
+${depthView}
+// Choose the neighbouring surface nearest to p on each axis. Derivatives
+// across a foreground silhouette would incorrectly tilt the ground normal.
+vec3 tangentAt(vec2 uv,vec3 p,vec2 stepUV){
+ vec3 a=p-viewAt(uv-stepUV,lin(uv-stepUV));
+ vec3 b=viewAt(uv+stepUV,lin(uv+stepUV))-p;
+ return dot(a,a)<dot(b,b)?a:b;
+}
+void main(){
+ vec2 uv=(floor(vUv/uPx)+.5)*uPx;
+ vec3 p=viewAt(uv,lin(uv));float dist=length(p);
+ if(dist>=62.){gl_FragColor=vec4(0.,0.,0.,min(dist,999.));return;}
+ vec3 face=cross(tangentAt(uv,p,vec2(uPx.x,0.)),tangentAt(uv,p,vec2(0.,uPx.y)));
+ vec3 n=face*inversesqrt(max(1e-18,dot(face,face)));
+ float pixelSize=2.*dist*uPx.y*uProjectionInv[1][1];
+ float radius=clamp(.65/max(.0001,pixelSize),5.,46.);
+ float reach=clamp(2.*radius*pixelSize,.095,1.15);
+ vec2 pixel=floor(gl_FragCoord.xy);
+ float rotation=fract(52.982*fract(dot(pixel,vec2(.06711056,.00583715))));
+ float phase=fract(dot(pixel,vec2(.75487767,.56984029)));
+ float shade=0.;vec3 bleed=vec3(0.);
+ int spokes=uContactFine?8:6,count=uContactFine?3:2;
+ for(int i=0;i<spokes;i++){
+  float a=(float(i)+rotation)*6.283185/float(spokes);
+  vec2 dir=vec2(cos(a),sin(a))*uPx;
+  float jitter=fract(phase+float(i)*.618034);
+  float horizon=0.;vec2 hit=uv;
+  for(int j=0;j<count;j++){
+   float s=(float(j)+.1+.9*jitter)/float(count);
+   vec2 at=(floor((uv+dir*(1.35+radius*s*s))/uPx)+.5)*uPx;
+   if(any(lessThan(at,vec2(0.)))||any(greaterThan(at,vec2(1.))))continue;
+   vec3 offset=viewAt(at,lin(at))-p;float len=max(.0001,length(offset));
+   float falloff=(1.-smoothstep(.08,1.,len/reach))*(1.-.88*smoothstep(.08,1.,s*s));
+   float h=max(0.,(dot(n,offset)-.0035)/len-.045)*falloff;
+   if(h>horizon){horizon=h;hit=at;}
+  }
+  shade+=horizon;
+  bleed+=min(textureLod(tColor,hit,0.).rgb,vec3(1.6))*horizon;
+ }
+ float darkness=min(.7,shade*1.85/float(spokes))*(1.-smoothstep(30.,62.,dist));
+ gl_FragColor=vec4(darkness*(1.-min(vec3(.56),bleed*.15)),dist);
+}`}));
+  gather.frustumCulled=false;contacts.add(gather);
   const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,vertexShader,fragmentShader:glsl(`uniform sampler2D tColor,tPaint,tDepth,tGlow;
 #include <packing>
 uniform mat4 uEye,uProjectionInv;
@@ -3442,34 +3507,22 @@ uniform vec4 uFixture[24];
 uniform int uLampCount;
 uniform vec2 uPx;uniform float uTime,uNear,uFar,uPaint,uPoster,uEdge,uPaper,uSat,uCon,uVig,uGrain,uBloom,uSharp,uMap,uGain;uniform vec3 uInkFog,uEdgeCol,uFarEdge,uPaperCol,uShadow,uLight;varying vec2 vUv;
 ${noise}${seaLight}
-float lin(vec2 uv){float z=textureLod(tDepth,uv,0.).x*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
-// Opposed depth samples cancel the slope of a continuous surface.
-vec3 viewAt(vec2 uv,float z){
- vec3 p=(uProjectionInv*vec4(uv*2.-1.,1.,1.)).xyz;
- return p*(z/max(.001,-p.z));
-}
-// Gather a diffuse bounce from visible nearby surfaces while sampling AO.
-// Reject distant silhouettes and samples behind the receiving surface.
-float contact(vec2 uv,float z,vec3 p,vec3 n,out vec3 bounce){
- bounce=vec3(0.);
- float darkness=0.;
- float radius=clamp(.48/(uPx.y*uProjectionInv[1][1]*z),4.,36.);
- for(int i=0;i<6;i++){
-  float a=1.047198*(float(i)+.22);
-  vec2 axis=vec2(cos(a),sin(a))*uPx,hit=uv;
-  float horizon=0.;
-  for(int j=0;j<2;j++){
-   float r=j==0?1.8:radius*(.47+.21*float(i%3));
-   vec2 at=(floor((uv+axis*r)/uPx)+.5)*uPx;
-   if(any(lessThan(at,vec2(0.)))||any(greaterThan(at,vec2(1.))))continue;
-   vec3 offset=viewAt(at,lin(at))-p;float len=max(.0001,length(offset));
-   float h=max(0.,(dot(n,offset)-.004)/len-.05)*(1.-smoothstep(.12,1.4,len));
-   if(h>horizon){horizon=h;hit=at;}
-  }
-  darkness+=horizon;
-  bounce+=min(textureLod(tColor,hit,0.).rgb,vec3(1.6))*horizon;
+uniform sampler2D tContact;
+${depthView}
+vec3 contact(vec2 uv,float d){
+ ivec2 size=textureSize(tContact,0);
+ vec2 st=uv*vec2(size)-.5;
+ ivec2 origin=ivec2(floor(st+.5));
+ float tolerance=.008+d*(.006+16.*uPx.y*uProjectionInv[1][1]);
+ vec3 value=vec3(0.);float weights=.007;
+ for(int i=0;i<9;i++){
+  ivec2 at=origin+ivec2(i%3-1,i/3-1);
+  vec4 tap=texelFetch(tContact,clamp(at,ivec2(0),size-1),0);
+  vec2 delta=vec2(at)-st;
+  float weight=exp2(-.95*dot(delta,delta))*(1.-smoothstep(.35,1.,abs(tap.w-d)/tolerance));
+  value+=weight*tap.xyz;weights+=weight;
  }
- return min(.7,darkness*.31)*(1.-smoothstep(30.,62.,z));
+ return value/weights;
 }
 // Upsample across equal depths only. A tiny foreground twig must not
 // borrow bright air from the distant tree behind it.
@@ -3593,11 +3646,8 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
  if(uSharp>0.){vec3 b=(texture2D(tColor,uv+ex).rgb+texture2D(tColor,uv-ex).rgb+texture2D(tColor,uv+ey).rgb+texture2D(tColor,uv-ey).rgb)*.25;c=max(c+(c-b)*uSharp,0.);}
  float d=lin(uv),sky=step(uFar*.55,d),e=0.,l0=lum(c);
  vec3 pos=viewAt(uv,d);
- vec3 face=cross(dFdx(pos),dFdy(pos));
- if(uAO>0.&&d<62.){
-  vec3 bounce;
-  float ao=contact(uv,d,pos,face*inversesqrt(max(.000000000001,dot(face,face))),bounce);
-  c*=1.-uAO*ao*(1.-smoothstep(.45,1.,l0))*(1.-min(vec3(.56),bounce*.15));
+ if(uAO>0.&&length(pos)<62.){
+  c*=1.-uAO*contact(uv,length(pos))*(1.-smoothstep(.45,1.,l0));
  }
  if(uBloom>.001)c+=texture2D(tGlow,uv).rgb*uBloom;
  if(uReef.x>0.)c=submerged(c,pos);
@@ -3652,7 +3702,7 @@ void main(){vec2 uv=diveUV(vUv),ex=vec2(uPx.x,0.),ey=vec2(0.,uPx.y);vec3 c=seen(
   c+=grain*uGrain*.035*sqrt(clamp(lum(c),0.,1.));
  }
  gl_FragColor=vec4(max(c,0.),1.);`)}));quad.frustumCulled=false;
-  const stage=new THREE.Scene(),easel=new THREE.Scene();const scattering=new THREE.Scene();stage.add(quad);easel.add(brush);scattering.add(air);return {rt,paint,volume,u,stage,easel,scattering,bloom,cam:camera2D,name:'',on:false};})();
+  const stage=new THREE.Scene(),easel=new THREE.Scene();const scattering=new THREE.Scene();stage.add(quad);easel.add(brush);scattering.add(air);return {rt,paint,volume,nearby,contacts,u,stage,easel,scattering,bloom,cam:camera2D,name:'',on:false};})();
  function setHand(name){const h=HANDS[name]||null,u=post.u;post.name=name;post.on=!!h;if(!h)return;u.uAO.value=h.ao||0;u.uPaint.value=h.paint||0;u.uPoster.value=h.poster||0;u.uEdge.value=h.edge||0;u.uPaper.value=h.paper||0;u.uSat.value=h.sat??1;u.uCon.value=h.con??1;u.uVig.value=h.vig||0;u.uGrain.value=h.grain??.5;u.uBloom.value=h.bloom||0;u.uSharp.value=h.sharp||0;u.uMap.value=h.map||0;u.uGain.value=h.gain||1;
   u.uEdgeCol.value.set(h.edgeCol||'#000000');u.uFarEdge.value.set(h.farEdge||h.edgeCol||'#000000');u.uPaperCol.value.set(h.paperCol||'#ffffff');u.uShadow.value.copy(h.shadow||V3(1,1,1));u.uLight.value.copy(h.light||V3(1,1,1));}
  // Blend the same grading controls used by individual trees. Paint and
