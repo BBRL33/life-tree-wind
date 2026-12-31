@@ -23,11 +23,8 @@ function listeningOptions(){
  $('sharedTuning').hidden=mode==='original';
  $('play').textContent=combined?(count===1?'Play story':'Play together'):'Play in sequence';
  if($('stop').hidden)$('walkListen').textContent=$('play').textContent;
- $('listeningHint').textContent=combined?
-  count===1?'This tree plays solo. Connect another story to hear them together.':
-  count?(woods.links.length?count+' connected stories':'All '+count+' stories')+' share one piece. Their melodies trade places and shared memories inspire new themes.':
-  'Add two stories to hear their melodies together.':
-  mode==='original'?'Hear each connected story in its original key and tempo.':'Play the stories in order, all in the same key and tempo.';
+ $('listeningHint').textContent=combined&&count===1?'Solo · connect another tree to play together.':
+  combined&&count?count+' stories':'';
  $('woodsMidi').hidden=true;downloadScore=null;
 }
 function prepareTogether(start){
@@ -40,7 +37,7 @@ function prepareTogether(start){
    try{resolve(WoodsMusic.compose(woods,start));}catch(e){reject(e);}
   }
   try{
-   worker=new Worker('woods-music-worker.js?v=111');
+   worker=new Worker('woods-music-worker.js?v=112');
    worker.onmessage=({data})=>{
     dispose();
     if(data.error)reject(Error(data.error));else resolve(data.item);
@@ -88,16 +85,16 @@ async function canReplaceWoods(message){
 }
 async function openGrove(id){
  try{
-  if(!await canReplaceWoods('Replace these woods with the example? Choose Save woods file first to keep them.'))return;
+  if(!await canReplaceWoods('Replace these woods? Choose Download woods first to keep a copy.'))return;
   say('Planting the example woods…');
   await loadStories();
   woods=window.TreeWoodsExamples.build(id);worldView=true;save();
-  say('Select a tree to start walking or hear it play with its neighbors.');
+  say('');
  }catch(e){say(e.message);}
 }
 const layoutUI=setupWoodsLayout(()=>woods,next=>{
  woods=next;worldView=true;save();
- say('Landscape updated. Select a tree to explore its habitat.');
+ say('Landscape updated.');
 },openGrove);
 // Keep the portable connection map usable on devices without WebGL.
 let worldView=true,stagePromise,renderId=0;
@@ -160,7 +157,7 @@ async function drawWorld(){
  if(!woods.trees.length){window.woodsStage?.clear();return;}
  if(!worldView){showRoutes(window.woodsStage?.routeMap(woods));return;}
  try{
-  stagePromise??=import('./woods-stage.js?v=111').then(m=>window.woodsStage=m.mount(selectTree));
+  stagePromise??=import('./woods-stage.js?v=112').then(m=>window.woodsStage=m.mount(selectTree));
   const stage=await stagePromise;
   if(revision!==renderId)return;
   await stage.update(woods);
@@ -213,12 +210,22 @@ function selectTree(id,zoom=true){
  for(const g of $('grove').querySelectorAll('.woods-tree'))g.setAttribute('aria-pressed',String(g.dataset.id===id));
 }
 $('from').onchange=()=>selectTree($('from').value);
+function showTools(id){
+ for(const button of $('woodTasks').children){
+  const section=button.getAttribute('aria-controls'),active=section===id;
+  button.setAttribute('aria-pressed',String(active));
+  $(section).hidden=!active;
+ }
+ $('woodStart').hidden=id==='printTools';
+}
+for(const button of $('woodTasks').children)button.onclick=()=>showTools(button.getAttribute('aria-controls'));
 function render(){
  layoutUI.refresh();
  const n=woods.trees.length;
  $('count').textContent=n===1?'1 tree':n+' trees';
  $('connections').textContent=woods.links.length===1?'1 connection':woods.links.length+' connections';
- $('guide').textContent=n<2?'Add two or more trees to make a connection.':'Select a tree for a closer look and to start Walk or playback there.';
+ if(!n)showTools('arrangeTools');
+ $('guide').textContent=n===1?'Add a second tree to connect stories.':'';
  $('from').disabled=$('dockKit').disabled=$('exportWoods').disabled=!n;
  $('to').disabled=$('meaning').disabled=n<2;
  const oldFrom=$('from').value,oldTo=$('to').value;$('title').value=woods.title;$('key').value=woods.key;$('tempo').value=woods.tempo;$('trees').replaceChildren();$('links').replaceChildren();$('from').replaceChildren();$('to').replaceChildren();$('grove').replaceChildren();if(woods.trees.length){const xs=woods.trees.map(t=>t.x),ys=woods.trees.map(t=>t.y),x=Math.min(...xs)-170,y=Math.min(...ys)-210;$('grove').setAttribute('viewBox',`${x} ${y} ${Math.max(...xs)-x+170} ${Math.max(...ys)-y+95}`);}$('empty').hidden=!!woods.trees.length;$('play').disabled=!woods.trees.length;$('connect').disabled=woods.trees.length<2;
@@ -243,12 +250,12 @@ function render(){
 }
 for(const key of Object.keys(Mu.KEYS)){const o=document.createElement('option');o.value=key;o.textContent=Mu.keyName(key);$('key').append(o);}
 $('title').onchange=()=>{woods.title=$('title').value.trim()||'Our woods';save();};$('key').onchange=()=>{woods.key=$('key').value;save();};$('tempo').onchange=()=>{const tempo=Number($('tempo').value);if(!Number.isInteger(tempo)||tempo<50||tempo>140){$('tempo').value=woods.tempo;say('Choose a tempo between 50 and 140 BPM.');return;}woods=W.validate({...woods,tempo});save();};
-$('connect').onclick=()=>{try{woods=W.connect(woods,$('from').value,$('to').value,$('meaning').value.trim());$('meaning').value='';save();say('Connected. These stories now answer each other in the conversation.');}catch(e){say(e.message);}};
-$('files').onchange=async e=>{try{let next=woods;for(const file of e.target.files){if(file.size>2e6)throw Error('Use JSON files under 2 MB.');const v=JSON.parse(await file.text());if(v.format==='life-tree-woods'){if(e.target.files.length>1)throw Error('Open one woods file, or several individual tree files.');next=W.validate(v);if(!await canReplaceWoods('Replace these woods with the imported collection?'))return;}else next=W.add(next,v);}woods=next;save();say('Imported. Connect trees to include them in one conversation.');}catch(e){say('Import failed: '+e.message);}finally{e.target.value='';}};
+$('connect').onclick=()=>{try{woods=W.connect(woods,$('from').value,$('to').value,$('meaning').value.trim());$('meaning').value='';save();say('Trees connected.');}catch(e){say(e.message);}};
+$('files').onchange=async e=>{try{let next=woods;for(const file of e.target.files){if(file.size>2e6)throw Error('Use JSON files under 2 MB.');const v=JSON.parse(await file.text());if(v.format==='life-tree-woods'){if(e.target.files.length>1)throw Error('Open one woods file, or several individual tree files.');next=W.validate(v);if(!await canReplaceWoods('Replace these woods with the imported collection?'))return;}else next=W.add(next,v);}woods=next;save();say('Imported.');}catch(e){say('Import failed: '+e.message);}finally{e.target.value='';}};
 $('exportWoods').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(W.validate(woods),null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='our-woods.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('listeningMode').onchange=()=>{
  stop();listeningOptions();
- say('Playback settings leave your original trees unchanged.');
+ say('Playback settings updated.');
 };
 $('play').onclick=async()=>{
  stop();

@@ -1,43 +1,45 @@
 /* Public catalog and the matching inline part picker. */
 .parts-page main,.parts-page .page-nav{max-width:1160px}
-.part-hero{display:grid;grid-template-columns:1.2fr 1fr;gap:30px;align-items:center;padding:42px 0 25px}
-.part-hero p{max-width:57ch;line-height:1.65}
-.part-kicker,.part-id{color:var(--brand);font-size:12px;font-weight:600}
-.part-kicker{text-transform:uppercase;letter-spacing:.12em}
+.part-hero{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:30px 0 22px;flex-wrap:wrap}
+.part-id,.family-key{font:600 13px ui-monospace,monospace;color:var(--brand)}
 .part-cta,.part-line,.part-tabs,.part-filters,#bankDialog header,#partDetail header{display:flex;align-items:center;gap:9px}
-.part-cta{flex-wrap:wrap;margin-top:22px}
-.part-cta a,.part-cta button{border-radius:30px;padding:11px 18px}
-#partDisplay{position:relative;background:linear-gradient(135deg,var(--hover),var(--well));border-radius:28px;overflow:hidden;min-height:240px}
-#partDisplay span{position:absolute;filter:drop-shadow(0 10px 6px #18261126)}
-#partDisplay span:first-child{width:48%;left:0;bottom:-3%;transform:rotate(-8deg)}
-#partDisplay span:nth-child(2){width:49%;top:1%;left:22%;transform:rotate(10deg)}
-#partDisplay span:last-child{width:40%;right:1%;bottom:2%;transform:rotate(15deg)}
 .part-help{border-block:1px solid var(--line);padding:15px 0}
 .part-help summary{font-weight:500;color:var(--brand)}
 .part-help p{max-width:87ch;margin:12px 0;line-height:1.6}
-.part-filters{justify-content:space-between;flex-wrap:wrap;margin:25px 0 0}
-.part-tabs{gap:5px;flex-wrap:wrap}
-.part-tabs button{background:var(--surface);border-radius:24px;padding:8px 14px}
-.part-tabs button[aria-pressed=true],.part-cta .primary-action{color:var(--paper);border-color:var(--brand);background:var(--brand)}
-#partBrowser .part-query{max-width:255px;padding:10px 15px;border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:22px;width:100%;font:inherit}
+/* The families form a table of contents. IDs correspond to the marks on the prints. */
+#partBrowser{display:grid;grid-template-columns:238px minmax(0,1fr);gap:0 26px;align-items:start;margin-top:24px}
+.part-filters{align-items:end;flex-wrap:wrap}
+.part-search{display:grid;gap:6px;font-weight:500;font-size:14px;min-width:0}
+.part-search .part-query{width:100%;min-width:0;font-size:14px;font-weight:400;background:var(--field);padding:10px;border:1px solid var(--control-line);color:var(--ink);border-radius:4px}
+.part-filters .clear-query{background:none;color:var(--brand);font-size:13px;border:0;text-align:left;text-decoration:underline;text-underline-offset:3px;padding:6px}
+#partBrowser .part-filters{position:sticky;top:16px;grid-row:1/3;display:grid;gap:8px;max-height:calc(100dvh - 32px);overflow:auto;padding:4px}
+.part-tabs{display:grid;gap:0;margin-top:7px}
+.part-tabs button{display:grid;grid-template-columns:30px 1fr auto;align-items:center;text-align:left;gap:5px;font-weight:400;background:none;border:none;border-radius:0;padding:11px 8px;border-bottom:1px solid var(--line)}
+.part-tabs button[aria-pressed=true]{background:var(--hover);box-shadow:inset 3px 0 var(--brand);color:var(--brand);font-weight:600}
+.family-count{color:var(--ink-2);font-size:12px;font-variant-numeric:tabular-nums}
 .part-result{margin:16px 0;font-size:13px;color:var(--ink-2)}
+#partBrowser .part-result{margin:4px 0 14px}
 .part-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(195px,100%),1fr));gap:14px}
-.part-card{display:flex;flex-direction:column;position:relative;align-items:stretch;padding:12px;border:1px solid var(--line);border-radius:19px;background:var(--surface);text-align:left;font-size:14px;transition:background .2s,border-color .2s;min-width:0}
+.part-card{display:flex;flex-direction:column;position:relative;align-items:stretch;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);text-align:left;font-size:14px;transition:background .2s,border-color .2s;min-width:0}
 .part-image{display:block;aspect-ratio:250/215;background-repeat:no-repeat;background-size:500% 500%;pointer-events:none}
+#partBrowser .part-card{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 4px 18px}
+#partBrowser .part-card:is(:hover,:focus-visible){background:var(--hover);border-color:var(--brand)}
+#partBrowser .part-id{padding:0;background:none}
+#partBrowser .part-badge{background:var(--paper);border-radius:2px;font-variant-numeric:tabular-nums}
 .part-card .part-image{width:86%;align-self:center;transition:transform .22s ease-out}
 .part-card:is(:hover,:focus-visible,[aria-current]){background:var(--hover);border-color:var(--brand)}
 @media(prefers-reduced-motion:no-preference){.part-card:hover .part-image{transform:scale(1.05)}}
 .part-card .part-line{margin:10px 0 5px;gap:7px}
-.part-line strong{font-weight:550;font-size:14px;line-height:1.3}
-.part-id{background:var(--well);font-variant-numeric:tabular-nums;border-radius:8px;padding:4px 6px;white-space:nowrap}
-.part-card small,.part-badge,.part-used,#bankPiece small{color:var(--ink-2);font-size:12px;font-weight:400;line-height:1.45}
-.part-badge,.part-used{position:absolute;top:7px;right:7px;background:var(--field);border-radius:12px;padding:3px 8px}
+.part-line strong{font-weight:580;font-size:16px;line-height:1.3}
+.part-id{background:var(--well);font-variant-numeric:tabular-nums;border-radius:5px;padding:4px 6px;white-space:nowrap}
+.part-card small,.part-badge,.part-used,#bankPiece small{color:var(--ink-2);font-size:13px;font-weight:400;line-height:1.45}
+.part-badge,.part-used{position:absolute;top:7px;right:7px;background:var(--field);border-radius:5px;padding:3px 8px}
 .part-used{right:auto;left:7px;background:var(--brand);color:var(--paper)}
-#bankDialog,#partDetail{width:min(900px,94vw);max-height:88dvh;overscroll-behavior:contain;padding:23px;margin:auto;color:var(--ink);background:var(--surface);border:1px solid var(--line);box-shadow:var(--float);border-radius:24px}
+#bankDialog,#partDetail{width:min(900px,94vw);max-height:88dvh;overscroll-behavior:contain;padding:23px;margin:auto;color:var(--ink);background:var(--surface);border:1px solid var(--line);box-shadow:var(--float);border-radius:8px}
 #bankDialog::backdrop,#partDetail::backdrop{background:#121d2473;backdrop-filter:blur(6px)}
 #partDetail{width:min(465px,94vw)}
 #partDetail p{font-size:13px;margin:12px 0 18px}
-#partOrbit{height:min(38dvh,315px);display:grid;place-items:center;overflow:hidden;cursor:grab;border-radius:15px;background:var(--well);margin-top:14px}
+#partOrbit{height:min(38dvh,315px);display:grid;place-items:center;overflow:hidden;cursor:grab;border-radius:5px;background:var(--well);margin-top:14px}
 #partOrbit:active{cursor:grabbing}
 #partOrbit .part-image{height:100%}
 #partOrbit canvas{display:block;touch-action:none}
@@ -54,14 +56,14 @@
 #bankPick .hint,#bankTools .hint,#bankSummary{line-height:1.55;margin-block:10px}
 #bankFit{margin-bottom:12px}
 .bin-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:7px 0;font-size:13px}
-.bin-row button{flex:1;display:flex;align-items:center;gap:6px;text-align:left;min-width:0;border-radius:10px;overflow-wrap:anywhere}
+.bin-row button{flex:1;display:flex;align-items:center;gap:6px;text-align:left;min-width:0;border-radius:5px;overflow-wrap:anywhere}
 .bin-row button:hover{background:var(--hover)}
 .bin-row button span:last-child{display:grid;font-size:12px}
 .bin-row button b{font-size:13px;color:var(--brand)}
 .bin-row .part-image{flex:none;width:41px}
-.bin-row input[type=number]{margin:0;width:52px;padding:6px 3px 6px 8px;font-size:13px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:10px}
+.bin-row input[type=number]{margin:0;width:52px;padding:6px 3px 6px 8px;font-size:13px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:5px}
 .stock-color{width:13px;height:13px;display:inline-block;flex:none;border:1px solid var(--line);border-radius:50%}
-#bankPlates .note{margin:6px 0;padding:0;border:1px solid var(--line);border-radius:13px;background:var(--field)}
+#bankPlates .note{margin:6px 0;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--field)}
 #bankPlates summary{display:flex;align-items:center;gap:5px;padding:10px 12px;font-size:13px;cursor:pointer}
 #bankPlates summary span:first-child{margin-right:auto}
 #bankPlates summary::after{margin-left:5px}
@@ -69,11 +71,19 @@
 #bankPlates canvas{display:block;width:100%;height:auto;border-radius:6px}
 #bankPlates figcaption{display:flex;flex-wrap:wrap;gap:3px 12px;margin-top:8px}
 #bankPlates figcaption span{display:flex;gap:6px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
-@media(max-width:800px){
- .part-hero{grid-template-columns:1fr;padding:25px 0}
- #partDisplay{display:none}
- #partBrowser .part-query{max-width:none}
- .part-tabs button{font-size:13px;padding:7px 10px}
+@media(max-width:880px){
+ .part-hero{padding:22px 0}
+ #partBrowser{display:block}
+ #partBrowser .part-filters{position:static;max-height:none;overflow:visible;grid-template-columns:1fr auto;margin-bottom:16px}
+ .part-tabs{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:0 8px}
+ .part-tabs button{font-size:13px;padding:9px;grid-template-columns:24px auto}
+ .part-tabs .family-count{display:none}
+}
+@media(max-width:520px){
+ .part-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .part-tabs button{padding:9px 4px 9px 7px;font-size:14px;grid-template-columns:20px auto}
+ .family-key{font-size:12px}
+ #partBrowser .part-filters{padding:0}
 }
 @media(max-width:600px){
  .parts-page .page-nav{flex-wrap:wrap}
@@ -82,7 +92,7 @@
  .part-card{padding:9px}
  .part-card .part-line{flex-wrap:wrap;gap:5px}
  .part-card small,.part-card .part-id,.part-used,.part-badge{font-size:11px}
- .part-card strong{font-size:13px}
+ .part-card strong{font-size:14px}
  .part-card .part-image{margin-top:14px}
  #bankDialog{padding:14px}
  #bankDialog header{top:-14px}

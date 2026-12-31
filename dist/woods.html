@@ -6,27 +6,27 @@
 <meta name="theme-color" content="#edf1eb">
 <title>Dodona · Woods</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
-<script src="appearance.js?v=111"></script>
-<link rel="stylesheet" href="pages.css?v=111">
-<link rel="stylesheet" href="appearance.css?v=111"><link rel="stylesheet" href="walk-menu.css?v=111">
-<link rel="stylesheet" href="woods-layout.css?v=111">
+<script src="appearance.js?v=112"></script>
+<link rel="stylesheet" href="pages.css?v=112">
+<link rel="stylesheet" href="appearance.css?v=112"><link rel="stylesheet" href="walk-menu.css?v=112">
+<link rel="stylesheet" href="woods-layout.css?v=112">
 </head>
 <body class="woods-page">
 <header class="page-nav">
  <a class="wordmark" href="/home"><img src="/dodona.svg" alt="" width="36" height="36">Dodona</a>
- <nav aria-label="Main"><a href="/home">My trees</a><a href="/woods" aria-current="page">Woods</a></nav>
+ <nav aria-label="Main"><a href="/home">My trees</a><a href="/woods" aria-current="page">Woods</a><a href="/parts">Parts library</a></nav>
 </header>
 <main>
  <section class="intro">
-  <div><span class="eyebrow">Woods</span>
+  <div>
    <h1><input id="title" maxlength="90" aria-label="Woods name"></h1>
-   <p>Walk between your trees as one landscape turns into the next.</p>
+
   </div>
   <div class="actions">
    <input id="files" type="file" accept=".json,application/json" multiple hidden>
    <button id="addLocal" hidden>Add my trees</button>
-   <button id="importTrees" class="primary-action">＋ Import trees</button>
-   <button id="exportWoods">Save woods file</button>
+   <button id="importTrees" class="primary-action">Import files</button>
+   <button id="exportWoods">Download woods</button>
    <button id="exampleWoods" aria-haspopup="dialog">Browse examples</button>
   </div>
  </section>
@@ -57,34 +57,44 @@
      </div>
      <svg id="grove" xmlns="http://www.w3.org/2000/svg" aria-label="Trees and their connections"></svg>
      <div id="empty">
-      <img src="/dodona.svg" alt="" width="58" height="58">
-      <h2>Plant the first tree</h2>
-      <p>Import designs or use “＋ Woods” on a saved tree.</p>
-      <a href="/home" class="text-link">Go to My trees →</a>
-      <button id="browseEmpty" aria-haspopup="dialog">Browse example woods</button>
+      <canvas data-plate="woods" width="1280" height="1000" aria-hidden="true"></canvas>
+      <div>
+       <h2>Start with two trees</h2>
+
+       <button id="browseEmpty" aria-haspopup="dialog" class="primary-action">Browse example woods</button>
+       <a href="/home" class="text-link">Go to My trees</a>
+      </div>
      </div>
     </div>
-    <p id="status" role="status">Your woods are saved in this browser.</p>
+    <p id="status" role="status"></p>
    </section>
    <div id="trees"></div>
   </div>
   <aside class="surface controls">
-   <section>
-    <h2>Connect stories</h2>
-    <p id="guide">Add two or more trees to make a connection.</p>
+   <div id="woodTasks" role="group" aria-label="Woods tools">
+    <button aria-controls="arrangeTools" aria-pressed="true">Arrange</button>
+    <button aria-controls="listenTools" aria-pressed="false">Listen</button>
+    <button aria-controls="printTools" aria-pressed="false">Print</button>
+   </div>
+   <label id="woodStart">Start with<select id="from"></select></label>
+   <section id="arrangeTools">
+    <div class="wood-settings">
     <label>Woods scenery<select id="woodsTheme"></select></label>
     <label>Habitat size<select id="habitatSize"></select></label>
     <p id="areaSummary"></p>
-    <button id="editLayout" aria-haspopup="dialog">Open layout map</button>
-    <label>Start with<select id="from"></select></label>
+    </div>
+    <div class="wood-connections">
+    <h2>Connections</h2>
+    <p id="guide"></p>
     <label>Connect to<select id="to"></select></label>
-    <label>What connects them?<input id="meaning" maxlength="160" placeholder="A place, a friendship, a promise…"></label>
+    <label>What connects them?<input id="meaning" maxlength="160" placeholder="Optional"></label>
     <button id="connect">Connect trees</button>
     <div id="links"></div>
+    </div>
    </section>
-   <section>
+   <section id="listenTools" hidden>
     <h2>Listen together</h2>
-    <p id="listeningHint">Hear the trees in one piece. Shared memories inspire new themes.</p>
+    <p id="listeningHint"></p>
     <label>Playback style<select id="listeningMode">
      <option value="together">Together · One composition</option>
      <option value="original">In sequence · Original songs</option>
@@ -105,16 +115,15 @@
     <div class="pair"><button id="skipStory" hidden>Next story</button><button id="stop" hidden>Stop</button></div>
     <button id="woodsMidi" hidden>Download composition · MIDI</button>
    </section>
-   <details><summary>3D print the connections</summary>
+   <section id="printTools" hidden><h2>Print connections</h2>
     <p>Download docking tiles and bridges for trees of the same print size. Arrange them in an open chain with two bridges per join. Printed pipes keep their original tuning.</p>
     <button id="dockKit">Export docking prototype</button>
-   </details>
-   <p class="footnote">Import individual JSON designs to add trees, or open a woods file to replace this collection. Save a copy before switching devices.</p>
+   </section>
   </aside>
  </div>
 </main>
 <dialog id="exampleDialog" class="wood-dialog" aria-labelledby="examplesHeading">
- <header><div><span class="eyebrow">Woods</span><h2 id="examplesHeading">Explore example woods</h2></div>
+ <header><div><h2 id="examplesHeading">Example woods</h2></div>
   <button class="close-wood" aria-label="Close examples">×</button></header>
  <div class="wood-search"><input id="findGrove" type="search" placeholder="Search stories or places…" aria-label="Search example woods"><select id="exampleSize" aria-label="Filter by habitat size"><option value="">All sizes</option></select></div>
  <div id="exampleGroves"></div><p id="exampleFeedback" role="status"></p>
@@ -147,19 +156,20 @@
  </div>
  <div id="pauseSettings"></div>
 </dialog>
-<script src="music.js?v=111"></script>
-<script src="narrative.js?v=111"></script>
-<script src="model.js?v=111"></script>
-<script src="tree-art.js?v=111"></script>
-<script src="mesh.js?v=111"></script>
-<script src="fabrication.js?v=111"></script>
-<script src="woods.js?v=111"></script>
-<script src="woods-music.js?v=111"></script>
-<script src="library.js?v=111"></script>
+<script src="music.js?v=112"></script>
+<script src="narrative.js?v=112"></script>
+<script src="model.js?v=112"></script>
+<script src="tree-art.js?v=112"></script>
+<script src="mesh.js?v=112"></script>
+<script src="fabrication.js?v=112"></script>
+<script src="woods.js?v=112"></script>
+<script src="woods-music.js?v=112"></script>
+<script src="library.js?v=112"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
-<script type="module" src="player.js?v=111"></script>
-<script src="woods-examples.js?v=111"></script>
-<script src="woods-layout.js?v=111"></script>
-<script src="woods-app.js?v=111"></script>
+<script type="module" src="player.js?v=112"></script>
+<script src="woods-examples.js?v=112"></script>
+<script src="woods-layout.js?v=112"></script>
+<script src="woods-app.js?v=112"></script>
+<script src="field-sketch.js?v=112"></script>
 </body>
 </html>

@@ -10,6 +10,20 @@ for(const page of [html,read('home.html'),read('card.html'),read('woods.html'),r
  assert.match(page,/href="appearance\.css\?v=/);
 }
 const home=read('home.html');
+// A panel or label can disappear in a redesign while its control survives.
+for(const file of ['home.html','card.html','woods.html','parts.html','index.html']){
+ const source=read(file);
+ const targets=new Set(Array.from(source.matchAll(/\sid="([^"]+)"/g),m=>m[1]));
+ for(const [,attr,value] of source.matchAll(/\s(aria-controls|popovertarget|aria-labelledby)="([^"]+)"/g)){
+  for(const id of value.split(/\s+/))assert(targets.has(id)||read('appearance.js').includes('id="'+id+'"'),file+' '+attr+' points to missing '+id);
+ }
+}
+for(const [,font] of read('appearance.css').matchAll(/url\((vendor\/fonts\/[^)]+)\)/g)){
+ assert.equal(read(font).slice(0,4),'wOF2',font+' is a local WOFF2 file');
+}
+assert.match(html,/id="storyNewTreeRow"[^>]*>[\s\S]*?<small><\/small><\/span><\/label>/,'story reader can update its conditional note');
+assert.match(html,/id="saveNotice"[^>]*><\/p>/,'private editor omits the shared-tree notice');
+assert(!read('home.js').includes('privacy.onclose=firstTour'),'cookie choice should not launch the tour');
 const symbols=read('controls.svg');
 for(const name of ['view','edit']){
  const button=html.match(new RegExp('<button id="'+name+'Mode"[^>]*>[\\s\\S]*?</button>'))?.[0];

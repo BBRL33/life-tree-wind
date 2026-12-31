@@ -22,7 +22,7 @@
  // The code on a card opens that one tree in the viewer.
  function codeForm(){
   const form=document.createElement('form');form.id='codeForm';
-  form.innerHTML=`<h3>Have a card?</h3><label class="field" for="codeInput"><span>Type the code from your card</span><input id="codeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABCD-2345" required></label>
+  form.innerHTML=`<label class="field" for="codeInput"><span>Card code</span><input id="codeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABCD-2345" required></label>
    <button class="btn primary">Open my tree</button>`;
   form.onsubmit=async e=>{
    e.preventDefault();
@@ -37,10 +37,10 @@
   body.replaceChildren(codeForm());
   const section=document.createElement('section');section.className='for-helpers';
   if(!home.allowsLogin()){
-   section.innerHTML='<h3>For helpers</h3><p>Helpers need a sign-in cookie to keep people’s trees. Opening a tree from its card or code needs no sign-in.</p><button class="btn" id="allowHelper">Cookie preferences</button>';
+   section.innerHTML='<h3>For helpers</h3><p>Allow the sign-in cookie to manage trees.</p><button class="btn" id="allowHelper">Cookie preferences</button>';
    body.append(section);$('allowHelper').onclick=home.preferences;return;
   }
-  section.innerHTML=`<h3>For helpers</h3><p>Sign in to start a tree for each person and print their card.</p>
+  section.innerHTML=`<h3>For helpers</h3><p>Sign in to manage trees and cards.</p>
    <form id="helperForm"><label class="field" for="helperPassword"><span>Helper password</span><input type="password" id="helperPassword" autocomplete="current-password" required></label>
    <button class="btn">Sign in</button></form>`;
   body.append(section);
@@ -146,7 +146,7 @@
  const asked=new URLSearchParams(location.search);
  if(asked.has('people')||asked.get('residents')==='1'){
   window.history.replaceState(null,'','/home');
-  if(!document.querySelector('dialog[open]'))$('openPeople').click();
+  if(!document.querySelector('dialog:modal'))$('openPeople').click();
  }
  addEventListener('cookie-choice',()=>{if(dialog.open)refresh();});
 })();

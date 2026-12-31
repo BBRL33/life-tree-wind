@@ -22,8 +22,12 @@ window.PartCatalog=(()=>{
   catch(e){host.textContent=e.message;return;}
   const filters=el('div','part-filters'),tabs=el('div','part-tabs'),field=el('input','part-query');
   const result=el('div','part-result'),grid=el('div','part-grid');
-  field.type='search';field.placeholder='Search ID or name';field.setAttribute('aria-label','Search ID or name');
+  field.type='search';field.placeholder='ID or name, e.g. B12';field.setAttribute('aria-label','Search ID or name');
   result.setAttribute('role','status');
+  const reset=el('button','clear-query','Clear search');
+  reset.onclick=()=>{field.value='';draw();field.focus();};
+  const search=el('label','part-search','Find a part');
+  search.append(field);
   const order=Object.keys(P.families);
   catalog=catalog.slice().sort((a,b)=>order.indexOf(a.id[0])-order.indexOf(b.id[0]));
   const requested=new URLSearchParams(location.search).get('family');
@@ -33,8 +37,9 @@ window.PartCatalog=(()=>{
    const matches=catalog.filter(({id,name})=>(!category||(only?P.compatible(id[0],only):id[0]===category))&&
      (id+' '+name+' '+P.families[id[0]]+(id[0]==='F'?' large leaves foliage':'')).toLowerCase().includes(q));
    for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.value===category));
-   result.textContent=!matches.length?'No matching parts. Try a different ID or name.':
-    matches.length+' '+(matches.length===1?'part':'parts')+(only?' · Choose a replacement':' · Select a part for a closer look');
+   reset.hidden=!field.value;
+   result.textContent=!matches.length?'No matches in '+(category?P.families[category].toLowerCase():'the library')+'. Try a different ID or name.':
+    matches.length+' '+(matches.length===1?'part':'parts')+(only?' · Choose a replacement':'');
    grid.replaceChildren();
    for(const part of matches){
     const {id,name,ports}=part;
@@ -50,8 +55,10 @@ window.PartCatalog=(()=>{
    }
   }
   if(!only){
+   tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Part family');
    for(const [value,label] of [['','All parts'],...Object.entries(P.families)]){
-    const b=el('button','',label);b.value=value;
+    const b=el('button','');b.value=value;
+    b.append(el('span','family-key',value),el('span','',label),el('span','family-count',catalog.filter(p=>!value||p.id[0]===value).length));
     b.onclick=()=>{
      category=value;
      const url=new URL(location.href);
@@ -63,7 +70,7 @@ window.PartCatalog=(()=>{
    }
    filters.append(tabs);
   }
-  field.oninput=draw;filters.append(field);
+  field.oninput=draw;filters.prepend(search,reset);
   host.replaceChildren(filters,result,grid);draw();
  }
  function download(bytes,file){
@@ -81,7 +88,6 @@ window.PartCatalog=(()=>{
  if($('partDetail')){
   const dialog=$('partDetail'),host=$('partOrbit');
   let pending;
-  $('partDisplay').append(...['V08','B12','F02'].map(preview));
   $('partsTest').onclick=e=>getPart('test',e.currentTarget);
   $('detailClose').onclick=()=>dialog.close();
   dialog.onclose=()=>{pending=null;window.stockOrbit?.stop();};

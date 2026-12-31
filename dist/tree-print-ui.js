@@ -45,7 +45,7 @@ window.TreePrintUI=function({edit,download,stem}){
   for(const b of types)b.setAttribute('aria-pressed',String(b.dataset.shape===shape));
   if(!state.enabled){if(key)reset();return;}
   $('shapeName').textContent=small?'Bonsai':'Full tree';
-  $('shapeInfo').textContent='Assemble the tree from reusable pieces. Collect them from your bins or print what’s missing.'+(p.foliage===false?' Leaf posts stay exposed.':'');
+  $('shapeInfo').textContent=p.foliage===false?'Leaf posts stay exposed.':'';
   const explanations=[
    'Your story grows from the bottom up. Short stories can span several boughs. Longer stories group nearby moments.',
    'Species and growth stage guide the silhouette. Turning points favor longer forks, while pressure draws branches inward. Bloom choices guide the leaves.',

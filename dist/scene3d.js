@@ -4,19 +4,19 @@
    The print guide retains the original dimensions and smooth manufactured tubes.
    Reads state through window.LifeTree (app.js). Scene units: 1 = 100 mm; geometry is baked in world space. */
 import * as THREE from 'three';
-import {createDrift,createWake} from './water-drift.js?v=111';
-import {createWalker,collectWalkShapes} from './walk.js?v=111';
-import {createWalkBody} from './walk-body.js?v=111';
+import {createDrift,createWake} from './water-drift.js?v=112';
+import {createWalker,collectWalkShapes} from './walk.js?v=112';
+import {createWalkBody} from './walk-body.js?v=112';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {blade as leafBlade,blossomShape,bole,rootWood,joinWood} from './botany.js?v=111';
-import {createHabitats} from './habitats.js?v=111';
-import {createLandmarks} from './landmarks.js?v=111';
-import {createWildlife,createMovingBodies} from './wildlife.js?v=111';
-import {createNature} from './nature.js?v=111';
-import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=111';
-import {createArchitecture} from './architecture.js?v=111';
+import {blade as leafBlade,blossomShape,bole,rootWood,joinWood} from './botany.js?v=112';
+import {createHabitats} from './habitats.js?v=112';
+import {createLandmarks} from './landmarks.js?v=112';
+import {createWildlife,createMovingBodies} from './wildlife.js?v=112';
+import {createNature} from './nature.js?v=112';
+import {makeSet,fadeObstruction,clearFade} from './setkit.js?v=112';
+import {createArchitecture} from './architecture.js?v=112';
 
-import {initGraphics} from './graphics.js?v=111';
+import {initGraphics} from './graphics.js?v=112';
 if(window.LifeTree)window.LifeTree.graphics=await initGraphics(THREE);
 
 const app=window.LifeTree||{woods:true},M=window.TreeModel,host=document.getElementById('stage3d'),$=id=>document.getElementById(id);
@@ -3033,7 +3033,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   const pos=c.clone().addScaledVector(dir,dist);if(!animate){camera.position.copy(pos);controls.target.copy(c);goal.pos=pos;goal.target=c;goal.t=1;return;}
   goal.from={pos:camera.position.clone(),target:controls.target.clone()};goal.pos=pos;goal.target=c;goal.t=0;}
  const {post,setHand,blendHands,measureFixtures,renderLit,fixtures}=createPost();
- let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;hideHint();});
+ let userMoved=false;controls.addEventListener('start',()=>{goal.t=1;userMoved=true;});
  if(app.woods){
   // Woods owns one camera, shadow pass and animation loop. The editor
   // controls, weather, player and single-tree backdrop stay out of it.
@@ -3139,7 +3139,7 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   },
   blocked:(x,z)=>env.pl.precipice&&cliffRim(x,z)>-.32,
   activate(){
-   scene.traverse(clearFade);goal.t=1;userMoved=true;hideHint();camera.clearViewOffset();
+   scene.traverse(clearFade);goal.t=1;userMoved=true;camera.clearViewOffset();
    if(!walkerBody){walkerBody=createWalkBody(THREE);scene.add(walkerBody.root);}
   },
   pose:state=>walkerBody.pose(state),
@@ -3173,11 +3173,6 @@ outgoingLight+=diffuseColor.rgb*((.075+.14*uThru)*(gl_FrontFacing?.82:1.)+vec3(1
   const type=M.TYPES[n.type].label,sub=[n.label!==type?type:'',pitch.slice(3),M.crownTraits(n).meaning].filter(Boolean).join(' · ');
   const lines=hit.port!==undefined?['Open bud','Click, then choose a block to grow here']:[n.label,sub];tip.replaceChildren(Object.assign(document.createElement('strong'),{textContent:lines[0]}),...(lines[1]?[Object.assign(document.createElement('span'),{textContent:lines[1]})]:[]));
   tip.style.left=Math.max(-8,Math.min(ev.clientX-r.left,r.width-tip.offsetWidth-20))+'px';tip.style.top=Math.max(ev.clientY-r.top,tip.offsetHeight+16)+'px';}
- let hintTimer;
- const armHint=()=>{hintTimer=setTimeout(hideHint,9000);};
- if(startup?.open)startup.addEventListener('close',armHint,{once:true});else armHint();
- function hideHint(){clearTimeout(hintTimer);$('stageHint').classList.add('gone');}
-
  // The assembly guide's pose. g.pos counts steps: step i runs while pos goes from i to i+1, and its part glues (halves), seats,
  // takes its clip and then its sprays, in that order. Taking apart runs the same pose backward, except that glued halves stay glued.
  const ph=(t,a,b)=>{const x=Math.min(1,Math.max(0,(t-a)/(b-a)));return x*x*x*(x*(x*6-15)+10);},kitDir=new THREE.Vector3(.72,.3,1).normalize();

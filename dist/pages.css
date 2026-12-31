@@ -1,49 +1,95 @@
-@font-face{font-family:Lexend;src:url(vendor/fonts/Lexend.ttf) format('truetype');font-weight:100 900;font-display:swap}
-:root{--font-body:Lexend,system-ui,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{
- margin:0;min-height:100dvh;padding-bottom:88px;font:400 14px/1.5 var(--font-body);color:var(--ink);
- background:radial-gradient(85% 60% at 85% 0%,var(--hover),transparent),var(--paper)
+ margin:0;min-height:100dvh;padding-bottom:88px;font:400 16px/1.45 var(--font-body);color:var(--ink);
+ background:var(--paper)
 }
 h1,h2,p{margin:0}
-h1{font-size:clamp(32px,4.6vw,50px);letter-spacing:-.045em;line-height:1.22;font-weight:500;margin-block:4px 8px}
-h2{font-size:19px;letter-spacing:-.025em;font-weight:550}
+h1{font:460 clamp(38px,4.6vw,54px)/1.12 var(--book);letter-spacing:-.018em;margin-block:4px 10px;overflow-wrap:anywhere}
+h2{font:480 25px/1.19 var(--book);letter-spacing:-.018em}
 p{color:var(--ink-2)}
 button,input,select{font:inherit;color:inherit;min-width:0}
 button,a,summary{cursor:pointer}
 a{color:inherit;text-decoration:none}
 button:disabled,select:disabled{cursor:default;opacity:.48}
 :focus-visible{outline:2px solid var(--focus);outline-offset:3px}
-button{border-radius:13px;padding:10px 15px;background:var(--field);border:1px solid var(--line);font-weight:500}
+.page-nav a:focus-visible,.page-nav button:focus-visible{outline-offset:0}
+button:disabled,select:disabled{opacity:.56}
+button{border-radius:5px;padding:10px 15px;background:transparent;border:1px solid var(--control-line);font-weight:450}
 button:hover:not(:disabled),.page-nav nav a:hover{background:var(--well)}
 button.primary-action{border-color:transparent}
-input:not([type=checkbox],[type=range]){width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+input:not([type=checkbox],[type=range]){width:100%;padding:9px 11px;border:1px solid var(--control-line);border-radius:5px;background:var(--field)}
 input::placeholder{color:var(--ink-2);opacity:.78}
 .page-nav,main{width:min(1230px,92vw);margin:auto}
 .page-nav,.page-nav nav,.intro,.actions,.wordmark,.map header,.tree-row,.link-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.page-nav{padding:20px 0;border-bottom:1px solid var(--line)}
-.wordmark{justify-content:flex-start;letter-spacing:-.03em;font-size:21px;font-weight:550}
-.page-nav nav{gap:3px}
-.page-nav nav a{padding:8px 14px;border-radius:25px;color:var(--ink-2)}
-.page-nav nav [aria-current]{background:var(--well);color:var(--brand)}
+.page-nav{position:relative;min-height:82px;border-bottom:1px solid var(--line)}
+.wordmark{justify-content:flex-start;letter-spacing:-.025em;font:520 29px/1 var(--book)}
+.page-nav nav{gap:24px;min-width:0}
+.page-nav .settings-anchor{position:static}
+.page-nav nav>a,.page-nav nav>button{padding:12px 1px;background:none;border:none;border-radius:0;font-weight:430;color:var(--ink-2);white-space:nowrap}
+.page-nav nav [aria-current],.page-nav nav a:hover,.page-nav nav>button:hover:not(:disabled){background:none;color:var(--brand);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:9px}
+@media(max-width:760px){
+ .page-nav{padding:14px 0 2px;display:block}
+ .page-nav nav{justify-content:start;column-gap:clamp(8px,3vw,20px);margin-top:8px;flex-wrap:wrap;row-gap:0}
+ .page-nav nav>a,.page-nav nav>button{font-size:15px;padding:10px 0}
+ .page-nav .settings-anchor{position:absolute;inset:12px 0 auto auto}
+ .page-nav .wordmark{font-size:25px}
+}
+@media(max-width:375px){
+ .page-nav nav{column-gap:9px;justify-content:space-between}
+ .page-nav nav>a,.page-nav nav>button{font-size:13px}
+}
 .intro{align-items:flex-end;padding:35px 0 24px;flex-wrap:wrap}
 .eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--brand);font-weight:600}
 .actions{flex-wrap:wrap;margin:8px 0}
 .woods-page .actions{justify-content:flex-start;gap:8px}
 .woods-page .intro>div:first-child{max-width:100%}
-.surface{background:var(--surface);border:1px solid var(--line);border-radius:25px;box-shadow:0 14px 38px -29px #05131055}
+.surface{background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.woods-page .intro{align-items:center;padding:24px 0 20px;gap:10px 20px}
+.woods-page .intro h1{font-size:clamp(29px,3.55vw,46px)}
+.woods-page .intro>div:first-child{min-width:0;flex:1 1 450px}
+.woods-page .intro .actions{margin:0}
+.woods-page .surface.controls{border:0;padding:0}
+.woods-page :is(#status,#guide,#listeningHint):empty{display:none}
+#woodTasks{display:flex;border-bottom:1px solid var(--line);margin-bottom:5px}
+#woodTasks button{flex:1;border:0;padding:13px 0;border-radius:0}
+#woodTasks [aria-pressed=true]{color:var(--brand);box-shadow:inset 0 -3px currentColor}
+#woodTasks button:focus-visible{outline-offset:-2px}
+.woods-page:has(#stop:not([hidden])) #woodTasks [aria-controls=listenTools]::after{content:' ♫';color:var(--brand)}
+.wood-settings,.wood-connections{display:grid;gap:12px;min-width:0}
+.wood-connections{border-top:1px solid var(--line);padding-top:16px}
+#empty h2{margin-bottom:20px}
+.controls.surface{background:none;border:0;border-top:2px solid var(--brand);padding:18px 0}
+.woods-layout:has(#empty:not([hidden])){grid-template-columns:minmax(0,1fr)}
+.woods-layout:has(#empty:not([hidden])) :is(#woodTasks,#woodStart,.wood-connections,.map header),.woods-page:has(#empty:not([hidden])) :is(#exampleWoods,#exportWoods){display:none}
+.woods-layout:has(#empty:not([hidden])) .map{border:0;background:none}
+.woods-layout:has(#empty:not([hidden])) .controls{grid-row:1}
+.woods-layout:has(#empty:not([hidden])) .wood-settings{display:flex;align-items:end;flex-wrap:wrap;gap:12px 24px}
+.woods-layout:has(#empty:not([hidden])) .wood-settings label{flex:1 1 175px;max-width:360px}
+.woods-layout:has(#empty:not([hidden])) #arrangeTools{border:0;padding:0}
+.woods-layout:has(#empty:not([hidden])) #areaSummary{display:none}
+.woods-layout:has(#empty:not([hidden])) .landscape{background:none;border-block:1px solid var(--line)}
+.woods-page #empty{display:flex;gap:clamp(20px,6vw,90px);align-items:center;justify-content:center;text-align:left;padding:24px 0}
+#empty canvas{width:clamp(290px,45%,490px);height:auto}
+#empty h2{font-size:clamp(28px,3vw,38px)}
+#empty a{display:inline-block;margin:12px}
+.woods-page #status{padding-inline:0}
+@media(max-width:760px){
+ .woods-page #empty{display:grid;gap:10px;text-align:center}
+ #empty canvas{width:min(70vw,320px)}
+ .woods-page .intro h1{max-width:92vw}
+}
 .woods-layout,.card-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(306px,29%);align-items:start;gap:22px;animation:reveal-panel .36s}
 .controls{padding:23px}
 .controls,.controls section,.controls label{display:grid;min-width:0;gap:13px}
-.controls label{font-size:13px;gap:6px}
+.controls label{font-size:15px;gap:6px}
 .controls section,.controls details{padding-bottom:18px;border-bottom:1px solid var(--line)}
-.controls :is(p,button){font-size:13px}
-.controls .footnote{font-size:12px;line-height:1.6}
+.controls :is(p,button){font-size:15px}
+.controls .footnote{font-size:14px;line-height:1.6}
 .controls details p{margin:10px 0}
 .controls summary{font-weight:550;color:var(--brand)}
 .controls .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#listeningCard{display:grid;gap:6px;background:var(--well);padding:14px;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere;font-size:13px}
+#listeningCard{display:grid;gap:6px;background:var(--well);padding:14px;border:1px solid var(--line);border-radius:5px;overflow-wrap:anywhere;font-size:13px}
 #listeningCard small{font-size:12px;color:var(--ink-2)}
 #listeningCard #moment{font-size:13px;color:var(--brand);font-weight:550}
 #listeningCard[data-shared=true]{border-color:var(--brand);background:var(--hover)}
@@ -60,7 +106,7 @@ input::placeholder{color:var(--ink-2);opacity:.78}
 .controls .check input{width:17px;height:17px;margin:0}
 .text-link{color:var(--brand);font-weight:550}
 .text-link:hover{text-decoration:underline}
-.woods-page #title{font:inherit;letter-spacing:inherit;padding:0;max-width:100%;background:none;border-radius:8px;border:0;text-overflow:ellipsis}
+.woods-page #title{font:inherit;letter-spacing:inherit;padding:0;max-width:100%;background:none;border-radius:5px;border:0;text-overflow:ellipsis}
 #title:hover{background:var(--well)}
 .map{overflow:hidden}
 .map header{padding:18px 22px;border-bottom:1px solid var(--line)}
@@ -73,10 +119,10 @@ input::placeholder{color:var(--ink-2);opacity:.78}
 }
 .grove-totals,.grove-tabs,.grove-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .grove-totals{column-gap:14px;row-gap:0}
-.grove-tabs,.grove-tools{padding:4px;gap:3px;background:var(--well);border:1px solid var(--line);border-radius:22px;flex-wrap:nowrap}
-.grove-tabs button,.grove-tools button{font-size:13px;border:0;background:transparent;color:var(--ink);padding:6px 14px;border-radius:18px}
+.grove-tabs,.grove-tools{padding:4px;gap:3px;background:var(--well);border:1px solid var(--line);border-radius:8px;flex-wrap:nowrap}
+.grove-tabs button,.grove-tools button{font-size:13px;border:0;background:transparent;color:var(--ink);padding:6px 14px;border-radius:8px}
 .grove-tabs button[aria-pressed=true],.grove-tools button:hover:not(:disabled){color:var(--paper);background:var(--brand)}
-.woods-quality select{width:8em;padding:7px 27px 7px 11px;border-radius:12px;font:inherit;color:var(--ink);background-color:var(--well);border:1px solid var(--line)}
+.woods-quality select{width:8em;padding:7px 27px 7px 11px;border-radius:5px;font:inherit;color:var(--ink);background-color:var(--well);border:1px solid var(--line)}
 #woodsWorld{height:clamp(420px,60vh,675px);position:relative;overflow:hidden;isolation:isolate;touch-action:none;background:var(--well)}
 #woodsWorld:fullscreen{height:100dvh;width:100vw}
 #woodsWorld.expanded{position:fixed;inset:0;height:100dvh;z-index:80}
@@ -99,7 +145,7 @@ body:has(#woodsWorld.expanded){overflow:hidden}
 .woods-page.walking{overflow:hidden}
 .woods-page.walking :is(#grovePins,#groveExpand,#groveFit),.woods-page.mouse-locked .grove-tools{display:none}
 .woods-page.walking #stage3d{touch-action:none}
-.woods-page #walkHints{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);max-width:90%;padding:9px 14px;border-radius:20px;text-align:center;background:var(--glass-solid);font-size:12px;pointer-events:none}
+.woods-page #walkHints{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);max-width:90%;padding:9px 14px;border-radius:8px;text-align:center;background:var(--glass-solid);font-size:12px;pointer-events:none}
 .woods-page.walking .grove-legend{bottom:auto;top:14px;max-width:min(64%,370px)}
 .woods-page #exitWalk{grid-column:1/-1}
 .woods-page #pauseMenu{box-shadow:var(--float)}
@@ -110,11 +156,11 @@ body:has(#woodsWorld.expanded){overflow:hidden}
 #groveExpand[aria-pressed=true] svg{transform:rotate(180deg)}
 .grove-legend{
  position:absolute;inset:auto auto 14px 14px;padding:10px 16px;display:grid;max-width:calc(100% - 28px);
- background:var(--glass-solid);border-radius:15px;box-shadow:var(--float);pointer-events:none
+ background:var(--glass-solid);border-radius:5px;box-shadow:var(--float);pointer-events:none
 }
 .grove-legend strong,.grove-legend span{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .grove-legend span{font-size:12px;font-weight:400;color:var(--ink-2)}
-#woodsWorld #ride{position:absolute;bottom:17%;left:50%;transform:translateX(-50%);z-index:4;box-shadow:var(--float);font-size:15px;width:max-content;max-width:94%;padding:12px 22px;border-radius:28px}
+#woodsWorld #ride{position:absolute;bottom:17%;left:50%;transform:translateX(-50%);z-index:4;box-shadow:var(--float);font-size:15px;width:max-content;max-width:94%;padding:12px 22px;border-radius:8px}
 #woodsWorld #ride[hidden]{display:none}
 #woodsLoading{z-index:5;display:grid;place-items:center;pointer-events:none;background:var(--well);font-size:14px;padding:20px;text-align:center}
 #trees .tree-pick{display:flex;align-items:center;gap:9px;background:none;text-align:left;padding:4px 0;flex:1;color:var(--ink)}
@@ -125,7 +171,6 @@ body:has(#woodsWorld.expanded){overflow:hidden}
 #grove{display:block;width:100%;height:clamp(340px,50vh,590px)}
 #groveView:has(#empty:not([hidden])) #grove{display:none!important}
 #empty{position:relative;min-height:clamp(355px,50vh,590px);display:grid;justify-items:center;align-content:center;gap:12px;padding:20px;text-align:center}
-#empty p{max-width:39ch;font-size:14px}
 #empty .or{margin-top:6px;color:var(--ink-2)}
 #exampleGroves{max-width:540px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 #exampleGroves button{font-size:13px;padding:9px 14px}
@@ -142,20 +187,21 @@ body:has(#woodsWorld.expanded){overflow:hidden}
 .map-bridge:hover{fill:var(--well)}
 .map #status{padding:15px 20px;border-top:1px solid var(--line);font-size:13px}
 #trees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px;margin-top:12px}
-.tree-row,.link-row{font-size:13px;padding:9px 12px;background:var(--field);border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}
+.tree-row,.link-row{font-size:13px;padding:9px 12px;background:var(--field);border:1px solid var(--line);border-radius:5px;overflow-wrap:anywhere}
 .link-row{margin:4px 0;padding:6px}
 .tree-row button,.link-row button{padding:6px 9px;font-size:12px;border:0;background:var(--well);color:var(--ink-2)}
 .card-page main{max-width:1010px}
 .card-page .intro{display:block}
+.card-page #status:empty{display:none}
 .card-layout{grid-template-columns:minmax(0,1fr) 300px}
 .card-layout .controls{align-self:center}
 .card-layout .text-link{text-align:center}
 .keepsake{
  container-type:inline-size;display:grid;grid-template-columns:1.2fr 1fr;gap:4%;align-items:center;aspect-ratio:148/105;
- background:#fbfaf2;color:#19483b;border-radius:20px;border:1px solid #c6cbb9;
+ background:#fbfaf2;color:#19483b;border-radius:8px;border:1px solid #c6cbb9;
  box-shadow:var(--float);padding:5%;text-align:center;position:relative;overflow-wrap:anywhere
 }
-.keepsake::before{content:'';position:absolute;inset:2.2%;border:1px solid #cfdbc8;border-radius:12px;pointer-events:none}
+.keepsake::before{content:'';position:absolute;inset:2.2%;border:1px solid #cfdbc8;border-radius:5px;pointer-events:none}
 .keepsake[style*='--person']::before{border:.55cqw solid var(--person)}
 .keepsake p{color:#3b584b}
 .keepsake .wordmark{font-size:3.4cqw;justify-content:center;gap:1.2cqw}
@@ -165,9 +211,9 @@ body:has(#woodsWorld.expanded){overflow:hidden}
 .engraving #title:hover{background:none}
 #dedication{margin-top:1.3cqw;font-size:2.8cqw}
 .qr{padding:2cqw}
-.qr img{display:block;width:100%;aspect-ratio:1;background:white;padding:3.4cqw;box-shadow:0 0 0 1px #d9dfd1;border-radius:2.5cqw}
+.qr img{display:block;width:100%;aspect-ratio:1;background:white;padding:2cqw;box-shadow:0 0 0 1px #d9dfd1}
 .qr p{margin:2.6cqw 0 1.8cqw;font-size:2.75cqw;line-height:1.34}
-.qr a{display:block;font:400 1.94cqw/1.3 ui-monospace,monospace;word-break:break-all}
+.qr a{display:block;font:400 1.82cqw/1.35 ui-monospace,monospace;overflow-wrap:anywhere}
 .qr #codeLine{margin:1.6cqw 0 0;font-size:2.2cqw;line-height:1.35}
 .qr #code{display:block;font:700 3.9cqw/1.25 ui-monospace,monospace;letter-spacing:.12em;color:#19483b}
 @media(max-width:885px){
@@ -175,8 +221,7 @@ body:has(#woodsWorld.expanded){overflow:hidden}
  .card-layout{max-width:640px;margin:auto}
  .card-page main{max-width:640px}
  .intro{padding:22px 0 18px}
- .page-nav{padding:14px 0}
- .page-nav nav a{padding:7px 8px;font-size:12px}
+
  .wordmark{gap:7px;font-size:18px}
  .actions button{font-size:13px;padding:10px 12px}
  #grove{height:355px}

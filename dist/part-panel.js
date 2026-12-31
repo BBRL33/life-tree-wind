@@ -130,7 +130,7 @@ window.PartPanel=function({edit,download,stem,state}){
    text.append(el('strong',item.id+' · '+item.name),el('small',item.bounds.map(Math.round).join(' × ')+' mm'));
    $('bankPiece').replaceChildren(C.preview(slot.id),text);
   }
-  $('bankLocation').textContent=!slot?'Select a piece on the tree or in the list to replace it.':
+  $('bankLocation').textContent=!slot?'':
    slot.label+(slot.slot.includes('base')?' · Start here.':slot.slot.includes('_')?' · Aim the ID’s right end outward, then turn '+slot.angle+'° counterclockwise.':' · '+slot.angle+'° from the post below.');
   const tight=parts().filter(s=>s.tight);
   $('printMethod').textContent=tight.length?'Check clearance around '+tight.map(s=>s.id).join(', ')+'. Your selected sprays may overlap. Try a smaller spray or restore the suggested part.':'Slice at 100%. Check supports and leave room for any purge tower.';
@@ -149,8 +149,8 @@ window.PartPanel=function({edit,download,stem,state}){
   for(const id of ['bankPick','bankFiles','bankTools'])$(id).hidden=!enabled;
   $('printTogether').checked=p.together!==false;
   $('bankMode').textContent=p.together!==false?
-   'Mix colors on the same plate with a multi-filament printer. Extra plates are added as needed.':
-   'One filament per plate. Assemble the same pieces after printing.';
+   'Requires a multi-filament printer.':
+   'One filament per plate.';
  }
  async function send(format){
   if(!job||busy)return;
@@ -172,7 +172,7 @@ window.PartPanel=function({edit,download,stem,state}){
   }
   if(format==='fit'||format==='guide')return fallback();
   try{
-   worker=new Worker('tree-print-worker.js?v=111');
+   worker=new Worker('tree-print-worker.js?v=112');
    worker.onmessage=({data})=>finish(data.bytes,data.error);
    worker.onerror=e=>{e.preventDefault();worker?.terminate();fallback();};
    worker.postMessage({plates:request,format});

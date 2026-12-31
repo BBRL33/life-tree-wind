@@ -1,4 +1,4 @@
-import {scene,field,finish} from './gpu-shaders.js?v=111';
+import {scene,field,finish} from './gpu-shaders.js?v=112';
 
 // A WebGPU backend for the existing Three scene graph. Keep the interleaved
 // layout in sync with Input and ObjectInfo in gpu-shaders.js.

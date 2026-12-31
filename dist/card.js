@@ -39,7 +39,7 @@
     }
    };
    $('printCard').onclick=()=>window.print();
-   $('qr').onload=()=>{$('printCard').disabled=false;say('Your card is ready.');};
+   $('qr').onload=()=>{$('printCard').disabled=false;say('');};
    $('qr').onerror=()=>say('The QR code couldn’t load. You can still copy the tree link or reload to try again.');
    $('qr').src=path+'/qr.svg';
    $('preview').hidden=false;

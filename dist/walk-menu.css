@@ -1,6 +1,6 @@
 #pauseMenu{
  width:min(396px,calc(100vw - 28px));max-height:calc(100dvh - 36px);padding:24px;
- background:var(--glass-solid);color:var(--ink);border:1px solid var(--line);border-radius:26px;
+ background:var(--glass-solid);color:var(--ink);border:1px solid var(--line);border-radius:8px;
  overscroll-behavior:contain;box-shadow:var(--float);margin:auto;
 }
 #pauseMenu::backdrop{background:#10141e60;backdrop-filter:blur(6px)}
@@ -23,7 +23,7 @@
 #pauseMenu[data-walk] #pauseHint{margin-bottom:0;white-space:pre-line;text-wrap:balance}
 #pauseMenu[data-walk] .walk-cancel{justify-self:center}
 #pauseMenu:is([data-walk=ready],[data-walk=paused]) :is(#startWalk,#resumeWalk){
- justify-self:center;width:auto;padding:0 20px;min-height:44px;border-radius:24px;
+ justify-self:center;width:auto;padding:0 20px;min-height:44px;border-radius:8px;
 }
 #pauseMenu[data-walk=paused] .pause-actions{margin-top:0;align-self:center}
 #pauseMenu[data-walk=options] #walkBack{margin-top:12px}

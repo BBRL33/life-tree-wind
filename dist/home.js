@@ -6,15 +6,6 @@
  let trees=[],failure='';
  const read=key=>{try{return localStorage.getItem(key);}catch{return null;}};
  function write(key,value){try{localStorage.setItem(key,value);}catch{say('Browser storage is unavailable. Preferences will reset after this visit.');}}
- // A fixed skyline, with two layers of conifers at different scales.
- for(let i=0;i<95;i++){
-  const x=236+7*i,near=i%3===1,y=near?267-(x-531)**2*.00043:226-((x-490)**2)*.00038;
-  const pine=document.createElementNS(svgNS,'use');
-  pine.setAttribute('href','#fir');
-  const scale=(near?.42:.17)*(.6+.9*Math.sin(i*7.8)**2)*(x>725?2:1);
-  pine.setAttribute('transform','translate('+x+' '+y+') scale('+scale+')');
-  $(near?'groveNear':'groveFar').append(pine);
- }
  // Render an older save or a save made in Plan/Walk using the same local
  // Viewer. Only one renderer is ever active here, and only on a cache miss.
  let pending=Promise.resolve();
@@ -97,7 +88,7 @@
    const by=t=>order==='name'?t.design.title:M.TREES[t.design.tree].name;
    rows.sort((a,b)=>by(a).localeCompare(by(b)));
   }
-  $('libraryCount').textContent=trees.length?trees.length+' saved '+(trees.length===1?'tree':'trees')+' on this device':'Your stories, scenes and music in one place.';
+  $('libraryCount').textContent=trees.length?trees.length+' saved '+(trees.length===1?'tree':'trees')+' in this browser':'Turn a memory into a tree and a piece of music.';
   $('welcome').hidden=!!trees.length;
   document.querySelector('.library-tools').hidden=!trees.length;
   visible?.disconnect();
@@ -127,7 +118,7 @@
  $('newTree').onclick=()=>$('startDialog').showModal();
  $('writeFirst').onclick=()=>location.assign('/editor?new=story');
  $('buildFirst').onclick=()=>location.assign('/editor?new=manual');
- $('importFirst').onclick=()=>$('importFile').click();
+ $('openFile').onclick=$('importFirst').onclick=()=>$('importFile').click();
  $('importFile').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
   try{
@@ -149,8 +140,8 @@
  const lessons=[
   ['Start with a story','Choose New tree to write, build by hand, open a file or browse examples. If you’re writing, select Read my story, check the Breakdown, then choose Grow my tree.','lasttrain'],
   ['Shape a branch','Pick a path on the left to extend your tree. Select a branch in 3D or Plan to edit its details. Select it again or click the ground to return to Paths.','forest-camp'],
-  ['Make it sound like you','Press Play story to listen. Open Score and choose Music to change the ensemble, key or tempo. Build holds the printable parts and assembly guide.','falls'],
-  ['Save and explore','Exit returns here. After an edit, choose Save & exit to keep your changes. Choose View on a saved tree, then Walk. Move with WASD, sprint with Shift and jump with Space. Press Esc to pause. On touchscreens, drag on the left to move and on the right to look around.','aurora-detail']
+  ['Listen and edit the score','Press Play story to listen. Open Score and choose Music to change the ensemble, key or tempo. Build holds the printable parts and assembly guide.','falls'],
+  ['Save a tree and walk around it','Exit returns here. After an edit, choose Save & exit to keep your changes. Choose View on a saved tree, then Walk. Move with WASD, sprint with Shift and jump with Space. Press Esc to pause. On touchscreens, drag on the left to move and on the right to look around.','aurora-detail']
  ];
  let lesson=0;
  function showLesson(n){
@@ -158,19 +149,23 @@
   const [title,text,image]=lessons[n];
   $('stepNumber').textContent='Tutorial · '+(n+1)+' / '+lessons.length;
   $('lessonTitle').textContent=title;$('lessonText').textContent=text;
-  $('lessonImage').src='previews/'+image+'.webp?v=111';$('lessonBack').disabled=!n;
+  $('lessonImage').src='previews/'+image+'.webp?v=112';$('lessonBack').disabled=!n;
   $('lessonNext').textContent=n===lessons.length-1?'Got it':'Next';
   if(!$('tutorial').open)$('tutorial').showModal();
   $('lessonNext').focus();
  }
  $('lessonBack').onclick=()=>showLesson(lesson-1);
  $('lessonNext').onclick=()=>lesson+1===lessons.length?$('tutorial').close():showLesson(lesson+1);
- $('tutorial').onclose=()=>write('dodona-tutorial-v1','seen');
+ $('tutorial').onclose=()=>{write('dodona-tutorial-v1','seen');$('tourBtn').textContent='Tutorial';};
  $('tourBtn').onclick=()=>showLesson(0);
  const privacy=$('privacyDialog'),cookieKey='dodona-sign-in-cookie';
  let allow=read(cookieKey);
- function firstTour(){if(!read('dodona-tutorial-v1'))showLesson(0);}
- function preferences(){privacy.showModal();}
+ // Offer the tour on the page. Only explicit requests open a modal.
+ if(!read('dodona-tutorial-v1'))$('tourBtn').textContent='Take a short tour';
+ function preferences(){
+  if(privacy.open)privacy.close();
+  privacy.showModal();
+ }
  async function decide(yes){
   if(!yes){
    try{
@@ -188,8 +183,7 @@
  $('cookieYes').onclick=()=>decide(true);
  $('cookieNo').onclick=()=>decide(false);
  privacy.oncancel=e=>{e.preventDefault();if(allow)privacy.close();else decide(false);};
- privacy.onclose=firstTour;
  $('cookieSettings').onclick=preferences;
  window.DodonaHome={preferences,allowsLogin:()=>allow==='allow',trees:()=>trees,say};
- if(!allow)preferences();else firstTour();
+ if(!allow)privacy.setAttribute('open','');
 })();

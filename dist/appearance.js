@@ -54,7 +54,7 @@
   tintLogo();
   root.dataset.motion=reduced()?'reduce':'full';
   const theme=document.querySelector('meta[name="theme-color"]');
-  if(theme)theme.content=root.dataset.theme==='dark'?({spruce:'#15221f',ocean:'#15212d',iris:'#231e31',rose:'#2c1c23',clay:'#2c1d18'})[prefs.accent]:'#eaf0e9';
+  if(theme)theme.content=root.dataset.theme==='dark'?({spruce:'#15221f',ocean:'#15212d',iris:'#231e31',rose:'#2c1c23',clay:'#2c1d18'})[prefs.accent]:'#f7f5ed';
   document.querySelectorAll('#settingsMenu [data-setting]').forEach(button=>{
    button.setAttribute('aria-pressed',String(prefs[button.dataset.setting]===button.value));
   });
@@ -116,24 +116,26 @@
      <button data-setting="scheme" value="light">Light</button><button data-setting="scheme" value="system">System</button><button data-setting="scheme" value="dark">Dark</button>
     </div></fieldset>
     <fieldset><legend>Accent colour</legend><div class="swatches"></div></fieldset>
+    <label class="motion-setting"><input id="reduceMotion" type="checkbox">Reduce motion</label>
+    <details class="preferences"><summary>Lighting and shadows</summary>
     <label class="look-setting" for="shadowStrength">Shadow strength<output id="shadowValue" for="shadowStrength">75%</output>
      <input id="shadowStrength" type="range" min="0" max="100" step="5" value="75">
     </label>
     <label class="look-setting" for="shadowDistance">Shadow distance<output id="shadowDistanceValue" for="shadowDistance">Auto</output>
-     <input id="shadowDistance" type="range" min="0" max="80" step="4" value="0" aria-describedby="shadowHelp">
-     <small id="shadowHelp">Slide left for Auto. Longer distances soften nearby shadows.</small>
+     <input id="shadowDistance" type="range" min="0" max="80" step="4" value="0">
     </label>
     <label class="look-setting" for="lightingDistance">Lighting distance<output id="lightingDistanceValue" for="lightingDistance">Auto</output>
-     <input id="lightingDistance" type="range" min="0" max="160" step="4" value="0" aria-describedby="lightingHelp">
-     <small id="lightingHelp">How far you see light rays, bloom and local lights. Slide left for Auto.</small>
+     <input id="lightingDistance" type="range" min="0" max="160" step="4" value="0">
     </label>
+    </details>
+    <details class="preferences"><summary>Walk</summary>
     <label class="look-setting" for="cameraSensitivity">Camera sensitivity<output id="sensitivityValue" for="cameraSensitivity">100%</output>
      <input id="cameraSensitivity" type="range" min="20" max="250" step="5" value="100">
     </label>
-    <label class="motion-setting walk-body-setting"><input id="jogging" type="checkbox"><span>Jog by default<small>Move faster between trees. Hold Shift to sprint at either pace.</small></span></label>
-    <label class="motion-setting"><input id="viewBobbing" type="checkbox" checked>View bobbing and lean</label>
-    <label class="motion-setting walk-body-setting"><input id="walkBody" type="checkbox"><span>Show body in Walk<small>Your body can cast a shadow either way.</small></span></label>
-    <label class="motion-setting"><input id="reduceMotion" type="checkbox">Reduce motion</label>
+    <label class="motion-setting"><input id="jogging" type="checkbox">Jog by default</label>
+    <label class="motion-setting"><input id="viewBobbing" type="checkbox" checked>Camera bob and lean</label>
+    <label class="motion-setting"><input id="walkBody" type="checkbox">Show player body</label>
+    </details>
    </section>`;
   const menu=host.querySelector('#settingsMenu');
   for(const [value,name] of Object.entries(accents)){

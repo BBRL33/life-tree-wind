@@ -6,27 +6,26 @@
 <meta name="theme-color" content="#edf1eb">
 <title>Dodona · Parts library</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
-<script src="appearance.js?v=111"></script>
-<link rel="stylesheet" href="pages.css?v=111">
-<link rel="stylesheet" href="appearance.css?v=111">
-<link rel="stylesheet" href="parts.css?v=111">
+<script src="appearance.js?v=112"></script>
+<link rel="stylesheet" href="pages.css?v=112">
+<link rel="stylesheet" href="appearance.css?v=112">
+<link rel="stylesheet" href="parts.css?v=112">
 </head>
 <body class="parts-page">
 <header class="page-nav">
  <a class="wordmark" href="/home"><img src="/dodona.svg" width="36" height="36" alt="">Dodona</a>
- <nav aria-label="Main"><a href="/home">Home</a><a href="/woods">Woods</a><a href="/parts" aria-current="page">Parts library</a></nav>
+ <nav aria-label="Main"><a href="/home">My trees</a><a href="/woods">Woods</a><a href="/parts" aria-current="page">Parts library</a></nav>
 </header>
 <main>
  <section class="part-hero">
   <div>
-   <p class="part-kicker">Modular printing &nbsp; / &nbsp; 250 designs</p>
    <h1>Parts library</h1>
-   <p>Explore the new wide sprays and angled branches, or find a part by its engraved ID. Full trees and bonsai share the same joints. Open a tree and choose <strong>Build</strong> for its pick list and print plates.</p>
-   <div class="part-cta"><a href="/editor" class="primary-action">Start a tree</a><button id="partsTest">Test connector · STL</button></div>
+
   </div>
-  <div id="partDisplay" aria-hidden="true"></div>
+  <div class="part-cta"><button id="partsTest">Download test connector (STL)</button></div>
  </section>
  <details class="part-help"><summary>How the pieces fit</summary>
+  <p>Full trees and bonsai use the same joints. Choose Build in the editor for a parts list and print plates.</p>
   <p>Wide sprays (F) spread across two stems. Each uses the same joint as a compact leaf cluster (L) or a canopy (C). Look for the dot above a B ID to identify the angled revision. Earlier flat B pieces have different seating angles.</p>
   <p>Start with a plinth for a full tree or a vase for a bonsai. Add a flared stump, stack the trunk sections and branches, then add a leaf cluster to each tip and the crown. Read each angled post’s ID straight on. Turn the next part in 30° steps from that ID.</p>
   <p>Print at 100% in millimeters. Test the J01 post and J02 socket together first. Check overhangs, add supports where needed and clear the sockets. Allow 0.26 mm radial clearance by keeping the supplied scale. These display pieces are prototypes and have not been physically tested.</p>
@@ -38,11 +37,11 @@
  <div id="partOrbit"></div><p id="partDimensions"></p>
  <button id="partDownload" class="primary-action">Download STL</button>
 </dialog>
-<script src="mesh.js?v=111"></script>
-<script src="tree-print.js?v=111"></script>
-<script src="part-bank.js?v=111"></script>
-<script src="part-catalog.js?v=111"></script>
+<script src="mesh.js?v=112"></script>
+<script src="tree-print.js?v=112"></script>
+<script src="part-bank.js?v=112"></script>
+<script src="part-catalog.js?v=112"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
-<script type="module" src="part-orbit.js?v=111"></script>
+<script type="module" src="part-orbit.js?v=112"></script>
 </body>
 </html>

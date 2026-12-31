@@ -1,5 +1,16 @@
 # Dodona changelog
 
+## V7 · The Dodona workspace · December 30, 2026
+
+- My trees opens directly to saved work. The empty page has an original botanical drawing, New tree and Open a design. The tutorial and optional sign-in cookie no longer interrupt each other.
+- The desktop editor has two collapsible panels and a shared playback bar. Moments lists branches in score order. The phone layout keeps the scene above the editing tools.
+- Score groups printing, notation, instrument data, recordings, video and pictures under Export.
+- Woods separates Arrange, Listen and Print. The parts library groups real pieces by engraved prefix, with search and counts for each family.
+- Source Sans 3 and Source Serif 4 are served locally. Titles, stories and controls share the same typography across the website, including cards and dialogs.
+- Removed repeated instructions. Warnings about shared data, external readers and unsaved changes remain at the point of use.
+
+[Design notes and screenshots](docs/ui-v7/README.md)
+
 ## V6 · Modular printing · December 30, 2026
 
 - Added **Parts library** on Home with 250 reusable parts in ten families. All 25 B branches now have curved, tapered forks and inclined joints. A dot above the ID identifies the angled revision. Earlier flat B parts seat differently.

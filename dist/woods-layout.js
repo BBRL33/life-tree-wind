@@ -23,7 +23,7 @@ function setupWoodsLayout(current,apply,openGrove){
   const w=current();
   $('habitatSize').value=w.size;$('woodsTheme').value=w.theme;
   $('areaSummary').textContent=summary(w);
-  $('openLayout').disabled=$('editLayout').disabled=!w.trees.length;
+  $('openLayout').disabled=!w.trees.length;
  }
  $('habitatSize').onchange=$('woodsTheme').onchange=()=>apply({...current(),size:$('habitatSize').value,theme:$('woodsTheme').value});
  // Use a single lightweight catalogue, with stills from the actual stories.
@@ -31,7 +31,7 @@ function setupWoodsLayout(current,apply,openGrove){
   const button=append($('exampleGroves'),'button',null,'wood-card');
   const pictures=append(button,'span',null,'wood-stills');
   for(const id of info.trees.slice(0,3)){
-   const img=append(pictures,'img');img.alt='';img.loading='lazy';img.src='previews/'+id+'.webp?v=111';
+   const img=append(pictures,'img');img.alt='';img.loading='lazy';img.src='previews/'+id+'.webp?v=112';
   }
   append(button,'small',info.trees.length+' trees · '+sizeNames[info.size]);
   append(button,'strong',info.title);
@@ -119,7 +119,7 @@ function setupWoodsLayout(current,apply,openGrove){
  $('planTheme').onchange=$('planSize').onchange=()=>{
   draft={...draft,theme:$('planTheme').value,size:$('planSize').value};showPositions();
  };
- $('editLayout').onclick=$('openLayout').onclick=()=>{reset(current());dialog.showModal();};
+ $('openLayout').onclick=()=>{reset(current());dialog.showModal();};
  $('autoPlan').onclick=()=>reset(W.validate({...draft,layout:'auto'}));
  $('applyPlan').onclick=()=>{dialog.close();apply(W.validate(draft));};
  return {refresh};

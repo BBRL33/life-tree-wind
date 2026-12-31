@@ -6,18 +6,18 @@
 <meta name="theme-color" content="#edf1eb">
 <title>Dodona · Tree card</title>
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
-<script src="appearance.js?v=111"></script>
-<link rel="stylesheet" href="pages.css?v=111">
-<link rel="stylesheet" href="appearance.css?v=111">
+<script src="appearance.js?v=112"></script>
+<link rel="stylesheet" href="pages.css?v=112">
+<link rel="stylesheet" href="appearance.css?v=112">
 </head>
 <body class="card-page">
 <header class="page-nav">
  <a class="wordmark" href="/home"><img src="/dodona.svg" alt="" width="36" height="36">Dodona</a>
- <nav aria-label="Main"><a href="/home">My trees</a><a href="/woods">Woods</a></nav>
+ <nav aria-label="Main"><a href="/home">My trees</a><a href="/woods">Woods</a><a href="/parts">Parts library</a></nav>
 </header>
 <main>
  <section class="intro">
-  <span class="eyebrow">Share a story</span>
+
   <h1>Tree card</h1>
   <p id="status" role="status">Preparing your card…</p>
  </section>
@@ -26,8 +26,7 @@
    <div class="engraving">
     <div class="wordmark"><img src="/dodona.svg" width="24" height="24" alt="">Dodona</div>
     <svg viewBox="-130 -183 260 199" aria-hidden="true">
-     <circle cx="0" cy="-88" r="86" fill="#e3ead8"/>
-     <circle cx="48" cy="-137" r="21" fill="#f2cb84"/>
+     <path d="M-119 4 Q-49 0 0 4 T119 4 M-118 8 Q0 5 118 8 M-104 12 Q-34 9 104 12" stroke="#b8c2af" stroke-width=".65" fill="none"/>
      <g id="illustration"></g>
     </svg>
     <h2 id="title"></h2>
@@ -35,27 +34,27 @@
    </div>
    <div class="qr">
     <img id="qr" alt="QR code to open this tree">
-    <p>Scan to watch the tree grow and hear its music.</p>
+    <p>Scan to hear the tree.</p>
     <a id="link"></a>
-    <p id="codeLine" hidden>Or choose People’s trees at <span id="site"></span> and type <strong id="code"></strong></p>
+    <p id="codeLine" hidden><span id="site"></span> · People’s trees <strong id="code"></strong></p>
    </div>
   </article>
   <aside class="surface controls">
    <h2>Print or share</h2>
-   <p>Use A6 landscape for a single card, or choose Save as PDF in the print window.</p>
+   <p>A6 landscape</p>
    <label class="check" id="nameOption" hidden><input id="showName" type="checkbox" checked>Include their name</label>
    <button class="primary-action" id="printCard" disabled>Print card</button>
    <button id="copyLink">Copy tree link</button>
-   <a class="text-link" id="openTree">Open this tree ↗</a>
-   <p class="footnote">Anyone with the link, QR code or short code can open the tree and read its story.</p>
+   <a class="text-link" id="openTree">Open this tree</a>
+   <p class="footnote">Anyone with the link or code can read this story.</p>
   </aside>
  </div>
  <p class="recovery" id="help" hidden><a class="text-link" href="/home">Return to My trees →</a></p>
 </main>
-<script src="music.js?v=111"></script>
-<script src="narrative.js?v=111"></script>
-<script src="model.js?v=111"></script>
-<script src="tree-art.js?v=111"></script>
-<script src="card.js?v=111"></script>
+<script src="music.js?v=112"></script>
+<script src="narrative.js?v=112"></script>
+<script src="model.js?v=112"></script>
+<script src="tree-art.js?v=112"></script>
+<script src="card.js?v=112"></script>
 </body>
 </html>
