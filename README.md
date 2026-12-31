@@ -6,23 +6,25 @@ Tell your life story and watch it grow into a tree, hear it as music, read it as
 
 ### Build from bins
 
-Open **Parts library** on Home to browse 225 designs or download an individual STL. Each of the nine families has 25 parts. Every ID is engraved on the piece.
+Open **Parts library** on Home to browse 250 designs or download an individual STL. Each of the ten families has 25 parts. Every ID is engraved on the piece.
 
 | Piece | ID prefix |
 | --- | --- |
-| Leaf clusters and fuller canopy sprays | L, C |
+| Leaf clusters, canopy pads and wide sprays | L, C, F |
 | Branches and rising boughs | B, R |
 | Trunks and curved leaders | T, G |
 | Rooted stumps | S |
 | Bonsai vases and full-tree plinths | V, P |
 
+The revised [B branches](https://dodona.ca/parts?family=B) have a dot above the engraved ID. They retain each original name and tip count. Earlier flat pieces have different shoulder and leaf angles. Use the dotted pieces for current assemblies. [F sprays](https://dodona.ca/parts?family=F) span about 72–99 mm. The **Use wider leaf sprays** switch is on by default. It fills free space on both sizes and can increase plate count. Turn it off for compact L and C pieces. Explicit swaps are kept either way.
+
 1. Choose **Print → Full tree** or **Bonsai**. Both use the same stock. The bonsai uses fewer pieces and a vase.
 2. Select a part on the 3D print or in **Assembly order**, then choose **Swap part**. Changing the number of tips updates the foliage count. Save the tree to keep your choices. Full and bonsai selections are independent.
-3. Pick the filament colors. Enter quantities on hand under **Pick list & assembly** for this visit. If you have everything, download just the guide. Extract the ZIP and open `Workbench.html` to see the pieces in order. Read each central post’s engraving head-on and turn the next piece counterclockwise from that direction in 30° steps. Fit the leaf sprays outward.
+3. Pick the filament colors. Enter quantities on hand under **Pick list & assembly** for this visit. If you have everything, download just the guide. Extract the ZIP and open `Workbench.html` to see the pieces in order. Read each central post’s engraving head-on and turn the next piece counterclockwise from that direction in 30° steps. On a leaf tip, aim the right end of the ID outward, then turn it counterclockwise by the angle in the guide.
 4. Select your printer or enter the usable bed dimensions. **Print colors together** is on by default. Its 3MF plates group loose pieces by filament slot while keeping their positions. Switch it off for one color per plate, available in 3MF and STL. Expand a plate to see the layout. The packer adds plates as needed and keeps a 5 mm edge margin and 4 mm between part bounds. Check machine exclusions, supports, brim and any purge tower in your slicer.
 5. Print the J01/J02 joint test at 100% before committing to the full set. The 12-sided post has a 4.55 mm corner radius and a 5.2 mm length. The socket has 0.26 mm extra radius and 0.65 mm extra depth. These prototype joints are untested on physical printers. Clear supports, dry-fit and test stability. Do not scale pieces individually. Older wind and story fittings use different interfaces.
 
-The catalog is prebuilt in `dist/parts`. The offline CAD source in `tools/bin-parts.py` uses NumPy and manifold3d 4.0.0. Run `node tests/part-bank.cjs` to audit the meshes, example trees and packed plates. Run `python tests/part-fit.py` with the CAD dependencies to check the assembled example meshes for intersections. Keep issued IDs immutable for people with existing stock.
+The catalog is prebuilt in `dist/parts`. The offline CAD source in `tools/bin-parts.py` uses NumPy and manifold3d 4.0.0. Run `node tests/part-bank.cjs` to audit the meshes, example trees and packed plates. Run `python tests/part-fit.py` with the CAD dependencies to check the assembled example meshes for intersections. Mark any physical revision clearly to distinguish earlier stock.
 
 ## Browser rendering
 

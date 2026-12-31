@@ -23,6 +23,7 @@ window.TreePrintUI=function({edit,download,stem}){
   stats.replaceChildren(size,detail);
   bank.display();
  }
+ $('wideLeaves').onchange=e=>edit({wideLeaves:e.target.checked});
  $('solidLeaves').onchange=e=>edit({foliage:e.target.checked});
  colors.forEach((input,i)=>{
   input.oninput=()=>{state.colors=colors.map(c=>c.value);};
@@ -48,16 +49,19 @@ window.TreePrintUI=function({edit,download,stem}){
   const explanations=[
    'Your story grows from the bottom up. Short stories can span several boughs. Longer stories group nearby moments.',
    'Species and growth stage guide the silhouette. Turning points favor longer forks, while pressure draws branches inward. Bloom choices guide the leaves.',
+   'Wide sprays fill open spaces where they fit. Tighter forks use smaller clusters. Your manual swaps take priority.',
    'Each angled post steers the pieces above it. The full tree and bonsai share the same connectors.'
   ];
   $('treeIdentity').replaceChildren(...explanations.map(text=>{const p=document.createElement('p');p.textContent=text;return p;}));
   $('baseLabel').textContent='3 · '+S.labels(small)[2];
+  $('wideLeaves').checked=p.wideLeaves!==false;
+  $('wideLeafOption').hidden=p.foliage===false;
   $('solidLeaves').checked=p.foliage!==false;
   $('leafColor').disabled=p.foliage===false;
   state.colors=p.colors||S.palette;
   colors.forEach((c,i)=>{c.value=state.colors[i];});
   // Stock, colors, plate mode and printer never change the assembly.
-  const signature=JSON.stringify([shape,d.tree,d.scene?.place,TreeModel.growthStage(d),d.nodes,p.foliage,p.picks]);
+  const signature=JSON.stringify([shape,d.tree,d.scene?.place,TreeModel.growthStage(d),d.nodes,p.foliage,p.wideLeaves,p.picks]);
   if(key===signature){display();return;}
   reset();key=signature;
   $('printMethod').textContent='Collecting the parts…';

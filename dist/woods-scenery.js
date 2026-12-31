@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {builder} from './woods-routes.js?v=110';
+import {builder} from './woods-routes.js?v=111';
 const {sin,cos,abs,min,max,hypot,PI}=Math;
 const {lerp,smoothstep:ss}=T.MathUtils;
 // The outer landscape takes over after the last local planting ring.

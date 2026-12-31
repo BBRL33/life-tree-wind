@@ -4,14 +4,14 @@
  if(typeof module==='object'&&module.exports)module.exports=factory(require('./fabrication'),require('./mesh'),require('./tree-print'),require('./model'),
   file=>require('node:fs').promises.readFile(require('node:path').join(__dirname,'parts',file)));
  else root.PartBank=factory(root.TreeFabrication,root.TreeMesh,root.TreeSculpture,root.TreeModel,async file=>{
-  const response=await fetch('/parts/'+file);
+  const response=await fetch('/parts/'+file+(file==='inventory.json'||file.startsWith('B')?'?rev=2':''));
   if(!response.ok)throw Error('Could not load '+file+'. Check your connection and retry.');
   return new Uint8Array(await response.arrayBuffer());
  });
 })(typeof self!=='undefined'?self:this,function(F,Mesh,S,M,read){
 'use strict';
-const families={C:'Canopies',R:'Rising boughs',G:'Curved trunks',L:'Leaves',B:'Branches',T:'Trunks',S:'Stumps',V:'Vases',P:'Plinths'};
-const material=id=>'LC'.includes(id[0])?1:'VP'.includes(id[0])?2:0;
+const families={F:'Wide sprays',B:'Branches',C:'Canopies',R:'Rising boughs',G:'Curved trunks',L:'Leaves',T:'Trunks',S:'Stumps',V:'Vases',P:'Plinths'};
+const material=id=>'LCF'.includes(id[0])?1:'VP'.includes(id[0])?2:0;
 const rad=a=>a*Math.PI/180;
 const db=new Map(),cache=new Map();
 let loading;
@@ -59,7 +59,73 @@ function joint(frame,port){
 }
 const next=(frame,entry)=>joint(frame,entry.out||[entry.lean||0,0,entry.height]);
 const turn=(frame,angle)=>joint(frame,[0,0,0,angle]);
-const compatible=(a,b)=>a===b||['RB','CL','GT'].some(group=>group.includes(a)&&group.includes(b));
+const compatible=(a,b)=>a===b||['RB','CLF','GT'].some(group=>group.includes(a)&&group.includes(b));
+// Seat the broad sprays after the wood has settled. Each F part carries a
+// compact sphere cover of its individual blades. Try all keyed turns against
+// the wood, adjacent sprays and the smaller pieces reserved for later tips.
+function spreadLeaves(slots,p){
+ const leaves=slots.filter(s=>s.material===1);
+ const obstructions=[];
+ for(const slot of slots){
+  const entry=db.get(slot.id);
+  if(!entry.paths)continue;
+  for(const track of entry.paths)for(const point of track)
+   obstructions.push([...offset(slot,point),6.5]);
+  for(const port of entry.ports)obstructions.push([...offset(joint(slot,port),[0,0,-3]),6.3]);
+  for(const fraction of [0,.4,.8])obstructions.push([...offset(slot,entry.out.map(v=>v*fraction)),9.5]);
+ }
+ const covers=leaves.map(s=>[[...offset(s,[0,0,11]),s.id[0]==='L'?18:22]]);
+ // Place manually chosen sprays first. The automatic choices adapt around them.
+ const order=leaves.map((s,i)=>i).reverse().sort((a,b)=>
+  Number(leaves[b].id[0]==='F')-Number(leaves[a].id[0]==='F'));
+ for(const i of order){
+  const slot=leaves[i],forced=slot.id[0]==='F';
+  if(!forced&&(p.wideLeaves===false||p.picks?.[slot.slot]))continue;
+  const wide=db.get('F'+slot.id.slice(1));
+  const nearby=[];
+  function include(ball,wood){
+   const dx=ball[0]-slot.x,dy=ball[1]-slot.y,dz=ball[2]-slot.z;
+   const distance=dx*dx+dy*dy+dz*dz;
+   // The local shoulder mates directly to the bottom of this spray.
+   if(distance>=(64+ball[3])**2)return;
+   // The blades stay above their mating plane. Bounding balls at the
+   // base of a socket can extend below it, especially on angled tips.
+   const height=dx*slot.axes[2]+dy*slot.axes[5]+dz*slot.axes[8];
+   if(height<=-ball[3]||wood&&distance<=11**2)return;
+   nearby.push(ball);
+  }
+  for(const ball of obstructions)include(ball,true);
+  for(let j=0;j<covers.length;j++)if(j!==i)for(const ball of covers[j])include(ball,false);
+  let best;
+  const start=hash(slot.slot+slot.id)%2;
+  // Reach back toward the trunk, then try side sweeps for tighter forks.
+  for(const step of [3,9,2,10,4,8,1,11,5,7,0,6]){
+   const angle=(step+start*6)%12*30;
+   const frame=turn(slot,angle),balls=[];
+   let penalty=0;
+   outer:for(const sphere of wide.cover){
+    const [x,y,z]=offset(frame,sphere),r=sphere[3];
+    for(const other of nearby){
+     const dx=x-other[0],dy=y-other[1],dz=z-other[2];
+     const overlap=(r+other[3])**2-dx*dx-dy*dy-dz*dz;
+     if(overlap>0){
+      penalty+=overlap;
+      if(!forced||penalty>=(best?.penalty??Infinity))break outer;
+     }
+    }
+    balls.push([x,y,z,r]);
+   }
+   if(balls.length===wide.cover.length&&(!best||penalty<best.penalty))
+    best={angle,frame,balls,penalty};
+   if(!penalty)break;
+  }
+  if(!best)continue;
+  covers[i]=best.balls;
+  if(!forced)slot.auto=wide.id;
+  Object.assign(slot,best.frame,{angle:best.angle,id:wide.id});
+  if(best.penalty)slot.tight=true;
+ }
+}
 function recipe(design){
  const p=design.print,small=p.shape==='bonsai',moments=S.chapters(design.nodes);
  if(!moments.length)throw Error('Add a story or a branch first.');
@@ -94,7 +160,7 @@ function recipe(design){
  const tiers=small?Math.min(4,2+Math.floor(moments.length/5)):
   M.clamp(3+Math.floor(moments.length/2)+Math.round((rise-1)*4),4,10);
  const family=leafKinds[form.leaf]||leafKinds.oval;
- const stock=[...db.values()].filter(b=>b.id[0]==='R');
+ const stock=[...db.values()].filter(b=>'RB'.includes(b.id[0]));
  const occupied=[];
  for(let i=0;i<tiers;i++){
   const from=Math.floor(i*moments.length/tiers),to=Math.max(from+1,Math.floor((i+1)*moments.length/tiers));
@@ -122,13 +188,12 @@ function recipe(design){
     }
     balls.push([pt,r]);
    }
-   for(const [j,port] of entry.ports.entries()){
+   for(const port of entry.ports){
     const seat=joint(frame,port);
-    reserve(offset(seat,[0,0,11]),entry.paths?22:18);
+    reserve(offset(seat,[0,0,11]),22);
     reserve(offset(seat,[0,0,-3]),7);
-    const path=entry.paths?.[j]||[.36,.55,.75].map(f=>[port[0]*f,port[1]*f,7]);
-    for(const point of path)reserve(offset(frame,point),7);
    }
+   for(const path of entry.paths)for(const point of path)reserve(offset(frame,point),7);
    reserve(offset(frame,[0,0,10]),10);
    reserve(offset(end,[0,0,top?11:10]),top?22:10);
    // Future central stems share this shoulder, so exclude it from clearance history.
@@ -163,12 +228,12 @@ function recipe(design){
   branch.ports.forEach((port,j)=>{
    const bloom=group[j%group.length].n.bloom;
    const leaf=bloom==='flowers'?[4,14,17][h%3]:bloom==='fruit'?25:family[(h+j)%family.length];
-   const compact=!branch.paths||stage==='dying'||stage==='sapling'&&j===0;
-   const turnOut=port.length===3?Math.round(Math.atan2(port[1],port[0])*6/Math.PI)*30:0;
-   place('l'+i+'_'+j,code(compact?'L':'C',leaf),'Bough '+(i+1)+' · tip '+(j+1),turnOut,joint(frame,port));
+   const compact=stage==='dying'||stage==='sapling'&&j===0;
+   place('l'+i+'_'+j,code(compact?'L':'C',leaf),'Bough '+(i+1)+' · tip '+(j+1),0,joint(frame,port));
   });
  }
  if(p.foliage!==false)place('crown',code('C',family[0]),'Crown',0);
+ if(p.foliage!==false)spreadLeaves(slots,p);
  return slots;
 }
 function rotate(points,angle,x,y,z=0){
@@ -249,11 +314,12 @@ function assembly(job){
  'Pick by the three-character engraving. Read the letters on the top of each post before covering it.',
  'Look directly down each central post. Use its engraved ID as the zero direction for the next piece.',
  'Turn that piece counterclockwise in 30 degree steps. With no turn, both IDs read the same way.',
- 'Follow the central post unless marked tip. On a tip, face the right end of the leaf ID away from the trunk.',
+ 'For tips, start with the right end of the leaf ID pointing away from the trunk, then turn by the listed angle.',
+ 'Use revised B parts with a dot above the ID. Earlier flat branches have different seating angles.',
  'Tips are numbered counterclockwise across each fan, starting at its clockwise edge. Attach foliage before stacking the next tier.',
  'Align first and press gently. These are removable slip joints. Never force a part or lift the tree by its crown.',''];
  for(const [i,s] of job.slots.entries()){
-  lines.push(String(i+1).padStart(2,'0')+'   '+s.id+'   '+db.get(s.id).name+'   '+(s.slot.includes('_')?'Outward':s.angle+'°')+'   '+s.label);
+  lines.push(String(i+1).padStart(2,'0')+'   '+s.id+'   '+db.get(s.id).name+'   '+s.angle+'°'+'   '+s.label);
  }
  lines.push('','Print at 100% in millimetres. Slice for '+job.printer+' ('+Object.values(job.bed).join(' × ')+' mm).',
  'Run J01 + J02 first. The nominal radial allowance is 0.26 mm. Clear the socket before testing.',
@@ -292,11 +358,11 @@ async function sheet(job){
   return '<i class="'+id[0]+'" style="background-position:'+n%5*25+'% '+Math.floor(n/5)*25+'%"></i>';
  };
  const stock=job.items.map(v=>'<div>'+image(v.id)+'<span><b>'+v.id+' × '+v.qty+'</b> '+esc(v.name)+'<small>'+v.color+' · Bin '+v.have+' · Print '+(v.qty-v.have)+'</small></span></div>').join('');
- const steps=job.slots.map((s,i)=>'<div>'+image(s.id)+'<span><b>'+(i+1)+'. '+s.id+' &nbsp; '+(s.slot.includes('_')?'Outward':s.angle+'°')+'</b> '+esc(db.get(s.id).name)+'<small>'+esc(s.label)+'</small></span></div>').join('');
+ const steps=job.slots.map((s,i)=>'<div>'+image(s.id)+'<span><b>'+(i+1)+'. '+s.id+' &nbsp; '+s.angle+'°'+'</b> '+esc(db.get(s.id).name)+'<small>'+esc(s.label)+'</small></span></div>').join('');
  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
   '<title>Dodona · Assembly</title><style>body{max-width:940px;margin:auto;padding:20px;color:#163d32;font:15px/1.5 system-ui}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:8px}div{break-inside:avoid;display:flex;align-items:center;gap:9px;padding:5px;border-bottom:1px solid #cad9cf;overflow-wrap:anywhere}small{display:block;color:#44574f}i{flex:none;width:64px;height:55px;background-size:500% 500%;print-color-adjust:exact;-webkit-print-color-adjust:exact}h2{break-after:avoid}'+rules.join('')+'</style>'+
   '<h1>Dodona · Pick list</h1><p>'+job.pieceCount+' pieces · '+job.missing+' to print. Match the engraved IDs. Use the color codes for filament.</p><section>'+stock+'</section>'+
-  '<h2>Assembly order</h2><p>Start at the base. Sight down each new central post and turn the next piece counterclockwise from that post’s ID in 30° steps. Count tips counterclockwise across each fan from its clockwise edge. Aim the right end of each tip’s leaf ID away from the trunk.</p><section>'+steps+'</section></html>';
+  '<h2>Assembly order</h2><p>Start at the base. Sight down each new central post and turn the next piece counterclockwise from that post’s ID in 30° steps. Count tips counterclockwise across each fan from its clockwise edge. On tips, aim the right end of the leaf ID away from the trunk before turning by the listed angle. Use B branches with a dot above the ID.</p><section>'+steps+'</section></html>';
 }
 async function guideFiles(job){
  return [{name:'Pick-list.csv',data:pickList(job)},{name:'Assembly.txt',data:assembly(job)},{name:'Workbench.html',data:await sheet(job)}];

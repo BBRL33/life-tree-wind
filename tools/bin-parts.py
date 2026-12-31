@@ -45,7 +45,7 @@ def polar(a,r,z=0):
 glyphs={
  '0':'75557','1':'26227','2':'71747','3':'71717','4':'55711','5':'74717',
  '6':'74757','7':'71122','8':'75757','9':'75717','L':'44447','B':'65656',
- 'T':'72222','S':'74717','P':'75744','V':'55552','J':'71156','R':'65655','C':'74447','G':'74557'}
+ 'T':'72222','S':'74717','P':'75744','V':'55552','J':'71156','R':'65655','C':'74447','G':'74557','F':'74744'}
 def stamp(code,z):
     cells=[]
     for i,ch in enumerate(code):
@@ -186,63 +186,116 @@ def stump(spec):
                                         ball(polar(q*360/n,6,h*.72),3.2)]) for q in range(n)])
     return body,h,[]
 
-# Ends sit at different elevations. A fixed clear sector behind the bough
-# leaves room for the next tier. Terminal leaf seats take the same post.
+# B limbs split along a shared curved stem. Preserve each number's name
+# and tip count. Specify shoulder height, pitch, fork and leaf seats.
 branches=[
- ('Reach','sweep',[(0,37,12)]),('Wishbone','fork',[(-34,38,12),(34,38,12)]),
- ('Hook','hook',[(23,39,14)]),('Windward','sweep',[(-44,38,10),(20,42,15)]),
- ('Candelabra','arch',[(-54,45,11),(0,43,15),(54,45,11)]),
- ('Diverge','split',[(-47,42,15),(46,40,10)]),('Lightning','zig',[(-9,47,10)]),
- ('Fan','split',[(-54,48,15),(3,39,10),(55,46,14)]),
- ('Elk','thorn',[(-31,47,11),(35,47,14)]),('Loop','loop',[(0,45,15)]),
- ('Crescent','hook',[(-40,48,11),(25,45,13)]),('Trident','fork',[(-43,55,14),(0,52,13),(43,55,14)]),
- ('Sling','arch',[(0,55,10)]),('Crosswind','zig',[(-46,40,14),(14,56,10)]),
- ('Stag','thorn',[(-50,51,11),(0,48,15),(50,54,12)]),('Stream','sweep',[(-8,62,12)]),
- ('Forked river','fork',[(-22,58,10),(22,61,15)]),('Reef','split',[(-54,42,14),(4,58,10),(56,49,15)]),
- ('Recurve','hook',[(0,65,14)]),('Sails','arch',[(-36,58,15),(27,63,11)]),
- ('Canopy','sweep',[(-46,60,13),(-2,63,10),(46,53,15)]),
- ('Thorn cane','thorn',[(7,63,12)]),('Harp','loop',[(-36,55,12),(36,58,14)]),
- ('Wing','split',[(-52,61,11),(48,63,15)]),('Crown','zig',[(-52,62,13),(0,65,15),(52,62,10)])]
-def branch(spec):
-    name,style,tips=spec
-    h=16+(branches.index(spec)%4)*.85
-    sway=branches.index(spec)%5-2
-    core=loft([[(x+sway*sin(t*pi)**2,y,z) for x,y,z in
-               ring(t*h,lambda a:7.85+.53*cos(6*a+2*t)+.3*sin(9*a-3*t)+sin(t*pi)*1.1,48)]
-               for t in np.linspace(0,1,16)])
-    pieces=[core]
-    ports=[]
-    for j,(a,r,z) in enumerate(tips):
-        x,y,_=polar(a,r)
-        ports.append((x,y,z))
-        pieces.append(loft([ring(zz,rr,32) for zz,rr in [(z-7.8,2.1),(z-5.6,4.7),(z-2,6.05),(z,6.05)]]).translate([x,y,0]))
-        for side in ([-1,1] if style=='loop' else [1]):
-            def path(t):
-                lateral={'sweep':5*sin(pi*t),'fork':-np.sign(a)*6*sin(pi*t)**2,
-                         'arch':2*sin(TAU*t),'hook':9*sin(TAU*t)*sin(pi*t),
-                         'zig':5*sin(3*pi*t),'loop':side*7*sin(pi*t),'split':0,
-                         'thorn':3*sin(2*pi*t)}[style]
-                height=7+(z-4-7)*t+(4.2 if style=='arch' else 1.6)*sin(pi*t)+1.35*sin(TAU*t+1.8*j)*sin(pi*t)
-                return np.array([t*r,lateral,height])
-            def limb(p,q,r1,r2):
-                pieces.append(M.batch_hull([ball(p,r1),ball(q,r2)]).rotate([0,0,a]))
-            samples=4 if style in ['split','zig'] else 9
-            for k in range(samples):
-                t=k/samples
-                limb(path(t),path(t+1/samples),4.3-2.1*t,4.3-2.1*(t+1/samples))
-            for k in range(4 if style=='thorn' else 2 if style in ['zig','split'] else 1):
-                t=.32+.125*k
-                p=path(t)
-                q=p+[6,(-1)**(j+k)*min(7,r*.14),2.8]
-                limb(p,q,2.35,1.25)
-                limb(q,q+[3,-1,1.8],1.35,.85)
-    # Prune raised spurs flush under the actual collar footprint, before
-    # adding the peg. Preserve the full shoulder on the branch tip.
-    body=union(pieces)
-    for x,y,z in ports:
-        body=body-cyl(z,10,9).translate([x,y,0])
-        body=body-cyl(z+.6,10,17).translate([x,y,0])
-    return body,h,ports
+ ('Reach','sweep',20,15,(16,-3,15),[(8,38,41,18)]),
+ ('Wishbone','fork',22,12,(14,0,20),[(-38,39,34,34),(36,40,47,19)]),
+ ('Hook','hook',19,10,(17,-4,14),[(29,38,32,37)]),
+ ('Windward','sweep',21,14,(15,-5,17),[(-48,45,27,49),(20,47,44,27)]),
+ ('Candelabra','arch',24,9,(13,0,19),[(-56,43,39,19),(1,45,56,14),(57,45,35,21)]),
+ ('Diverge','split',19,16,(11,1,14),[(-52,43,47,22),(47,42,26,48)]),
+ ('Lightning','zig',22,13,(19,7,22),[(-14,48,50,23)]),
+ ('Fan','split',23,10,(14,3,18),[(-56,48,32,46),(2,43,48,20),(58,49,42,38)]),
+ ('Elk','thorn',24,17,(19,1,21),[(-32,48,52,22),(32,49,40,33)]),
+ ('Loop','loop',21,12,(13,0,14),[(-4,49,41,22)]),
+ ('Crescent','hook',19,15,(17,2,16),[(-42,51,36,42),(27,46,51,17)]),
+ ('Trident','fork',25,11,(20,0,21),[(-47,55,33,44),(0,54,56,16),(46,56,42,33)]),
+ ('Sling','arch',21,16,(22,-2,27),[(6,55,34,51)]),
+ ('Crosswind','zig',19,12,(16,-4,15),[(-46,46,42,19),(15,58,31,47)]),
+ ('Stag','thorn',23,9,(16,0,22),[(-52,52,47,24),(-1,50,61,13),(52,55,39,36)]),
+ ('Stream','sweep',20,14,(24,7,17),[(-10,63,39,40)]),
+ ('Forked river','fork',23,17,(25,1,23),[(-24,58,38,43),(24,62,54,23)]),
+ ('Reef','split',22,10,(14,-1,17),[(-59,47,42,33),(3,60,31,52),(56,51,55,18)]),
+ ('Recurve','hook',24,14,(25,-7,18),[(7,65,63,15)]),
+ ('Sails','arch',21,16,(18,-2,21),[(-36,59,56,27),(29,64,37,42)]),
+ ('Canopy','sweep',19,12,(18,3,19),[(-48,60,34,48),(-1,65,44,36),(48,55,30,52)]),
+ ('Thorn cane','thorn',25,11,(20,5,26),[(9,62,67,17)]),
+ ('Harp','loop',23,15,(18,0,18),[(-33,56,35,46),(32,59,53,22)]),
+ ('Wing','split',21,17,(12,2,16),[(-55,63,48,32),(46,66,38,42)]),
+ ('Crown','zig',24,10,(17,0,20),[(-52,66,52,26),(2,72,64,19),(49,63,38,38)])]
+
+def branch(spec,code):
+    name,style,h,lean,fork,tips=spec
+    k=branches.index(spec)
+    end=(-4-k%4*.65,0,h,0,-lean)
+    rows=[]
+    for t in np.linspace(0,1,23):
+        u=max(0,(t*h-6)/(h-6))
+        b=-radians(lean)*u
+        def bark(a):
+            return 7.86+.48*sin(6*a+1.8*t)+.35*cos(9*a-4*t)+.25*cos(13*a+t)+.78*sin(pi*t)
+        rows.append([(end[0]*u*u*(2-u)+x*cos(b),y+sin(k)*sin(pi*t)**2*1.6,z-x*sin(b))
+                     for x,y,z in ring(t*h,bark,56)])
+    solids=[loft(rows)]
+    ports,paths=[],[]
+    def limb(controls,r1,r2,steps=14):
+        # A smooth tapered sweep with a transported cross-section gives
+        # continuous grain right through each bend.
+        A,B,C,D=controls
+        rows=[]
+        track=[]
+        normal=np.array([0.,0.,1.])
+        for t in np.linspace(0,1,steps+1):
+            u=1-t
+            p=A*u**3+3*B*u*u*t+3*C*u*t*t+D*t**3
+            tangent=(B-A)*u*u+2*(C-B)*t*u+(D-C)*t*t
+            tangent/=np.linalg.norm(tangent)
+            normal-=tangent*np.dot(normal,tangent)
+            normal/=np.linalg.norm(normal)
+            side=np.cross(tangent,normal)
+            r=r1*u+r2*t
+            rows.append([p+x*normal+y*side for x,y,_ in
+                         ring(0,lambda a:r*(1+.051*sin(5*a+3*t)+.029*cos(8*a-2*t)),24)])
+            track.append(p)
+        solids.append(loft(rows))
+        return track
+    root=np.array([1.,0.,9.1])
+    fork=np.array(fork,dtype=float)
+    start=limb([root,root+[5,0,.6],fork-[5,0,3.2],fork],6.15,4.6,8)
+    solids.append(ball(fork,4.65,20))
+    for j,(a,r,z,pitch) in enumerate(tips):
+        port=(*polar(a,r,z),a,pitch)
+        ports.append(port)
+        axis=np.array(polar(a,sin(radians(pitch)),cos(radians(pitch))))
+        # The high point of the collar is the seat, normal to the leaf axis.
+        solids.append(orient(loft([ring(v,w,32) for v,w in
+                     [(-10.4,2.45),(-6.6,3.53),(-3.2,4.6),(-1,5.95),(0,6.12)]]),port))
+        tip=np.array(port[:3])-axis*8.3
+        delta=tip-fork
+        length=np.linalg.norm(delta)
+        sign=-1 if a<0 else 1
+        across=np.array(polar(a+90,sign))
+        drift={'sweep':7,'fork':-4,'hook':-9,'arch':6,'split':3,'zig':-7,'thorn':4,'loop':7}[style]
+        lift={'arch':5,'split':-2,'hook':-5,'zig':4,'sweep':-3}.get(style,1)
+        outer=fork+.37*delta+across*min(.22*length,abs(drift))*np.sign(drift)+[0,0,lift]
+        inner=tip-axis*min(.27*length,10.)
+        if style=='zig':
+            inner+=across*4
+        track=limb([fork,outer,inner,tip],4.35,2.75)
+        if style=='loop':
+            # A second woody vein rejoins the first before the collar.
+            alt=limb([fork,outer-14*across+[0,0,3],inner-7*across,tip],3.5,2.4)
+            paths.append([list(np.round(p,2)) for p in alt[::2]])
+        points=start[::2]+track[2::2]
+        # Alternating tapered shoots follow the parent rather than jutting
+        # sideways out of the hub.
+        count=3 if style=='thorn' else 2 if length>37 else 1
+        for m in range(count):
+            p=track[4+m*2]
+            side=across*(-1)**m
+            q=p+axis*6+side*(6.3 if style=='thorn' else 4.5)+[0,0,2.8]
+            limb([p,p+side*2+[0,0,2],q-axis*4,q],2.5,1.08,6)
+            solids.append(ball(q,1.1))
+            points.append(q)
+        paths.append([list(np.round(p,2)) for p in points])
+    body=union(solids)-socket()
+    # A small recessed dot above the ID distinguishes the revised stock.
+    mark=stamp(code,DEPTH)+cyl(DEPTH-.5,.7,.58).translate([0,2.64,0])
+    for port in [end,*ports]:
+        body=body-orient(cyl(0,12,9),port)
+        body=body+orient(peg(0),port)
+    return body-orient(mark,end),h,ports,end,paths
 
 # (blade count, length, half width, pitch, sweep, silhouette).
 leaves=[
@@ -370,7 +423,10 @@ def rising(spec,code):
             p=path(.43 if side==1 else .58)
             q=p+[reach*.17,side*6,4.3]
             twig(p,q,2.65,1.74)
-            twig(q,q+[reach*.13,side*1.4,4.6],1.8,1.05)
+            tip=q+[reach*.13,side*1.4,4.6]
+            twig(q,tip,1.8,1.05)
+            for x,y,u in (q,tip):
+                spine.append([round(float(v),2) for v in [x*c-y*s,x*s+y*c,u]])
     body=union(solids)-socket()
     for port in [end,*ports]:
         body=body-orient(cyl(0,20,10),port)
@@ -422,6 +478,99 @@ def canopy(spec,code):
                        for b in np.arange(10)*TAU/10])
             pieces.append(loft(rows).rotate([0,0,angle]))
     return union(pieces)-socket()-stamp(code,h),h
+
+# Broad compound foliage. Two bent stems grow away from the socket and
+# carry alternating individual blades, a terminal blade and a lower pair.
+# Corresponds to the C family by species, with much more lateral reach.
+# Name, stem pairs per side, span radius, blade width, lift, sweep, blade.
+fronds=[
+ ('Weeping willow',4,46,3.9,12,16,'lance'),('Sugar maple',3,43,8.7,15,7,'lobed'),
+ ('Ginkgo grove',3,39,8.8,19,19,'fan'),('Silky dogwood',3,41,7.3,10,5,'heart'),
+ ('River bamboo',4,47,4.6,24,15,'lance'),('Carpinus',3,44,7.7,15,25,'oval'),
+ ('Bur oak',3,46,8.6,18,11,'scallop'),('Indian bean',2,39,10.3,15,10,'heart'),
+ ('Coconut frond',5,50,3.4,10,6,'lance'),('Norway spruce',6,42,2.9,22,24,'needle'),
+ ('Tulip poplar',3,41,8.3,24,13,'diamond'),('Atlas cedar',5,45,3.4,13,10,'needle'),
+ ('Mountain ash',5,47,4.6,15,18,'scallop'),('Wild azalea',4,39,5.6,12,27,'fan'),
+ ('Red buckeye',4,45,6.6,21,22,'lobed'),('Quaking aspen',3,38,6.7,16,8,'diamond'),
+ ('Wild plum',3,40,7.2,13,22,'heart'),('Southern magnolia',2,44,9.4,25,17,'oval'),
+ ('Alpine larch',5,38,3.1,21,18,'needle'),('Winter holly',4,43,6.1,12,7,'scallop'),
+ ('Wild olive',4,42,4.8,19,25,'lance'),('Sycamore',3,47,8.2,18,15,'lobed'),
+ ('Autumn gold',2,45,10,23,8,'fan'),('Fiddle leaf',2,43,9.8,16,22,'lobed'),
+ ('Apple bower',4,38,6.2,13,14,'oval')]
+
+def frond(spec,code):
+    name,pairs,reach,width,lift,sweep,kind=spec
+    k=fronds.index(spec)
+    h=12.8
+    pieces=[loft([ring(z,r,40) for z,r in [(0,6.45),(5,6.9),(7.1,6.6),(h,4.24)]])]
+    def blade(pt,angle,length,w,rise,sway,seed):
+        rows=[]
+        for t in np.linspace(0,1,23):
+            f=sin(pi*t)
+            v={'oval':f**.59,'heart':f**.5*(1.21-.57*t),
+               'fan':t**.82*(1-.48*t**12),'lobed':f**.55*(1+.34*sin(5*pi*t)),
+               'scallop':f**.64*(1+.22*sin(7*pi*t)),'lance':f**.88,
+               'diamond':(1-abs(2*t-1))**.67,'needle':(1-t)**.68}[kind]
+            span=max(.82,w*v)
+            z=rise*t+f*(2.8+1.2*sin(seed))
+            row=[]
+            for b in np.arange(16)*TAU/16:
+                edge=cos(b)
+                # Crown the rib, turn the edges down, twist the tip.
+                fold=1.45*f*abs(edge)+.9*t*edge*cos(seed)
+                thick=.78+.45*f+.48*(1-abs(edge))**5
+                row.append((t*length,sway*t*t+span*edge,z-fold+thick*sin(b)))
+            rows.append(row)
+        pieces.append(loft(rows).rotate([0,0,angle]).translate(pt))
+    for side in (-1,1):
+        seed=k*1.94+side*1.73
+        yaw=side*(90+sweep*.6+10*sin(seed))
+        r=reach*(.94+.06*cos(seed))
+        def axis(t):
+            a=yaw+side*12*sin(pi*t+seed)
+            return np.array(polar(a,t*r*.64,7.6+lift*(.87+.14*sin(seed))*t+3*sin(pi*t)))
+        for i in range(7):
+            pieces.append(M.batch_hull([ball(axis(j/7),2.6-1.03*j/7) for j in (i,i+1)]))
+        for i in range(pairs*2):
+            t=.18+.75*i/(pairs*2-1)
+            sign=(-1)**i
+            pt=axis(t)
+            steer=yaw+sign*side*(74-34*t)+6*sin(i+seed)
+            length=r*(.49-.09*t+.05*cos(i+seed))
+            blade(pt,steer,length,width*(1.06-.26*t),
+                  3.5+4*sin(seed+i*2.5),sign*2.8,seed+i)
+        blade(axis(1),yaw+side*11,r*.43,width*.84,3+3*cos(seed),side*2.7,seed)
+        # A shorter shoot climbs diagonally through the centre of the fan.
+        # Three curved blades give the spray depth when seen edge-on.
+        base=axis(.23)
+        direction=(0 if side==1 else 180)+side*(19+9*sin(seed))
+        bud=base+np.array(polar(direction,9,7.5))
+        pieces.append(M.batch_hull([ball(base,2.2),ball(bud,1.68)]))
+        for j in [-1,0,1]:
+            blade(bud,direction+48*j,reach*(.4-.07*abs(j)),width*(.9-.1*abs(j)),
+                  7+5*cos(j*2+seed),2.4*sin(seed+j),seed+2*j)
+        # A lower pair fills the gap immediately above the wooden joint.
+        blade(np.array([0.,0.,4.8]),(0 if side==1 else 180)+12*sin(seed),
+              reach*.55,width*1.1,3.2+2.4*cos(seed),2*sin(seed),seed+.6)
+    return union(pieces)-socket()-stamp(code,h),h
+
+def spray_stock():
+    assert len(fronds)==25
+    for i,spec in enumerate(fronds):
+        code='F'+str(i+1).zfill(2)
+        body,h=frond(spec,code)
+        part=output(code,spec[0],body,h,[])
+        # Cover the actual blade surfaces in local coordinates. Store small
+        # rounded clusters so the browser can check clearance before meshing.
+        xyz=np.asarray(body.to_mesh().vert_properties[:,:3],dtype=float)
+        _,index=np.unique(np.floor(xyz/10),axis=0,return_inverse=True)
+        cover=[]
+        for j in range(index.max()+1):
+            pts=xyz[index.ravel()==j]
+            center=np.round((pts.min(axis=0)+pts.max(axis=0))/2,1)
+            radius=round(np.linalg.norm(pts-center,axis=1).max()+1.0,1)
+            cover.append([*center,radius])
+        yield dict(part,cover=cover)
 
 # Tapered leaders. Offset the grain around knots and carry the bend into
 # the joint, instead of bending back to vertical at the end of each piece.
@@ -488,7 +637,7 @@ def grow_stock(inventory):
 # Write only the finished solid. A zero-based uint16 vertex table keeps the
 # viewer small and shares the exact geometry with the printable STL files.
 def output(code,name,solid,h,ports):
-    if code[0] in 'LBRC':
+    if code[0] in 'LBRCF':
         solid=solid.simplify(.008)
     mesh=solid.to_mesh()
     vertices=np.asarray(mesh.vert_properties[:,:3],'<f4')
@@ -504,6 +653,10 @@ def output(code,name,solid,h,ports):
     (OUT/(code+'.bin')).write_bytes(struct.pack('<II',len(vertices),len(faces))+vertices.tobytes()+faces.tobytes())
     return dict(id=code,name=name,height=h,ports=ports,lo=vertices.min(axis=0).tolist(),
                 bounds=np.ptp(vertices,axis=0).tolist(),volume=round(solid.volume()),area=round(solid.surface_area()))
+def make_branch(spec,code):
+    body,h,ports,end,paths=branch(spec,code)
+    return dict(output(code,spec[0],body,h,ports),out=end,paths=paths,revision=2)
+
 def build():
     inventory=[]
     for prefix,table,maker in [('L',leaves,foliage),('B',branches,branch),('T',trunks,trunk),
@@ -511,6 +664,9 @@ def build():
         assert len(table)==25
         for i,spec in enumerate(table):
             code=prefix+str(i+1).zfill(2)
+            if prefix=='B':
+                inventory.append(make_branch(spec,code))
+                continue
             body,h,ports=maker(spec)
             part=join(body,code,h,ports,lean_for(spec) if prefix=='T' else 0)
             item=output(code,spec[0],part,h,ports)
@@ -524,6 +680,7 @@ def build():
         test=test+peg(9) if i==1 else test-socket()
         inventory.append(output(code,'Fit test',test-stamp(code,9+(DEPTH if i==1 else 0)),9,[]))
     grow_stock(inventory)
+    inventory.extend(spray_stock())
     (OUT/'inventory.json').write_text(json.dumps(inventory,separators=(',',':'))+'\n')
 if __name__=='__main__':
     build()

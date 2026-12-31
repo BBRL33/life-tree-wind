@@ -11,7 +11,7 @@ window.PartPanel=function({edit,download,stem,state}){
   const slot=selected();
   if(!slot||slot.id===id)return;
   const picks={...p.picks};
-  if(id===slot.auto)delete picks[slot.slot];else picks[slot.slot]=id;
+  if(id===undefined)delete picks[slot.slot];else picks[slot.slot]=id;
   edit({picks:Object.keys(picks).length?picks:undefined});
  }
  $('bankClose').onclick=()=>dialog.close();
@@ -25,7 +25,7 @@ window.PartPanel=function({edit,download,stem,state}){
   }});
   dialog.showModal();dialog.scrollTop=0;
  };
- $('bankRestore').onclick=()=>change(selected()?.auto);
+ $('bankRestore').onclick=()=>change();
  $('printTogether').onchange=e=>edit({together:e.target.checked});
  picker.onchange=()=>state.choose(Number(picker.value));
  $('bankAll').onclick=()=>state.choose(-1);
@@ -101,7 +101,7 @@ window.PartPanel=function({edit,download,stem,state}){
    const {id,qty,name,have,color}=item;
    const row=el('div'),view=el('button'),label=el('span'),input=el('input');
    row.className='bin-row';view.title='Inspect '+id;
-   label.append(el('b',id+' × '+qty),document.createTextNode(name));
+   label.append(el('b',id+' × '+qty),document.createTextNode(name+(id[0]==='B'?' · dotted ID':'')));
    view.append(C.preview(id),label);
    view.onclick=()=>state.choose(parts().findIndex(part=>part.id===id));
    input.type='number';input.min=0;input.max=qty;input.value=have;input.step=1;
@@ -124,15 +124,16 @@ window.PartPanel=function({edit,download,stem,state}){
   const slot=selected();
   picker.value=slot?String(state.part):'-1';
   $('bankAll').hidden=$('bankSwap').hidden=$('bankPiece').hidden=!slot;
-  $('bankRestore').hidden=!slot||slot.id===slot.auto;
+  $('bankRestore').hidden=!slot||p.picks?.[slot.slot]!==slot.id;
   if(slot){
    const item=P.find(slot.id),text=el('span');
    text.append(el('strong',item.id+' · '+item.name),el('small',item.bounds.map(Math.round).join(' × ')+' mm'));
    $('bankPiece').replaceChildren(C.preview(slot.id),text);
   }
   $('bankLocation').textContent=!slot?'Select a piece on the tree or in the list to replace it.':
-   slot.label+(slot.slot.includes('base')?' · Start here.':slot.slot.includes('_')?' · Face the right end of the ID outward.':' · '+slot.angle+'° from the post below.');
-  $('printMethod').textContent='Slice at 100%. Check supports and leave room for any purge tower.';
+   slot.label+(slot.slot.includes('base')?' · Start here.':slot.slot.includes('_')?' · Aim the ID’s right end outward, then turn '+slot.angle+'° counterclockwise.':' · '+slot.angle+'° from the post below.');
+  const tight=parts().filter(s=>s.tight);
+  $('printMethod').textContent=tight.length?'Check clearance around '+tight.map(s=>s.id).join(', ')+'. Your selected sprays may overlap. Try a smaller spray or restore the suggested part.':'Slice at 100%. Check supports and leave room for any purge tower.';
   if(!slot)$('treeStats').lastChild.textContent+=' · '+parts().length+' pieces';
   status.textContent='';
   pack();rows();toggle();
@@ -171,7 +172,7 @@ window.PartPanel=function({edit,download,stem,state}){
   }
   if(format==='fit'||format==='guide')return fallback();
   try{
-   worker=new Worker('tree-print-worker.js?v=110');
+   worker=new Worker('tree-print-worker.js?v=111');
    worker.onmessage=({data})=>finish(data.bytes,data.error);
    worker.onerror=e=>{e.preventDefault();worker?.terminate();fallback();};
    worker.postMessage({plates:request,format});

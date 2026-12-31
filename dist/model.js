@@ -620,11 +620,12 @@ for(const [k,min,max] of [['speed',0,14],['gust',0,100],['direction',0,359]])d.w
 if(typeof value.print?.separate==='boolean')d.print.separate=value.print.separate;
 if(typeof value.print?.modules==='boolean')d.print.modules=value.print.modules;
 if(value.print?.bank===true)d.print.bank=true;
+if(typeof value.print?.wideLeaves==='boolean')d.print.wideLeaves=value.print.wideLeaves;
 if(typeof value.print?.together==='boolean')d.print.together=value.print.together;
 if(value.print?.picks&&typeof value.print.picks==='object'){
  const picks={};
  for(const [key,id] of Object.entries(value.print.picks)){
-  if(/^[bf](base|root|t[0-2]|a\d|l\d_[0-2]|crown)$/.test(key)&&typeof id==='string'&&/^[LBTSVPRCG](0[1-9]|1\d|2[0-5])$/.test(id))picks[key]=id;
+  if(/^[bf](base|root|t[0-2]|a\d|l\d_[0-2]|crown)$/.test(key)&&typeof id==='string'&&/^[LBTSVPRCGF](0[1-9]|1\d|2[0-5])$/.test(id))picks[key]=id;
  }
  if(Object.keys(picks).length)d.print.picks=picks;
 }

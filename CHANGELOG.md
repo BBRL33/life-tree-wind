@@ -2,7 +2,8 @@
 
 ## V6 · Modular printing · December 30, 2026
 
-- Added **Parts library** on Home with 225 reusable parts in nine families. The first 150 keep their IDs and dimensions. New curved trunks, rising boughs and canopy sprays add 25 choices each.
+- Added **Parts library** on Home with 250 reusable parts in ten families. All 25 B branches now have curved, tapered forks and inclined joints. A dot above the ID identifies the angled revision. Earlier flat B parts seat differently.
+- Added F01–F25, a family of wide leaf sprays. Automatic placement checks the surrounding wood and foliage at 30° intervals and retains smaller leaves in tight spaces. The **Use wider leaf sprays** setting is saved with the design.
 - Full trees and bonsai always assemble from stock. Angled joints carry a bend through the crown. Growth stage, species and story moments guide the silhouette. Swaps persist with the design.
 - Replaced the four display print modes with **Print colors together**. Mixed-color 3MF plates and single-color STL or 3MF plates use identical pieces. The preview shows their placement and filament slots. The wind instrument retains its own fittings.
 - Added bin quantities, an illustrated offline assembly sheet, a two-piece joint test and bed checks for printer profiles or custom dimensions. Stock parts keep their scale on every printer.

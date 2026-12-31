@@ -23,6 +23,53 @@ function checkPost({points,indices},[x,y,z,yaw=0,pitch=0],id){
  }
  assert(Math.abs(rayX({points:p,indices},[0,0],2)-4.55)<.02,id+' post');
 }
+// A display assembly may position and rotate parts, never rescale or remesh
+// them. Compare every vertex and triangle with the public catalog mesh.
+async function compareAssembly(model,ids){
+ const {slots,units}=model;
+ assert.equal(units.length,slots.length);
+ for(const [i,s] of slots.entries()){
+  assert(ids.has(s.id),'non-catalog part '+s.id);
+  const unit=units[i],stock=await P.mesh(s.id),m=s.axes;
+  assert.equal(unit.meta.id,s.id);
+  assert.deepEqual(unit.indices,stock.indices);
+  assert.equal(unit.points.length,stock.points.length);
+  const p=stock.points,v=unit.points;
+  for(let j=0;j<p.length;j+=3){
+   const x=p[j],y=p[j+1],z=p[j+2];
+   const delta=Math.max(
+    Math.abs(s.x+m[0]*x+m[1]*y+m[2]*z-v[j]),
+    Math.abs(s.y+m[3]*x+m[4]*y+m[5]*z-v[j+1]),
+    Math.abs(s.z+m[6]*x+m[7]*y+m[8]*z-v[j+2]-unit.meta.at));
+   if(!(delta<.0001))assert.fail(s.id+' preview changed stock geometry');
+  }
+ }
+}
+async function comparePlates(job){
+ const ids=[];
+ for(const plate of job.plates){
+  const {points,indices}=await P.plateMesh(plate);
+  let start=0,index=0;
+  for(const item of plate.items){
+   const id=item.file.slice(0,3),stock=await P.mesh(id),p=stock.points;
+   ids.push(id);
+   const a=item.rotation*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+   for(let j=0;j<p.length;j+=3){
+    const x=p[j]-p[0],y=p[j+1]-p[1],z=p[j+2]-p[2];
+    const delta=Math.max(
+     Math.abs(points[start+j]-points[start]-c*x+s*y),
+     Math.abs(points[start+j+1]-points[start+1]-s*x-c*y),
+     Math.abs(points[start+j+2]-points[start+2]-z));
+    if(!(delta<.0001))assert.fail(id+' plate changed stock geometry');
+   }
+   for(const v of stock.indices)if(indices[index++]!==v+start/3)assert.fail(id+' plate changed triangle');
+   start+=p.length;
+  }
+  assert.equal(start,points.length);
+  assert.equal(index,indices.length);
+ }
+ assert.deepEqual(ids.sort(),job.slots.map(s=>s.id).sort());
+}
 function checkJob(job){
  assert.deepEqual(job.issues,[]);
  assert.equal(job.missing,job.plates.reduce((n,p)=>n+p.items.length,0));
@@ -44,11 +91,21 @@ function checkJob(job){
 }
 (async()=>{
  const entries=await P.inventory();
- assert.equal(entries.length,225);
+ assert.equal(entries.length,250);
  const designs=new Set();
- for(const prefix of 'LBTSVPRCG')assert.equal(entries.filter(e=>e.id[0]===prefix).length,25);
+ for(const prefix of 'LBTSVPRCGF')assert.equal(entries.filter(e=>e.id[0]===prefix).length,25);
  for(const entry of entries){
   const mesh=await P.mesh(entry.id),quality=audit(mesh);
+  if(entry.id[0]==='B'){
+   assert.equal(entry.revision,2);
+   assert(Math.abs(entry.out[4])>=9);
+   for(const tip of entry.ports)assert(tip[2]>=25&&tip[4]>=12,'sloped leaf seat '+entry.id);
+  }
+  if(entry.id[0]==='F'){
+   assert(entry.cover.length>0&&entry.bounds[1]>=70);
+   assert(P.compatible('F','C')&&P.compatible('L','F'));
+   assert.equal(P.material(entry.id),1);
+  }
   assert.equal(quality.components,1,entry.id);
   assert(quality.flat>36,entry.id+' bed contact');
   assert(Math.abs(quality.volume-entry.volume)<1,entry.id);
@@ -57,15 +114,21 @@ function checkJob(job){
   if(P.material(entry.id)!==1)checkPost(mesh,entry.out||[entry.lean||0,0,entry.height],entry.id);
   for(const port of entry.ports)checkPost(mesh,port,entry.id);
  }
+ const boughs=new Set(),ids=new Set(entries.map(p=>p.id));
+ let pieces=0;
  for(const ex of examples){
   const d=story(ex);
   for(const shape of ['bonsai','full']){
    d.print.shape=shape;
-   const parts=P.recipe(d);
+   const model=await P.build(d),parts=model.slots;
+   await compareAssembly(model,ids);
+   pieces+=parts.length;
+   for(const together of [true,false])await comparePlates(P.plan(parts,{...d.print,together,bedX:350,bedY:350}));
    assert.equal(parts[0].id[0],shape==='bonsai'?'V':'P');
    assert.equal(parts[1].id[0],'S');
    assert.equal(parts.filter(s=>s.material===1).length,1+parts.reduce((n,s)=>n+P.find(s.id).ports.length,0));
-   assert(parts.some(s=>s.id[0]==='R'));
+   assert(parts.some(s=>s.id[0]==='F'),'a wide spray fits '+ex.id);
+   for(const s of parts)if(s.id[0]==='B')boughs.add(s.id);
    assert(parts.some(s=>s.axes[8]<.98),'angled parts');
    assert(parts.every(s=>s.axes[8]>0&&s.angle%30===0));
    for(const [printer,[bedX,bedY,bedZ]] of Object.entries(F.printers)){
@@ -77,7 +140,15 @@ function checkJob(job){
    }
   }
  }
+ assert.equal(boughs.size,25,'all angled B parts appear in assembled examples');
  const d=story(examples.find(e=>e.id==='lasttrain')),initial=P.recipe(d);
+ const compact=M.validate({...d,print:{...d.print,wideLeaves:false}});
+ assert.equal(compact.print.wideLeaves,false);
+ const smaller=P.recipe(compact);
+ assert(!smaller.some(s=>s.id[0]==='F'));
+ assert.deepEqual(smaller.filter(s=>s.material===0),initial.filter(s=>s.material===0));
+ const manual=M.validate({...d,print:{...d.print,wideLeaves:false,picks:{fl0_0:'F19'}}});
+ assert.equal(P.recipe(manual).find(s=>s.slot==='fl0_0').id,'F19');
  const model=await P.build(d);
  assert.deepEqual(model.slots,initial);
  assert.deepEqual(P.recipe(M.validate(d)),initial,'same IDs after saving');
@@ -91,7 +162,7 @@ function checkJob(job){
  }
  const slots=P.recipe(changed);
  const small={...d.print,bedX:100,bedY:100,bedZ:100};
- const blocked=P.plan(slots,small);
+ const blocked=P.plan([...slots,{id:'B25'}],small);
  assert(blocked.issues.length>0);
  await assert.rejects(P.exportKit(blocked),/does not fit/);
  const desktop=P.plan(initial,{...d.print,together:false,bedX:180,bedY:180});
@@ -101,12 +172,14 @@ function checkJob(job){
  assert.deepEqual(P.recipe(saved),initial);
  const mixed=P.plan(initial,{...d.print,together:true,bedX:350,bedY:350});
  checkJob(mixed);
- assert.equal(mixed.plates.length,1,'Last Train full kit fits the K2 Plus');
- assert.deepEqual(mixed.plates[0].colors,colors);
+ assert.equal(P.plan(smaller,{...d.print,bedX:350,bedY:350}).plates.length,1,'compact kit fits the K2 Plus');
+ assert(mixed.plates.length>1&&mixed.plates.every(a=>a.channels.join()===colors.join()));
  const bonsai=P.recipe({...d,print:{...d.print,shape:'bonsai',picks:{}}});
- const shared=P.plan(bonsai,{...d.print,together:true,bedX:220,bedY:220});
- assert.equal(shared.plates.length,1,'Last Train bonsai fits the desktop bed');
- assert.equal(P.plan(bonsai,{...d.print,together:false}).plates.length,3);
+ const shared=P.plan(bonsai,{...d.print,together:true,bedX:350,bedY:350});
+ assert.equal(shared.plates.length,1,'wide bonsai fits the K2 Plus');
+ assert.equal(P.plan(bonsai,{...d.print,bedX:350,bedY:350,together:false}).plates.length,3);
+ const compactBonsai=P.recipe({...compact,print:{...compact.print,shape:'bonsai'}});
+ assert.equal(P.plan(compactBonsai,{...compact.print,bedX:220,bedY:220}).plates.length,1);
  const split=P.plan(initial,{...d.print,together:true,bedX:180,bedY:180});
  assert(split.plates.length>1&&split.plates.every(v=>v.channels.join()===colors.join()));
  const noLeaves=P.recipe({...d,print:{...d.print,foliage:false,picks:{}}});
@@ -162,5 +235,6 @@ function checkJob(job){
    }
   }
  }
- console.log('PASS 225 engraved parts, joint dimensions, '+examples.length+' stories × both sizes × '+Object.keys(F.printers).length+' printers, stock deductions and STL / 3MF plates');
+ console.log('PASS '+pieces+' pieces in previews and both plate modes match the public catalog');
+ console.log('PASS 250 engraved parts, joint dimensions, '+examples.length+' stories × both sizes × '+Object.keys(F.printers).length+' printers, stock deductions and STL / 3MF plates');
 })().catch(e=>{console.error(e);process.exitCode=1;});

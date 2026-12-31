@@ -1,12 +1,12 @@
 import * as T from 'three';
-import {createWoodsStudio} from './scene3d.js?v=110';
-import {arrange,buildWorld,landscape,palette} from './woods-world.js?v=110';
+import {createWoodsStudio} from './scene3d.js?v=111';
+import {arrange,buildWorld,landscape,palette} from './woods-world.js?v=111';
 
-import {createWalker,collectWalkShapes} from './walk.js?v=110';
-import {createWalkBody} from './walk-body.js?v=110';
-import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=110';
-import {sharedLayout} from './woods-links.js?v=110';
-import {entryFor} from './woods-routes.js?v=110';
+import {createWalker,collectWalkShapes} from './walk.js?v=111';
+import {createWalkBody} from './walk-body.js?v=111';
+import {atmosphere,qualityControl,woodsQuality} from './woods-light.js?v=111';
+import {sharedLayout} from './woods-links.js?v=111';
+import {entryFor} from './woods-routes.js?v=111';
 
 const $=id=>document.getElementById(id),V=T.Vector3;
 const turn=()=>new Promise(resolve=>setTimeout(resolve,0));
