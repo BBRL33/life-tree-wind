@@ -7,7 +7,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
  const spareGeometry=new Set();
  const eye=new T.Vector3(),ray=new T.Ray(),hit=new T.Vector3();
  const targets=[new T.Vector3(0,.4,0),new T.Vector3(0,6,0),new T.Vector3(2,3,1),new T.Vector3(-2,3,-1)];
- let hasWalls=false;
+ let hasWalls=false,firstView=true;
  land.add(root);
  const tau=2*Math.PI;
  function clear(){
@@ -19,6 +19,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    if(o.isInstancedMesh)o.dispose();
    if(o.geometry)resources.add(o.geometry);
    if(o.material)resources.add(o.material);
+   if(o.customDepthMaterial)resources.add(o.customDepthMaterial);
    if(o.material?.map?.userData.habitat)resources.add(o.material.map);
   });
   for(const r of resources)r.dispose();
@@ -197,15 +198,26 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   geo.setIndex(indices);geo.computeVertexNormals();
   const skin=solid('#ffffff',{map,vertexColors:true,side:T.DoubleSide,roughness:.34,metalness:.13});
   skin.userData.fish=true;
-  skin.onBeforeCompile=shader=>{
+  // Keep eyes and snout stable. The tail wave grows towards the caudal
+  // fin. Apply its derivative to the normal so highlights follow the bend.
+  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
+  skin.onBeforeCompile=depth.onBeforeCompile=shader=>{
    shader.uniforms.uSwim=clock;
-   shader.vertexShader='uniform float uSwim;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   const wave=`
     float id=length(instanceMatrix[0].xyz)*51.;
-    float phase=uSwim*(6.8+.93*sin(id))+id+position.x*5.;
-    transformed.z+=.176*smoothstep(.0,1.,.21-position.x)*sin(phase);
-    transformed.y+=.048*sin(phase*.34);`);
+    float pulse=sin(1.7*uSwim+id);
+    float phase=uSwim*(6.8+.93*sin(id))+id+.55*pulse+position.x*4.7;
+    float flex=max(0.,.23-position.x);
+    float gain=.135+.029*pulse;
+   `;
+   shader.vertexShader='uniform float uSwim;\n'+shader.vertexShader
+    .replace('void main() {','void main() {'+wave)
+    .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+     objectNormal.x-=objectNormal.z*gain*flex*(4.7*flex*cos(phase)-2.*sin(phase));`)
+    .replace('#include <begin_vertex>',`#include <begin_vertex>
+     transformed.z+=gain*flex*flex*sin(phase);`);
   };
-  return {geo,skin,name:['Blue tang','Bannerfish','Anemonefish'][kind]};
+  return {geo,skin,depth,name:['Blue tang','Bannerfish','Anemonefish'][kind]};
  }
  // Underwater distances are measured from the same shelf as the roots.
  // One mesh contains all the blades in a tuft. Each tuft sways about its foot.
@@ -269,6 +281,19 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   if(kelp.length){
    const fronds=batch(tuft,material,kelp);
    fronds.name='Kelp beds';fronds.castShadow=false;
+   // A swell travels across the shelf. Lean each tuft in world space
+   // about its own root while the blades flex in their local frames.
+   const transforms=fronds.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   animate.push(t=>{
+    for(let i=0;i<kelp.length;i++){
+     const [x,,z,,h]=kelp[i],phase=.37*x-.22*z;
+     const push=.063*Math.sin(.92*t+phase)+.031*Math.sin(1.43*t+z*.43);
+     transforms.array[16*i+4]=h*push;
+     transforms.array[16*i+5]=h*(1-.58*push*push);
+     transforms.array[16*i+6]=h*(.033*Math.sin(.63*t-.29*x)+.36*push);
+    }
+    transforms.needsUpdate=true;
+   });
   }
   // Fixed feet and a changing current in both renderers.
   const vertices=tuft.attributes.position,rest=vertices.array.slice();
@@ -277,7 +302,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     const h=rest[i*3+1];
     vertices.setX(i,rest[i*3]+.098*h*h*Math.sin(t*.87-3*h+rest[i*3]*5));
    }
-   vertices.needsUpdate=true;
+   vertices.needsUpdate=true;tuft.computeVertexNormals();
   });
   if(variant==='detail'&&!pondDepth){
    const drums=[],plinths=[];
@@ -293,41 +318,66 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   animate.push(t=>{clock.value=t;});
   // The shoal shares a route, not a transform. Each fish advances along
   // its own moving lane. The path and tail beat never depend on the eye.
-  const pose=new T.Object3D(),here=new T.Vector3(),ahead=new T.Vector3();
+  const pose=new T.Object3D();
   for(let j=0;j<(compact?4:7);j++){
    const school=add(new T.Group()),radius=shelf&&j>1?3.1*j:pondDepth?2.03+.32*j:5.6+j*3.2,dir=j%2?-1:1;
    school.name='Reef shoal';
    const {geo,skin,name}=types[j%3],speed=1.04+j*.075;
-   const swimmers=Array.from({length:pondDepth?4:j>3?5:8},(_,k)=>({
-    lead:(k%4-1.5)*1.39+rand()*.44,lane:(k%2?1:-1)*.51+(rand()-.5)*.72,
-    height:Math.floor(k/4)*1.02+rand()*.42,size:(.48+rand()*.41)*(j===2?.8:1)*(pondDepth?.58:1),
-    phase:rand()*tau,pace:.58+rand()*.49,turn:.32+rand()*.29
+   const count=pondDepth?4:j>3?5:8;
+   const swimmers=Array.from({length:count},(_,k)=>({
+    lead:(k-.5*(count-1))*.893+(rand()-.5)*.57,
+    lane:.81*Math.sin(k*2.4+j)+(rand()-.5)*.47,
+    height:.23+.71*Math.cos(1.74*k+j)+(rand()-.5)*.61,
+    size:(.48+rand()*.41)*(j===2?.8:1)*(pondDepth?.58:1),
+    phase:rand()*tau,pace:.58+rand()*.49,turn:.32+rand()*.29,
+    here:new T.Vector3(),ahead:new T.Vector3()
    }));
    for(const f of swimmers){
     const r=f.size*.24;
     f.body=contacts?.add(types[j%3].name,r,.32*f.size,-r,r,2,
      (x,z)=>Math.hypot(x,z)>1.4&&(!pondDepth||Math.hypot(x,z)<(shelf?11:4.1))&&soil(x,z).height+r<f.body.y);
    }
-   const mesh=batch(geo,skin,swimmers.map(()=>[0,0,0,1,1,1,'#ffffff']),school);
+   const mesh=batch(geo,skin,swimmers.map(f=>[0,0,0,1,1,1,
+    new T.Color().setRGB(.94+.056*Math.sin(f.phase),.94+.06*Math.cos(f.phase),.96+.04*Math.sin(f.phase+.9))]),school);
+   mesh.customDepthMaterial=types[j%3].depth;
    mesh.name=name;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-   function path(f,t,out){
-    const beat=t*f.pace+f.phase,sweep=t*f.turn+f.phase*2.7;
-    const drift=.4*Math.sin(beat)+.27*Math.sin(sweep*.83);
-    const a=j*2.41+dir*(speed*t+f.lead+drift)/radius;
-    const r=radius+(pondDepth?.42:1)*(f.lane+.52*Math.sin(sweep)+.17*Math.sin(beat*1.71));
-    const x=Math.sin(a)*r,z=Math.cos(a)*r;
-    const y=1.14+.61*j+f.height+.29*Math.sin(.67*t+j)+.26*Math.sin(beat*1.21)+.12*Math.cos(sweep);
-    // Smoothly rise over the reef lip even on the steep side of the shelf.
-    const floor=soil(x,z).height+.83+f.size*.43;
-    const level=.5*(floor+y+Math.hypot(floor-y,.52));
-    return out.set(x,pondDepth?Math.min(level,pondDepth-.64):level,z);
+   // Stagger changes in speed along the shoal. Resolve close passes
+   // in route coordinates before sampling the reef floor. Two time
+   // samples give an orientation that follows the same avoidance path.
+   function sampleSchool(t,slot){
+    for(const f of swimmers){
+     const beat=t*f.pace+f.phase,sweep=t*f.turn+f.phase*2.7;
+     const surge=.35*Math.sin(1.1*t+.49*f.lead+j);
+     f.along=f.lead+surge+.34*Math.sin(beat)+.22*Math.sin(sweep*.83);
+     f.across=f.lane+.39*Math.sin(sweep)+.14*Math.sin(beat*1.71);
+     f.rise=f.height+.24*Math.sin(beat*1.21)+.12*Math.cos(sweep);
+     f.slow=f.steer=0;
+    }
+    for(let i=0;i<count;i++)for(let k=i+1;k<count;k++){
+     const a=swimmers[i],b=swimmers[k];
+     const x=b.along-a.along,z=b.across-a.across,y=b.rise-a.rise;
+     const reach=.92*(a.size+b.size);
+     const bias=Math.max(0,1-(x*x+2.7*z*z+1.74*y*y)/(reach*reach))**2;
+     a.slow-=.24*bias;b.slow+=.13*bias;
+     const evade=.47*bias*(z+.18*Math.sin(a.phase-b.phase));
+     a.steer-=evade;b.steer+=evade;
+    }
+    for(const f of swimmers){
+     const a=j*2.41+dir*(speed*t+f.along+f.slow)/radius;
+     const r=radius+(pondDepth?.42:1)*(f.across+f.steer);
+     const x=Math.sin(a)*r,z=Math.cos(a)*r;
+     const y=1.52+.61*j+f.rise+.28*Math.sin(.67*t+j);
+     const floor=soil(x,z).height+.83+f.size*.43;
+     const level=.5*(floor+y+Math.hypot(floor-y,.52));
+     f[slot].set(x,pondDepth?Math.min(level,pondDepth-.64):level,z);
+    }
    }
    function swim(t){
+    sampleSchool(t,'here');sampleSchool(t+.19,'ahead');
     swimmers.forEach((f,i)=>{
-     path(f,t,here);
-     path(f,t+.19,ahead).sub(here);
+     const ahead=f.ahead.sub(f.here);
      const pitch=Math.atan2(ahead.y,Math.hypot(ahead.x,ahead.z));
-     pose.position.copy(here);pose.scale.setScalar(f.size);
+     pose.position.copy(f.here);pose.scale.setScalar(f.size);
      pose.rotation.set(.13*Math.sin(f.turn*t+f.phase),Math.atan2(-ahead.z,ahead.x),
       T.MathUtils.clamp(pitch,-.56,.56),'YZX');
      f.body?.place(pose.position,pose.rotation.y);
@@ -826,7 +876,10 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
     const glow=add(new T.PointLight('#ff5315',86,14),x,y+.94,z);
     const power=lake===summit?1:.14;
     if(lake===basin)glow.position.z-=3.6;
-    animate.push(t=>{glow.intensity=power*(85+12*Math.sin(t*2.5+x)+5*Math.sin(t*6.7));});
+    animate.push(t=>{
+     const surge=Math.sin(.79*t+z*.39);
+     glow.intensity=power*(85+6*surge+8*Math.sin(t*2.3+x+.81*surge)+3*Math.sin(t*6.7+z));
+    });
     for(let j=0;j<134;j++){
      const a=tau*rand(),d=r*rand()*.81,pt=[x+d*Math.cos(a),y+.1,z+d*Math.sin(a)];
      if(lake===summit||pt[2]<16.3)vents.push(pt);
@@ -2288,16 +2341,28 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
    }
   }
   if(crystals.length){
-   const gem=solid('#ffffff',{emissive:'#206b73',metalness:.24,roughness:.18,flatShading:true});
+   // Uneven termination faces, dark roots and pale mineral bands.
+   // Keep the outer diameter of the collision posts unchanged.
+   const gem=solid('#ffffff',{emissive:'#102b32',metalness:.18,roughness:.24,vertexColors:true,flatShading:true});
    gem.userData.gem=true;
-   // Six-sided mineral growth with a slanted cap and hard facets.
-   const facets=new T.CylinderGeometry(.81,1.,1.1,6,4).toNonIndexed();
-   const verts=facets.attributes.position;
-   for(let i=0;i<verts.count;i++){
-    const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i);
-    const scale=y>.5?.065:y>.2?.89:1;
-    verts.setXYZ(i,scale*x+.12*y,y+(y>.5?.15:.0)+x*.075,scale*z);
+   const vertices=[],tones=[];
+   const profile=[[-.55,.85,.37],[-.22,.99,.51],[-.127,.983,.76],[-.112,.972,.57],
+    [.11,.944,.8],[.18,.946,.94],[.205,.934,.76],[.315,.887,1.02],[.464,.39,1.15],[.565,0,1.39]];
+   function corner(i,j,face){
+    const [y,r,value]=profile[j],a=i*tau/6;
+    const x=r*Math.cos(a),z=r*Math.sin(a);
+    const slant=x*.059+z*.026,chip=Math.sin(a*2+.9)*.027*r;
+    vertices.push(x+.25*y,y+slant+chip,z-.14*y);
+    const shade=value*(.86+.17*Math.cos(3.79*face)+.08*Math.sin(1.75*face));
+    tones.push(.95*shade,shade,shade*(1.04+.09*Math.sin(face)));
    }
+   for(let i=0;i<6;i++)for(let j=0;j<profile.length-1;j++){
+    corner(i,j,i);corner(i,j+1,i);corner(i+1,j,i);
+    if(j+2<profile.length){corner(i+1,j,i);corner(i,j+1,i);corner(i+1,j+1,i);}
+   }
+   const facets=new T.BufferGeometry();
+   facets.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+   facets.setAttribute('color',new T.Float32BufferAttribute(tones,3));
    facets.computeVertexNormals();
    const minerals=batch(facets,gem,crystals);
    minerals.name='Cave crystals';minerals.userData.walkKind='post';minerals.userData.walkPart=minerals.name;
@@ -2308,7 +2373,17 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
   for(let i=0;i<280;i++)xyz.push((random()-.5)*5,random()*13,(random()-.5)*5);
   dust.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
   const motes=add(new T.Points(dust,new T.PointsMaterial({color:'#bff9ff',size:.031,transparent:true,opacity:.62,depthWrite:false})));
-  animate.push(t=>{motes.rotation.y=t*.047;motes.position.y=Math.sin(t*.35)*.4;});
+  motes.name='Cave dust';
+  const dustPositions=dust.attributes.position.setUsage(T.DynamicDrawUsage);
+  animate.push(t=>{
+   for(let i=0;i<dustPositions.count;i++){
+    const k=i*3,x=xyz[k],y=xyz[k+1],z=xyz[k+2],phase=2.31*x+1.57*z;
+    const drift=.19*Math.sin(t*.32+.4*y)+.09*Math.sin(t*.59+phase);
+    dustPositions.setXYZ(i,x+drift,y+.2*Math.sin(t*(.25+.05*x)+phase),
+     z+.13*Math.cos(.42*t+phase)+.06*Math.sin(t*.61+.15*y));
+   }
+   dustPositions.needsUpdate=true;
+  });
  }
  function orbit(random,soil){
   const planet=add(new T.Group(),-58,15,-74);
@@ -2450,7 +2525,7 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
  return {
   crossingAt,
   build(place,key,night,sample=()=>({height:0,land:true}),clearance=()=>true,options={}){
-   clear();span=null;const random=seeded(key+' '+place);
+   clear();span=null;firstView=true;const random=seeded(key+' '+place);
    if(place==='volcano'||place==='waste'){
     hazardBridge(place,sample,seeded('crossing '+key),woods?options.crossing:null);
     const free=clearance;
@@ -2495,12 +2570,15 @@ export function createHabitats(T,land,{seeded,fadeObstruction,clearFade,compact,
       }
       return false;
      });
-     fadeObstruction(g,blocked,dt,0);continue;
+     // Nothing was on screen before the first orbit frame. Starting
+     // behind an opaque wall would stipple the whole opening on load.
+     fadeObstruction(g,blocked,dt,0,firstView);continue;
     }
     const {x,z}=g.position,{width}=g.userData,d=Math.max(.01,Math.hypot(p.x,p.z));
     const along=(x*p.x+z*p.z)/d;
     fadeObstruction(g,along>0&&d>along-4.8&&Math.abs(x*p.z-z*p.x)/d<width+1.7,dt);
    }
+   firstView=false;
   },
   root
  };

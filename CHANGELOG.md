@@ -2,6 +2,7 @@
 
 ## V7 · The Dodona workspace · December 30, 2026
 
+- Reworked wildlife models, foot placement, flight, swimming and materials. [Compare the previous and current animals](docs/wildlife-v7/README.md), including the cat walk in motion.
 - Fixed repeated silhouettes under animals and other thin objects in WebGPU and WebGL. The contact shading now varies its samples across pixels and filters them by depth.
 - My trees opens directly to saved work. The empty page has an original botanical drawing, New tree and Open a design. The tutorial and optional sign-in cookie no longer interrupt each other.
 - The desktop editor has two collapsible panels and a shared playback bar. Moments lists branches in score order. The phone layout keeps the scene above the editing tools.

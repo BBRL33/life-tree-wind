@@ -16,6 +16,8 @@ async function rendering(){
   assert.match(pass,/let coverage=shadowCoverage\(q\)/);
   assert.match(pass,/if\(coverage<=0\.\)/);
  }
+ assert.doesNotMatch(shaders.finish,/\.027\*\(seed-\.5\)/);
+ assert.match(shaders.finish,/shown\+=vec3f\(grain\*strength\*smoothstep/);
  // Exercise the actual WebGPU draw-list filters for a faded wall, a
  // camera-culled tree, and a deliberately invisible material.
  const stage=read('gpu-stage.js');

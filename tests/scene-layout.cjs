@@ -188,6 +188,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const fish=places.root.getObjectByName(name);
   assert(fish.material.userData.fish&&fish.material.map.image.width>=512);
   assert(fish.geometry.attributes.position.count>3000,'shaped fish with fins, eyes and gills');
+  const skin={...THREE.ShaderLib.standard,uniforms:{}},depth={...THREE.ShaderLib.depth,uniforms:{}};
+  fish.material.onBeforeCompile(skin);fish.customDepthMaterial.onBeforeCompile(depth);
+  assert.equal(skin.uniforms.uSwim,depth.uniforms.uSwim);
+  for(const shader of [skin,depth]){
+   assert(shader.vertexShader.includes('float flex=max(')&&shader.vertexShader.includes('transformed.z+=gain*flex*flex'));
+  }
+  assert(skin.vertexShader.includes('objectNormal.x-='));
  }
  {
   const tangs=places.root.getObjectByName('Blue tang'),bubbles=places.root.getObjectByName('Rising reef bubbles');
@@ -202,8 +209,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   }
   const farEye=new THREE.Vector3(50,25,50),nearEye=new THREE.Vector3(0,1.62,5.6);
   const start=sample(0,farEye);
+  const kelp=places.root.getObjectByName('Kelp beds'),roots=positions(kelp),poses=kelp.instanceMatrix.array.slice();
   assert.deepEqual(sample(0,nearEye),start,'walking through the school never displaces it');
   const later=sample(3,nearEye);
+  assert.deepEqual(positions(kelp),roots);
+  assert.notEqual(kelp.instanceMatrix.array[4],poses[4]);
+  assert.notEqual(kelp.instanceMatrix.array[4]/poses[5],kelp.instanceMatrix.array[20]/poses[21]);
   assert(later.every(p=>p.y>.8 && Number.isFinite(p.length())));
   assert(later.some((p,i)=>Math.abs(p.distanceTo(later[0])-start[i].distanceTo(start[0]))>.12),
    'neighbours change their spacing as they swim');
@@ -297,6 +308,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert.equal(uneven,26);
  for(const place of ['cave','greenhouse']){
   places.build(place,'inside',false,()=>({height:0,land:true}));
+  places.tick(new THREE.Vector3(0,2,11.4),.016,0);
+  if(place==='cave'){
+   const crystals=places.root.getObjectByName('Cave crystals');
+   assert(crystals.geometry.attributes.color.count===crystals.geometry.attributes.position.count);
+   assert(places.root.children.some(o=>o.userData.wall&&o.children[0].material.opacity===0),'first view has a clear opening');
+   const dust=places.root.getObjectByName('Cave dust').geometry.attributes.position;
+   const sep=dust.getX(2)-dust.getX(0);
+   places.tick(new THREE.Vector3(0,2,11.4),.05,1);
+   assert(Math.abs(dust.getX(2)-dust.getX(0)-sep)>.0001,'dust has independent motion');
+  }
   for(let j=0;j<35;j++)places.tick(new THREE.Vector3(0,2,11.4),.05,j);
   const walls=places.root.children.filter(o=>o.userData.wall);
   assert(walls.some(w=>w.children[0].material.opacity===0),place+' wall fully disappears');

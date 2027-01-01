@@ -475,7 +475,7 @@ async function makeStage(T,d,failed){
    const emissive=u?.smoke?.value?xyz(u.smoke.value):m.emissive?xyz(m.emissive,m.emissiveIntensity):[0,0,0];
    models.set(o.matrixWorld.elements,i*STRIDE);
    models.set([...rgb,u?.uOpacity?.value??m.opacity,...emissive,m.roughness??.89,
-    mode,mode===4?.33:m.alphaTest||0,+!!m.userData.wallCoverage,+!!m.fog,m.metalness||0,0,normal?(m.normalScale?.x??1):0,m.userData.grow?.value??1e9,
+    mode,mode===4?.33:m.alphaTest||0,+!!m.userData.wallCoverage,+!!m.fog,m.metalness||0,m.userData.fibre??0,normal?(m.normalScale?.x??1):0,m.userData.grow?.value??1e9,
     map?.repeat.x??1,map?.repeat.y??1,map?.offset.x??0,map?.offset.y??0,
     (m.size??.061)*.5,0,0,0],i*STRIDE+16);
   }

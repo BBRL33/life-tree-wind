@@ -89,15 +89,20 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
  let obj=objects[id];let mode=i32(obj.flags.x);
  let inst=mat4x4f(v.col0,v.col1,v.col2,v.col3);
  let m=obj.world*inst;let t=f.eye.w;
- var p=v.p;var color=v.rgbS.rgb*v.colorS.rgb*obj.tint.rgb;var opacity=obj.tint.a;
+ var p=v.p;var localNormal=v.n.xyz;var color=v.rgbS.rgb*v.colorS.rgb*obj.tint.rgb;var opacity=obj.tint.a;
  let h=v.uv.y;let seed=v.data;
  var s=v.rgbS.w;
  if(mode==1){ p+=bend(s,p); }
  if(mode==33){
   let individual=length(v.col0.xyz)*51.;
-  let phase=max(0.,f.waterState.w)*(6.8+.93*sin(individual))+individual+p.x*5.;
-  p.z+=.176*smoothstep(.0,1.,.21-p.x)*sin(phase);
-  p.y+=.048*sin(phase*.34);
+  // Match the tail wave and its spatial derivative in habitats.js.
+  let time=max(0.,f.waterState.w);
+  let phase=time*(6.8+.93*sin(individual))+individual+.55*sin(1.7*time+individual)+p.x*4.7;
+  let u=max(0.,.23-p.x);
+  let gain=.135+.029*sin(1.7*time+individual);
+  let sweep=gain*u*u*sin(phase);
+  localNormal.x-=localNormal.z*gain*u*(4.7*u*cos(phase)-2.*sin(phase));
+  p.z+=sweep;
  }
  if(mode==2){
   let song=(1.-step(.5,abs(seed.z-f.growth.z)))*f.growth.w;
@@ -108,7 +113,7 @@ fn transform(v:Input,id:u32,vp:mat4x4f)->Fragment{
   color=color*(.77+.46*sat(v.p.y)) + song*vec3f(.41,.19,.017);
  }
  var wp=(m*vec4f(p,1.)).xyz;
- var n=normalTransform(m,v.n.xyz);
+ var n=normalTransform(m,localNormal);
  if(mode==2){wp+=bend(v.colorS.w,v.col3.xyz);}
  if(mode==3||mode==4){
   let breeze=gust(wp.xz*.046-vec2f(f.grass.z*.052,0.));
@@ -517,7 +522,9 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  let woody=mode==4&&distance(uv,vec2f(.5))<.0001;
  let leaf=mode==2||(mode==4&&!woody)||mode==3||mode==28;
  let level=clamp(log2(max(.5,dist*.17)),0.,6.);
- let grainPoint=select(v.rest,p,mode==19||mode==30);
+ var grainPoint=select(v.rest,p,mode==19||mode==30);
+ // Rain moisture follows the painted skin through its changing pose.
+ if(mode==36||mode==33){grainPoint=vec3f(uv.x,0.,uv.y);}
  let detail=textureSampleLevel(grain,repeatSampler,grainPoint.xz*.46+vec2f(.36,.84)*grainPoint.y,level).rgb;
  if(rock){
   let weight=pow(abs(v.restNormal),vec3f(4.));let norm=weight/max(.001,dot(weight,vec3f(1.)));
@@ -567,7 +574,7 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  }else{c*=.79+.44*detail.g;}
  if(mode==4&&o.tint.a<1.){alpha*=mix(.09,1.,smoothstep(.15,1.,o.tint.a));}
  // Snow settles on stationary scenery, not on a moving wing or tyre.
- var coat=select(smoothstep(.22,.66,select(n.y,abs(n.y),leaf)+.66*(detail.g-.5))*f.system.z,0.,mode==36);
+ var coat=select(smoothstep(.22,.66,select(n.y,abs(n.y),leaf)+.66*(detail.g-.5))*f.system.z,0.,mode==36||mode==33);
  if(mode==37||mode==38){
   coat*=.054+.13*detail.r;
   if(mode==38){coat+=.68*f.system.z*smoothstep(.32,.49,abs(uv.y-.5)+.06*(detail.g-.5));}
@@ -578,7 +585,7 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
  let glass=mode==39;
  let soaked=f.ambient.w*(1.-coat)*sat(.32+.64*abs(n.y)+.87*(detail.x-.5));
  let grainScale=select(.17,.34,rock||pavement||mode==19);
- let textureWeight=select(grainScale,0.,glass||leaf);
+ let textureWeight=select(grainScale,0.,glass||leaf||mode==36||mode==33);
  // Surface grain remains fixed to the asset. Rough and sloping faces
  // break up the rain film, while flat stone holds larger glossy patches.
  let film=soaked*select(.61,1.,pavement);
@@ -622,6 +629,10 @@ fn surface(v:Fragment,mirror:bool,front:bool)->vec4f{
   let brdf=directBRDF(n,view,direction,diffuse,f0,rough,.036+.14/max(.5,len));
   let scatter=select(.072,.13+.19*sat(dot(-n,direction)),leaf);
   lit+=energy*(diffuse*scatter+brdf);
+ }
+ if(mode==36&&o.params.y>0.){
+  let grazing=1.-sat(dot(n,view));
+  lit*=1.+o.params.y*grazing*grazing;
  }
  // The night sky catches leaf edges and the backs of dark branches.
  if(f.atmosphere.z>.5){
@@ -1118,12 +1129,11 @@ fn submerged(color:vec3f,p:vec3f,d:f32)->vec3f{
   let line=max(.43*smoothstep(.16,.65,edge),smoothstep(.028,.14,contour));
   c=mix(c,vec3f(.009,.018,.044),line*mix(.61,.37,night)*(1.-smoothstep(24.,95.,d)));
  }else if(styleId==3){
-  let lum=luminance(c);c=mix(c,vec3f(lum)*vec3f(1.16,1.,.77),.63)+.027*(seed-.5);
+  let lum=luminance(c);c=mix(c,vec3f(lum)*vec3f(1.16,1.,.77),.63);
  }else if(styleId==4){
   let ink=luminance(sum);
   c=mix(vec3f(.02,.088,.092),vec3f(.27,.56,.44),smoothstep(.02,.38,ink));
   c=mix(c,vec3f(.96,.87,.64),smoothstep(.36,.83,ink))*(1.-.48*smoothstep(.075,.22,edge));
-  c+=.021*(seed-.5);
  }
  if(styleId==1){
   let y=max(luminance(c),0.);
@@ -1140,6 +1150,15 @@ fn submerged(color:vec3f,p:vec3f,d:f32)->vec3f{
   // and paper distinct from the source behind them.
   c=mix(c,vec3f(mapped),.6*(1.-exp(-.29*(peak-mapped))));
  }
- let shown=pow(c,vec3f(.454545));
+ var shown=pow(c,vec3f(.454545));
+ if(styleId==3||styleId==4){
+  // Grain belongs to the exposure. Adding fixed noise to linear black
+  // made it brighter than the subject after display conversion.
+  let level=sat(luminance(shown));
+  let frame=floor(f.eye.w*24.);
+  let grain=hash(floor(coord.xy)+vec2f(73.,137.)*frame)-.5;
+  let strength=select(.011,.026,styleId==3);
+  shown+=vec3f(grain*strength*smoothstep(.025,.36,level)*(1.-smoothstep(.8,1.,level)));
+ }
  return vec4f(shown,1.);
 }`;
